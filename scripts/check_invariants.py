@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 FORBIDDEN_FILENAMES: tuple[str, ...] = (
     "_v2.rs",
@@ -307,6 +308,264 @@ def check_docs(root: Path, violations: list[Violation]) -> None:
                 )
 
 
+def _disabled_test_targets(root: Path, violations: list[Violation]) -> list[tuple[str, Path]]:
+    root_manifest = root / "Cargo.toml"
+    if not root_manifest.is_file():
+        return []
+    ws_doc = tomllib.loads(root_manifest.read_text(encoding="utf-8", errors="replace"))
+    ws = ws_doc.get("workspace", {}) if isinstance(ws_doc, dict) else {}
+    pkg_dirs: list[Path] = []
+    if isinstance(ws, dict) and isinstance(ws.get("members"), list):
+        excluded = {p.resolve() for pat in ws.get("exclude", []) if isinstance(pat, str) for p in root.glob(pat)}
+        seen: set[Path] = set()
+        for pat in ws["members"]:
+            if isinstance(pat, str):
+                for cand in sorted(root.glob(pat)):
+                    rc = cand.resolve()
+                    if rc not in excluded and rc not in seen and (rc / "Cargo.toml").is_file():
+                        seen.add(rc)
+                        pkg_dirs.append(rc)
+    elif "package" in ws_doc:
+        pkg_dirs.append(root)
+    out: list[tuple[str, Path]] = []
+    for pdir in pkg_dirs:
+        doc = tomllib.loads((pdir / "Cargo.toml").read_text(encoding="utf-8", errors="replace"))
+        pkg_name = doc.get("package", {}).get("name", pdir.name)
+        lib = doc.get("lib")
+        if isinstance(lib, dict) and lib.get("test") is False:
+            out.append((f"{pkg_name}:{lib.get('name', pkg_name.replace('-', '_'))}", pdir / lib.get("path", "src/lib.rs")))
+        for b in doc.get("bin", []) if isinstance(doc.get("bin"), list) else []:
+            if isinstance(b, dict) and b.get("test") is False:
+                bname = b.get("name", pkg_name)
+                default_p = "src/main.rs" if (bname == pkg_name and (pdir / "src/main.rs").is_file()) else f"src/bin/{bname}.rs"
+                out.append((f"{pkg_name}:{bname}", pdir / b.get("path", default_p)))
+    return out
+
+
+def _rust_tokens(src: str) -> list[tuple[str, str, int]]:
+    toks: list[tuple[str, str, int]] = []
+    i, n, line = 0, len(src), 1
+    while i < n:
+        ch = src[i]
+        if ch in " \t\r\v\f":
+            i += 1
+        elif ch == "\n":
+            line += 1
+            i += 1
+        elif src.startswith("//", i):
+            nl = src.find("\n", i + 2)
+            i = n if nl < 0 else nl
+        elif src.startswith("/*", i):
+            depth, i = 1, i + 2
+            while i < n and depth > 0:
+                if src[i] == "\n":
+                    line += 1
+                    i += 1
+                elif src.startswith("/*", i):
+                    depth, i = depth + 1, i + 2
+                elif src.startswith("*/", i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+        elif src.startswith(('r"', "r#", 'br"', "br#", 'cr"', "cr#"), i):
+            pfx = 2 if ch in ("b", "c") else 1
+            j = i + pfx
+            while j < n and src[j] == "#":
+                j += 1
+            if j < n and src[j] == '"':
+                close_pat = '"' + "#" * (j - i - pfx)
+                end = src.find(close_pat, j + 1)
+                body = src[j + 1 :] if end < 0 else src[j + 1 : end]
+                toks.append(("str", body, line))
+                line += body.count("\n")
+                i = n if end < 0 else end + len(close_pat)
+            elif pfx == 1 and j == i + 2 and j < n and (src[j].isalpha() or src[j] == "_" or src[j] > "\x7f"):
+                k = j + 1
+                while k < n and (src[k].isalnum() or src[k] == "_" or src[k] > "\x7f"):
+                    k += 1
+                toks.append(("ident", src[i:k], line))
+                i = k
+            else:
+                toks.append(("ident", src[i : i + pfx], line))
+                i += pfx
+        elif (q := 1 if src.startswith(('b"', 'c"'), i) else (0 if ch == '"' else -1)) >= 0:
+            j, start, sl = i + q + 1, i + q + 1, line
+            while j < n and src[j] != '"':
+                if src[j] == "\\":
+                    line += src[j : j + 2].count("\n")
+                    j += 2
+                else:
+                    line += src[j] == "\n"
+                    j += 1
+            toks.append(("str", src[start:j], sl))
+            i = min(n, j + 1)
+        elif (c := 1 if src.startswith("b'", i) else (0 if ch == "'" else -1)) >= 0 and (
+            (i + c + 1 < n and src[i + c + 1] == "\\") or (i + c + 2 < n and src[i + c + 1] not in ("'", "\n") and src[i + c + 2] == "'")
+        ):
+            p = i + c + 1 + (1 if src[i + c + 1] == "\\" else 0)
+            while p < n and src[p] not in ("'", "\n"):
+                p += 2 if src[p] == "\\" else 1
+            i = p + 1 if (p < n and src[p] == "'") else p
+        elif ch.isalpha() or ch == "_" or ch > "\x7f":
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] == "_" or src[j] > "\x7f"):
+                j += 1
+            toks.append(("ident", src[i:j], line))
+            i = j
+        elif src.startswith("::", i):
+            toks.append(("punct", "::", line))
+            i += 2
+        else:
+            toks.append(("punct", ch, line))
+            i += 1
+    return toks
+
+
+def _attr_span(toks: list[tuple[str, str, int]], i: int) -> tuple[int, int, int] | None:
+    """Return `(inner_start, inner_end, next_i)` if `toks[i:]` starts an outer/inner attribute."""
+    nt = len(toks)
+    if i + 1 >= nt or toks[i][1] != "#":
+        return None
+    off = 2 if (i + 2 < nt and toks[i + 1][1] == "!" and toks[i + 2][1] == "[") else (1 if toks[i + 1][1] == "[" else 0)
+    if not off:
+        return None
+    depth, j = 1, i + off + 1
+    while j < nt and depth > 0:
+        depth += (toks[j][1] == "[") - (toks[j][1] == "]")
+        j += 1
+    return (i + off + 1, j - 1, j)
+
+
+def _collect_target_rust_files(entry: Path) -> list[tuple[Path, list[tuple[str, str, int]]]]:
+    if not entry.is_file():
+        return []
+    entry_res = entry.resolve()
+    visited: set[Path] = set()
+    queue: list[Path] = [entry_res]
+    collected: list[tuple[Path, list[tuple[str, str, int]]]] = []
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited or not cur.is_file():
+            continue
+        visited.add(cur)
+        toks = _rust_tokens(cur.read_text(encoding="utf-8", errors="replace"))
+        collected.append((cur, toks))
+        base_dir = cur.parent if (cur == entry_res or cur.name == "mod.rs") else (cur.parent / cur.stem)
+        dir_stack: list[tuple[int, Path]] = [(0, base_dir)]
+        brace_depth, pending_path, i, nt = 0, None, 0, len(toks)
+        while i < nt:
+            span = _attr_span(toks, i)
+            if span is not None:
+                s, e, i = span
+                if toks[s - 2][1] != "!" and e - s >= 3 and toks[s][1] == "path" and toks[s + 1][1] == "=" and toks[s + 2][0] == "str":
+                    pending_path = toks[s + 2][1]
+                continue
+            kind, val, _ = toks[i]
+            if val == "{":
+                brace_depth += 1
+            elif val in ("}", ";"):
+                if val == "}":
+                    brace_depth = max(0, brace_depth - 1)
+                    if len(dir_stack) > 1 and brace_depth < dir_stack[-1][0]:
+                        dir_stack.pop()
+                pending_path = None
+            elif kind == "ident" and val == "mod" and i + 2 < nt and toks[i + 1][0] == "ident":
+                mname, nxt = toks[i + 1][1].removeprefix("r#"), toks[i + 2][1]
+                if nxt == ";":
+                    tdir = dir_stack[-1][1]
+                    cand = (tdir / pending_path) if pending_path is not None else ((tdir / f"{mname}.rs") if (tdir / f"{mname}.rs").is_file() else (tdir / mname / "mod.rs"))
+                    queue.append(cand.resolve())
+                    pending_path, i = None, i + 3
+                    continue
+                if nxt == "{":
+                    brace_depth += 1
+                    sub = dir_stack[-1][1]
+                    pp = Path(pending_path) if pending_path is not None else None
+                    sub = ((sub / pp) if not pp.suffix else (sub / pp).parent / pp.stem) if pp else (sub / mname)
+                    dir_stack.append((brace_depth, sub))
+                    pending_path, i = None, i + 3
+                    continue
+            elif kind == "ident" and val == "include" and i + 4 < nt and [t[1] for t in toks[i + 1 : i + 3]] == ["!", "("] and toks[i + 3][0] == "str" and toks[i + 4][1] == ")":
+                queue.append((cur.parent / toks[i + 3][1]).resolve())
+                i += 5
+                continue
+            elif kind == "ident" and val in ("fn", "struct", "enum", "trait", "impl", "use", "type", "const", "static"):
+                pending_path = None
+            i += 1
+    return collected
+
+
+def _split_top_level_commas(toks: list[tuple[str, str, int]]) -> list[list[tuple[str, str, int]]]:
+    parts: list[list[tuple[str, str, int]]] = []
+    cur: list[tuple[str, str, int]] = []
+    depth = 0
+    for tok in toks:
+        v = tok[1]
+        depth += v in ("(", "[", "{")
+        depth = max(0, depth - (v in (")", "]", "}")))
+        if v == "," and depth == 0:
+            parts.append(cur)
+            cur = []
+        else:
+            cur.append(tok)
+    if cur or parts:
+        parts.append(cur)
+    return parts
+
+
+def _cfg_has_positive_test(toks: list[tuple[str, str, int]]) -> bool:
+    if len(toks) == 1:
+        return toks[0][0] == "ident" and toks[0][1].removeprefix("r#") == "test"
+    if len(toks) >= 3 and toks[0][0] == "ident" and toks[1][1] == "(" and toks[-1][1] == ")":
+        if toks[0][1].removeprefix("r#") in ("all", "any"):
+            return any(_cfg_has_positive_test(a) for a in _split_top_level_commas(toks[2:-1]))
+    return False
+
+
+def _attr_has_test_marker(inner: list[tuple[str, str, int]]) -> str | None:
+    i, n = (1 if inner and inner[0][1] == "::" else 0), len(inner)
+    segs: list[str] = []
+    while i < n and inner[i][0] == "ident":
+        segs.append(inner[i][1].removeprefix("r#"))
+        i += 2 if (i + 1 < n and inner[i + 1][1] == "::") else 1
+        if i <= n and inner[i - 1][1] != "::":
+            break
+    if not segs:
+        return None
+    path = "::".join(segs)
+    if (path == "test" or path.endswith("::test")) and (i == n or inner[i][1] == "("):
+        return f"#[{path}]"
+    if i < n and inner[i][1] == "(" and inner[-1][1] == ")":
+        arg = inner[i + 1 : -1]
+        if path in ("cfg", "core::cfg", "std::cfg") and _cfg_has_positive_test(arg):
+            return "#[cfg(test)]"
+        if path in ("cfg_attr", "core::cfg_attr", "std::cfg_attr"):
+            parts = _split_top_level_commas(arg)
+            if parts and _cfg_has_positive_test(parts[0]):
+                return "#[cfg_attr(test, ...)]"
+            return next((hit for a in parts[1:] if (hit := _attr_has_test_marker(a)) is not None), None)
+    return None
+
+
+def check_disabled_test_targets(root: Path, violations: list[Violation]) -> None:
+    for label, src_path in _disabled_test_targets(root, violations):
+        for rs_path, toks in _collect_target_rust_files(src_path):
+            rel = rs_path.relative_to(root).as_posix() if rs_path.is_relative_to(root) else str(rs_path)
+            i, nt = 0, len(toks)
+            while i < nt:
+                span = _attr_span(toks, i)
+                if span is None:
+                    i += 1
+                    continue
+                s, e, next_i = span
+                marker = _attr_has_test_marker(toks[s:e])
+                if marker is not None:
+                    violations.append(
+                        Violation("test-disabled-target", f"{rel}:{toks[i][2]}", f"target `{label}` has test = false but contains {marker}")
+                    )
+                i = next_i
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check TensorAST executable invariants")
     parser.add_argument("--root", default=".", help="Workspace root directory")
@@ -323,6 +582,7 @@ def main(argv: list[str] | None = None) -> int:
     check_engine_source(root, violations)
     check_file_hygiene(root, violations)
     check_docs(root, violations)
+    check_disabled_test_targets(root, violations)
 
     if violations:
         for v in violations:

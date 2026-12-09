@@ -10,5 +10,8 @@ description = "Dependency-free SHA-256 shared by every TensorAST layer and root 
 include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
+[lib]
+test = false
+
 [lints]
 workspace = true

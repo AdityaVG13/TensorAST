@@ -10,6 +10,14 @@ description = "Structural evidence, stable orbits and BIND/INVOKE relations over
 include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
+[lib]
+test = false
+
+[[bin]]
+name = "identity-reopen"
+path = "src/bin/identity-reopen.rs"
+test = false
+
 [dependencies]
 tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }

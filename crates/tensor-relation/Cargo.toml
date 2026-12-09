@@ -10,6 +10,9 @@ description = "Binary evidenced relations, candidate groups, scoped absences and
 include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
+[lib]
+test = false
+
 [dependencies]
 tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
 tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }

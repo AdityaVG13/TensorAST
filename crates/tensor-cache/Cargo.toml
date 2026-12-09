@@ -10,6 +10,9 @@ description = "Exact-key causal cache for structural lens views"
 include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
+[lib]
+test = false
+
 [dependencies]
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-index = { version = "=0.1.0", path = "../tensor-index" }
