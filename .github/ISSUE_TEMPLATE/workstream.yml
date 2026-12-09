@@ -21,6 +21,7 @@ body:
         - "area:api"
         - "area:bindings-platforms"
         - "area:semantic-workspace"
+        - "area:formal-verification"
     validations:
       required: true
   - type: textarea

@@ -5,7 +5,7 @@ TensorAST welcomes both issues and pull requests across the whole stack: runtime
 Before writing code or filing a ticket, four documents give you the layout of the repository:
 
 - [Architecture overview](docs/architecture/README.md): core system laws, subsystem deep dives, and an interactive diagram of the workspace.
-- [Roadmap](docs/ROADMAP.md): eight parallel workstreams organized by topic rather than sequential milestones.
+- [Roadmap](docs/ROADMAP.md): nine parallel workstreams organized by topic rather than sequential milestones.
 - [Known issues](docs/KNOWN_ISSUES.md): active checklists for recovery parity, test and runtime speed, public API compatibility, and packaging.
 - [Dead ends log](docs/known-issues/dead-ends.md): experiments and recovery heuristics that were already tested and reverted. Check this before changing `lexgen/`, `parse/recovery/`, or `lr/`.
 
@@ -15,7 +15,7 @@ Every crate in `crates/` also ships a `CONTRACT.md` describing its public surfac
 
 Bug reports, performance profiles, dependency replacements, API requests, and new language proposals are all welcome.
 
-Use [Workstream task or improvement](.github/ISSUE_TEMPLATE/workstream.yml) for general engineering work, matching the issue to one of the `area:*` roadmap labels (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`).
+Use [Workstream task or improvement](.github/ISSUE_TEMPLATE/workstream.yml) for general engineering work, matching the issue to one of the `area:*` roadmap labels (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`, `area:formal-verification`).
 
 Use [Add a language](.github/ISSUE_TEMPLATE/add-language.yml) when requesting or contributing a grammar. TensorAST ships languages as data (`grammar.json`, optional declarative `scanner.json` and `.scm` query packs, a compiled `.tlang` artifact, and one selection row in [`crates/tensor-syntax/src/facade/catalog.rs`](crates/tensor-syntax/src/facade/catalog.rs)) rather than per-language Rust parser code.
 

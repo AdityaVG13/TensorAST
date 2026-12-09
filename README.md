@@ -178,6 +178,7 @@ Use `tensorast add --all --from <mirror>` to pre-seed an offline store, and run 
 | **Sub-millisecond engine speed** | Bring cold `.tlang` activation and large-file parses under 1 ms, shrink compiler table-cell peaks, and fix workspace test latency ([Performance & compiler](docs/known-issues/performance-and-compiler.md)) |
 | **Expanding languages and bindings** | Grow far beyond the initial shipped catalog through data-only recipes and add Python, Go, C ABI, and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |
 | **Agent and workspace efficiency** | Ultra-compact CLI projections, exact token accounting, incremental LSP `didChange` sessions, and causal caching for coding agents ([Known Issues](docs/KNOWN_ISSUES.md), [Roadmap](docs/ROADMAP.md)) |
+| **Formal verification (TLA+ & Lean)** | Model-check epoch crash-safety, fuel-bounded recovery termination, and cache invalidation in TLA+; prove `.tlang` validator soundness, incremental reuse equivalence, and semantic relation/receipt laws in Lean ([Roadmap](docs/ROADMAP.md#formal-verification-tla-and-lean)) |
 
 The graphic above syncs directly from [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/known-issues/`](docs/KNOWN_ISSUES.md), [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md), [`recipes/`](recipes/), and [`Cargo.toml`](Cargo.toml) via [`scripts/update_readme_graphics.py`](scripts/update_readme_graphics.py).
 
@@ -187,7 +188,7 @@ The graphic above syncs directly from [`docs/ROADMAP.md`](docs/ROADMAP.md), [`do
 |---|---|
 | [Architecture](docs/architecture/README.md) · [Interactive Diagram](docs/architecture/tensorast-architecture.html) | System laws, workspace layers (`L0-L13`), compiler pipeline, lexer, runtime, recovery, `.tlang` layout |
 | [Benchmarks & Verification](docs/BENCHMARKS.md) | Parity ledger (`6,115` rows), runtime latency, compile envelope, test audit |
-| [Roadmap](docs/ROADMAP.md) | Parallel tracks for zero-dep Rust, speed, recovery, languages, bindings, and semantics |
+| [Roadmap](docs/ROADMAP.md) | Parallel tracks for zero-dep Rust, speed, recovery, languages, bindings, semantics, and formal verification |
 | [Known Issues](docs/KNOWN_ISSUES.md) | Open parity diffs, latency gaps, packaging tasks, and closed dead ends |
 | [Syntax Contract](crates/tensor-syntax/CONTRACT.md) · [Engine Contract](crates/tensor-engine/CONTRACT.md) | Public Rust API, offline store, feature flags, compilation, and determinism |
 | [CodeMode Contract](crates/tensor-codemode/CONTRACT.md) · [Node Contract](crates/tensor-node/CONTRACT.md) | JSON agent runtime, `core.*` workspace transactions, and synchronous N-API surface |

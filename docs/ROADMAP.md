@@ -16,6 +16,7 @@ Current measurements live in [the benchmarks ledger](BENCHMARKS.md), system rule
 | [Drop-in syntax and query API](#drop-in-syntax-and-query-api) | `area:api` | `tree/`, `query/`, `language.rs`, `tensor-syntax` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 | [Bindings and platforms](#bindings-and-platforms) | `area:bindings-platforms` | `tensor-node`, `tensor-syntax/store/`, host toolchains | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 | [Semantic workspace and agent efficiency](#semantic-workspace-and-agent-token-efficiency) | `area:semantic-workspace` | `tensor-epoch`, `tensor-identity` through `tensor-codemode` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
+| [Formal verification (TLA+ and Lean)](#formal-verification-tla-and-lean) | `area:formal-verification` | `langfile/`, `parse/recovery/`, `parse/reuse.rs`, `tensor-epoch`, `tensor-relation`, `tensor-cache` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 
 ## Zero dependencies (pure native Rust)
 
@@ -96,10 +97,21 @@ When AI agents invoke TensorAST as a standalone CLI command or tool rather than 
 - [ ] Wire [`crates/tensor-adapter`](../crates/tensor-adapter/CONTRACT.md) (LSP corroboration) and missing session operations (`split`/`merge`, `ingest_cross_bindings`, `provide_language`, custom `.tlang` loading, and full per-call cancellation/timeout bounds) cleanly into `tensor-codemode` and `tensor-node`, and explore cross-file import/module indexing in `tensor-index`.
 - [ ] Advance storage and verification primitives: unreferenced-blob garbage collection and multi-parent history/merges in `tensor-epoch`, persistent cross-session view caching in `tensor-cache`, and optional cryptographic signatures on `tensor-receipt`.
 
+## Formal verification (TLA+ and Lean)
+
+TensorAST is designed around finite state machines, explicit fuel limits, content-addressed epochs, and algebraic relation graphs, all under `#![forbid(unsafe_code)]`. That structure makes the core protocols and mathematical invariants strong candidates for machine-checked verification down the line, keeping TLA+ and Lean focused on what each proves best rather than trying to formally prove empirical third-party grammar heuristics.
+
+- [ ] Model-check journaled epoch storage and garbage collection in TLA+ ([`crates/tensor-epoch`](../crates/tensor-epoch/CONTRACT.md)): atomic commits, crash recovery mid-write, fork detection, and reachability safety so blob GC never deletes data reachable from any committed or active epoch.
+- [ ] Model-check the bounded symbolic recovery state machine in TLA+ ([`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../crates/tensor-engine/src/parse/recovery/session/returns.rs)): guaranteed termination under finite `Work` and `Invocation` fuel, absence of reduction or recovery livelocks, monotone cost convergence, and rollback isolation of transactional external scanner state.
+- [ ] Model-check multi-file workspace transactions and horizon-aware caching in TLA+ ([`crates/tensor-cache`](../crates/tensor-cache/CONTRACT.md), [`crates/tensor-identity`](../crates/tensor-identity/CONTRACT.md)): private branch isolation, `Foam` invalidation soundness so stale views are never served across epoch changes, and `Orbit`/`Worldline` lifecycle transition invariants.
+- [ ] Prove `.tlang` binary validator soundness and incremental reparse equivalence in Lean ([`crates/tensor-engine/CONTRACT.md`](../crates/tensor-engine/CONTRACT.md), [`crates/tensor-engine/src/parse/reuse.rs`](../crates/tensor-engine/src/parse/reuse.rs)): every accepted `.tlang` image stays structurally well-formed and in-bounds across DFA/LR tables, and subtree reuse after `InputEdit` matches fresh parsing whenever lookahead and scanner boundaries agree.
+- [ ] Prove semantic relation algebra and receipt commitment laws in Lean ([`crates/tensor-relation`](../crates/tensor-relation/CONTRACT.md), [`crates/tensor-receipt`](../crates/tensor-receipt/CONTRACT.md)): semiring contraction laws, completeness-scope monotonicity (a missing edge is never upgraded into proof of absence), evidence-grade (`E0..E5`) ordering, and deterministic receipt digest binding.
+- [ ] Bridge formal models to Rust implementation checks using Rust-level verification tooling (such as Kani bounded model checking or Lean translation via Aeneas) for panic-freedom and bounds safety across critical `#![forbid(unsafe_code)]` engine and storage kernels.
+
 ## How this roadmap is tracked on GitHub
 
 This document stays high-level and tracks workstreams rather than individual PRs. Concrete day-to-day execution is tracked with GitHub issues and one project board:
 
-1. Create issues using [Workstream task or improvement](../.github/ISSUE_TEMPLATE/workstream.yml) or [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml), tagged with one matching `area:*` label (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`).
+1. Create issues using [Workstream task or improvement](../.github/ISSUE_TEMPLATE/workstream.yml) or [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml), tagged with one matching `area:*` label (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`, `area:formal-verification`).
 2. Group one repository GitHub Project board by those `area:*` labels with four status columns (`Backlog`, `Ready`, `In Progress`, `Shipped`) so contributors can pick up independent tasks without blocking each other.
 3. Update [the known issues guide](KNOWN_ISSUES.md) and [the dead ends log](known-issues/dead-ends.md) alongside any major investigation so disproved ideas stay visible.

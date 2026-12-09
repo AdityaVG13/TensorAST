@@ -24,7 +24,7 @@ TensorAST is a universal, zero-per-language syntax and structural workspace stac
 | [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`262` source files, `14` families) | Visual pipeline, contracts, live verification ledger, static reference inventory |
 | [Benchmarks & Verification Ledger](../BENCHMARKS.md) | Parity, runtime latency, compile envelope, test audit | Grounded measurements and exact pass/fail status for the Alpha checkpoint |
 | [Known Issues & Open Work](../KNOWN_ISSUES.md) | Engine, compiler, API, packaging, L0 and L7-L13 | Contributor task checklists, remaining recovery diffs, and disproved approaches |
-| [Roadmap](../ROADMAP.md) | Fluid parallel workstreams | Zero-dependency native rewrites, speed, recovery, languages, bindings, and token-efficient workspaces |
+| [Roadmap](../ROADMAP.md) | Fluid parallel workstreams | Zero-dependency native rewrites, speed, recovery, languages, bindings, token-efficient workspaces, and formal verification |
 | [Contributing Guide](../../CONTRIBUTING.md) | Issue templates and PR standard | Project invariants, testing expectations, and plain-English PR explanations |
 
 ## Primary Crate Contracts

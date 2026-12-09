@@ -29,6 +29,7 @@ class Theme:
     amber: str
     teal: str
     purple: str
+    rose: str
     sheen: str
 
 
@@ -47,6 +48,7 @@ DARK_THEME = Theme(
     amber="#d29922",
     teal="#39c5cf",
     purple="#a371f7",
+    rose="#f778ba",
     sheen="rgba(255,255,255,0.16)",
 )
 
@@ -65,6 +67,7 @@ LIGHT_THEME = Theme(
     amber="#9a6700",
     teal="#0e7490",
     purple="#8250df",
+    rose="#bf3989",
     sheen="rgba(255,255,255,0.55)",
 )
 
@@ -199,6 +202,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
         "Languages and recipes", "Drop-in syntax and query API", "Bindings and platforms"
     )
     rm_semantic = rm_counts("Semantic workspace and agent token efficiency")
+    rm_formal = rm_counts("Formal verification (TLA+ and Lean)")
 
     assert total_crates > 0, "expected at least one workspace crate"
     assert recipe_count > 0, "expected at least one .recipe file"
@@ -207,6 +211,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
     assert sum(rm_speed) > 0, "missing roadmap section: Engine speed and memory"
     assert sum(rm_lang_bind) > 0, "missing roadmap sections: Languages / API / Bindings"
     assert sum(rm_semantic) > 0, "missing roadmap section: Semantic workspace and agent token efficiency"
+    assert sum(rm_formal) > 0, "missing roadmap section: Formal verification (TLA+ and Lean)"
     assert sum(ki_recovery) + sum(ki_perf) + sum(ki_api) > 0, "expected known-issues checkboxes"
     assert safe_shipped_done > 0, "missing section: Drop-in safe API baseline (shipped)"
     assert dist_done + dist_open > 0, "missing section: Drop-in platform and registry readiness"
@@ -248,6 +253,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
         "rm_speed": rm_speed,
         "rm_lang_bind": rm_lang_bind,
         "rm_semantic": rm_semantic,
+        "rm_formal": rm_formal,
         "ki_recovery": ki_recovery,
         "ki_perf": ki_perf,
         "ki_api": ki_api,
@@ -256,7 +262,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
 
 def render_svg(theme: Theme, m: dict[str, object]) -> str:
     width = 900
-    height = 416
+    height = 446
 
     nh_pct = float(m["nh_pct"])
     ho_pct = float(m["ho_pct"])
@@ -274,6 +280,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
     rm_spd_done, rm_spd_open = m["rm_speed"]  # type: ignore[misc]
     rm_lb_done, rm_lb_open = m["rm_lang_bind"]  # type: ignore[misc]
     rm_sem_done, rm_sem_open = m["rm_semantic"]  # type: ignore[misc]
+    rm_fv_done, rm_fv_open = m["rm_formal"]  # type: ignore[misc]
 
     ki_rec_done, ki_rec_open = m["ki_recovery"]  # type: ignore[misc]
     ki_perf_done, ki_perf_open = m["ki_perf"]  # type: ignore[misc]
@@ -380,6 +387,14 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
             rm_sem_done / max(1, rm_sem_done + rm_sem_open),
             theme.purple,
             "0.65s",
+            True,
+        ),
+        (
+            "Formal Verification",
+            f"TLA+ & Lean · {rm_fv_done}/{rm_fv_done + rm_fv_open} done",
+            rm_fv_done / max(1, rm_fv_done + rm_fv_open),
+            theme.rose,
+            "0.75s",
             True,
         ),
     ]
@@ -521,7 +536,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
     @media (prefers-reduced-motion: reduce) {
       .dot-core, .dot-pulse, .odo-track, .fade-late, .bar-tip, .sheen,
       .ring-card1, .ring-card2, .ring-card3,
-      .barL-0, .barL-1, .barL-2, .barL-3, .barL-4, .barR-0, .barR-1, .barR-2 {
+      .barL-0, .barL-1, .barL-2, .barL-3, .barL-4, .barL-5, .barR-0, .barR-1, .barR-2 {
         animation: none !important;
       }
       .odo-track { transform: translateY(-136px); }
@@ -613,7 +628,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
         )
 
     # Bottom Left Panel: Active Roadmap Tracks
-    lx, ly, lw, lh = 24, 182, 444, 194
+    lx, ly, lw, lh = 24, 182, 444, 224
     lines.append(
         f'  <rect x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="10" fill="{theme.card}" stroke="{theme.border}" />'
     )
@@ -621,7 +636,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
         f'  <text x="{lx + 18}" y="{ly + 26}" fill="{theme.text}" font-size="12" font-weight="700" letter-spacing="0.6">ACTIVE ROADMAP TRACKS</text>'
     )
     lines.append(
-        f'  <text class="mono" x="{lx + lw - 18}" y="{ly + 26}" text-anchor="end" fill="{theme.muted}" font-size="11">5 track groups</text>'
+        f'  <text class="mono" x="{lx + lw - 18}" y="{ly + 26}" text-anchor="end" fill="{theme.muted}" font-size="11">6 track groups</text>'
     )
 
     bar_x = lx + 18
@@ -651,7 +666,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
             )
 
     # Bottom Right Panel: Known Issues Tracker
-    rx, ry, rw, rh = 484, 182, 392, 194
+    rx, ry, rw, rh = 484, 182, 392, 224
     lines.append(
         f'  <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="10" fill="{theme.card}" stroke="{theme.border}" />'
     )
@@ -665,7 +680,7 @@ def render_svg(theme: Theme, m: dict[str, object]) -> str:
     ib_x = rx + 18
     ib_w = rw - 36
     for idx, (label, meta, frac, col, _delay, open_ended) in enumerate(issue_rows):
-        row_y = ry + 56 + idx * 38
+        row_y = ry + 62 + idx * 44
         fill_w = max(10.0, ib_w * min(1.0, frac))
         lines.append(
             f'  <text x="{ib_x}" y="{row_y}" fill="{theme.text}" font-size="12" font-weight="600">{html.escape(label)}</text>'
