@@ -1,0 +1,11 @@
+TSDUMP/2
+0	chunk	0	20	0	0	1	0	-	n	-	-	-	-	1
+0.0	assignment_statement	0	19	0	0	0	19	-	n	-	-	-	-	3
+0.0.0	variable_list	0	1	0	0	0	1	-	n	-	-	-	-	1
+0.0.0.0	identifier	0	1	0	0	0	1	name	n	-	-	-	-	0
+0.0.1	=	2	3	0	2	0	3	operator	a	-	-	-	-	0
+0.0.2	expression_list	4	19	0	4	0	19	-	n	-	-	-	-	1
+0.0.2.0	string	4	19	0	4	0	19	value	n	-	-	-	-	3
+0.0.2.0.0	[[	4	9	0	4	0	9	start	a	-	-	-	-	0
+0.0.2.0.1	string_content	9	14	0	9	0	14	content	n	-	-	-	-	0
+0.0.2.0.2	]]	14	19	0	14	0	19	end	a	-	-	-	-	0

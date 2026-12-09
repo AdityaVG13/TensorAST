@@ -1,0 +1,8 @@
+commands:
+- open
+- save
+- close
+settings:
+  keys:
+  - ctrl-s
+  - ctrl-o

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "selection": "first",
+  "tab": 8,
+  "layout_comment": "#",
+  "layout_continuation": "\\",
+  "quotes": {
+    "prefixes": ["", "r", "u", "b", "f", "t", "br", "rb", "fr", "rf", "tr", "rt"],
+    "raw": "r",
+    "interpolate": "ft",
+    "quotes": "\"'`",
+    "triple": "\"'",
+    "escape": "\\",
+    "braces": "{}",
+    "bytes": "b",
+    "bytes_plain": "NuU"
+  },
+  "tokens": [
+    {"external": "_indent", "primitive": "layout", "action": "indent", "recovery": true},
+    {"external": "_dedent", "primitive": "layout", "action": "dedent", "recovery": true},
+    {"external": "_dedent", "primitive": "layout", "action": "dedent", "context": {"unconditional": true}, "skip": "space", "peek": true, "guard": {"not_valid": ["_newline", ")", "]", "}", "string_start"]}},
+    {"external": "_dedent", "primitive": "layout", "action": "dedent", "context": {"unconditional": true}, "skip": "space", "peek": true, "guard": {"not_valid": ["_newline", ")", "]", "}"], "if_valid": ["string_start"], "not_followed_by": ["\"", "'"]}},
+    {"external": "_newline", "primitive": "layout", "action": "newline"},
+    {"external": "string_start", "primitive": "quoted", "phase": "open", "skip": "joined", "recovery": true},
+    {"external": "_string_content", "primitive": "quoted", "phase": "content"},
+    {"external": "escape_interpolation", "primitive": "quoted", "phase": "escape"},
+    {"external": "string_end", "primitive": "quoted", "phase": "close"},
+    {"external": "comment", "primitive": "never"},
+    {"external": "]", "primitive": "never"},
+    {"external": ")", "primitive": "never"},
+    {"external": "}", "primitive": "never"},
+    {"external": "except", "primitive": "never"}
+  ]
+}

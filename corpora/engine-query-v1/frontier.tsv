@@ -1,0 +1,61 @@
+# Complete native finite-pool observations exercised by the existing query tests.
+# name	language	oracle pin	cursor settings	escaped source	escaped query
+# Flat single-pattern limits pass; broader pool rows remain failure-first obligations until qualified.
+json-pool-sibling-owners	json	old	limit,2	{"a":[1,2],"b":[3]}	(number) @n\n(array (number) @n) @a
+json-pool-nested-owners	json	old	limit,2	[[1,2,3],[2,3,4]]	(array) @a\n(array (_) @c) @a
+# Optional and repeated assignments must share the same live capture-list pool.
+# Nullable owners are shared without a captured ancestor and after a mandatory prefix.
+json-pool-optional-controls-uncaptured-limit1	json	old	limit,1	[1,2,3,4]	(array (number)? @a (number) @b)\n(array (number)? @x (number) @y)\n
+json-pool-optional-controls-uncaptured-limit4	json	old	limit,4	[1,2,3,4]	(array (number)? @a (number) @b)\n(array (number)? @x (number) @y)\n
+json-pool-optional-controls-prefix-limit1	json	old	limit,1	[1,2,3,true]	(array (number) @p (number)? @a (true) @tail) @root\n
+json-pool-optional-controls-prefix-limit4	json	old	limit,4	[1,2,3,true]	(array (number) @p (number)? @a (true) @tail) @root\n
+json-pool-optional-two-limit1	json	old	limit,1	[1,2,3,4]	(array (number)? @a (number) @b) @r\n(array (number)? @x (number) @y) @s\n
+json-pool-optional-two-limit2	json	old	limit,2	[1,2,3,4]	(array (number)? @a (number) @b) @r\n(array (number)? @x (number) @y) @s\n
+json-pool-optional-two-limit4	json	old	limit,4	[1,2,3,4]	(array (number)? @a (number) @b) @r\n(array (number)? @x (number) @y) @s\n
+json-pool-optional-two-unlimited	json	old	all	[1,2,3,4]	(array (number)? @a (number) @b) @r\n(array (number)? @x (number) @y) @s\n
+json-pool-repeat-suffix-two-limit1	json	old	limit,1	[1,2,3,4]	(array (number)+ @a (number) @b) @r\n(array (number)+ @x (number) @y) @s\n
+json-pool-repeat-suffix-two-limit2	json	old	limit,2	[1,2,3,4]	(array (number)+ @a (number) @b) @r\n(array (number)+ @x (number) @y) @s\n
+json-pool-repeat-suffix-two-limit4	json	old	limit,4	[1,2,3,4]	(array (number)+ @a (number) @b) @r\n(array (number)+ @x (number) @y) @s\n
+json-pool-repeat-suffix-two-unlimited	json	old	all	[1,2,3,4]	(array (number)+ @a (number) @b) @r\n(array (number)+ @x (number) @y) @s\n
+# Transparent sibling groups share one finite capture-list pool.
+json-pool-grouped-two-limit1	json	old	limit,1	[1,2,3,4]	(array ((number) @a (number) @b)) @r\n(array ((number) @x (number) @y)) @s\n
+json-pool-grouped-two-limit2	json	old	limit,2	[1,2,3,4]	(array ((number) @a (number) @b)) @r\n(array ((number) @x (number) @y)) @s\n
+json-pool-grouped-two-limit4	json	old	limit,4	[1,2,3,4]	(array ((number) @a (number) @b)) @r\n(array ((number) @x (number) @y)) @s\n
+json-pool-grouped-two-unlimited	json	old	all	[1,2,3,4]	(array ((number) @a (number) @b)) @r\n(array ((number) @x (number) @y)) @s\n
+# A future capture does not allocate an owned list before its actual frontier.
+json-pool-last-only-two-limit2	json	old	limit,2	[1,2,3,4]	(array (number) (number) @b)\n(array (number) (number) @y)\n
+json-pool-first-only-two-limit4	json	old	limit,4	[1,2,3,4]	(array (number) @a (number))\n(array (number) @x (number))\n
+# Capture-free assignments require no lists and coalesce to one empty match per pattern/root.
+json-pool-capturefree-two-limit1	json	old	limit,1	[1,2,3,4]	(array (number) (number))\n(array (number) (number))\n
+json-pool-capturefree-nested-limit1	json	old	limit,1	[[1,2],[3,4]]	(array (array (number) (number)) (array (number) (number)))\n
+json-limit-branching	json	old	limit,2	[1,2,3,4]	(array (number) @a (number) @b) @root\n
+json-limit-branching-three	json	old	limit,3	[1,2,3,4]	(array (number) @a (number) @b) @root\n
+json-pool-two-pattern-unlimited	json	old	all	[1,2,3,4]	((array (number) @a (number) @b) @root)\n((array (number) @c (number) @d) @root2)\n
+json-pool-two-pattern-limit2	json	old	limit,2	[1,2,3,4]	((array (number) @a (number) @b) @root)\n((array (number) @c (number) @d) @root2)\n
+json-pool-two-pattern-limit1	json	old	limit,1	[1,2,3,4]	((array (number) @a (number) @b) @root)\n((array (number) @c (number) @d) @root2)\n
+json-pool-nested-unlimited	json	old	all	[[1,2],[3,4]]	(array (array (number) @a (number) @b) @inner (array (number) @c (number) @d) @inner2) @root\n
+json-pool-nested-limit2	json	old	limit,2	[[1,2],[3,4]]	(array (array (number) @a (number) @b) @inner (array (number) @c (number) @d) @inner2) @root\n
+json-pool-nested-limit1	json	old	limit,1	[[1,2],[3,4]]	(array (array (number) @a (number) @b) @inner (array (number) @c (number) @d) @inner2) @root\n
+json-pool-cross-limit2	json	old	limit,2	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-cross-limit3	json	old	limit,3	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-cross-unlimited	json	old	all	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-crossleaf-limit2	json	old	limit,2	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n(number) @n\n
+json-pool-cross-capacity4	json	old	limit,4	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-cross-capacity8	json	old	limit,8	[1,2,3,4]	(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-leaf-first-limit2	json	old	limit,2	[1,2,3,4]	(number) @n\n(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-leaf-first-limit3	json	old	limit,3	[1,2,3,4]	(number) @n\n(array (number) @a (number) @b) @r\n(array (number) @x (number) @y) @s\n
+json-pool-nested-limit4	json	old	limit,4	[[1,2],[3,4]]	(array (array (number) @a (number) @b) @inner (array (number) @c (number) @d) @inner2) @root\n
+json-pool-nested-limit8	json	old	limit,8	[[1,2],[3,4]]	(array (array (number) @a (number) @b) @inner (array (number) @c (number) @d) @inner2) @root\n
+# Uncaptured roots still share live-list capacity across patterns and nested assignments.
+json-pool-uncaptured-two-limit2	json	old	limit,2	[1,2,3,4]	(array (number) @a (number) @b)\n(array (number) @x (number) @y)\n
+json-pool-uncaptured-two-limit4	json	old	limit,4	[1,2,3,4]	(array (number) @a (number) @b)\n(array (number) @x (number) @y)\n
+json-pool-uncaptured-nested-limit2	json	old	limit,2	[[1,2],[3,4]]	(array (array (number) @a (number) @b) (array (number) @c (number) @d))\n
+json-pool-uncaptured-nested-limit4	json	old	limit,4	[[1,2],[3,4]]	(array (array (number) @a (number) @b) (array (number) @c (number) @d))\n
+# Capture streams can expose an unfinished multi-arm group after a completed arm.
+error-stream-group-complete	json	old	all	{"a":1}	(pair ((string) (number)) @c)
+error-stream-alt-group-one-arm	json	old	all	{"a":1}	(pair [((string) (number))] @c)
+error-stream-array-alts-complete	json	old	all	[1,"s"]	(array [((number) (string)) ((string) (number))] @c)
+error-stream-array-alts-incomplete	json	old	all	[1]	(array [((number) (string)) ((string) (number))] @c)
+# Nullable choices converge at suffix entry, not their final completion node.
+json-pool-optional-shared-tail-unlimited	json	old	all	[1,2,3,true]	(array (number)? @a (number) @b (true) @c) @r\n
+json-pool-optional-two-tail-unlimited	json	old	all	[1,2,3,4]	(array (number)? @a (number) @b (number) @c) @r\n

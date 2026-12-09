@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "selection": "longest",
+  "heredocs": [
+    {"prefixes": [""], "quotes": "", "indent": "space", "end_eof": false, "name_class": "[a-zA-Z0-9_-]", "empty_name": true}
+  ],
+  "tokens": [
+    {"external": "heredoc_identifier", "primitive": "heredoc", "phase": "close", "group": 0},
+    {"external": "_template_literal_chunk", "primitive": "pattern", "pattern": "(?:[^ \\t\\r\\n\"$%\\\\]|[$%][^ \\t\\r\\n\"{]|[$%]{2}|\\\\[\\s\\S])+", "peek": true},
+    {"external": "_template_literal_chunk", "primitive": "pattern", "pattern": "(?:[^ \\t\\r\\n$%\\\\]|[$%][^ \\t\\r\\n{]|[$%]{2}|\\\\[\\s\\S])+", "peek": true, "guard": {"not_valid": ["quoted_template_end"]}},
+    {"external": "_template_literal_chunk", "primitive": "literal", "text": "$"},
+    {"external": "_template_literal_chunk", "primitive": "literal", "text": "%"},
+    {"external": "quoted_template_start", "primitive": "literal", "text": "\"", "skip": "space", "recovery": true},
+    {"external": "_template_literal_chunk", "primitive": "pattern", "pattern": "[^ \t\r\n]", "skip": "space", "recovery": true, "context": {"pending_heredoc": true}, "guard": {"if_valid": ["quoted_template_start"]}},
+    {"external": "quoted_template_end", "primitive": "literal", "text": "\""},
+    {"external": "heredoc_identifier", "primitive": "heredoc", "phase": "open", "group": 0, "skip": "space", "recovery": true, "context": {"pending_heredoc": false}},
+    {"external": "template_interpolation_start", "primitive": "literal", "text": "${"},
+    {"external": "template_interpolation_end", "primitive": "literal", "text": "}"},
+    {"external": "template_directive_start", "primitive": "literal", "text": "%{"},
+    {"external": "template_directive_end", "primitive": "literal", "text": "}"}
+  ]
+}

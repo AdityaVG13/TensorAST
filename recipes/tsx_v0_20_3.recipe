@@ -1,0 +1,8 @@
+name tsx_v0_20_3
+abi 14
+source crate tree-sitter-typescript 0.20.3 a75049f0aafabb2aac205d7bb24da162b53dcd0cfb326785f25a2f32efa8071a
+source npm tree-sitter-typescript 0.20.3 15d02d3df1c7dbbd7244359bec643e352f16d867a73ad16c51443f337bdb9624
+source git tree-sitter/tree-sitter-typescript v0.20.3
+file grammar tsx/src/grammar.json f8465bb3a1ab48ed5420cf3fe44539fa23fa85900ace7e1865ae323f90f2806c
+file scanner @scanner.json 8e34137b630bd47de4cfb2e4542bf600a7c1d18e1d2ec0a76d20f142e1a78b22
+file license LICENSE c873307dab492c1ea6e6d26bf43d0ef9aaac09447d25ff017b20e590f9c6ebe2

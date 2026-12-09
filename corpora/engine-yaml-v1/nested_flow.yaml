@@ -1,0 +1,1 @@
+{project: editor, targets: [debug, release], settings: {retries: 3, paths: [src, tests]}}

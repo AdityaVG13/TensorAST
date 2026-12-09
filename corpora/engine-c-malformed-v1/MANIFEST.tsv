@@ -1,0 +1,7 @@
+stem	origin	sha256
+missing_brace	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	1fa56ab0efbf7158e7910a4c182d57e6d52a3efe399e9b3cb998c73a48886c64
+missing_paren	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	54caa0eccf43161d4e207f474679e209cf26b577b827161386ae78d8eb6e37bd
+stray_token	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	d80dea961ff615df015dd995ccf7e30b91f3c5667d1a820182655fb64bea3a9f
+unterminated_string	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	6c638869e3f8fca63c988665a3f090b6d0b22649289f670dbe65591a5e73f3db
+half_initializer	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	c00bcf5e70590efa31ecf89f48a5a90dcde752ebb9a7651039edf8de45e790ef
+half_statement	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; malformed	3960c102b24cf547daf9c41577225ee2e327262dd0cba7d441fc289c31e61a08

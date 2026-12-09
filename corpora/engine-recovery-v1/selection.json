@@ -1,0 +1,1434 @@
+{
+  "oracle": "tree-sitter CLI 0.25.10 / ta-oracle-new; scratch ta-w3c-{hidden,list,dynamic,prefix-c3b,lex}; generated ABI 14",
+  "families": [
+    {
+      "grammar": {
+        "name": "decision_nested_room_probe",
+        "rules": {
+          "source": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "head_0"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "tail_0"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "head_1"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "tail_1"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "head_2"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "tail_2"
+                  }
+                ]
+              }
+            ]
+          },
+          "head_0": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "head_1": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "head_2": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "tail_0": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_0_0"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "0"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_0_1"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "1"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_0_2"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "2"
+                  }
+                ]
+              }
+            ]
+          },
+          "tail_1": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_1_0"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "3"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_1_1"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "4"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_1_2"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "5"
+                  }
+                ]
+              }
+            ]
+          },
+          "tail_2": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_2_0"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "6"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_2_1"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "7"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "unit_2_2"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "w"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "8"
+                  }
+                ]
+              }
+            ]
+          },
+          "unit_0_0": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_0_1": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_0_2": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_1_0": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_1_1": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_1_2": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_2_0": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_2_1": {
+            "type": "STRING",
+            "value": "q"
+          },
+          "unit_2_2": {
+            "type": "STRING",
+            "value": "q"
+          }
+        },
+        "extras": [
+          {
+            "type": "PATTERN",
+            "value": "\\s"
+          }
+        ],
+        "conflicts": [
+          [
+            "head_0",
+            "head_1",
+            "head_2"
+          ],
+          [
+            "unit_0_0",
+            "unit_0_1",
+            "unit_0_2"
+          ],
+          [
+            "unit_1_0",
+            "unit_1_1",
+            "unit_1_2"
+          ],
+          [
+            "unit_2_0",
+            "unit_2_1",
+            "unit_2_2"
+          ]
+        ]
+      },
+      "probes": [
+        {
+          "id": "omitted_marker",
+          "input": "x q w\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t2",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_2\t2\t5\t0\t2\t0\t5\t-\tn\t-\t-\t-\t+\t3",
+            "0.1.0\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t8\t5\t5\t0\t5\t0\t5\t-\ta\t-\t+\t-\t+\t0"
+          ]
+        },
+        {
+          "id": "discarded_after_raw_gap",
+          "input": "x q w ? 0\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t10\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t5",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tERROR\t6\t7\t0\t6\t0\t7\t-\tn\t-\t-\t+\t-\t0",
+            "0.4\t0\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "retained_after_raw_gap",
+          "input": "x q w ? 8\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t10\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t2",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_2\t2\t9\t0\t2\t0\t9\t-\tn\t-\t-\t-\t+\t4",
+            "0.1.0\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\tERROR\t6\t7\t0\t6\t0\t7\t-\tn\t+\t-\t+\t+\t1",
+            "0.1.2.0\tERROR\t6\t7\t0\t6\t0\t7\t-\tn\t-\t-\t+\t-\t0",
+            "0.1.3\t8\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "discarded_after_recognized_gap",
+          "input": "x q w 1 0\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t10\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t5",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\t1\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.4\t0\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_0",
+          "input": "x q w 0\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_0\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_0\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_0_0\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t0\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_1",
+          "input": "x q w 1\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\t1\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_2",
+          "input": "x q w 2\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_0\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_0\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_0_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t2\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_3",
+          "input": "x q w 3\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\t3\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_4",
+          "input": "x q w 4\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\t4\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_5",
+          "input": "x q w 5\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_1\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_1\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_1_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t5\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_6",
+          "input": "x q w 6\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_2_0\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t6\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_7",
+          "input": "x q w 7\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_2_1\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t7\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "nested_marker_8",
+          "input": "x q w 8\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2\t8\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "grammar": {
+        "name": "decision_room_probe",
+        "rules": {
+          "source": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_0"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "0"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_1"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "1"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_2"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "2"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_3"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "3"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_4"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "4"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_5"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "5"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_6"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "6"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "branch_7"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "y"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "7"
+                  }
+                ]
+              }
+            ]
+          },
+          "branch_0": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_1": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_2": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_3": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_4": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_5": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_6": {
+            "type": "STRING",
+            "value": "x"
+          },
+          "branch_7": {
+            "type": "STRING",
+            "value": "x"
+          }
+        },
+        "extras": [
+          {
+            "type": "PATTERN",
+            "value": "\\s"
+          }
+        ],
+        "conflicts": [
+          [
+            "branch_0",
+            "branch_1",
+            "branch_2",
+            "branch_3",
+            "branch_4",
+            "branch_5",
+            "branch_6",
+            "branch_7"
+          ]
+        ]
+      },
+      "probes": [
+        {
+          "id": "marker_0",
+          "input": "x y 0\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_0\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t0\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_1",
+          "input": "x y 1\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_1\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t1\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_2",
+          "input": "x y 2\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t2\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_3",
+          "input": "x y 3\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_3\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t3\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_4",
+          "input": "x y 4\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_4\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t4\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_5",
+          "input": "x y 5\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3",
+            "0.0\tbranch_7\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t5\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_6",
+          "input": "x y 6\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3",
+            "0.0\tbranch_7\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t6\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "marker_7",
+          "input": "x y 7\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t6\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\tbranch_7\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.0\tx\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\t7\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "grammar": {
+        "name": "eof_owned_forest_implicit_probe",
+        "rules": {
+          "source": {
+            "type": "REPEAT",
+            "content": {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "a"
+                },
+                {
+                  "type": "REPEAT1",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_item"
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": "z"
+                },
+                {
+                  "type": "STRING",
+                  "value": "w"
+                }
+              ]
+            }
+          },
+          "_item": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "id"
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ";"
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              }
+            ]
+          },
+          "id": {
+            "type": "PATTERN",
+            "value": "[xy]"
+          }
+        },
+        "extras": [
+          {
+            "type": "PATTERN",
+            "value": "\\s"
+          }
+        ],
+        "conflicts": [],
+        "externals": [],
+        "inline": [],
+        "supertypes": []
+      },
+      "probes": [
+        {
+          "id": "damaged_empty_eof_completion",
+          "input": "a x; ? y\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t9\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t5",
+            "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tid\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t;\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t+\t-\t+\t+\t1",
+            "0.3.0\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t+\t-\t0",
+            "0.4\tid\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "clean_empty_eof_completion",
+          "input": "a x; y\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t7\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t1",
+            "0.0\tERROR\t0\t6\t0\t0\t0\t6\t-\tn\t+\t-\t+\t+\t4",
+            "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.1\tid\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.2\t;\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.3\tid\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "damaged_explicit_eof_ending",
+          "input": "a x; ? y;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t10\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t1",
+            "0.0\tERROR\t0\t9\t0\t0\t0\t9\t-\tn\t+\t-\t+\t+\t6",
+            "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.1\tid\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.2\t;\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.3\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t+\t-\t+\t+\t1",
+            "0.0.3.0\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t+\t-\t0",
+            "0.0.4\tid\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.5\t;\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "clean_explicit_eof_ending",
+          "input": "a x; y;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t1",
+            "0.0\tERROR\t0\t7\t0\t0\t0\t7\t-\tn\t+\t-\t+\t+\t5",
+            "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.1\tid\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.2\t;\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.3\tid\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.4\t;\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "valid_empty_ending",
+          "input": "a x; y z w\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tsource\t0\t11\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t6",
+            "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tid\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t;\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tid\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0",
+            "0.4\tz\t7\t8\t0\t7\t0\t8\t-\ta\t-\t-\t-\t-\t0",
+            "0.5\tw\t9\t10\t0\t9\t0\t10\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "grammar": {
+        "name": "w3c_hidden",
+        "rules": {
+          "root": {"type":"REPEAT","content":{"type":"SYMBOL","name":"pair"}},
+          "pair": {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"_word"},{"type":"STRING","value":")"}]},
+          "_word": {"type":"CHOICE","members":[{"type":"PATTERN","value":"[a-z]+"},{"type":"PATTERN","value":"[0-9]+"}]}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"}]
+      },
+      "probes": [{
+        "id": "invisible_regex_is_not_insertable",
+        "input": "()",
+        "dump": [
+          "TSDUMP/2",
+          "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t1",
+          "0.0\tERROR\t0\t2\t0\t0\t0\t2\t-\tn\t+\t-\t+\t+\t2",
+          "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.1\t)\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0"
+        ]
+      }]
+    },
+    {
+      "grammar": {
+        "name": "w3c_list",
+        "rules": {
+          "root": {"type":"SEQ","members":[{"type":"STRING","value":"["},{"type":"SYMBOL","name":"number"},{"type":"REPEAT","content":{"type":"SEQ","members":[{"type":"STRING","value":","},{"type":"SYMBOL","name":"number"}]}},{"type":"STRING","value":"]"}]},
+          "number": {"type":"PATTERN","value":"[0-9]+"}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"}]
+      },
+      "probes": [
+        {
+          "id": "direct_resume_deletes_first_comma",
+          "input": "[1,]",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t4",
+            "0.0\t[\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tnumber\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\tERROR\t2\t3\t0\t2\t0\t3\t-\tn\t+\t-\t+\t+\t1",
+            "0.2.0\t,\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\t]\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "reduction_is_not_a_direct_resume",
+          "input": "[1,2,]",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t+\t7",
+            "0.0\t[\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tnumber\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t,\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tnumber\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+            "0.4\t,\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+            "0.5\tnumber\t5\t5\t0\t5\t0\t5\t-\tn\t-\t+\t-\t+\t0",
+            "0.6\t]\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "grammar": {
+        "name": "w3c_dynamic",
+        "rules": {
+          "root": {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"item"},{"type":"STRING","value":")"}]},
+          "item": {"type":"CHOICE","members":[{"type":"PREC_DYNAMIC","value":1,"content":{"type":"SYMBOL","name":"x"}},{"type":"PREC_DYNAMIC","value":2,"content":{"type":"SYMBOL","name":"y"}}]},
+          "x": {"type":"STRING","value":"x"},
+          "y": {"type":"STRING","value":"y"}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"}]
+      },
+      "probes": [{
+        "id": "first_viable_missing_precedes_dynamic_rank",
+        "input": "()",
+        "dump": [
+          "TSDUMP/2",
+          "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t3",
+          "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+          "0.1\titem\t1\t1\t0\t1\t0\t1\t-\tn\t-\t-\t-\t+\t1",
+          "0.1.0\tx\t1\t1\t0\t1\t0\t1\t-\tn\t-\t+\t-\t+\t0",
+          "0.2\t)\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0"
+        ]
+      }]
+    },
+    {
+      "grammar": {
+        "name": "w3c_prefix",
+        "rules": {
+          "root": {"type":"SEQ","members":[{"type":"SYMBOL","name":"atom"},{"type":"STRING","value":"!"}]},
+            "atom": {"type":"STRING","value":"x"}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"}]
+      },
+      "probes": [{
+        "id": "no_insertion_without_shifted_prefix",
+        "input": "!",
+        "dump": [
+          "TSDUMP/2",
+          "0\tERROR\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t+\t+\t1",
+          "0.0\t!\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0"
+        ]
+      }]
+    },
+    {
+      "grammar": {
+        "name": "w3c_lex",
+        "rules": {
+          "root": {"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"},{"type":"STRING","value":"c"}]},{"type":"SEQ","members":[{"type":"STRING","value":"["},{"type":"SYMBOL","name":"_chunk"},{"type":"STRING","value":"]"}]}]},
+          "_chunk": {"type":"CHOICE","members":[{"type":"PATTERN","value":"[^\\]]+"},{"type":"STRING","value":"x"}]}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"}]
+      },
+      "probes": [{
+        "id": "error_lexer_excludes_hidden_regex",
+        "input": "a?bc",
+        "dump": [
+          "TSDUMP/2",
+          "0\troot\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t4",
+          "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+          "0.1\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t+\t-\t+\t+\t1",
+          "0.1.0\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t+\t-\t0",
+          "0.2\tb\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+          "0.3\tc\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+        ]
+      }]
+    },
+    {
+      "oracle": "ta-oracle-new 0.27.1; CLI 0.25.10 generated ABI 14; eof_prefix_progress_probe",
+      "grammar": {
+        "name": "eof_prefix_progress_probe",
+        "rules": {
+          "root": {
+            "type": "CHOICE",
+            "members": [
+              {"type": "REPEAT1", "content": {"type": "STRING", "value": ";;"}},
+              {"type": "REPEAT1", "content": {"type": "SYMBOL", "name": "declaration"}}
+            ]
+          },
+          "declaration": {
+            "type": "SEQ",
+            "members": [
+              {"type": "STRING", "value": "box"},
+              {"type": "SYMBOL", "name": "name"},
+              {
+                "type": "CHOICE",
+                "members": [
+                  {"type": "BLANK"},
+                  {
+                    "type": "SEQ",
+                    "members": [
+                      {"type": "STRING", "value": "="},
+                      {"type": "STRING", "value": "open"},
+                      {
+                        "type": "SEQ",
+                        "members": [
+                          {"type": "REPEAT1", "content": {"type": "SYMBOL", "name": "_item"}},
+                          {
+                            "type": "CHOICE",
+                            "members": [
+                              {"type": "BLANK"},
+                              {"type": "REPEAT1", "content": {"type": "STRING", "value": ";;"}}
+                            ]
+                          }
+                        ]
+                      },
+                      {"type": "STRING", "value": "close"}
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "_item": {"type": "SYMBOL", "name": "entry"},
+          "entry": {
+            "type": "SEQ",
+            "members": [
+              {"type": "STRING", "value": "val"},
+              {"type": "SYMBOL", "name": "name"},
+              {"type": "STRING", "value": ":"},
+              {"type": "SYMBOL", "name": "_typed"}
+            ]
+          },
+          "_typed": {"type": "SYMBOL", "name": "_type"},
+          "_type": {"type": "SYMBOL", "name": "_simple_type"},
+          "_simple_type": {"type": "SYMBOL", "name": "type_name"},
+          "type_name": {
+            "type": "CHOICE",
+            "members": [
+              {"type": "SYMBOL", "name": "name"},
+              {
+                "type": "SEQ",
+                "members": [
+                  {"type": "SYMBOL", "name": "type_name"},
+                  {"type": "STRING", "value": "."},
+                  {"type": "SYMBOL", "name": "name"}
+                ]
+              }
+            ]
+          },
+          "name": {"type": "PATTERN", "value": "[a-z]+"}
+        },
+        "word": "name",
+        "extras": [{"type": "PATTERN", "value": "\\s"}]
+      },
+      "probes": [{
+        "id": "recursive_separator_must_reach_a_reducing_owner",
+        "input": "box a = open val x : int\n",
+        "dump": [
+          "TSDUMP/2",
+          "0\troot\t0\t25\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t1",
+          "0.0\tdeclaration\t0\t24\t0\t0\t0\t24\t-\tn\t-\t-\t-\t+\t6",
+          "0.0.0\tbox\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.1\tname\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+          "0.0.2\t=\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.3\topen\t8\t12\t0\t8\t0\t12\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.4\tentry\t13\t24\t0\t13\t0\t24\t-\tn\t-\t-\t-\t-\t4",
+          "0.0.4.0\tval\t13\t16\t0\t13\t0\t16\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.4.1\tname\t17\t18\t0\t17\t0\t18\t-\tn\t-\t-\t-\t-\t0",
+          "0.0.4.2\t:\t19\t20\t0\t19\t0\t20\t-\ta\t-\t-\t-\t-\t0",
+          "0.0.4.3\ttype_name\t21\t24\t0\t21\t0\t24\t-\tn\t-\t-\t-\t-\t1",
+          "0.0.4.3.0\tname\t21\t24\t0\t21\t0\t24\t-\tn\t-\t-\t-\t-\t0",
+          "0.0.5\tclose\t24\t24\t0\t24\t0\t24\t-\ta\t-\t+\t-\t+\t0"
+        ]
+      }]
+    },
+    {
+      "oracle": "CLI 0.25.10 ABI 14; ta-oracle-new 0.27.1 and ta-oracle-old agree",
+      "grammar": {
+        "name": "unfinished_operator_owner_probe",
+        "rules": {
+          "root": {"type":"CHOICE","members":[
+            {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"expression"},{"type":"STRING","value":")"}]},
+            {"type":"SEQ","members":[{"type":"STRING","value":"T"},{"type":"SYMBOL","name":"value"},{"type":"STRING","value":"*"},{"type":"SYMBOL","name":"value"}]}
+          ]},
+          "expression": {"type":"CHOICE","members":[
+            {"type":"SYMBOL","name":"value"},
+            {"type":"PREC_LEFT","value":1,"content":{"type":"SEQ","members":[{"type":"SYMBOL","name":"expression"},{"type":"SYMBOL","name":"operator"},{"type":"SYMBOL","name":"expression"}]}}
+          ]},
+          "operator": {"type":"CHOICE","members":[
+            {"type":"STRING","value":"mod"},
+            {"type":"TOKEN","content":{"type":"SEQ","members":[{"type":"PATTERN","value":"[*/]"},{"type":"REPEAT","content":{"type":"PATTERN","value":"[*/]"}}]}}
+          ]},
+          "value": {"type":"SEQ","members":[{"type":"STRING","value":"v"},{"type":"SYMBOL","name":"name"}]},
+          "name": {"type":"PATTERN","value":"[a-z]+"},
+          "comment": {"type":"SEQ","members":[{"type":"STRING","value":"/*"},{"type":"PATTERN","value":"[A-Z]+"},{"type":"STRING","value":"*/"}]}
+        },
+        "word": "name",
+        "extras": [{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+      },
+      "probes": [
+        {
+          "id": "shadowed_hidden_operator_retains_its_lexical_past",
+          "input": "(v a * )\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t9\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t4",
+            "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\texpression\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tvalue\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t2",
+            "0.1.0.0\tv\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.0.1\tname\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t+\t-\t+\t+\t0",
+            "0.3\t)\t7\t8\t0\t7\t0\t8\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "unshadowed_hidden_operator_has_the_same_error_extent",
+          "input": "(v a / )\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t9\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t4",
+            "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\texpression\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tvalue\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t2",
+            "0.1.0.0\tv\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.0.1\tname\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\tERROR\t5\t6\t0\t5\t0\t6\t-\tn\t+\t-\t+\t+\t0",
+            "0.3\t)\t7\t8\t0\t7\t0\t8\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "a_completed_operator_is_still_public",
+          "input": "(v a * v b)\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t12\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t3",
+            "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\texpression\t1\t10\t0\t1\t0\t10\t-\tn\t-\t-\t-\t-\t3",
+            "0.1.0\texpression\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tvalue\t1\t4\t0\t1\t0\t4\t-\tn\t-\t-\t-\t-\t2",
+            "0.1.0.0.0\tv\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.0.0.1\tname\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+            "0.1.1\toperator\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0",
+            "0.1.2\texpression\t7\t10\t0\t7\t0\t10\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.2.0\tvalue\t7\t10\t0\t7\t0\t10\t-\tn\t-\t-\t-\t-\t2",
+            "0.1.2.0.0\tv\t7\t8\t0\t7\t0\t8\t-\ta\t-\t-\t-\t-\t0",
+            "0.1.2.0.1\tname\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t)\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "oracle": "ta-oracle-new 0.27.1, CLI 0.25.10 generation, ABI 14",
+      "grammar": {
+        "name": "insertion_owner_probe",
+        "rules": {
+          "root": {"type":"CHOICE","members":[
+            {"type":"SEQ","members":[{"type":"SYMBOL","name":"assignment"},{"type":"SYMBOL","name":"separator"},{"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}]},
+            {"type":"SEQ","members":[{"type":"STRING","value":"let"},{"type":"SYMBOL","name":"word"},{"type":"STRING","value":"="},{"type":"SYMBOL","name":"member"},{"type":"STRING","value":";"}]}
+          ]},
+          "assignment": {"type":"SEQ","members":[{"type":"STRING","value":"let"},{"type":"SYMBOL","name":"word"},{"type":"STRING","value":"="},{"type":"SYMBOL","name":"_plain"}]},
+          "separator": {"type":"PREC_LEFT","value":1,"content":{"type":"STRING","value":","}},
+          "member": {"type":"SEQ","members":[{"type":"SYMBOL","name":"_qualified"},{"type":"SYMBOL","name":"link"},{"type":"SYMBOL","name":"word"}]},
+          "link": {"type":"PREC_LEFT","value":99,"content":{"type":"STRING","value":"->"}},
+          "_plain": {"type":"SYMBOL","name":"quoted"},
+          "_qualified": {"type":"SYMBOL","name":"quoted"},
+          "quoted": {"type":"SEQ","members":[{"type":"STRING","value":"\""},{"type":"SYMBOL","name":"payload"},{"type":"STRING","value":"\""}]},
+          "payload": {"type":"IMMEDIATE_TOKEN","content":{"type":"PATTERN","value":"[a-z]+"}},
+          "word": {"type":"PATTERN","value":"[a-z]+"},
+          "comment": {"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"PATTERN","value":"[^\\n]+"}]}
+        },
+        "word": "word",
+        "extras": [{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+      },
+      "probes": [
+        {
+          "id": "retained_prefix_owns_insertion",
+          "input": "let x = \"v\"member;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t19\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t5",
+            "0.0\tlet\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tword\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t=\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tmember\t8\t17\t0\t8\t0\t17\t-\tn\t-\t-\t-\t+\t3",
+            "0.3.0\tquoted\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t3",
+            "0.3.0.0\t\"\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.0.1\tpayload\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+            "0.3.0.2\t\"\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.1\tlink\t11\t11\t0\t11\t0\t11\t-\tn\t-\t-\t-\t+\t1",
+            "0.3.1.0\t->\t11\t11\t0\t11\t0\t11\t-\ta\t-\t+\t-\t+\t0",
+            "0.3.2\tword\t11\t17\t0\t11\t0\t17\t-\tn\t-\t-\t-\t-\t0",
+            "0.4\t;\t17\t18\t0\t17\t0\t18\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "retained_prefix_keeps_extra_and_missing_anchor",
+          "input": "let x = \"v\" #note\nmember;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t26\t0\t0\t2\t0\t-\tn\t-\t-\t-\t+\t5",
+            "0.0\tlet\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tword\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t=\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tmember\t8\t24\t0\t8\t1\t6\t-\tn\t-\t-\t-\t+\t4",
+            "0.3.0\tquoted\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t3",
+            "0.3.0.0\t\"\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.0.1\tpayload\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+            "0.3.0.2\t\"\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.1\tcomment\t12\t17\t0\t12\t0\t17\t-\tn\t+\t-\t-\t-\t1",
+            "0.3.1.0\t#\t12\t13\t0\t12\t0\t13\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.2\tlink\t17\t17\t0\t17\t0\t17\t-\tn\t-\t-\t-\t+\t1",
+            "0.3.2.0\t->\t17\t17\t0\t17\t0\t17\t-\ta\t-\t+\t-\t+\t0",
+            "0.3.3\tword\t18\t24\t1\t0\t1\t6\t-\tn\t-\t-\t-\t-\t0",
+            "0.4\t;\t24\t25\t1\t6\t1\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "completed_assignment_keeps_separator",
+          "input": "let x = \"v\", member;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t21\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t4",
+            "0.0\tassignment\t0\t11\t0\t0\t0\t11\t-\tn\t-\t-\t-\t-\t4",
+            "0.0.0\tlet\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.1\tword\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.2\t=\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.3\tquoted\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t3",
+            "0.0.3.0\t\"\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.3.1\tpayload\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.3.2\t\"\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tseparator\t11\t12\t0\t11\t0\t12\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\t,\t11\t12\t0\t11\t0\t12\t-\ta\t-\t-\t-\t-\t0",
+            "0.2\tword\t13\t19\t0\t13\t0\t19\t-\tn\t-\t-\t-\t-\t0",
+            "0.3\t;\t19\t20\t0\t19\t0\t20\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "completed_member_keeps_link",
+          "input": "let x = \"v\"->member;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t21\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t5",
+            "0.0\tlet\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tword\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t=\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.3\tmember\t8\t19\t0\t8\t0\t19\t-\tn\t-\t-\t-\t-\t3",
+            "0.3.0\tquoted\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t3",
+            "0.3.0.0\t\"\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.0.1\tpayload\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+            "0.3.0.2\t\"\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.1\tlink\t11\t13\t0\t11\t0\t13\t-\tn\t-\t-\t-\t-\t1",
+            "0.3.1.0\t->\t11\t13\t0\t11\t0\t13\t-\ta\t-\t-\t-\t-\t0",
+            "0.3.2\tword\t13\t19\t0\t13\t0\t19\t-\tn\t-\t-\t-\t-\t0",
+            "0.4\t;\t19\t20\t0\t19\t0\t20\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    },
+    {
+      "grammar": {
+        "name": "insertion_head_probe",
+        "word": "word",
+        "rules": {
+          "root": {"type":"SEQ","members":[{"type":"SYMBOL","name":"group"},{"type":"STRING","value":";"}]},
+          "group": {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"layer9"},{"type":"STRING","value":")"}]},
+          "layer9": {"type":"SYMBOL","name":"layer8"},
+          "layer8": {"type":"SYMBOL","name":"layer7"},
+          "layer7": {"type":"SYMBOL","name":"layer6"},
+          "layer6": {"type":"SYMBOL","name":"layer5"},
+          "layer5": {"type":"SYMBOL","name":"layer4"},
+          "layer4": {"type":"SYMBOL","name":"layer3"},
+          "layer3": {"type":"SYMBOL","name":"layer2"},
+          "layer2": {"type":"SYMBOL","name":"layer1"},
+          "layer1": {"type":"SYMBOL","name":"layer0"},
+          "layer0": {"type":"SYMBOL","name":"word"},
+          "word": {"type":"PATTERN","value":"[a-z]+"},
+          "comment": {"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"SYMBOL","name":"comment_payload"}]},
+          "comment_payload": {"type":"PATTERN","value":"[^\\n]+"}
+        },
+        "extras": [{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+      },
+      "probes": [
+        {
+          "id": "bounded_prefix_cannot_nominate_missing",
+          "input": "(word;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t7\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3",
+            "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tlayer6\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tlayer5\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tlayer4\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0\tlayer3\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0\tlayer2\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0\tlayer1\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0.0\tlayer0\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0.0.0\tword\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\t;\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "bounded_completion_preserves_nonterminal_extra",
+          "input": "(word #note\n;\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\tERROR\t0\t14\t0\t0\t2\t0\t-\tn\t-\t-\t+\t+\t4",
+            "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\tlayer6\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0\tlayer5\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0\tlayer4\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0\tlayer3\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0\tlayer2\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0\tlayer1\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0.0\tlayer0\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.1.0.0.0.0.0.0.0\tword\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.2\tcomment\t6\t11\t0\t6\t0\t11\t-\tn\t+\t-\t-\t-\t2",
+            "0.2.0\t#\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+            "0.2.1\tcomment_payload\t7\t11\t0\t7\t0\t11\t-\tn\t-\t-\t-\t-\t0",
+            "0.3\t;\t12\t13\t1\t0\t1\t1\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        },
+        {
+          "id": "complete_handle_still_reduces_all_units",
+          "input": "(word);\n",
+          "dump": [
+            "TSDUMP/2",
+            "0\troot\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+            "0.0\tgroup\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t3",
+            "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+            "0.0.1\tlayer9\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0\tlayer8\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0\tlayer7\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0\tlayer6\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0\tlayer5\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0\tlayer4\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0.0\tlayer3\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0.0.0\tlayer2\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0.0.0.0\tlayer1\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0.0.0.0.0\tlayer0\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+            "0.0.1.0.0.0.0.0.0.0.0.0.0\tword\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+            "0.0.2\t)\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0",
+            "0.1\t;\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+          ]
+        }
+      ]
+    }
+  ]
+}

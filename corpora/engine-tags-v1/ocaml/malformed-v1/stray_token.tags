@@ -1,0 +1,12 @@
+TAGS/2
+T	def	function	9	17	18	17	32	13	32	2	4	2	5	4	5	-
+T	ref	call	5	27	28	25	32	13	32	2	14	2	15	14	15	-
+T	def	type	6	39	40	39	54	34	54	4	5	4	6	5	6	-
+T	def	enum_variant	7	43	44	43	44	34	54	4	9	4	10	9	10	-
+T	def	enum_variant	7	47	48	47	48	34	54	4	13	4	14	13	14	-
+T	def	enum_variant	7	53	54	53	54	34	54	4	19	4	20	19	20	-
+T	def	function	9	60	61	60	96	56	72	6	4	6	5	4	5	-
+T	ref	enum_variant	7	77	78	77	78	75	85	7	4	7	5	4	5	-
+T	ref	call	5	107	116	107	124	98	124	10	9	10	18	9	18	-
+T	ref	call	5	118	119	118	123	98	124	10	20	10	21	20	21	-
+H	true

@@ -1,0 +1,9 @@
+name java
+abi 14
+source crate tree-sitter-java 0.23.5 0aa6cbcdc8c679b214e616fd3300da67da0e492e066df01bcf5a5921a71e90d6
+source npm tree-sitter-java 0.23.5 6b6c1b62605f9d8bb80efd2ebe5951a87b182faafa3eeb67c460a667818551b6
+source git tree-sitter/tree-sitter-java v0.23.5
+file grammar src/grammar.json 47ca521cd7a888d671d9f26301e8697fa686e04912032e959d242b5f25877eb6
+file license LICENSE 52ed137b039cd9c46409bc22e89938af911c95b157feae2d040b51e6084369a7
+file query highlights queries/highlights.scm 576c0df8df0b116cd642140ddc508c01f9d3283582afd8581c1f35caf4d71386
+file query tags queries/tags.scm bcb22147b8582d92743fc973864cefb894a4c12b3957f16f3d472b2ec7cd4c49

@@ -1,0 +1,19 @@
+TSDUMP/2
+0	program	0	44	0	0	2	0	-	n	-	-	-	+	1
+0.0	binary_operator	0	44	0	0	2	0	-	n	-	-	-	+	3
+0.0.0	identifier	0	10	0	0	0	10	lhs	n	-	-	-	-	0
+0.0.1	<-	11	13	0	11	0	13	operator	a	-	-	-	-	0
+0.0.2	function_definition	14	44	0	14	2	0	rhs	n	-	-	-	+	3
+0.0.2.0	function	14	22	0	14	0	22	name	a	-	-	-	-	0
+0.0.2.1	parameters	22	29	0	22	0	29	parameters	n	-	-	-	-	3
+0.0.2.1.0	(	22	23	0	22	0	23	open	a	-	-	-	-	0
+0.0.2.1.1	parameter	23	28	0	23	0	28	parameter	n	-	-	-	-	1
+0.0.2.1.1.0	identifier	23	28	0	23	0	28	name	n	-	-	-	-	0
+0.0.2.1.2	)	28	29	0	28	0	29	close	a	-	-	-	-	0
+0.0.2.2	braced_expression	30	44	0	30	2	0	body	n	-	-	-	+	3
+0.0.2.2.0	{	30	31	0	30	0	31	open	a	-	-	-	-	0
+0.0.2.2.1	binary_operator	34	43	1	2	1	11	body	n	-	-	-	-	3
+0.0.2.2.1.0	identifier	34	39	1	2	1	7	lhs	n	-	-	-	-	0
+0.0.2.2.1.1	+	40	41	1	8	1	9	operator	a	-	-	-	-	0
+0.0.2.2.1.2	float	42	43	1	10	1	11	rhs	n	-	-	-	-	0
+0.0.2.2.2	}	44	44	2	0	2	0	close	a	-	+	-	+	0

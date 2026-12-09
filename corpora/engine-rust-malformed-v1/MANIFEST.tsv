@@ -1,0 +1,28 @@
+stem	origin	sha256
+missing_brace	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	abedfc978eedbb7bf651edd2b06757c5a688bc56878f0d24c5d32b89b3963b76
+missing_paren	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	9b2e2b40e7fa9e91d714bf90362f438f8c5c12879907d3bc9aac207e60c334f4
+stray_token	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	fca30c292907678ab5e028ffa91ba320a08b1579f654b4d98e21c213cb3bcd56
+unterminated_string	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	55786cc35fd5abab01b535b346bebfdd1ec9f4e7512764e19e99fbd7343a0c5d
+half_let	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	d535fbe3295606369704f9895c211d2783ff95e5bc1b7d3f7c5177b9f10c6e71
+half_match	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	f18972dd306112ad69ce0b8903bfe6c940acd878bdbd52207b859149133b49ea
+sweep_eof_use_list	sweep mutant rust/error_result truncate@28 (truncation of a clean parity input); tree-sitter-rust 0.24.2; ta-oracle-new; malformed	28107a779950f5834ddf17874ff158841a093183ca104a6e4c229b294324d098
+sweep_duplicate_block_opener	sweep mutant rust/async_block duplicate at byte 80; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	0acdfb6b14c7c24b3956f4ef4cd0e2ee4698d1ae880bc6b5a946e7dc1aaf814f
+sweep_truncated_method	sweep mutant rust/borrowed_view truncate at byte 126; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	bfddd33458c78d94038c15f7b74316bb919d15b4157402b3cb3a77ca61322a85
+eof_nested_operand	handwritten control with the same right operand behind an operator; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	ac9a289b047185b7c7bcb48675a68f1a3c2baba9d84336c8bfb634f99fa148e3
+sweep_open_function_tail	sweep mutant rust/loops_labels delete closing delimiter; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	a497b83d9a0693e5f13d0cc753d4d28482520da170ce74255d4e1c5855f50c03
+eof_first_operand	handwritten control with no earlier statement; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	d342e54803c39fe98b6fff8af28ead574f53dd6b89ad0bf32226b569caba43fa
+eof_completed_item	handwritten control with an independent statement completion; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	0713238286f78b219b4ab0f57f16d35d4122782b8a2bf509981484e2d9124b71
+sweep_stray_block_closer	sweep mutant rust/option_match with an inserted closer; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	3cf51c35d4197f03b41f66443cd17821a8cf244c642c3932ea316eaf1cef1712
+sweep_adjacent_closers	handwritten reduction of the stray closer with no padding between closers; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	2e3b3f60e038ba85bdb4088e485d8d257d30358e01898470bd014f2e91c01591
+eof_single_block_closer	handwritten control with the same rejected comma before the only closer; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	f4bf8abe83c193ee93a63ab99e4bafe9266b58e6f8ee257db76c6c59c798f5e7
+sweep_truncated_macro	sweep mutant rust/macro_rules truncated inside a token tree; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	dcba0765d19ee4f6db15e6ba8e297c3447ade6054e4c909937fde02ff5ffad98
+sweep_truncated_match_arm	sweep mutant rust/patterns_ranges truncated after a match arm; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	abdad46cd9f8a8240e799cc5d1a44a12050be92711c62dd9b70bc5795e32f6ee
+eof_ordinary_call	handwritten control with an ordinary call in the same enclosing context; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	5674805ad7146e5b281186497961d7e7efdb5c54ed6848a7af0608a836b636be
+eof_required_inner_terminator	handwritten control with an unfinished statement inside a block; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	b079db7089f135bb90cbb34d63b8c98178823154f790b0c8c48009ba3775709f
+eof_macro_bracket	handwritten alternate delimiter sharing the compiled macro reduction; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	ce3f1036b1338d27a6468af49b6399f707b38746274592b2081786626c076445
+eof_terminated_statement	handwritten control with a real terminator before EOF; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	6dc7c359c47933d6285fde6b8b2d9757f2ee7626c0e58d2f93d475ef715f0340
+eof_block_statement	handwritten control with a completed block expression before EOF; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	fc67c0d4e0bb3f9bef4ddd178a636b0b599b57b8b39eb1ca7baef1856d54b360
+eof_consumed_operand	handwritten control with a real operator and operand before EOF; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	c98ea92c88614ee132d0c80eecb9a139d4859964cc93b7e98ff23456a8abfaf4
+eof_unterminated_statement	handwritten control with a completed initializer before an absent terminator; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	a992777f2c05687dbb553ef6af7c05cb9f9ccdbdac03ec67189454c174c16c88
+eof_nested_terminator	handwritten control with a completed leaf in a nested unfinished body; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	a73dc8c583fe1a9fabd5d9ee0dc1da8fd215d487970cb9433aceb8006686cea2
+eof_infix_initializer	handwritten control with an infix initializer before an absent terminator; tree-sitter-rust 0.24.2; ta-oracle-new; malformed	1704c28174ede8168d974c2d4a611c31e628c1a6a5c620262c9a4c5aad2fef34

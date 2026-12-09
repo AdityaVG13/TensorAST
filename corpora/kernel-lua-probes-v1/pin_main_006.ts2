@@ -1,0 +1,12 @@
+TSDUMP/2
+0	chunk	0	23	0	0	1	0	-	n	-	-	-	-	1
+0.0	if_statement	0	22	0	0	0	22	-	n	-	-	-	-	5
+0.0.0	if	0	2	0	0	0	2	-	a	-	-	-	-	0
+0.0.1	identifier	3	4	0	3	0	4	condition	n	-	-	-	-	0
+0.0.2	then	5	9	0	5	0	9	-	a	-	-	-	-	0
+0.0.3	block	10	18	0	10	0	18	consequence	n	-	-	-	-	1
+0.0.3.0	return_statement	10	18	0	10	0	18	-	n	-	-	-	-	2
+0.0.3.0.0	return	10	16	0	10	0	16	-	a	-	-	-	-	0
+0.0.3.0.1	expression_list	17	18	0	17	0	18	-	n	-	-	-	-	1
+0.0.3.0.1.0	identifier	17	18	0	17	0	18	-	n	-	-	-	-	0
+0.0.4	end	19	22	0	19	0	22	-	a	-	-	-	-	0

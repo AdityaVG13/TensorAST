@@ -1,0 +1,8 @@
+{
+  "service": "catalog",
+  "port": 8080,
+  "enabled": true,
+  "tags": ["search", "public"],
+  "limits": {"retries": 3, "timeout": 0.25},
+  "fallback": null
+}

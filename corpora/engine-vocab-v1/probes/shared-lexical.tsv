@@ -1,0 +1,10 @@
+TA-VOCAB/1
+C	7	0
+S	0	end	0	0	0
+S	1	x	0	1	0
+S	2	_unused	0	0	0
+S	3	root	1	1	0
+S	4	foo	1	1	0
+S	5	bar	1	1	0
+S	6	hidden	1	1	0
+E	65535	ERROR	1	1	0

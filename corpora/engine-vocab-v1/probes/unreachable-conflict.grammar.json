@@ -1,0 +1,27 @@
+{
+  "name": "unused_conflict",
+  "conflicts": [
+    [
+      "unused"
+    ]
+  ],
+  "rules": {
+    "source_file": {
+      "type": "STRING",
+      "value": "a"
+    },
+    "unused": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "b"
+        },
+        {
+          "type": "STRING",
+          "value": "c"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,257 @@
+TA-VOCAB/1
+C	219	35
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	source_file_token1	0	0	0
+S	3	;	0	1	0
+S	4		0	1	0
+S	5	package	0	1	0
+S	6	import	0	1	0
+S	7	.	0	1	0
+S	8	blank_identifier	1	1	0
+S	9	(	0	1	0
+S	10	)	0	1	0
+S	11	const	0	1	0
+S	12	,	0	1	0
+S	13	=	0	1	0
+S	14	var	0	1	0
+S	15	func	0	1	0
+S	16	[	0	1	0
+S	17	]	0	1	0
+S	18	...	0	1	0
+S	19	type	0	1	0
+S	20	*	0	1	0
+S	21	struct	0	1	0
+S	22	~	0	1	0
+S	23	{	0	1	0
+S	24	}	0	1	0
+S	25	interface	0	1	0
+S	26	|	0	1	0
+S	27	map	0	1	0
+S	28	chan	0	1	0
+S	29	<-	0	1	0
+S	30	:=	0	1	0
+S	31	++	0	1	0
+S	32	--	0	1	0
+S	33	*=	0	1	0
+S	34	/=	0	1	0
+S	35	%=	0	1	0
+S	36	<<=	0	1	0
+S	37	>>=	0	1	0
+S	38	&=	0	1	0
+S	39	&^=	0	1	0
+S	40	+=	0	1	0
+S	41	-=	0	1	0
+S	42	|=	0	1	0
+S	43	^=	0	1	0
+S	44	:	0	1	0
+S	45	fallthrough	0	1	0
+S	46	break	0	1	0
+S	47	continue	0	1	0
+S	48	goto	0	1	0
+S	49	return	0	1	0
+S	50	go	0	1	0
+S	51	defer	0	1	0
+S	52	if	0	1	0
+S	53	else	0	1	0
+S	54	for	0	1	0
+S	55	range	0	1	0
+S	56	switch	0	1	0
+S	57	case	0	1	0
+S	58	default	0	1	0
+S	59	select	0	1	0
+S	60	identifier	1	1	0
+S	61	identifier	1	1	0
+S	62	+	0	1	0
+S	63	-	0	1	0
+S	64	!	0	1	0
+S	65	^	0	1	0
+S	66	&	0	1	0
+S	67	/	0	1	0
+S	68	%	0	1	0
+S	69	<<	0	1	0
+S	70	>>	0	1	0
+S	71	&^	0	1	0
+S	72	==	0	1	0
+S	73	!=	0	1	0
+S	74	<	0	1	0
+S	75	<=	0	1	0
+S	76	>	0	1	0
+S	77	>=	0	1	0
+S	78	&&	0	1	0
+S	79	||	0	1	0
+S	80	`	0	1	0
+S	81	raw_string_literal_content	1	1	0
+S	82	"	0	1	0
+S	83	interpreted_string_literal_content	1	1	0
+S	84	"	0	1	0
+S	85	escape_sequence	1	1	0
+S	86	int_literal	1	1	0
+S	87	float_literal	1	1	0
+S	88	imaginary_literal	1	1	0
+S	89	rune_literal	1	1	0
+S	90	nil	1	1	0
+S	91	true	1	1	0
+S	92	false	1	1	0
+S	93	iota	1	1	0
+S	94	comment	1	1	0
+S	95	source_file	1	1	0
+S	96	package_clause	1	1	0
+S	97	import_declaration	1	1	0
+S	98	import_spec	1	1	0
+S	99	dot	1	1	0
+S	100	import_spec_list	1	1	0
+S	101	_declaration	0	0	0
+S	102	const_declaration	1	1	0
+S	103	const_spec	1	1	0
+S	104	var_declaration	1	1	0
+S	105	var_spec	1	1	0
+S	106	var_spec_list	1	1	0
+S	107	function_declaration	1	1	0
+S	108	method_declaration	1	1	0
+S	109	type_parameter_list	1	1	0
+S	110	type_parameter_declaration	1	1	0
+S	111	parameter_list	1	1	0
+S	112	parameter_declaration	1	1	0
+S	113	variadic_parameter_declaration	1	1	0
+S	114	type_alias	1	1	0
+S	115	type_declaration	1	1	0
+S	116	type_spec	1	1	0
+S	117	expression_list	1	1	0
+S	118	parenthesized_type	1	1	0
+S	119	_simple_type	0	0	1
+S	120	generic_type	1	1	0
+S	121	type_arguments	1	1	0
+S	122	pointer_type	1	1	0
+S	123	array_type	1	1	0
+S	124	implicit_length_array_type	1	1	0
+S	125	slice_type	1	1	0
+S	126	struct_type	1	1	0
+S	127	negated_type	1	1	0
+S	128	field_declaration_list	1	1	0
+S	129	field_declaration	1	1	0
+S	130	interface_type	1	1	0
+S	131	method_elem	1	1	0
+S	132	type_elem	1	1	0
+S	133	map_type	1	1	0
+S	134	channel_type	1	1	0
+S	135	function_type	1	1	0
+S	136	block	1	1	0
+S	137	statement_list	1	1	0
+S	138	_statement	0	0	1
+S	139	empty_statement	1	1	0
+S	140	_simple_statement	0	0	1
+S	141	expression_statement	1	1	0
+S	142	send_statement	1	1	0
+S	143	receive_statement	1	1	0
+S	144	inc_statement	1	1	0
+S	145	dec_statement	1	1	0
+S	146	assignment_statement	1	1	0
+S	147	short_var_declaration	1	1	0
+S	148	labeled_statement	1	1	0
+S	149	labeled_statement	1	1	0
+S	150	fallthrough_statement	1	1	0
+S	151	break_statement	1	1	0
+S	152	continue_statement	1	1	0
+S	153	goto_statement	1	1	0
+S	154	return_statement	1	1	0
+S	155	go_statement	1	1	0
+S	156	defer_statement	1	1	0
+S	157	if_statement	1	1	0
+S	158	for_statement	1	1	0
+S	159	for_clause	1	1	0
+S	160	range_clause	1	1	0
+S	161	expression_switch_statement	1	1	0
+S	162	expression_case	1	1	0
+S	163	default_case	1	1	0
+S	164	type_switch_statement	1	1	0
+S	165	_type_switch_header	0	0	0
+S	166	type_case	1	1	0
+S	167	select_statement	1	1	0
+S	168	communication_case	1	1	0
+S	169	_expression	0	0	1
+S	170	parenthesized_expression	1	1	0
+S	171	call_expression	1	1	0
+S	172	variadic_argument	1	1	0
+S	173	argument_list	1	1	0
+S	174	argument_list	1	1	0
+S	175	selector_expression	1	1	0
+S	176	index_expression	1	1	0
+S	177	slice_expression	1	1	0
+S	178	type_assertion_expression	1	1	0
+S	179	type_conversion_expression	1	1	0
+S	180	type_instantiation_expression	1	1	0
+S	181	composite_literal	1	1	0
+S	182	literal_value	1	1	0
+S	183	literal_element	1	1	0
+S	184	keyed_element	1	1	0
+S	185	func_literal	1	1	0
+S	186	unary_expression	1	1	0
+S	187	binary_expression	1	1	0
+S	188	qualified_type	1	1	0
+S	189	raw_string_literal	1	1	0
+S	190	interpreted_string_literal	1	1	0
+S	191	source_file_repeat1	0	0	0
+S	192	import_spec_list_repeat1	0	0	0
+S	193	const_declaration_repeat1	0	0	0
+S	194	const_spec_repeat1	0	0	0
+S	195	var_spec_repeat1	0	0	0
+S	196	var_spec_list_repeat1	0	0	0
+S	197	type_parameter_list_repeat1	0	0	0
+S	198	parameter_list_repeat1	0	0	0
+S	199	type_declaration_repeat1	0	0	0
+S	200	expression_list_repeat1	0	0	0
+S	201	type_arguments_repeat1	0	0	0
+S	202	field_declaration_list_repeat1	0	0	0
+S	203	field_declaration_repeat1	0	0	0
+S	204	interface_type_repeat1	0	0	0
+S	205	type_elem_repeat1	0	0	0
+S	206	statement_list_repeat1	0	0	0
+S	207	expression_switch_statement_repeat1	0	0	0
+S	208	type_switch_statement_repeat1	0	0	0
+S	209	type_case_repeat1	0	0	0
+S	210	select_statement_repeat1	0	0	0
+S	211	argument_list_repeat1	0	0	0
+S	212	literal_value_repeat1	0	0	0
+S	213	interpreted_string_literal_repeat1	0	0	0
+S	214	field_identifier	1	1	0
+S	215	label_name	1	1	0
+S	216	package_identifier	1	1	0
+S	217	type_constraint	1	1	0
+S	218	type_identifier	1	1	0
+F	1	alias
+F	2	alternative
+F	3	arguments
+F	4	body
+F	5	capacity
+F	6	channel
+F	7	communication
+F	8	condition
+F	9	consequence
+F	10	element
+F	11	end
+F	12	field
+F	13	function
+F	14	index
+F	15	initializer
+F	16	key
+F	17	label
+F	18	left
+F	19	length
+F	20	name
+F	21	operand
+F	22	operator
+F	23	package
+F	24	parameters
+F	25	path
+F	26	receiver
+F	27	result
+F	28	right
+F	29	start
+F	30	tag
+F	31	type
+F	32	type_arguments
+F	33	type_parameters
+F	34	update
+F	35	value
+E	65535	ERROR	1	1	0

@@ -1,0 +1,14 @@
+TSDUMP/2
+0	source_file	0	45	0	0	2	0	-	n	-	-	-	+	1
+0.0	variable_declaration	0	44	0	0	1	18	-	n	-	-	-	+	6
+0.0.0	const	0	5	0	0	0	5	-	a	-	-	-	-	0
+0.0.1	identifier	6	11	0	6	0	11	-	n	-	-	-	-	0
+0.0.2	=	12	13	0	12	0	13	-	a	-	-	-	-	0
+0.0.3	ERROR	14	31	0	14	1	5	-	n	+	-	+	+	2
+0.0.3.0	"	14	15	0	14	0	15	-	a	-	-	-	-	0
+0.0.3.1	string_content	15	25	0	15	0	25	-	n	-	-	-	-	0
+0.0.4	assignment_expression	32	43	1	6	1	17	-	n	-	-	-	-	3
+0.0.4.0	identifier	32	39	1	6	1	13	left	n	-	-	-	-	0
+0.0.4.1	=	40	41	1	14	1	15	operator	a	-	-	-	-	0
+0.0.4.2	integer	42	43	1	16	1	17	right	n	-	-	-	-	0
+0.0.5	;	43	44	1	17	1	18	-	a	-	-	-	-	0

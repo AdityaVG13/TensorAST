@@ -1,0 +1,26 @@
+TSDUMP/2
+0	program	0	73	0	0	3	0	-	n	-	-	-	-	3
+0.0	binary_operator	0	23	0	0	0	23	-	n	-	-	-	-	3
+0.0.0	identifier	0	6	0	0	0	6	lhs	n	-	-	-	-	0
+0.0.1	<-	7	9	0	7	0	9	operator	a	-	-	-	-	0
+0.0.2	namespace_operator	10	23	0	10	0	23	rhs	n	-	-	-	-	3
+0.0.2.0	identifier	10	15	0	10	0	15	lhs	n	-	-	-	-	0
+0.0.2.1	::	15	17	0	15	0	17	operator	a	-	-	-	-	0
+0.0.2.2	identifier	17	23	0	17	0	23	rhs	n	-	-	-	-	0
+0.1	binary_operator	24	52	1	0	1	28	-	n	-	-	-	-	3
+0.1.0	identifier	24	32	1	0	1	8	lhs	n	-	-	-	-	0
+0.1.1	<-	33	35	1	9	1	11	operator	a	-	-	-	-	0
+0.1.2	namespace_operator	36	52	1	12	1	28	rhs	n	-	-	-	-	3
+0.1.2.0	identifier	36	41	1	12	1	17	lhs	n	-	-	-	-	0
+0.1.2.1	:::	41	44	1	17	1	20	operator	a	-	-	-	-	0
+0.1.2.2	identifier	44	52	1	20	1	28	rhs	n	-	-	-	-	0
+0.2	call	53	72	2	0	2	19	-	n	-	-	-	-	2
+0.2.0	namespace_operator	53	64	2	0	2	11	function	n	-	-	-	-	3
+0.2.0.0	identifier	53	58	2	0	2	5	lhs	n	-	-	-	-	0
+0.2.0.1	::	58	60	2	5	2	7	operator	a	-	-	-	-	0
+0.2.0.2	identifier	60	64	2	7	2	11	rhs	n	-	-	-	-	0
+0.2.1	arguments	64	72	2	11	2	19	arguments	n	-	-	-	-	3
+0.2.1.0	(	64	65	2	11	2	12	open	a	-	-	-	-	0
+0.2.1.1	argument	65	71	2	12	2	18	argument	n	-	-	-	-	1
+0.2.1.1.0	identifier	65	71	2	12	2	18	value	n	-	-	-	-	0
+0.2.1.2	)	71	72	2	18	2	19	close	a	-	-	-	-	0

@@ -1,0 +1,9 @@
+RANGE	0	1	0	0	0	1
+RANGE	4	9	0	4	0	9
+RANGE	12	14	0	12	1	0
+TSDUMP/2
+0	document	0	14	0	0	1	0	-	n	-	-	-	-	3
+0.0	number	0	1	0	0	0	1	-	n	-	-	-	-	0
+0.1	comment	4	9	0	4	0	9	-	n	+	-	-	-	0
+0.2	number	12	13	0	12	0	13	-	n	-	-	-	-	0
+S	(document (number) (comment) (number))

@@ -1,0 +1,9 @@
+{
+"name":"e5_duplicate","extras":[],
+"externals":[{"type":"SYMBOL","name":"_unused"}],
+"rules":{
+"root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"foo"},{"type":"SYMBOL","name":"bar"},{"type":"SYMBOL","name":"hidden"}]},
+"foo":{"type":"STRING","value":"x"},
+"bar":{"type":"STRING","value":"x"},
+"hidden":{"type":"TOKEN","content":{"type":"STRING","value":"x"}}
+}}

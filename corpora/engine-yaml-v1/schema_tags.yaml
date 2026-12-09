@@ -1,0 +1,7 @@
+%YAML 1.2
+---
+text: !!str 0123
+number: !!int 42
+blob: !!binary |
+  ZWRpdG9y
+...

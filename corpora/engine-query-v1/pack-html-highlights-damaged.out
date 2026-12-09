@@ -1,0 +1,45 @@
+TA-QUERY/1
+N	0	tag
+N	1	tag.error
+N	2	constant
+N	3	attribute
+N	4	string
+N	5	comment
+N	6	punctuation.bracket
+P	0	0	16
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	16	52
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	2	52	72
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	3	72	100
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	4	100	126
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	5	126	146
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	6	146	197
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	6	6	punctuation.bracket	<	0	1
+M	1	0	0	tag	tag_name	1	8
+M	2	6	6	punctuation.bracket	>	8	9
+M	3	6	6	punctuation.bracket	<	9	10
+M	4	0	0	tag	tag_name	10	16
+M	5	6	6	punctuation.bracket	>	16	17
+M	6	6	6	punctuation.bracket	</	26	28
+M	7	0	0	tag	tag_name	28	35
+M	8	6	6	punctuation.bracket	>	35	36
+M	9	6	6	punctuation.bracket	</	36	38
+M	10	6	6	punctuation.bracket	>	44	45
+C	0	6	6	punctuation.bracket	<	0	1
+C	1	0	0	tag	tag_name	1	8
+C	2	6	6	punctuation.bracket	>	8	9
+C	3	6	6	punctuation.bracket	<	9	10
+C	4	0	0	tag	tag_name	10	16
+C	5	6	6	punctuation.bracket	>	16	17
+C	6	6	6	punctuation.bracket	</	26	28
+C	7	0	0	tag	tag_name	28	35
+C	8	6	6	punctuation.bracket	>	35	36
+C	9	6	6	punctuation.bracket	</	36	38
+C	10	6	6	punctuation.bracket	>	44	45
+L	false	false

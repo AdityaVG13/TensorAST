@@ -1,0 +1,17 @@
+stem	origin	sha256
+hello_main	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	80e70eb5c4526f65e3e12c14e8e04bcb60f7dc6e6aeee54ee58b20d8056e6a59
+struct_config	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	c231c238d4de6907e05f68fc4f0697b26acddb623ca5688402f07a780760fdea
+optional_value	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	39152c9662773ec41fbb8953215a3d7c0390822d42b5e950ec09fa20001c7d5b
+error_union	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	9395b22d772f24e4dab5abe9226b5140a9fa4e3d6fede5e1ff21f3cef4d7cf30
+allocator_list	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	823b6c260b500a5f408f8215ef1e702664ab97c421a7f88b643f9f425acb5fd7
+for_capture	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	ba3ea7f0a466751ae6a1f44bbd2354157d349817f89750e518014d07a65e7899
+switch_enum	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	4f366bee626d60f97bbcb853d106b6592f906c361a987b43ee518f50fcb4f5d2
+tagged_union	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	bac558c1e2fb91a34def90bb7d2bd2ef7db10a59471d81749816993940261f88
+comptime_generic	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	0e91dc26d0773f717c5711ea7443f458643b9cae886cc2f31aa5e05c29eab94d
+while_optional	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	ac0bea352ef69c07918be4cfbb95bd8d6b88c01aa2efc3d2d9dd1c5d309c333d
+test_block	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	58c4f6f27fd6b2949c97fb6a820712c0626e8c861aaebe066f36801530de70e8
+packed_bits	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	47fb2f88682a23a8ed8dcea989fe1afeceda63fc5fe978e8ec7425fe1ff477d8
+labeled_block	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	34cd9549049c2bf07ab75f6ceba103fc06f4649dc6f8ffa61862039df84e35a4
+slices_arrays	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	8f262d9044900300364ae66dea7eb30558bbaa71b472a2d2ef3c454c1aaf225d
+catch_defer	handwritten W2-H; tree-sitter-zig 1.1.2; ta-oracle-new; clean	be0d2259355fd8b4ab473100d83a47765dc98d81676c5783398972d9ad8a7605
+hex_escape_count	handwritten counted-repetition probe (`x[0-9a-fA-F]{2,}`); tree-sitter-zig 1.1.2; ta-oracle-new; clean	708fac6e5e3ffb41042fa8fc51ca84a4772b716c48c73476adb352bc912338c6

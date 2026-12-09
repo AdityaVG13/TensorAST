@@ -1,0 +1,364 @@
+TA-VOCAB/1
+C	321	40
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	decimal_integer_literal	1	1	0
+S	3	hex_integer_literal	1	1	0
+S	4	octal_integer_literal	1	1	0
+S	5	binary_integer_literal	1	1	0
+S	6	decimal_floating_point_literal	1	1	0
+S	7	hex_floating_point_literal	1	1	0
+S	8	true	1	1	0
+S	9	false	1	1	0
+S	10	character_literal	1	1	0
+S	11	"	0	1	0
+S	12	"""	0	1	0
+S	13	string_fragment	1	1	0
+S	14	_multiline_string_fragment_token1	0	0	0
+S	15	_multiline_string_fragment_token2	0	0	0
+S	16	\\{	0	1	0
+S	17	}	0	1	0
+S	18	_escape_sequence_token1	0	0	0
+S	19	escape_sequence	1	1	0
+S	20	null_literal	1	1	0
+S	21	(	0	1	0
+S	22	)	0	1	0
+S	23	&	0	1	0
+S	24	=	0	1	0
+S	25	+=	0	1	0
+S	26	-=	0	1	0
+S	27	*=	0	1	0
+S	28	/=	0	1	0
+S	29	&=	0	1	0
+S	30	|=	0	1	0
+S	31	^=	0	1	0
+S	32	%=	0	1	0
+S	33	<<=	0	1	0
+S	34	>>=	0	1	0
+S	35	>>>=	0	1	0
+S	36	>	0	1	0
+S	37	<	0	1	0
+S	38	>=	0	1	0
+S	39	<=	0	1	0
+S	40	==	0	1	0
+S	41	!=	0	1	0
+S	42	&&	0	1	0
+S	43	||	0	1	0
+S	44	+	0	1	0
+S	45	-	0	1	0
+S	46	*	0	1	0
+S	47	/	0	1	0
+S	48	|	0	1	0
+S	49	^	0	1	0
+S	50	%	0	1	0
+S	51	<<	0	1	0
+S	52	>>	0	1	0
+S	53	>>>	0	1	0
+S	54	instanceof	0	1	0
+S	55	final	0	1	0
+S	56	->	0	1	0
+S	57	,	0	1	0
+S	58	?	0	1	0
+S	59	:	0	1	0
+S	60	!	0	1	0
+S	61	~	0	1	0
+S	62	++	0	1	0
+S	63	--	0	1	0
+S	64	new	0	1	0
+S	65	[	0	1	0
+S	66	]	0	1	0
+S	67	.	0	1	0
+S	68	class	0	1	0
+S	69	::	0	1	0
+S	70	extends	0	1	0
+S	71	switch	0	1	0
+S	72	{	0	1	0
+S	73	case	0	1	0
+S	74	default	0	1	0
+S	75	underscore_pattern	1	1	0
+S	76	when	0	1	0
+S	77	;	0	1	0
+S	78	assert	0	1	0
+S	79	do	0	1	0
+S	80	while	0	1	0
+S	81	break	0	1	0
+S	82	continue	0	1	0
+S	83	return	0	1	0
+S	84	yield	0	1	0
+S	85	synchronized	0	1	0
+S	86	throw	0	1	0
+S	87	try	0	1	0
+S	88	catch	0	1	0
+S	89	finally	0	1	0
+S	90	if	0	1	0
+S	91	else	0	1	0
+S	92	for	0	1	0
+S	93	@	0	1	0
+S	94	open	0	1	0
+S	95	module	0	1	0
+S	96	requires	0	1	0
+S	97	transitive	0	1	0
+S	98	static	0	1	0
+S	99	exports	0	1	0
+S	100	to	0	1	0
+S	101	opens	0	1	0
+S	102	uses	0	1	0
+S	103	provides	0	1	0
+S	104	with	0	1	0
+S	105	package	0	1	0
+S	106	import	0	1	0
+S	107	enum	0	1	0
+S	108	public	0	1	0
+S	109	protected	0	1	0
+S	110	private	0	1	0
+S	111	abstract	0	1	0
+S	112	strictfp	0	1	0
+S	113	native	0	1	0
+S	114	transient	0	1	0
+S	115	volatile	0	1	0
+S	116	sealed	0	1	0
+S	117	non-sealed	0	1	0
+S	118	implements	0	1	0
+S	119	permits	0	1	0
+S	120	record	0	1	0
+S	121	@interface	0	1	0
+S	122	interface	0	1	0
+S	123	byte	0	1	0
+S	124	short	0	1	0
+S	125	int	0	1	0
+S	126	long	0	1	0
+S	127	char	0	1	0
+S	128	float	0	1	0
+S	129	double	0	1	0
+S	130	boolean_type	1	1	0
+S	131	void_type	1	1	0
+S	132	...	0	1	0
+S	133	throws	0	1	0
+S	134	this	1	1	0
+S	135	super	1	1	0
+S	136	line_comment	1	1	0
+S	137	block_comment	1	1	0
+S	138	program	1	1	0
+S	139	_toplevel_statement	0	0	0
+S	140	_literal	0	0	1
+S	141	string_literal	1	1	0
+S	142	_string_literal	0	0	0
+S	143	_multiline_string_literal	0	0	0
+S	144	multiline_string_fragment	1	1	0
+S	145	string_interpolation	1	1	0
+S	146	_escape_sequence	0	0	0
+S	147	expression	0	0	1
+S	148	cast_expression	1	1	0
+S	149	assignment_expression	1	1	0
+S	150	binary_expression	1	1	0
+S	151	instanceof_expression	1	1	0
+S	152	lambda_expression	1	1	0
+S	153	inferred_parameters	1	1	0
+S	154	ternary_expression	1	1	0
+S	155	unary_expression	1	1	0
+S	156	update_expression	1	1	0
+S	157	primary_expression	0	0	1
+S	158	array_creation_expression	1	1	0
+S	159	dimensions_expr	1	1	0
+S	160	parenthesized_expression	1	1	0
+S	161	class_literal	1	1	0
+S	162	object_creation_expression	1	1	0
+S	163	_unqualified_object_creation_expression	0	0	0
+S	164	field_access	1	1	0
+S	165	template_expression	1	1	0
+S	166	array_access	1	1	0
+S	167	method_invocation	1	1	0
+S	168	argument_list	1	1	0
+S	169	method_reference	1	1	0
+S	170	type_arguments	1	1	0
+S	171	wildcard	1	1	0
+S	172	_wildcard_bounds	0	0	0
+S	173	dimensions	1	1	0
+S	174	switch_expression	1	1	0
+S	175	switch_block	1	1	0
+S	176	switch_block_statement_group	1	1	0
+S	177	switch_rule	1	1	0
+S	178	switch_label	1	1	0
+S	179	pattern	1	1	0
+S	180	type_pattern	1	1	0
+S	181	record_pattern	1	1	0
+S	182	record_pattern_body	1	1	0
+S	183	record_pattern_component	1	1	0
+S	184	guard	1	1	0
+S	185	statement	0	0	1
+S	186	block	1	1	0
+S	187	expression_statement	1	1	0
+S	188	labeled_statement	1	1	0
+S	189	assert_statement	1	1	0
+S	190	do_statement	1	1	0
+S	191	break_statement	1	1	0
+S	192	continue_statement	1	1	0
+S	193	return_statement	1	1	0
+S	194	yield_statement	1	1	0
+S	195	synchronized_statement	1	1	0
+S	196	throw_statement	1	1	0
+S	197	try_statement	1	1	0
+S	198	catch_clause	1	1	0
+S	199	catch_formal_parameter	1	1	0
+S	200	catch_type	1	1	0
+S	201	finally_clause	1	1	0
+S	202	try_with_resources_statement	1	1	0
+S	203	resource_specification	1	1	0
+S	204	resource	1	1	0
+S	205	if_statement	1	1	0
+S	206	while_statement	1	1	0
+S	207	for_statement	1	1	0
+S	208	enhanced_for_statement	1	1	0
+S	209	_annotation	0	0	0
+S	210	marker_annotation	1	1	0
+S	211	annotation	1	1	0
+S	212	annotation_argument_list	1	1	0
+S	213	element_value_pair	1	1	0
+S	214	_element_value	0	0	0
+S	215	element_value_array_initializer	1	1	0
+S	216	declaration	0	0	1
+S	217	module_declaration	1	1	0
+S	218	module_body	1	1	0
+S	219	module_directive	0	0	1
+S	220	requires_module_directive	1	1	0
+S	221	requires_modifier	1	1	0
+S	222	exports_module_directive	1	1	0
+S	223	opens_module_directive	1	1	0
+S	224	uses_module_directive	1	1	0
+S	225	provides_module_directive	1	1	0
+S	226	package_declaration	1	1	0
+S	227	import_declaration	1	1	0
+S	228	asterisk	1	1	0
+S	229	enum_declaration	1	1	0
+S	230	enum_body	1	1	0
+S	231	enum_body_declarations	1	1	0
+S	232	enum_constant	1	1	0
+S	233	class_declaration	1	1	0
+S	234	modifiers	1	1	0
+S	235	type_parameters	1	1	0
+S	236	type_parameter	1	1	0
+S	237	type_bound	1	1	0
+S	238	superclass	1	1	0
+S	239	super_interfaces	1	1	0
+S	240	type_list	1	1	0
+S	241	permits	1	1	0
+S	242	class_body	1	1	0
+S	243	static_initializer	1	1	0
+S	244	constructor_declaration	1	1	0
+S	245	_constructor_declarator	0	0	0
+S	246	constructor_body	1	1	0
+S	247	explicit_constructor_invocation	1	1	0
+S	248	scoped_identifier	1	1	0
+S	249	field_declaration	1	1	0
+S	250	record_declaration	1	1	0
+S	251	annotation_type_declaration	1	1	0
+S	252	annotation_type_body	1	1	0
+S	253	annotation_type_element_declaration	1	1	0
+S	254	_default_value	0	0	0
+S	255	interface_declaration	1	1	0
+S	256	extends_interfaces	1	1	0
+S	257	interface_body	1	1	0
+S	258	constant_declaration	1	1	0
+S	259	_variable_declarator_list	0	0	0
+S	260	variable_declarator	1	1	0
+S	261	_variable_declarator_id	0	0	0
+S	262	array_initializer	1	1	0
+S	263	_type	0	0	1
+S	264	_unannotated_type	0	0	1
+S	265	annotated_type	1	1	0
+S	266	scoped_type_identifier	1	1	0
+S	267	generic_type	1	1	0
+S	268	array_type	1	1	0
+S	269	integral_type	1	1	0
+S	270	floating_point_type	1	1	0
+S	271	_method_header	0	0	0
+S	272	_method_declarator	0	0	0
+S	273	formal_parameters	1	1	0
+S	274	formal_parameter	1	1	0
+S	275	receiver_parameter	1	1	0
+S	276	spread_parameter	1	1	0
+S	277	throws	1	1	0
+S	278	local_variable_declaration	1	1	0
+S	279	method_declaration	1	1	0
+S	280	compact_constructor_declaration	1	1	0
+S	281	_reserved_identifier	0	0	0
+S	282	program_repeat1	0	0	0
+S	283	_string_literal_repeat1	0	0	0
+S	284	_multiline_string_literal_repeat1	0	0	0
+S	285	cast_expression_repeat1	0	0	0
+S	286	inferred_parameters_repeat1	0	0	0
+S	287	array_creation_expression_repeat1	0	0	0
+S	288	array_creation_expression_repeat2	0	0	0
+S	289	argument_list_repeat1	0	0	0
+S	290	type_arguments_repeat1	0	0	0
+S	291	dimensions_repeat1	0	0	0
+S	292	switch_block_repeat1	0	0	0
+S	293	switch_block_repeat2	0	0	0
+S	294	switch_block_statement_group_repeat1	0	0	0
+S	295	switch_block_statement_group_repeat2	0	0	0
+S	296	record_pattern_body_repeat1	0	0	0
+S	297	try_statement_repeat1	0	0	0
+S	298	catch_type_repeat1	0	0	0
+S	299	resource_specification_repeat1	0	0	0
+S	300	for_statement_repeat1	0	0	0
+S	301	for_statement_repeat2	0	0	0
+S	302	annotation_argument_list_repeat1	0	0	0
+S	303	element_value_array_initializer_repeat1	0	0	0
+S	304	module_body_repeat1	0	0	0
+S	305	requires_module_directive_repeat1	0	0	0
+S	306	exports_module_directive_repeat1	0	0	0
+S	307	provides_module_directive_repeat1	0	0	0
+S	308	enum_body_repeat1	0	0	0
+S	309	enum_body_declarations_repeat1	0	0	0
+S	310	modifiers_repeat1	0	0	0
+S	311	type_parameters_repeat1	0	0	0
+S	312	type_bound_repeat1	0	0	0
+S	313	type_list_repeat1	0	0	0
+S	314	annotation_type_body_repeat1	0	0	0
+S	315	interface_body_repeat1	0	0	0
+S	316	_variable_declarator_list_repeat1	0	0	0
+S	317	array_initializer_repeat1	0	0	0
+S	318	formal_parameters_repeat1	0	0	0
+S	319	receiver_parameter_repeat1	0	0	0
+S	320	type_identifier	1	1	0
+F	1	alternative
+F	2	arguments
+F	3	array
+F	4	body
+F	5	condition
+F	6	consequence
+F	7	constructor
+F	8	declarator
+F	9	dimensions
+F	10	element
+F	11	field
+F	12	index
+F	13	init
+F	14	interfaces
+F	15	key
+F	16	left
+F	17	modifiers
+F	18	module
+F	19	modules
+F	20	name
+F	21	object
+F	22	operand
+F	23	operator
+F	24	package
+F	25	parameters
+F	26	pattern
+F	27	permits
+F	28	provided
+F	29	provider
+F	30	resources
+F	31	right
+F	32	scope
+F	33	superclass
+F	34	template_argument
+F	35	template_processor
+F	36	type
+F	37	type_arguments
+F	38	type_parameters
+F	39	update
+F	40	value
+E	65535	ERROR	1	1	0

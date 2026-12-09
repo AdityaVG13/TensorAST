@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_assignment	copied from corpora/engine-python-malformed-v1/half_assignment.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	e396bc5c4a782a7b5e373c6fdbd8b80ca3c92bb70ddc8cd184864d30979907d6
+half_comprehension	copied from corpora/engine-python-malformed-v1/half_comprehension.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	39f531594fbd8a3e47f418c495307467574d97bf7329470c0389511a02f5d1a6
+missing_colon	copied from corpora/engine-python-malformed-v1/missing_colon.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	2b3de85899d4aa718d96cb7d722c41cbc0b605022df17213862e29546e704c42
+missing_paren	copied from corpora/engine-python-malformed-v1/missing_paren.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	ca4ddc29f86fb0bf32956ce6f3412aefc5c6852a32aebd3d4b16e8967b391489
+stray_token	copied from corpora/engine-python-malformed-v1/stray_token.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	ccb7c3cde5bbac1afdb6de1c0a880aa5972799b998cacea0941477527743d980
+unterminated_string	copied from corpora/engine-python-malformed-v1/unterminated_string.py; tree-sitter-python v0.20.4; ta-oracle-old; malformed	7be1f5a4ee0c594c6072f86f0cbf35eaedcd754c58e046ef4bc6009e668df38a

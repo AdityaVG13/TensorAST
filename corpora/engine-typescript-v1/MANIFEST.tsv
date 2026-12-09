@@ -1,0 +1,16 @@
+stem	origin	sha256
+interfaces	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	478a4633a09363ad09964a7df41f669f68369f8f7c83d1332b57947e61cc88be
+generic_store	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	9fb7a15581c3f357e6602367e1883d43d3668b68ab051902e421a8442a44ed48
+discriminated_union	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	242e6b80e4b640ae2a867bd9dfe6b324f231e468975fc5983efd68fe128b5922
+mapped_types	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	b68389b958c895a09c472505b0f0007ea6721a72733b86580d2478652a916e1a
+conditional_types	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	d5fe8a87f65541cd3908186b78fbc532f5873b1272cac8f0f918e7352fba8fba
+async_fetch	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	58367cfa4be9c42583effaf0b47c3eb7ab6cc1e9ab59af4f2f4db6bac40c5d17
+enums_namespace	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	f0462aaedeb6aa114a02f1fe016a2819d685f9ba8ea7928f87321d42fcc0fa9b
+overload_signatures	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	c33bf66ce83292d52a8cdde15fa6974071068fdf9135838147ae66458366f3a0
+assertion_function	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	d84eb3849f88abc08a2981676b934569fbaf0405af3e42b573d1e378a794affe
+satisfies_config	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	b34f4daf1d045683b9b01ec994918be6f911ec671ae75c299618c9067790def2
+callbacks	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	968087d03cdae16fb8d224ab1d1200e07211014fded513142f58086fb2a3bfe2
+declaration_module	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	901c2781d5f4d00630a1cb2d4dbc71a1a8e5c46659be60febb802e91689a1e8a
+destructuring	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	e68986a9b40b2475e7dd9cee5f64a408be687d27ec5503cf3d495d06882edff5
+template_types	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	9c3a189b4be0ba00d103b4be4db770dcf74b434a26136714f8655b188ae0869d
+abstract_class	handwritten W2-H; tree-sitter-typescript 0.23.2; ta-oracle-new; clean	e9d6775d6f394ae35f9b26f859408f22787f7d990a6ecf603ec08e8c4ba8cbf1

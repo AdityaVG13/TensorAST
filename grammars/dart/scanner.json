@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "selection": "first",
+  "delimiters": [
+    {"prefixes": ["/"], "tails": ["/"], "pairs": ["**"], "nested": true}
+  ],
+  "tokens": [
+    {"external": "documentation_block_comment", "primitive": "pattern", "skip": "space", "pattern": "/\\*\\*+(?:/|[^/*](?:(?:[^/*]|/+[^/*]|\\*+[^/*])|/+\\*(?:(?:[^/*]|/+[^/*]|\\*+[^/*])|/+\\*(?:(?:[^/*]|/+[^/*]|\\*+[^/*])|/+\\*(?:(?:[^/*]|/+[^/*]|\\*+[^/*])|/+\\*(?:(?:[^/*]|/+[^/*]|\\*+[^/*])|/+\\*(?:[^/*]|/+[^/*]|\\*+[^/*])*\\*+/)*\\*+/)*\\*+/)*\\*+/)*\\*+/)*\\*+/)"},
+    {"external": "block_comment", "primitive": "delimiter", "phase": "whole", "skip": "space"},
+    {"external": "template_chars_raw_slash", "primitive": "pattern", "pattern": "[^'\"$\\\\\\n]*\\\\[^'\"$\\n]*", "guard": {"followed_by": ["'", "\"", "$"]}},
+    {"external": "template_chars_raw_slash", "primitive": "pattern", "pattern": "[^'\"$\\\\]*\\\\[^'\"$]*", "guard": {"followed_by": ["'", "\"", "$"], "not_valid": ["template_chars_single_single", "template_chars_double_single"]}},
+    {"external": "template_chars_double", "primitive": "until", "recovery": true, "stops": ["'", "\"", "$", "\\", "\n"], "guard": {"followed_by": ["'", "\"", "$"]}},
+    {"external": "template_chars_single_single", "primitive": "until", "stops": ["'", "\"", "$", "\\", "\n"], "guard": {"followed_by": ["'", "\"", "$", "\\"], "not_valid": ["template_chars_raw_slash"]}},
+    {"external": "template_chars_single_single", "primitive": "until", "stops": ["'", "\"", "$", "\\", "\n"], "guard": {"followed_by": ["'", "\"", "$"]}},
+    {"external": "template_chars_double_single", "primitive": "until", "stops": ["'", "\"", "$", "\\", "\n"], "guard": {"followed_by": ["'", "\"", "$", "\\"], "not_valid": ["template_chars_raw_slash"]}},
+    {"external": "template_chars_double_single", "primitive": "until", "stops": ["'", "\"", "$", "\\", "\n"], "guard": {"followed_by": ["'", "\"", "$"]}},
+    {"external": "template_chars_single", "primitive": "until", "stops": ["'", "\"", "$", "\\"], "require_stop": true, "guard": {"not_valid": ["template_chars_single_single"]}},
+    {"external": "template_chars_double", "primitive": "until", "stops": ["'", "\"", "$", "\\"], "require_stop": true, "guard": {"not_valid": ["template_chars_single_single"]}},
+    {"external": "annotation_open_paren", "primitive": "pattern", "pattern": "\\("}
+  ]
+}

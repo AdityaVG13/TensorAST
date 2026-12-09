@@ -1,0 +1,52 @@
+
+--
+-- single-line comment, below an empty single-line comment
+
+--[[]]
+
+--[[
+print("block comment")
+--]]
+
+--[[
+print("block comment")
+]]
+
+-- [[
+print("not block comment")
+--]]
+
+--[=[[print("level 1 block comment")]]=]
+
+--[=[
+  [print("level 1 block comment")]
+]=]
+
+--[=[
+  [print("level 1 block comment")
+]=]
+
+--[=[
+  print("level 1 block comment")]
+]=]
+
+--[=[
+  [[print("level 1 block comment")
+]=]
+
+--[=[
+  print("level 1 block comment")]]
+]=]
+
+--[==[
+print("level 2 block comment")
+-- ]==]
+
+--[==[
+print("level 2 block comment")
+]==]
+
+-- [==[
+print("not level 2 block comment")
+--]==]
+

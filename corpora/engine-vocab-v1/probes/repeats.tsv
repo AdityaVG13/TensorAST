@@ -1,0 +1,18 @@
+TA-VOCAB/1
+C	15	0
+S	0	end	0	0	0
+S	1	lit	0	1	0
+S	2	word	1	1	0
+S	3	x	0	1	0
+S	4	sep	0	1	0
+S	5	word	1	1	0
+S	6	a	0	1	0
+S	7	b	0	1	0
+S	8	c	0	1	0
+S	9	d	0	1	0
+S	10	ext	1	1	0
+S	11	root	1	1	0
+S	12	renamed	1	1	0
+S	13	anon	0	1	0
+S	14	root_repeat1	0	0	0
+E	65535	ERROR	1	1	0

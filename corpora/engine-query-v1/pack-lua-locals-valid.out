@@ -1,0 +1,33 @@
+TA-QUERY/1
+N	0	local.scope
+N	1	local.definition
+N	2	local.reference
+P	0	9	193
+Q	0	[One, Zero, Zero]
+P	1	193	270
+Q	1	[Zero, One, Zero]
+P	2	270	333
+Q	2	[Zero, One, Zero]
+P	3	333	408
+Q	3	[Zero, One, Zero]
+P	4	408	469
+Q	4	[Zero, One, Zero]
+P	5	469	529
+Q	5	[Zero, One, Zero]
+P	6	529	559
+Q	6	[Zero, Zero, One]
+M	0	0	0	local.scope	chunk	0	58
+M	1	0	0	local.scope	function_declaration	0	28
+M	2	2	1	local.definition	identifier	9	13
+M	3	6	2	local.reference	identifier	9	13
+M	4	0	0	local.scope	function_declaration	29	57
+M	5	2	1	local.definition	identifier	38	42
+M	6	6	2	local.reference	identifier	38	42
+C	0	0	0	local.scope	chunk	0	58
+C	1	0	0	local.scope	function_declaration	0	28
+C	2	2	1	local.definition	identifier	9	13
+C	3	6	2	local.reference	identifier	9	13
+C	4	0	0	local.scope	function_declaration	29	57
+C	5	2	1	local.definition	identifier	38	42
+C	6	6	2	local.reference	identifier	38	42
+L	false	false

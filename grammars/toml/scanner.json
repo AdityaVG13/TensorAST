@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "selection": "first",
+  "tokens": [
+    {"external": "_line_ending_or_eof", "primitive": "line_end", "skip": "horizontal", "eof": true, "consume": false},
+    {"external": "_multiline_basic_string_content", "primitive": "quote_run", "quote": "\"", "length": 3},
+    {"external": "_multiline_basic_string_end", "primitive": "quote_run", "quote": "\"", "length": 3, "end": true, "extra": 2},
+    {"external": "_multiline_literal_string_content", "primitive": "quote_run", "quote": "'", "length": 3},
+    {"external": "_multiline_literal_string_end", "primitive": "quote_run", "quote": "'", "length": 3, "end": true, "extra": 2}
+  ]
+}

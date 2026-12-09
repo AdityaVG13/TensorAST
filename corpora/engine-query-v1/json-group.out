@@ -1,0 +1,37 @@
+TA-QUERY/1
+N	0	group
+N	1	a
+N	2	b
+N	3	x
+N	4	y
+P	0	0	27
+Q	0	[One, Zero, Zero, Zero, Zero]
+P	1	27	55
+Q	1	[Zero, One, One, Zero, Zero]
+P	2	55	70
+Q	2	[Zero, Zero, Zero, One, One]
+M	0	2	3	x	number	1	2
+M	0	2	4	y	number	1	2
+M	1	0	0	group	number	1	2
+M	2	1	1	a	number	1	2
+M	2	1	2	b	number	3	4
+M	3	2	3	x	number	3	4
+M	3	2	4	y	number	3	4
+M	4	0	0	group	number	3	4
+M	5	1	1	a	number	3	4
+M	5	1	2	b	number	5	6
+M	6	2	3	x	number	5	6
+M	6	2	4	y	number	5	6
+C	0	0	0	group	number	1	2
+C	1	1	1	a	number	1	2
+C	2	2	3	x	number	1	2
+C	3	2	4	y	number	1	2
+C	4	0	0	group	number	3	4
+C	5	1	2	b	number	3	4
+C	6	1	1	a	number	3	4
+C	7	2	3	x	number	3	4
+C	8	2	4	y	number	3	4
+C	9	1	2	b	number	5	6
+C	10	2	3	x	number	5	6
+C	11	2	4	y	number	5	6
+L	false	false

@@ -1,0 +1,17 @@
+TSDUMP/2
+0	chunk	0	44	0	0	3	0	-	n	-	-	-	+	1
+0.0	ERROR	0	43	0	0	2	3	-	n	+	-	+	+	5
+0.0.0	local	0	5	0	0	0	5	-	a	-	-	-	-	0
+0.0.1	function	6	14	0	6	0	14	-	a	-	-	-	-	0
+0.0.2	identifier	15	21	0	15	0	21	-	n	-	-	-	-	0
+0.0.3	parameters	21	23	0	21	0	23	-	n	-	-	-	-	2
+0.0.3.0	(	21	22	0	21	0	22	-	a	-	-	-	-	0
+0.0.3.1	)	22	23	0	22	0	23	-	a	-	-	-	-	0
+0.0.4	variable_declaration	26	43	1	2	2	3	local_declaration	n	-	-	-	-	2
+0.0.4.0	local	26	31	1	2	1	7	-	a	-	-	-	-	0
+0.0.4.1	assignment_statement	32	43	1	8	2	3	-	n	-	-	-	-	3
+0.0.4.1.0	variable_list	32	37	1	8	1	13	-	n	-	-	-	-	1
+0.0.4.1.0.0	identifier	32	37	1	8	1	13	name	n	-	-	-	-	0
+0.0.4.1.1	=	38	39	1	14	1	15	operator	a	-	-	-	-	0
+0.0.4.1.2	expression_list	40	43	2	0	2	3	-	n	-	-	-	-	1
+0.0.4.1.2.0	identifier	40	43	2	0	2	3	value	n	-	-	-	-	0

@@ -1,0 +1,10 @@
+name yaml
+abi 14
+version 0.7.2
+source crate tree-sitter-yaml 0.7.2 53c223db85f05e34794f065454843b0668ebc15d240ada63e2b5939f43ce7c97
+source git tree-sitter-grammars/tree-sitter-yaml v0.7.2
+file grammar src/grammar.json a2c03fcc9bd9b7843780854f5e8264c9d465a34172b530d9511d6e89c5d2630e
+file scanner @scanner.json d75b8224c2b9dd90ac42ef1b907f18ef158fdf5bee98ff2991fbb0eda37dca31
+file license LICENSE 2d181298822a124f6d106118dcc69c8d4d26ac668559be29682c452e712b0947
+file query highlights queries/highlights.scm 2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0
+file query tags @tags.scm 19898b01e5cc1f92aa8c1e3444816e0132e44d636e6ba974734e02dab7cc9b43

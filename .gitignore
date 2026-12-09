@@ -1,0 +1,22 @@
+.DS_Store
+__MACOSX/
+/target
+__pycache__/
+*.pyc
+
+# Local workspace and agent state (never commit)
+.hermes/
+agent_ergonomics_audit/
+.skill-loop-progress.md
+.skill-loop-progress*.md
+/beads_compliance_audit/
+.asgrep/
+*.orig
+.empryo
+AGENTS.md
+CLAUDE.md
+.beads/
+.factory/
+.claude/
+docs/internal/
+NORTHSTAR.md

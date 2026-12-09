@@ -1,0 +1,48 @@
+TA-QUERY/1
+N	0	k
+N	1	n
+P	0	7	31
+Q	0	[One, Zero]
+D	0	13
+D	0	14
+D	0	15
+D	0	16
+D	0	17
+D	0	18
+D	0	19
+D	0	20
+D	0	21
+D	0	22
+D	0	23
+D	0	24
+D	0	25
+D	0	26
+D	0	27
+D	0	28
+D	0	29
+D	0	30
+P	1	31	42
+Q	1	[Zero, One]
+D	1	13
+D	1	14
+D	1	15
+D	1	16
+D	1	17
+D	1	18
+D	1	19
+D	1	20
+D	1	21
+D	1	22
+D	1	23
+D	1	24
+D	1	25
+D	1	26
+D	1	27
+D	1	28
+D	1	29
+D	1	30
+M	0	0	0	k	string	1	4
+M	1	1	1	n	number	6	7
+C	0	0	0	k	string	1	4
+C	1	1	1	n	number	6	7
+L	false	false

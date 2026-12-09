@@ -1,0 +1,45 @@
+{
+  "name": "scalar_classes",
+  "rules": {
+    "source_file": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {"type": "STRING", "value": "p:"},
+            {"type": "PATTERN", "value": "[�]"}
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {"type": "STRING", "value": "n:"},
+            {"type": "PATTERN", "value": "[^�]"}
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {"type": "STRING", "value": "a:"},
+            {"type": "PATTERN", "value": "."}
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {"type": "STRING", "value": "s:"},
+            {"type": "PATTERN", "value": "[\\s\\S]"}
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {"type": "STRING", "value": "i:"},
+            {"type": "PATTERN", "value": "[[^�]&&[^x]]"}
+          ]
+        }
+      ]
+    }
+  }
+}

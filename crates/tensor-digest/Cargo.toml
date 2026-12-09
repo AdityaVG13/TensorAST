@@ -1,0 +1,14 @@
+[package]
+name = "tensor-digest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Dependency-free SHA-256 shared by every TensorAST layer and root store"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[lints]
+workspace = true

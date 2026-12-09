@@ -1,0 +1,8 @@
+name json
+abi 14
+source crate tree-sitter-json 0.20.2 5a9a38a9c679b55cc8d17350381ec08d69fa1a17a53fcf197f344516e485ed4d
+source npm tree-sitter-json 0.20.2 2e36d09108850aadd1090935622508d8d5aa50b14fc8961c21726d515c97d51d
+source git tree-sitter/tree-sitter-json v0.20.2
+file grammar src/grammar.json fd9dc11a4c1a232267afb6227b5ca1e07c1c7f85ef0c5b37f7e9fa47f7e01624
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm 0511524465b56aed122580792254e68b6abbbfde7119f1d02b135acbe278233f

@@ -1,0 +1,19 @@
+[package]
+name = "tensor-identity"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Structural evidence, stable orbits and BIND/INVOKE relations over the universal syntax tree"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }
+
+[lints]
+workspace = true

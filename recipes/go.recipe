@@ -1,0 +1,10 @@
+name go
+abi 15
+version 0.25.0
+source crate tree-sitter-go 0.25.0 c8560a4d2f835cc0d4d2c2e03cbd0dde2f6114b43bc491164238d333e28b16ea
+source npm tree-sitter-go 0.25.0 f7265544d6b297797dc3675c02b76fb182c177ce29fda10ac1f36e9ab33fd90e
+source git tree-sitter/tree-sitter-go v0.25.0
+file grammar src/grammar.json 0dcc665aa521a1b73a200be13b4e376780cca037d764a165f12864babfe28000
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm 81182c986547eba7fa6316e82dfd621fb13b8fc89efac85432aee51a48ed0896
+file query tags queries/tags.scm d1a9b1f678fe0278b85054e2dc56a28ef26aa478b8c88fb2b0dd83cdcdb9db35

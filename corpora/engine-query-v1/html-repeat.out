@@ -1,0 +1,36 @@
+TA-QUERY/1
+N	0	elements
+N	1	nested
+N	2	prefix
+N	3	last
+P	0	0	21
+Q	0	[OneOrMore, Zero, Zero, Zero]
+P	1	21	51
+Q	1	[Zero, OneOrMore, Zero, Zero]
+P	2	51	97
+Q	2	[Zero, Zero, OneOrMore, One]
+M	0	2	2	prefix	element	0	7
+M	0	2	3	last	element	7	14
+M	1	2	2	prefix	element	0	7
+M	1	2	2	prefix	element	7	14
+M	1	2	3	last	element	14	21
+M	2	1	1	nested	element	0	7
+M	2	1	1	nested	element	7	14
+M	2	1	1	nested	element	14	21
+M	3	0	0	elements	element	0	7
+M	3	0	0	elements	element	7	14
+M	3	0	0	elements	element	14	21
+C	0	0	0	elements	element	0	7
+C	1	0	0	elements	element	0	7
+C	2	0	0	elements	element	0	7
+C	3	1	1	nested	element	0	7
+C	4	2	2	prefix	element	0	7
+C	5	2	2	prefix	element	0	7
+C	6	0	0	elements	element	7	14
+C	7	1	1	nested	element	7	14
+C	8	2	3	last	element	7	14
+C	9	2	2	prefix	element	7	14
+C	10	0	0	elements	element	14	21
+C	11	1	1	nested	element	14	21
+C	12	2	3	last	element	14	21
+L	false	false

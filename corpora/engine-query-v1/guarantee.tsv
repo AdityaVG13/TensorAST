@@ -1,0 +1,13 @@
+guarantee-json-rooted-then-plain	json	old	all	{"a": 1}	(pair value: (_) @v)\n(number) @n
+guarantee-json-plain-then-rooted	json	old	all	{"a": 1}	(number) @n\n(pair value: (_) @v)
+guarantee-json-rooted-then-directive	json	old	all	{"a": 1}	(pair key: (string) @k)\n(#set! role "x")
+guarantee-json-directive-then-rooted	json	old	all	{"a": 1}	(#set! role "x")\n(pair key: (string) @k)
+guarantee-json-directive-middle	json	old	all	{"a": 1}	(number) @n\n(#set! r "x")\n(number) @m
+guarantee-json-two-directives	json	old	all	{"a": 1}	(#set! a "x")\n(#is? b "y")
+guarantee-json-leading-comment	json	old	all	{"a": 1}	; note\n(pair key: (string) @k)\n(number) @n
+guarantee-json-trailing-space	json	old	all	{"a": 1}	(pair value: (_) @v)   \n(pair key: (string) @k)
+guarantee-json-repeated-pattern	json	old	all	{"a": 1}	(pair key: (string) @k)\n(pair key: (string) @k)
+guarantee-json-predicated-first	json	old	all	{"a": 1}	((number) @n (#eq? @n "1"))\n(pair key: (string) @k)
+guarantee-json-predicated-second	json	old	all	{"a": 1}	(pair key: (string) @k)\n((number) @n (#eq? @n "1"))
+guarantee-json-single-control	json	old	all	{"a": 1}	(pair value: (_) @v)
+guarantee-json-alternation-group-arm	json	old	all	{"a":1}	(pair [((string) (number)) ((number) (string))] @c)

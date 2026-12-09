@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "tokens": [
+    {
+      "external": "_automatic_semicolon",
+      "primitive": "terminator",
+      "closers": "}",
+      "continuation": ".,;:*%/<>=([?^|&+-",
+      "continuation_prefixes": [
+        "!="
+      ],
+      "continuation_words": [
+        "in",
+        "instanceof"
+      ],
+      "newline_exceptions": [
+        "++",
+        "--"
+      ],
+      "comments": [
+        [
+          "/*",
+          "*/"
+        ],
+        [
+          "//",
+          "\n"
+        ]
+      ]
+    },
+    {
+      "external": "_function_signature_automatic_semicolon",
+      "primitive": "terminator",
+      "closers": "}",
+      "continuation": ",;:{",
+      "comments": [
+        [
+          "/*",
+          "*/"
+        ],
+        [
+          "//",
+          "\n"
+        ]
+      ]
+    },
+    {
+      "external": "_template_chars",
+      "primitive": "until",
+      "require_stop": true,
+      "stops": [
+        "`",
+        "\\",
+        "${"
+      ]
+    },
+    {
+      "external": "_ternary_qmark",
+      "primitive": "literal",
+      "skip": "space",
+      "text": "?",
+      "guard": {
+        "not_followed_by": [
+          "?",
+          ".",
+          ":"
+        ],
+        "except_followed_by": [
+          ".0",
+          ".1",
+          ".2",
+          ".3",
+          ".4",
+          ".5",
+          ".6",
+          ".7",
+          ".8",
+          ".9"
+        ]
+      }
+    },
+    {
+      "external": "||",
+      "primitive": "internal"
+    }
+  ]
+}

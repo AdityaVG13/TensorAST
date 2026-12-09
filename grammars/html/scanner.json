@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "selection": "first",
+  "delimiters": [
+    {"prefixes": ["<!-"], "tails": ["->"], "pairs": ["--"]}
+  ],
+  "tags": {
+    "open": "<",
+    "close": "</",
+    "self_close": "/>",
+    "name": "-_:.",
+    "void": ["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "image", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"],
+    "implicit": {
+      "li": ["li"],
+      "dt": ["dt", "dd"],
+      "dd": ["dt", "dd"],
+      "p": ["address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section"],
+      "rb": ["rb", "rt", "rp"],
+      "rt": ["rb", "rt", "rp"],
+      "rp": ["rb", "rt", "rp"],
+      "optgroup": ["optgroup"],
+      "tr": ["tr"],
+      "td": ["td", "th", "tr"],
+      "th": ["td", "th", "tr"],
+      "colgroup": ["colgroup"]
+    },
+    "children": {"colgroup": ["col"]}
+  },
+  "tokens": [
+    {"external": "_implicit_end_tag", "primitive": "tag", "action": "implicit", "skip": "space", "names": [
+      "a", "abbr", "address", "area", "article", "aside", "audio", "b", "base", "basefont", "bdi", "bdo", "bgsound", "blockquote", "body", "br", "button",
+      "canvas", "caption", "cite", "code", "col", "colgroup", "command", "data", "datalist", "dd", "del", "details", "dfn", "dialog", "div", "dl", "dt",
+      "em", "embed", "fieldset", "figcaption", "figure", "footer", "form", "frame", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html",
+      "i", "iframe", "image", "img", "input", "ins", "isindex", "kbd", "keygen", "label", "legend", "li", "link", "main", "map", "mark", "math", "menu", "menuitem",
+      "meta", "meter", "nav", "nextid", "noscript", "object", "ol", "optgroup", "option", "output", "p", "param", "picture", "pre", "progress", "q", "rb", "rp", "rt",
+      "rtc", "ruby", "s", "samp", "script", "section", "select", "slot", "small", "source", "span", "strong", "style", "sub", "summary", "sup", "svg",
+      "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr", "track", "u", "ul", "var", "video", "wbr"
+    ]},
+    {"external": "_script_start_tag_name", "primitive": "tag", "action": "open", "names": ["script"], "skip": "space"},
+    {"external": "_style_start_tag_name", "primitive": "tag", "action": "open", "names": ["style"], "skip": "space"},
+    {"external": "_start_tag_name", "primitive": "tag", "action": "open", "skip": "space"},
+    {"external": "_end_tag_name", "primitive": "tag", "action": "close", "skip": "space"},
+    {"external": "erroneous_end_tag_name", "primitive": "tag", "action": "error", "skip": "space", "recovery": true},
+    {"external": "/>", "primitive": "tag", "action": "self_close", "skip": "space"},
+    {"external": "raw_text", "primitive": "tag", "action": "raw"},
+    {"external": "comment", "primitive": "delimiter", "phase": "whole", "skip": "space"}
+  ]
+}

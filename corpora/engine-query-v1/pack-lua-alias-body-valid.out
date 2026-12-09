@@ -1,0 +1,10 @@
+TA-QUERY/1
+N	0	attribute
+N	1	list
+P	0	0	69
+Q	0	[One, One]
+M	0	0	1	list	variable_list	6	14
+M	0	0	0	attribute	identifier	8	13
+C	0	0	1	list	variable_list	6	14
+C	1	0	0	attribute	identifier	8	13
+L	false	false

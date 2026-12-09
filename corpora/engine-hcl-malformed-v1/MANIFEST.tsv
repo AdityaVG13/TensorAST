@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_expression	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	2b0084f8f62d8133706c38a8c13e288cbbc425386152ce92dbfc139b05c676cf
+missing_closing_brace	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	96dfcd1e2837b7a3b5649b1edb6b687d36ec3cecd1cdc27b75d6c6517d4dd07e
+no_heredoc_terminator	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	79c052990a70483ec90c1bb9517e8c8d98c7d754a87054dc7293e4bf946a4bab
+stray_token	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	b99029a8ff1cc7fb81a87ed3bb1ca8b79d599e81184e8f0b9fab1b8e5c97a902
+unclosed_bracket	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	ae8bf96acd4c2e2b6f4223649afcde466c8748bebb77859ede34a4bf2141e645
+unterminated_string	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; malformed	5fc89c73ef893878c0ed7ba67dce87f48d61c776ae7e08b5d1a3bf75479532d6

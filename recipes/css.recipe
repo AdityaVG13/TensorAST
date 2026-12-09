@@ -1,0 +1,9 @@
+name css
+abi 14
+source crate tree-sitter-css 0.20.0 c3306ddefa1d2681adda2613d11974ffabfbeb215e23235da6c862f3493a04fd
+source npm tree-sitter-css 0.20.0 70587e4a3baeb6959e91a564529781a801d9e1aea7aa55e2bc66c8dff22bf43d
+source git tree-sitter/tree-sitter-css v0.20.0
+file grammar src/grammar.json f62b6b06922668bb8449806bb529f1c372dcf02c55f73940eafaece69c929fbe
+file scanner @scanner.json 46aa76ba3f9950ebae92a7c1205baabcafaf436a534086fb7c80ed1ff94a0eac
+file license LICENSE c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78
+file query highlights queries/highlights.scm f66ed9c20a566a01084ec1dd5b0f72d8b08b221bde43e9fafef645498e90d28f

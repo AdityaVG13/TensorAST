@@ -1,0 +1,7 @@
+TSDUMP/2
+0	source_file	0	1	0	0	0	1	-	n	-	-	-	-	1
+0.0	substitution_pattern_s	0	1	0	0	0	1	-	n	-	-	-	-	4
+0.0.0	s	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.1	start_delimiter	1	1	0	1	0	1	-	n	-	-	-	-	0
+0.0.2	separator_delimiter	1	1	0	1	0	1	-	n	-	-	-	-	0
+0.0.3	end_delimiter	1	1	0	1	0	1	-	n	-	-	-	-	0

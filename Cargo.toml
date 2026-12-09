@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tensor-digest",
+    "crates/tensor-vault",
+    "crates/tensor-epoch",
+    "crates/tensor-engine",
+    "crates/tensor-syntax",
+    "crates/tensor-identity",
+    "crates/tensor-index",
+    "crates/tensor-relation",
+    "crates/tensor-receipt",
+    "crates/tensor-lens",
+    "crates/tensor-cache",
+    "crates/tensor-codemode",
+    "crates/tensor-node",
+    "crates/tensor-adapter",
+    "crates/tensor-measure",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["AdityaVG13"]
+repository = "https://github.com/AdityaVG13/TensorAST"
+
+[workspace.dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+# Test-correctness builds don't need optimization: opt-level 0 compiles
+# dramatically faster. Benchmarks/benches run under --release.
+opt-level = 0
+debug = 1
+
+# Measurement profile for performance benchmarks: inherits release codegen
+# (opt-level 3, fat LTO, 1 CGU, abort-on-panic) and adds line tables for
+# profiling without altering generated machine code shape.
+[profile.release-perf]
+inherits = "release"
+debug = "line-tables-only"
+
+# Optimized test builds without whole-program LTO: corpus tests still run at
+# release speed, but each test binary links in seconds and edits rebuild
+# incrementally. Never used for shipped artifacts or performance readings.
+[profile.test-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+panic = "unwind"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "forbid"
+unwrap_used = "warn"
+expect_used = "warn"
+inline_always = "warn"

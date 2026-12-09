@@ -1,0 +1,10 @@
+TSDUMP/2
+0	type	0	16	0	0	1	0	-	n	-	-	-	-	1
+0.0	type_constructor_path	0	15	0	0	0	15	-	n	-	-	-	-	3
+0.0.0	extended_module_path	0	13	0	0	0	13	-	n	-	-	-	-	3
+0.0.0.0	extended_module_path	0	6	0	0	0	6	-	n	-	-	-	-	1
+0.0.0.0.0	module_name	0	6	0	0	0	6	-	n	-	-	-	-	0
+0.0.0.1	.	6	7	0	6	0	7	-	a	-	-	-	-	0
+0.0.0.2	module_name	7	13	0	7	0	13	-	n	-	-	-	-	0
+0.0.1	.	13	14	0	13	0	14	-	a	-	-	-	-	0
+0.0.2	type_constructor	14	15	0	14	0	15	-	n	-	-	-	-	0

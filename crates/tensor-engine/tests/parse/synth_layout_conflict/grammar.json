@@ -1,0 +1,68 @@
+{
+  "name": "synth_layout_conflict",
+  "extras": [
+    {"type": "PATTERN", "value": "\\s"},
+    {"type": "SYMBOL", "name": "annotation"}
+  ],
+  "externals": [
+    {"type": "SYMBOL", "name": "_break"},
+    {"type": "SYMBOL", "name": "_rise"},
+    {"type": "SYMBOL", "name": "_fall"}
+  ],
+  "conflicts": [[ "address", "pattern" ]],
+  "rules": {
+    "document": {"type": "REPEAT", "content": {"type": "SYMBOL", "name": "_form"}},
+    "_form": {
+      "type": "CHOICE",
+      "members": [
+        {"type": "SYMBOL", "name": "district"},
+        {"type": "SYMBOL", "name": "deliver"},
+        {"type": "SYMBOL", "name": "collect"}
+      ]
+    },
+    "district": {
+      "type": "SEQ",
+      "members": [
+        {"type": "STRING", "value": "district"},
+        {"type": "FIELD", "name": "label", "content": {"type": "SYMBOL", "name": "word"}},
+        {"type": "STRING", "value": ":"},
+        {"type": "SYMBOL", "name": "_rise"},
+        {"type": "REPEAT1", "content": {"type": "SYMBOL", "name": "_form"}},
+        {"type": "SYMBOL", "name": "_fall"}
+      ]
+    },
+    "deliver": {
+      "type": "SEQ",
+      "members": [
+        {"type": "STRING", "value": "("},
+        {"type": "SYMBOL", "name": "address"},
+        {"type": "STRING", "value": ")"},
+        {"type": "STRING", "value": ">>"},
+        {"type": "SYMBOL", "name": "word"},
+        {"type": "SYMBOL", "name": "_break"}
+      ]
+    },
+    "collect": {
+      "type": "SEQ",
+      "members": [
+        {"type": "STRING", "value": "("},
+        {"type": "SYMBOL", "name": "pattern"},
+        {"type": "STRING", "value": ")"},
+        {"type": "STRING", "value": "<<"},
+        {"type": "SYMBOL", "name": "word"},
+        {"type": "SYMBOL", "name": "_break"}
+      ]
+    },
+    "address": {"type": "SYMBOL", "name": "word"},
+    "pattern": {"type": "SYMBOL", "name": "word"},
+    "annotation": {
+      "type": "SEQ",
+      "members": [
+        {"type": "STRING", "value": "[%"},
+        {"type": "SYMBOL", "name": "word"},
+        {"type": "STRING", "value": "%]"}
+      ]
+    },
+    "word": {"type": "PATTERN", "value": "[a-z]+"}
+  }
+}

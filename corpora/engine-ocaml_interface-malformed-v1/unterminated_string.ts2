@@ -1,0 +1,17 @@
+TSDUMP/2
+0	compilation_unit	0	46	0	0	2	0	-	n	-	-	-	+	1
+0.0	external	0	46	0	0	2	0	-	n	-	-	-	+	6
+0.0.0	external	0	8	0	0	0	8	-	a	-	-	-	-	0
+0.0.1	value_name	9	10	0	9	0	10	-	n	-	-	-	-	0
+0.0.2	:	11	12	0	11	0	12	-	a	-	-	-	-	0
+0.0.3	function_type	13	23	0	13	0	23	type	n	-	-	-	-	3
+0.0.3.0	type_constructor_path	13	16	0	13	0	16	domain	n	-	-	-	-	1
+0.0.3.0.0	type_constructor	13	16	0	13	0	16	-	n	-	-	-	-	0
+0.0.3.1	->	17	19	0	17	0	19	-	a	-	-	-	-	0
+0.0.3.2	type_constructor_path	20	23	0	20	0	23	codomain	n	-	-	-	-	1
+0.0.3.2.0	type_constructor	20	23	0	20	0	23	-	n	-	-	-	-	0
+0.0.4	=	24	25	0	24	0	25	-	a	-	-	-	-	0
+0.0.5	string	26	46	0	26	2	0	-	n	-	-	-	+	3
+0.0.5.0	"	26	27	0	26	0	27	-	a	-	-	-	-	0
+0.0.5.1	string_content	27	46	0	27	2	0	-	n	-	-	-	-	0
+0.0.5.2	"	46	46	2	0	2	0	-	a	-	+	-	+	0

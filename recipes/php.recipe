@@ -1,0 +1,12 @@
+name php
+abi 15
+version 0.25.1
+source crate tree-sitter-php 0.25.1 d9779e392d38af4254f48be0e57b7eed4d50ec7a6e55a7e5e2e74df8f8f032d3
+source git tree-sitter/tree-sitter-php v0.25.1
+file grammar php/src/grammar.json 605061f232135ae8622a64abdd716b67df2c36a50f52089e46fccb2c0af82736
+file scanner @scanner.json 72523cbaf4009982e61d3e7b748a89b8afb742b68236150ee459bdb3deaa609c
+file license LICENSE 664764fabf40c0b318e06324a5a12379092a2df25b8cbf2415f71bc0bb352346
+file query highlights queries/highlights.scm a2a7367659cff3b4be09961c8117d69a9b8703bfc266f8092e089b1760f197e9
+file query injections-text queries/injections-text.scm ff860723e49b56f0c4c2913e3711e76e822067e0afc8ecfbefeccf5b0c6a4385
+file query injections queries/injections.scm 8ea6bcf32f19a43cb102fb962d8fa9395a51d08102c0a4495b61a923887fc5cd
+file query tags queries/tags.scm 4ac5e30f99f3abe5417dcb42219e0790c66f9b4bb3be071bc60160dd012f3cd8

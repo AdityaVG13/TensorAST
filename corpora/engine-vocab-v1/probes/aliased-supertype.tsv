@@ -1,0 +1,11 @@
+TA-VOCAB/1
+C	8	0
+S	0	end	0	0	0
+S	1	h	0	1	0
+S	2	i	0	1	0
+S	3	num	1	1	0
+S	4	word	1	1	0
+S	5	root	1	1	0
+S	6	_hidden	0	0	0
+S	7	expr_alias	1	1	0
+E	65535	ERROR	1	1	0

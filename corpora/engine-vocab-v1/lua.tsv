@@ -1,0 +1,169 @@
+TA-VOCAB/1
+C	143	23
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	hash_bang_line	1	1	0
+S	3	return	0	1	0
+S	4	;	0	1	0
+S	5	=	0	1	0
+S	6	,	0	1	0
+S	7	::	0	1	0
+S	8	break_statement	1	1	0
+S	9	goto	0	1	0
+S	10	do	0	1	0
+S	11	end	0	1	0
+S	12	while	0	1	0
+S	13	repeat	0	1	0
+S	14	until	0	1	0
+S	15	if	0	1	0
+S	16	then	0	1	0
+S	17	elseif	0	1	0
+S	18	else	0	1	0
+S	19	for	0	1	0
+S	20	in	0	1	0
+S	21	function	0	1	0
+S	22	local	0	1	0
+S	23	global	0	1	0
+S	24	.	0	1	0
+S	25	:	0	1	0
+S	26	*	0	1	0
+S	27	<	0	1	0
+S	28	>	0	1	0
+S	29	nil	1	1	0
+S	30	false	1	1	0
+S	31	true	1	1	0
+S	32	number	1	1	0
+S	33	"	0	1	0
+S	34	'	0	1	0
+S	35	_doublequote_string_content_token1	0	0	0
+S	36	_singlequote_string_content_token1	0	0	0
+S	37	escape_sequence	1	1	0
+S	38	vararg_expression	1	1	0
+S	39	(	0	1	0
+S	40	)	0	1	0
+S	41	[	0	1	0
+S	42	]	0	1	0
+S	43	{	0	1	0
+S	44	}	0	1	0
+S	45	or	0	1	0
+S	46	and	0	1	0
+S	47	<=	0	1	0
+S	48	==	0	1	0
+S	49	~=	0	1	0
+S	50	>=	0	1	0
+S	51	|	0	1	0
+S	52	~	0	1	0
+S	53	&	0	1	0
+S	54	<<	0	1	0
+S	55	>>	0	1	0
+S	56	+	0	1	0
+S	57	-	0	1	0
+S	58	/	0	1	0
+S	59	//	0	1	0
+S	60	%	0	1	0
+S	61	..	0	1	0
+S	62	^	0	1	0
+S	63	not	0	1	0
+S	64	#	0	1	0
+S	65	--	0	1	0
+S	66	comment_content	1	1	0
+S	67	[[	0	1	0
+S	68	comment_content	1	1	0
+S	69	]]	0	1	0
+S	70	[[	0	1	0
+S	71	string_content	1	1	0
+S	72	]]	0	1	0
+S	73	chunk	1	1	0
+S	74	block	1	1	0
+S	75	statement	0	0	1
+S	76	return_statement	1	1	0
+S	77	empty_statement	1	1	0
+S	78	assignment_statement	1	1	0
+S	79	variable_list	1	1	0
+S	80	expression_list	1	1	0
+S	81	label_statement	1	1	0
+S	82	goto_statement	1	1	0
+S	83	do_statement	1	1	0
+S	84	while_statement	1	1	0
+S	85	repeat_statement	1	1	0
+S	86	if_statement	1	1	0
+S	87	elseif_statement	1	1	0
+S	88	else_statement	1	1	0
+S	89	for_statement	1	1	0
+S	90	for_generic_clause	1	1	0
+S	91	for_numeric_clause	1	1	0
+S	92	variable_list	1	1	0
+S	93	declaration	0	0	1
+S	94	function_declaration	1	1	0
+S	95	function_declaration	1	1	0
+S	96	function_declaration	1	1	0
+S	97	_function_name	0	0	0
+S	98	_function_name_prefix_expression	0	0	0
+S	99	dot_index_expression	1	1	0
+S	100	method_index_expression	1	1	0
+S	101	variable_declaration	1	1	0
+S	102	variable_declaration	1	1	0
+S	103	assignment_statement	1	1	0
+S	104	variable_list	1	1	0
+S	105	implicit_variable_declaration	1	1	0
+S	106	attribute	1	1	0
+S	107	expression_list	1	1	0
+S	108	expression	0	0	1
+S	109	string	1	1	0
+S	110	_quote_string	0	0	0
+S	111	_doublequote_string_content	0	0	0
+S	112	_singlequote_string_content	0	0	0
+S	113	_block_string	0	0	0
+S	114	function_definition	1	1	0
+S	115	_function_body	0	0	0
+S	116	parameters	1	1	0
+S	117	_parameter_list	0	0	0
+S	118	_vararg_parameter	0	0	0
+S	119	_prefix_expression	0	0	0
+S	120	variable	0	0	1
+S	121	bracket_index_expression	1	1	0
+S	122	dot_index_expression	1	1	0
+S	123	function_call	1	1	0
+S	124	method_index_expression	1	1	0
+S	125	arguments	1	1	0
+S	126	parenthesized_expression	1	1	0
+S	127	table_constructor	1	1	0
+S	128	_field_list	0	0	0
+S	129	_field_sep	0	0	0
+S	130	field	1	1	0
+S	131	binary_expression	1	1	0
+S	132	unary_expression	1	1	0
+S	133	comment	1	1	0
+S	134	_contextual_keyword	0	0	0
+S	135	chunk_repeat1	0	0	0
+S	136	_variable_assignment_varlist_repeat1	0	0	0
+S	137	_variable_assignment_explist_repeat1	0	0	0
+S	138	if_statement_repeat1	0	0	0
+S	139	_name_list_repeat1	0	0	0
+S	140	_att_name_list_repeat1	0	0	0
+S	141	_expression_list_repeat1	0	0	0
+S	142	_field_list_repeat1	0	0	0
+F	1	alternative
+F	2	arguments
+F	3	attribute
+F	4	body
+F	5	clause
+F	6	condition
+F	7	consequence
+F	8	content
+F	9	end
+F	10	field
+F	11	global_declaration
+F	12	left
+F	13	local_declaration
+F	14	method
+F	15	name
+F	16	operand
+F	17	operator
+F	18	parameters
+F	19	right
+F	20	start
+F	21	step
+F	22	table
+F	23	value
+E	65535	ERROR	1	1	0

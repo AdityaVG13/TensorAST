@@ -1,0 +1,18 @@
+
+/* /* double nested */ */
+
+// ---
+
+/*/*/* triple nested */*/*/
+
+// ---
+
+/****
+  /****
+    nested with extra stars which makes it a regular block comment
+    and not a block doc comment
+  ****/
+****/
+
+// ---
+

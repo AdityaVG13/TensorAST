@@ -1,0 +1,10 @@
+name toml
+abi 13
+source npm tree-sitter-toml 0.5.1 5a4296fc09a4372585683869d09bef257575b7f064795aed0450addad2ce5b5f
+source crate tree-sitter-toml 0.20.0 ca517f578a98b23d20780247cc2688407fa81effad5b627a5a364ec3339b53e8
+source git ikatyang/tree-sitter-toml v0.5.1
+file grammar src/grammar.json e88dd504146ca9726644f9bfe34d68d9a47b4d2ad54358670ca349dbf46958e1
+file scanner @scanner.json 8b597ef255aacefc05f90426a4c31f7bafddcec926715699449661ad2daa6dd1
+file license LICENSE b727eee929bee836e8102cecf749a795b199f291b58c885bcd81cae727ac5a46
+file query highlights queries/highlights.scm 788d7f2a11ececbc4daa52d7ff3571d910f03dffe857bf3d258d4bc4dc65ab2f
+file query tags @tags.scm 04e3ec9af8fe3a912d84cef756cd2843d39e2e8bf3ac2339843bcf2c058cd9ea

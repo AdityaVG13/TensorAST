@@ -1,0 +1,4 @@
+[pkg]
+name = "c"
+n = 1
+ok = true

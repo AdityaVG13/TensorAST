@@ -1,0 +1,8 @@
+TA-QUERY/1
+N	0	key
+N	1	bad
+P	0	0	41
+Q	0	[ZeroOrOne, ZeroOrOne]
+M	0	0	0	key	string	1	4
+C	0	0	0	key	string	1	4
+L	false	false

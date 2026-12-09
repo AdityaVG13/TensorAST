@@ -1,0 +1,326 @@
+use super::{Grammar, cached_language, compile_grammar_json, compile_pair};
+use tensor_engine::control::Invocation;
+use tensor_engine::dump::dump2;
+use tensor_engine::parse::{parse, parse_with_control};
+
+pub(super) fn assert_dump(grammar_json: &str, source: &[u8], expected: &str) {
+    let (compiled, loaded) = compile_pair(grammar_json, None);
+    let tree = parse(&compiled, source);
+    assert_eq!(dump2(&tree), expected);
+    let invocation = Invocation::unlimited();
+    assert_eq!(dump2(&parse_with_control(&loaded, source, &[], None, &invocation).unwrap()), expected);
+    assert!(tree.root().parent().is_none());
+    for index in 0..tree.root().child_count() {
+        let child = tree.root().child(index).expect("frozen child");
+        assert_eq!(
+            child.parent().map(|parent| parent.index()),
+            Some(tree.root().index())
+        );
+    }
+}
+
+#[test]
+fn hidden_fields_override_inheritance_and_include_anonymous_children() {
+    // Mutants: expose _hidden; inherit only onto named children; overwrite
+    // inner with items; assign the hidden child's field to comment extras.
+    const G: &str = r##"{
+      "name":"e4_shape",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"FIELD","name":"items","content":{"type":"SYMBOL","name":"_hidden"}},{"type":"ALIAS","value":"renamed","named":true,"content":{"type":"SYMBOL","name":"atom"}}]},
+        "_hidden":{"type":"SEQ","members":[{"type":"FIELD","name":"inner","content":{"type":"SYMBOL","name":"atom"}},{"type":"STRING","value":","},{"type":"SYMBOL","name":"atom"}]},
+        "atom":{"type":"PATTERN","value":"[a-z]+"},
+        "comment":{"type":"PATTERN","value":"#[^\\n]*"}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+    }"##;
+    assert_dump(
+        G,
+        b"  #lead\n a,#gap\nb c #tail\n  ",
+        "TSDUMP/2\n\
+0\troot\t2\t28\t0\t2\t3\t2\t-\tn\t-\t-\t-\t-\t7\n\
+0.0\tcomment\t2\t7\t0\t2\t0\t7\t-\tn\t+\t-\t-\t-\t0\n\
+0.1\tatom\t9\t10\t1\t1\t1\t2\tinner\tn\t-\t-\t-\t-\t0\n\
+0.2\t,\t10\t11\t1\t2\t1\t3\titems\ta\t-\t-\t-\t-\t0\n\
+0.3\tcomment\t11\t15\t1\t3\t1\t7\t-\tn\t+\t-\t-\t-\t0\n\
+0.4\tatom\t16\t17\t2\t0\t2\t1\titems\tn\t-\t-\t-\t-\t0\n\
+0.5\trenamed\t18\t19\t2\t2\t2\t3\t-\tn\t-\t-\t-\t-\t0\n\
+0.6\tcomment\t20\t25\t2\t4\t2\t9\t-\tn\t+\t-\t-\t-\t0\n",
+    );
+}
+
+#[test]
+fn alias_makes_hidden_rule_visible_and_can_make_named_token_anonymous() {
+    // Mutants: splice an aliased hidden rule; retain atom's kind/named flag;
+    // propagate the visible bundle's group field into its children.
+    const G: &str = r#"{
+      "name":"e4_alias",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"FIELD","name":"group","content":{"type":"ALIAS","value":"bundle","named":true,"content":{"type":"SYMBOL","name":"_hidden"}}},{"type":"ALIAS","value":"word","named":false,"content":{"type":"SYMBOL","name":"atom"}}]},
+        "_hidden":{"type":"SEQ","members":[{"type":"SYMBOL","name":"atom"},{"type":"STRING","value":","},{"type":"SYMBOL","name":"atom"}]},
+        "atom":{"type":"PATTERN","value":"[a-z]+"}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"}]
+    }"#;
+    assert_dump(
+        G,
+        b"a,b c",
+        "TSDUMP/2\n\
+0\troot\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t-\t2\n\
+0.0\tbundle\t0\t3\t0\t0\t0\t3\tgroup\tn\t-\t-\t-\t-\t3\n\
+0.0.0\tatom\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t,\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tatom\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0\n\
+0.1\tword\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+}
+
+#[test]
+fn aliased_repeat_string_content_runs_through_newline() {
+    // R's quotes and REPEAT1 content NT are named aliases; Lua's inner pattern
+    // is IMMEDIATE. Content must still run through the next line so EOF can
+    // insert the missing close. Mutant: wrap at string_open and drop the rest.
+    const G: &str = r#"{
+      "name":"e4_rstr",
+      "extras":[{"type":"PATTERN","value":"\\s"}],
+      "word":"identifier",
+      "rules":{
+        "source":{"type":"SEQ","members":[
+          {"type":"SYMBOL","name":"identifier"},
+          {"type":"STRING","value":"<-"},
+          {"type":"SYMBOL","name":"str"}
+        ]},
+        "identifier":{"type":"PATTERN","value":"[a-z]+"},
+        "str":{"type":"CHOICE","members":[
+          {"type":"SEQ","members":[
+            {"type":"ALIAS","named":true,"value":"string_open","content":{"type":"STRING","value":"\""}},
+            {"type":"CHOICE","members":[{"type":"ALIAS","named":true,"value":"string_content","content":{"type":"SYMBOL","name":"_content"}},{"type":"BLANK"}]},
+            {"type":"ALIAS","named":true,"value":"string_close","content":{"type":"STRING","value":"\""}}
+          ]},
+          {"type":"SEQ","members":[
+            {"type":"ALIAS","named":true,"value":"string_open","content":{"type":"STRING","value":"'"}},
+            {"type":"CHOICE","members":[{"type":"ALIAS","named":true,"value":"string_content","content":{"type":"SYMBOL","name":"_sq"}}]},
+            {"type":"ALIAS","named":true,"value":"string_close","content":{"type":"STRING","value":"'"}}
+          ]}
+        ]},
+        "_sq":{"type":"REPEAT1","content":{"type":"PATTERN","value":"[^'\\\\]+"}},
+        "_content":{"type":"REPEAT1","content":{"type":"CHOICE","members":[{"type":"PATTERN","value":"[^\"\\\\]+"},{"type":"SYMBOL","name":"escape_sequence"}]}},
+        "escape_sequence":{"type":"IMMEDIATE_TOKEN","content":{"type":"SEQ","members":[{"type":"STRING","value":"\\"},{"type":"PATTERN","value":"."}]}}
+      }
+    }"#;
+    let language = compile_grammar_json(G, None).expect("grammar");
+    let terminated = dump2(&parse(&language, b"title <- \"b\""));
+    assert!(
+        terminated.contains("string_content"),
+        "terminated {terminated}"
+    );
+    let multiline = dump2(&parse(&language, b"title <- \"work\nspace\""));
+    assert!(
+        multiline.contains("string_content"),
+        "multiline {multiline}"
+    );
+    let eof = dump2(&parse(&language, b"title <- \"workspace"));
+    assert!(
+        eof.contains("string_content") && eof.contains("string_close"),
+        "eof {eof}"
+    );
+    let got = dump2(&parse(&language, b"title <- \"workspace\nprint"));
+    assert!(
+        got.contains("string_content") && got.contains("string_close"),
+        "unterminated {got}"
+    );
+}
+
+#[test]
+fn extras_at_boundaries_are_siblings_but_interleaved_extras_belong_inside() {
+    // Mutants: absorb leading/trailing comments into pair/tail; drop extras;
+    // include leading whitespace in root; trim final whitespace from root.
+    const G: &str = r##"{
+      "name":"e4_boundary",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"pair"},{"type":"SYMBOL","name":"tail"}]},
+        "pair":{"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"atom"},{"type":"STRING","value":")"}]},
+        "tail":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"SYMBOL","name":"atom"}]},
+        "atom":{"type":"PATTERN","value":"[a-z]+"},
+        "comment":{"type":"PATTERN","value":"#[^\\n]*"}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+    }"##;
+    assert_dump(
+        G,
+        b" #lead\n( #inside\nx #close\n) #between\n!y #tail\n  ",
+        "TSDUMP/2\n\
+0\troot\t1\t48\t0\t1\t5\t2\t-\tn\t-\t-\t-\t-\t5\n\
+0.0\tcomment\t1\t6\t0\t1\t0\t6\t-\tn\t+\t-\t-\t-\t0\n\
+0.1\tpair\t7\t27\t1\t0\t3\t1\t-\tn\t-\t-\t-\t-\t5\n\
+0.1.0\t(\t7\t8\t1\t0\t1\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.1.1\tcomment\t9\t16\t1\t2\t1\t9\t-\tn\t+\t-\t-\t-\t0\n\
+0.1.2\tatom\t17\t18\t2\t0\t2\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.1.3\tcomment\t19\t25\t2\t2\t2\t8\t-\tn\t+\t-\t-\t-\t0\n\
+0.1.4\t)\t26\t27\t3\t0\t3\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\tcomment\t28\t36\t3\t2\t3\t10\t-\tn\t+\t-\t-\t-\t0\n\
+0.3\ttail\t37\t39\t4\t0\t4\t2\t-\tn\t-\t-\t-\t-\t2\n\
+0.3.0\t!\t37\t38\t4\t0\t4\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.3.1\tatom\t38\t39\t4\t1\t4\t2\t-\tn\t-\t-\t-\t-\t0\n\
+0.4\tcomment\t40\t45\t4\t3\t4\t8\t-\tn\t+\t-\t-\t-\t0\n",
+    );
+}
+
+#[test]
+fn nonterminal_extra_entry_keeps_first_token_and_marks_only_its_root() {
+    // Mutants: consume # on frame entry; leave the driver in the extra's state;
+    // mark the extra's ordinary word/punctuation children as extra too.
+    const G: &str = r##"{
+      "name":"e4_extra",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"}]},
+        "comment":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}]},
+        "word":{"type":"PATTERN","value":"[a-z]+"}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+    }"##;
+    assert_dump(
+        G,
+        b" #lead; a #mid; b #tail; \n",
+        "TSDUMP/2\n\
+0\troot\t1\t26\t0\t1\t1\t0\t-\tn\t-\t-\t-\t-\t5\n\
+0.0\tcomment\t1\t7\t0\t1\t0\t7\t-\tn\t+\t-\t-\t-\t3\n\
+0.0.0\t#\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.1\tword\t2\t6\t0\t2\t0\t6\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.2\t;\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\ta\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\tcomment\t10\t15\t0\t10\t0\t15\t-\tn\t+\t-\t-\t-\t3\n\
+0.2.0\t#\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0\n\
+0.2.1\tword\t11\t14\t0\t11\t0\t14\t-\tn\t-\t-\t-\t-\t0\n\
+0.2.2\t;\t14\t15\t0\t14\t0\t15\t-\ta\t-\t-\t-\t-\t0\n\
+0.3\tb\t16\t17\t0\t16\t0\t17\t-\ta\t-\t-\t-\t-\t0\n\
+0.4\tcomment\t18\t24\t0\t18\t0\t24\t-\tn\t+\t-\t-\t-\t3\n\
+0.4.0\t#\t18\t19\t0\t18\t0\t19\t-\ta\t-\t-\t-\t-\t0\n\
+0.4.1\tword\t19\t23\t0\t19\t0\t23\t-\tn\t-\t-\t-\t-\t0\n\
+0.4.2\t;\t23\t24\t0\t23\t0\t24\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+    // Independent CLI 0.25.10 XML observations: extra-recovery-probe outside
+    // the product. A rejected word is not a completed identifier. A closed
+    // extra retains its children; an unclosed extra cannot mark its # extra.
+    let recovery = r##"{
+      "name":"e4_extra_recovery","word":"_word",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"SYMBOL","name":"identifier"},{"type":"STRING","value":":"},{"type":"SYMBOL","name":"identifier"},{"type":"STRING","value":"b"}]},
+        "identifier":{"type":"SYMBOL","name":"_word"},
+        "_word":{"type":"PATTERN","value":"[a-z]+"},
+        "comment":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"SYMBOL","name":"_word"},{"type":"STRING","value":";"}]}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+    }"##;
+    assert_dump(
+        recovery,
+        b"a cat dog b\n",
+        "TSDUMP/2\n\
+0\tERROR\t0\t12\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t2\n\
+0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\tb\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        recovery,
+        b"a cat dog #closed; b\n",
+        "TSDUMP/2\n\
+0\tERROR\t0\t21\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3\n\
+0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\tcomment\t10\t18\t0\t10\t0\t18\t-\tn\t+\t-\t-\t-\t2\n\
+0.1.0\t#\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0\n\
+0.1.1\t;\t17\t18\t0\t17\t0\t18\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\tb\t19\t20\t0\t19\t0\t20\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        recovery,
+        b"a cat dog #first second; b\n",
+        "TSDUMP/2\n\
+0\tERROR\t0\t27\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3\n\
+0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\tcomment\t10\t24\t0\t10\t0\t24\t-\tn\t+\t-\t-\t+\t3\n\
+0.1.0\t#\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0\n\
+0.1.1\tERROR\t17\t23\t0\t17\t0\t23\t-\tn\t+\t-\t+\t+\t0\n\
+0.1.2\t;\t23\t24\t0\t23\t0\t24\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\tb\t25\t26\t0\t25\t0\t26\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        recovery,
+        b"a cat dog #unterminated word\nb\n",
+        "TSDUMP/2\n\
+0\tERROR\t0\t31\t0\t0\t2\t0\t-\tn\t-\t-\t+\t+\t3\n\
+0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\t#\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\tb\t29\t30\t1\t0\t1\t1\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+}
+
+#[test]
+fn auxiliary_repeat_splices_and_empty_document_anchors_after_separators() {
+    // Mutants: expose repeat helpers; copy/lose the left prefix; anchor the
+    // empty root at byte0; count CR as a row or columns as characters.
+    const G: &str = r#"{"name":"e4_empty","rules":{"root":{"type":"REPEAT","content":{"type":"SYMBOL","name":"atom"}},"atom":{"type":"PATTERN","value":"[a-zé]+"}},"extras":[{"type":"PATTERN","value":"\\s"}]}"#;
+    assert_dump(
+        G,
+        b" \r\n\t ",
+        "TSDUMP/2\n\
+0\troot\t5\t5\t1\t2\t1\t2\t-\tn\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        G,
+        b" a b c\n ",
+        "TSDUMP/2\n\
+0\troot\t1\t8\t0\t1\t1\t1\t-\tn\t-\t-\t-\t-\t3\n\
+0.0\tatom\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0\n\
+0.1\tatom\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0\n\
+0.2\tatom\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        G,
+        b"\xc3\xa9 a\n ",
+        "TSDUMP/2\n\
+0\troot\t0\t6\t0\t0\t1\t1\t-\tn\t-\t-\t-\t-\t2\n\
+0.0\tatom\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t-\t0\n\
+0.1\tatom\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0\n",
+    );
+}
+
+#[test]
+fn frozen_documentation_content_includes_its_physical_line_ending() {
+    let language = cached_language(Grammar::Rust);
+    assert_eq!(
+        dump2(&parse(
+            language,
+            include_bytes!("../../../../corpora/engine-rust-v1/module_visibility.rs")
+        )),
+        include_str!("../../../../corpora/engine-rust-v1/module_visibility.ts2")
+    );
+}
+
+#[test]
+fn completed_reductions_preserve_the_next_compound_token() {
+    let language = cached_language(Grammar::Cpp);
+    let source = include_bytes!("../../../../corpora/engine-perf-v1/cpp/perf_40k.cpp");
+    let tree = parse(language, source);
+    // Frozen oracle: one anonymous '::' at this boundary, never two ':' leaves.
+    let node = tree.root().descendant_for_byte_range(11974, 11976).unwrap();
+    assert_eq!(
+        (node.kind(), node.start_byte(), node.end_byte()),
+        ("::", 11974, 11976)
+    );
+}
+
+#[test]
+fn no_matching_token_returns_a_finite_error_covering_the_input() {
+    // Finite fallback only when no single insertion / accepting ancestor exists.
+    // Mutants: silently accept a prefix, or retry an unknown byte forever.
+    let language = compile_grammar_json(r#"{"name":"bad","rules":{"root":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"}]}}}"#, None).expect("grammar");
+    {
+        let source = vec![b'?'; 4096];
+        let tree = parse(&language, &source);
+        assert!(tree.root().is_error());
+        assert!(tree.root().has_error());
+        assert_eq!(
+            (tree.root().start_byte(), tree.root().end_byte()),
+            (0, u32::try_from(source.len()).unwrap())
+        );
+    }
+}

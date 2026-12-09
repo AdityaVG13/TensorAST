@@ -1,0 +1,16 @@
+stem	origin	sha256
+heldout_01	copied from corpora/engine-heldout-v1/go/heldout_01.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	760fc3b746abe09c6ed54357f381a8049cb477458510241cab5a16e0a0af9d99
+heldout_02	copied from corpora/engine-heldout-v1/go/heldout_02.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	8671dc94e3f439babe64c57e6b038c2e7d2e4ac79a541ba8bc695be5a7ffe02a
+heldout_03	copied from corpora/engine-heldout-v1/go/heldout_03.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	ecff64fac73532b870536fea4b38c8dbc8d238a4b1adbacd833af35d1aa0266e
+heldout_04	copied from corpora/engine-heldout-v1/go/heldout_04.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	c1a3eed0ba28e353e1d28acd646018966eabfa5ea24bddc67f915098e5fbcab3
+heldout_05	copied from corpora/engine-heldout-v1/go/heldout_05.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	595ca91e75e91a1cc22eae5b14d9a207e4e079fd17588637f6282fae2790dd4a
+heldout_06	copied from corpora/engine-heldout-v1/go/heldout_06.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	880030722c8388056e8ebaffbe10a9b7d942e70842fcb2bbcedbf1f87b6973ee
+heldout_07	copied from corpora/engine-heldout-v1/go/heldout_07.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	ee6c9ed5ff148c550d6595e78e323e3a4dfbc1815fdca685af2d2b05468d583c
+heldout_09	copied from corpora/engine-heldout-v1/go/heldout_09.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	9727ed5f1ec01f3c159e6202ec8268a4112d3746a705b1ca3bacc6e587c4d0d5
+heldout_10	copied from corpora/engine-heldout-v1/go/heldout_10.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	cac658be870076710aae8be4549dc2f06e81b4343dbecb0012447e4494f887fc
+heldout_13	copied from corpora/engine-heldout-v1/go/heldout_13.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	39901c31091041623770c917591cb4faa20286524403106c999925f8d4244a91
+heldout_14	copied from corpora/engine-heldout-v1/go/heldout_14.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	4653ec35b61a36e55fa565b03ec4c679b60fc15939fb5982df6ac4a23374672d
+heldout_15	copied from corpora/engine-heldout-v1/go/heldout_15.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	736312b4120ac9c1fd413e6754d54c968d7b4dafd9c36bd81fdfe0bad682f9d6
+heldout_16	copied from corpora/engine-heldout-v1/go/heldout_16.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	ea610d33ffcd8792dd5db33beeb4e1ea87ca29caba17cf32b0e3a1af1ac1666b
+heldout_17	copied from corpora/engine-heldout-v1/go/heldout_17.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	ec23df250a71fd394ac5d74b64cf1c89d666f67f3a5f751a1b1c2f2e16eb025c
+heldout_18	copied from corpora/engine-heldout-v1/go/heldout_18.go; tree-sitter-go v0.20.0; ta-oracle-old; clean	95ff847d322f1fdc1e60e902302d8d4c27e749e0be2afb0272c13c2245cda88c

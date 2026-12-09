@@ -1,0 +1,227 @@
+{
+  "rust": {
+    "abi": 15,
+    "version": [
+      0,
+      24,
+      1
+    ]
+  },
+  "python": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "javascript": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "typescript": {
+    "abi": 14
+  },
+  "tsx": {
+    "abi": 14
+  },
+  "go": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "java": {
+    "abi": 14
+  },
+  "c": {
+    "abi": 15,
+    "version": [
+      0,
+      24,
+      2
+    ]
+  },
+  "cpp": {
+    "abi": 14
+  },
+  "c_sharp": {
+    "abi": 15,
+    "version": [
+      0,
+      23,
+      5
+    ]
+  },
+  "kotlin": {
+    "abi": 14
+  },
+  "ruby": {
+    "abi": 14
+  },
+  "php": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      1
+    ]
+  },
+  "swift": {
+    "abi": 15,
+    "version": [
+      0,
+      7,
+      4
+    ]
+  },
+  "dart": {
+    "abi": 15,
+    "version": [
+      0,
+      2,
+      0
+    ]
+  },
+  "moonbit": {
+    "abi": 15,
+    "version": [
+      0,
+      1,
+      0
+    ]
+  },
+  "lua": {
+    "abi": 15,
+    "version": [
+      0,
+      5,
+      0
+    ]
+  },
+  "bash": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      1
+    ]
+  },
+  "zig": {
+    "abi": 14
+  },
+  "scala": {
+    "abi": 15,
+    "version": [
+      0,
+      26,
+      2
+    ]
+  },
+  "haskell": {
+    "abi": 15,
+    "version": [
+      0,
+      24,
+      1
+    ]
+  },
+  "elixir": {
+    "abi": 14
+  },
+  "julia": {
+    "abi": 14
+  },
+  "perl": {
+    "abi": 15,
+    "version": [
+      1,
+      1,
+      2
+    ]
+  },
+  "r": {
+    "abi": 14
+  },
+  "hcl": {
+    "abi": 15,
+    "version": [
+      1,
+      1,
+      0
+    ]
+  },
+  "ocaml/ocaml": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "ocaml/ocaml-interface": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "ocaml/ocaml_type": {
+    "abi": 15,
+    "version": [
+      0,
+      25,
+      0
+    ]
+  },
+  "json": {
+    "abi": 14
+  },
+  "html": {
+    "abi": 14
+  },
+  "css": {
+    "abi": 14
+  },
+  "yaml": {
+    "abi": 14,
+    "version": [
+      0,
+      7,
+      2
+    ]
+  },
+  "yaml/v0.5.0": {
+    "abi": 13,
+    "version": [
+      0,
+      5,
+      0
+    ]
+  },
+  "toml": {
+    "abi": 13
+  },
+  "go/v0.20.0": {
+    "abi": 14
+  },
+  "javascript/v0.20.1": {
+    "abi": 14
+  },
+  "typescript/v0.20.3": {
+    "abi": 14
+  },
+  "tsx/v0.20.3": {
+    "abi": 14
+  },
+  "python/v0.20.4": {
+    "abi": 14
+  }
+}

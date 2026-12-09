@@ -1,0 +1,16 @@
+stem	origin	sha256
+button	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	da81a799d01a228e0350d8fe46f0902e4daa3ccc41eafacdf48ec10d468f2021
+list_render	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	5fad0840987c5a08db4f6fc86c85fe3519c7ad2a9e1dc2351bfd156afe91f26b
+fragment	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	92fe5c6f2c0e014420b8fd15ac7de62e8c5d922195369b2ab8907a8dc1051966
+conditional_view	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	de22b651fe9b57e4e07fd5564999aefbe26baa83cc41234730d02e4a557348f9
+spread_props	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	8347d0139416510c2b08a2fd99dace5dd4e3f9b48565509f1d67dab6e4172b35
+hooks_form	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	92c44fca4d980dfc52a1b019c4ac0feef40c1b6e70689b705df00e9b7c2b032c
+generic_component	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	3d11ac6d8cbce0d95cc6ed49eb558bee38f5f4665c12cd18a71f3e5ff05d9206
+class_component	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	fd49c4c6909680a4c326e54c70dc4516f797a7af76b9f800cc4eda680395f175
+jsx_comments	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	55b9b84c06af3b6aea3748caa15175510598cdcaf8e66ac1692faa42368f2b23
+svg_attributes	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	eac71a9e3382c490670e91aef9c6b4fdc71e946d13ce42b74cd2b7e7e62e4b27
+namespace_tag	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	0a2c58c8608c5c7ad25219480cf9b41040c545aa1dc6dd17d6fb5c32e1434bef
+refs_callback	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	303b77b52607d7ae89d37c5152a28902e2b54476f80f9fe54998c599ad2c9968
+async_view	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	46a86171f52067facad3a958c0add2701ca9bd0599da6d33a76c050a23f22091
+render_prop	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	64fef86f89ebc9ea87bbe5a518a328f954a4055db7043e61e371440b64428320
+literal_children	handwritten W2-H; tree-sitter-tsx 0.23.2; ta-oracle-new; clean	1482c4b7bf1829285c6396b4a593e02c3ffc89e9007fdcdb020f03da4d47fee0

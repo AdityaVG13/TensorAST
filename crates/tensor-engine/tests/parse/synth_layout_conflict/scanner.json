@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "tokens": [
+    {"external": "_rise", "primitive": "layout", "action": "indent"},
+    {"external": "_fall", "primitive": "layout", "action": "dedent"},
+    {"external": "_break", "primitive": "layout", "action": "newline"}
+  ]
+}

@@ -1,0 +1,21 @@
+TA-QUERY/1
+N	0	name
+N	1	definition.function
+N	2	reference.call
+P	0	0	119
+Q	0	[One, One, Zero]
+P	1	119	237
+Q	1	[One, One, Zero]
+P	2	237	352
+Q	2	[One, One, Zero]
+P	3	352	466
+Q	3	[One, One, Zero]
+P	4	466	524
+Q	4	[One, Zero, One]
+P	5	524	620
+Q	5	[One, Zero, One]
+M	0	0	1	definition.function	binary_operator	0	44
+M	0	0	0	name	identifier	0	10
+C	0	0	1	definition.function	binary_operator	0	44
+C	1	0	0	name	identifier	0	10
+L	false	false

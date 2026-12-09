@@ -1,0 +1,50 @@
+name: Workstream task or improvement
+description: Propose or claim work under one of the TensorAST roadmap categories
+title: "[Workstream]: "
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See `docs/ROADMAP.md` for categories, `docs/KNOWN_ISSUES.md` for active checklists, and `docs/known-issues/dead-ends.md` for approaches that have already been tested and rejected.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Roadmap category
+      description: Matching `area:*` label to assign on the project board
+      options:
+        - "area:zero-deps"
+        - "area:speed"
+        - "area:recovery"
+        - "area:lexer-compiler"
+        - "area:languages"
+        - "area:api"
+        - "area:bindings-platforms"
+        - "area:semantic-workspace"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and scope
+      description: What mechanism, optimization, dependency replacement, binding, or API fix does this task cover?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant files and evidence
+      description: List source files, crate contracts (`crates/*/CONTRACT.md`), or measurements (`docs/BENCHMARKS.md`) tied to this work.
+    validations:
+      required: false
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Engineering checks
+      options:
+        - label: Zero per-language branches in engine code (`python3 scripts/check_invariants.py --strict-docs` passes)
+          required: true
+        - label: Checked `docs/known-issues/dead-ends.md` so this does not repeat a disproved heuristic or regression
+          required: false
+        - label: Includes `<15`-token synthetic tests covering compiled `Language` and `.tlang` `from_bytes` paths (plus `Invocation` fuel refusal where applicable)
+          required: false

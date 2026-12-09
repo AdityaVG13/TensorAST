@@ -1,0 +1,5 @@
+button.primary:hover, a[aria-current="page"] {
+  color: #fff; background: rgb(20, 40, 80);
+  border: 1px solid transparent; padding: .5rem 1rem;
+}
+button:disabled { opacity: 0.5; }

@@ -1,0 +1,9 @@
+defaults: &defaults
+  retries: 3
+  timeout: 30
+local:
+  <<: *defaults
+  host: localhost
+remote:
+  <<: *defaults
+  host: api.internal

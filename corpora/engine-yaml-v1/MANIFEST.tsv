@@ -1,0 +1,16 @@
+stem	origin	sha256
+anchors_merge	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	69273b2c68360e11b03adcbb4852baa61c0529ad1c4975f97fd0249dd8561310
+block_indicators	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	ee4fe980dac36b833b5cde2fdf21d4e38f7e6fbee9fd9d1872b787e810c28841
+comments_nulls	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	46cf7959fd6a53a60dcdaeb7d0b751edd6a015730f138bdcfbd9fb162d900812
+explicit_keys	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	eabdb96a0ddeb7ce8f26707fc027cf0ae8c955d18bfd8ed5126d7195e0a1c52a
+flow_collections	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	fd0e4a908f6c36268c5dc7b46939df751cdba6fe9415bee5294fc915f5d893b4
+folded_block	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	4ef30f0ec8514893ad734ef00a448a56993fa302fb0caf73cb01a8ed940c5adc
+indentless_sequence	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	b967d64adf6f5de6b21cd0e3e54e40be37909135a3f289170b5bd746263e600d
+literal_block	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	a6f2c926e2cbbaf0fc6674073564996509e72537af6fd15064b394688d8d1781
+multi_document	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	8c9ef3b5dc1ad751d383c35905b4d897485f91506404bc7b9c9cdedc2bdae7e0
+nested_flow	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	fe90c4d50f37b387c06eb2370717eb4689afa62bc42eee30aea3c9b0643af673
+quoted_scalars	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	42c0d37a0b3fed24dc10257ad7842234f7dafcccf2d47f2f073b462b11a1310e
+schema_tags	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	6fba596581600c9e2aeff230de9ad29fc26ee3ee562f677010b580aa435096bd
+sequence_maps	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	963dd14939f28ae0f1f3f6bd831c74b9c1ca51da21200c34e0142a38e8f2fa04
+service_config	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	8806aeacaa2cfcab76baf7ec0c60f30bab6c118e975e1b4b92c8141b8336bbd3
+workflow	handwritten W2-H; tree-sitter-yaml v0.7.2; ta-oracle-new --library libyaml072.dylib; clean	5d00f1033df2fc1955093334af8d5a2e0f9ce31d2534a199ad835e6d3673680e

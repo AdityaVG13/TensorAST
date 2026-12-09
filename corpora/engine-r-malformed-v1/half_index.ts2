@@ -1,0 +1,23 @@
+TSDUMP/2
+0	program	0	29	0	0	2	0	-	n	-	-	-	+	2
+0.0	binary_operator	0	20	0	0	0	20	-	n	-	-	-	-	3
+0.0.0	identifier	0	6	0	0	0	6	lhs	n	-	-	-	-	0
+0.0.1	<-	7	9	0	7	0	9	operator	a	-	-	-	-	0
+0.0.2	call	10	20	0	10	0	20	rhs	n	-	-	-	-	2
+0.0.2.0	identifier	10	11	0	10	0	11	function	n	-	-	-	-	0
+0.0.2.1	arguments	11	20	0	11	0	20	arguments	n	-	-	-	-	7
+0.0.2.1.0	(	11	12	0	11	0	12	open	a	-	-	-	-	0
+0.0.2.1.1	argument	12	13	0	12	0	13	argument	n	-	-	-	-	1
+0.0.2.1.1.0	float	12	13	0	12	0	13	value	n	-	-	-	-	0
+0.0.2.1.2	comma	13	14	0	13	0	14	-	n	-	-	-	-	0
+0.0.2.1.3	argument	15	16	0	15	0	16	argument	n	-	-	-	-	1
+0.0.2.1.3.0	float	15	16	0	15	0	16	value	n	-	-	-	-	0
+0.0.2.1.4	comma	16	17	0	16	0	17	-	n	-	-	-	-	0
+0.0.2.1.5	argument	18	19	0	18	0	19	argument	n	-	-	-	-	1
+0.0.2.1.5.0	float	18	19	0	18	0	19	value	n	-	-	-	-	0
+0.0.2.1.6	)	19	20	0	19	0	20	close	a	-	-	-	-	0
+0.1	subset	21	28	1	0	1	7	-	n	-	-	-	+	2
+0.1.0	identifier	21	27	1	0	1	6	function	n	-	-	-	-	0
+0.1.1	arguments	27	28	1	6	1	7	arguments	n	-	-	-	+	2
+0.1.1.0	[	27	28	1	6	1	7	open	a	-	-	-	-	0
+0.1.1.1	]	28	28	1	7	1	7	close	a	-	+	-	+	0

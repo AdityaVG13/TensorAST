@@ -1,0 +1,11 @@
+TA-QUERY/1
+N	0	word
+P	0	0	57
+Q	0	[One]
+P	1	57	111
+Q	1	[One]
+M	0	0	0	word	string_content	2	4
+M	1	1	0	word	string_content	7	11
+C	0	0	0	word	string_content	2	4
+C	1	1	0	word	string_content	7	11
+L	false	false

@@ -1,0 +1,28 @@
+{
+  "oracle": "Existing frozen TSDUMP/2 inputs beside each source. ta-oracle-old for JSON, TOML, CSS, HTML and historical Python. ta-oracle-new for Lua, R, Zig, Rust, Elixir and Julia.",
+  "intent": "Whole malformed rows, not just improving floors: tree roots, scanner-fenced ERROR extents, literal-vs-regex insertion, and recovery scanner state. up_custom_009 is the repeated quoted-key pathology, not a wall-clock assertion.",
+  "malformed": [
+    {"language":"json","extension":"json","corpus":"corpora/engine-json-malformed-v1"},
+    {"language":"lua","extension":"lua","corpus":"corpora/engine-lua-malformed-v1"},
+    {"language":"toml","extension":"toml","corpus":"corpora/engine-toml-malformed-v1"},
+    {"language":"css","extension":"css","corpus":"corpora/engine-css-malformed-v1"},
+    {"language":"html","extension":"html","corpus":"corpora/engine-html-malformed-v1"},
+    {"language":"r","extension":"r","corpus":"corpora/engine-r-malformed-v1"},
+    {"language":"rust","extension":"rs","corpus":"corpora/engine-rust-malformed-v1"},
+    {"language":"elixir","extension":"ex","corpus":"corpora/engine-elixir-malformed-v1"},
+    {"language":"julia","extension":"jl","corpus":"corpora/engine-julia-malformed-v1"},
+    {"language":"zig","extension":"zig","corpus":"corpora/engine-zig-malformed-v1"},
+    {"language":"python","extension":"py","corpus":"corpora/engine-python-malformed-v1"},
+    {"language":"python/v0.20.4","extension":"py","corpus":"corpora/engine-python_v0_20_4-malformed-v1"}
+  ],
+  "toml_regressions": [
+    "pin_main_003", "spec_004", "spec_007", "up_custom_002", "up_custom_003",
+    "up_custom_004", "up_custom_005", "up_custom_007", "up_custom_008",
+    "up_custom_009", "up_spec_003", "up_spec_004", "up_spec_007"
+  ],
+  "scanner_missing": {
+    "language": "r", "source": "corpora/engine-r-malformed-v1/missing_paren.r",
+    "oracle": "corpora/engine-r-malformed-v1/missing_paren.ts2",
+    "pins": "MISSING ')' at 17 pops the external scanner opener; print(value) at 18..30 is a separate sibling, not an argument of max"
+  }
+}

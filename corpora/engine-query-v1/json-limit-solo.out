@@ -1,0 +1,13 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	root
+P	0	0	38
+Q	0	[One, One, One]
+M	0	0	2	root	array	0	9
+M	0	0	0	a	number	1	2
+M	0	0	1	b	number	3	4
+C	0	0	2	root	array	0	9
+C	1	0	0	a	number	1	2
+C	2	0	1	b	number	3	4
+L	true	true

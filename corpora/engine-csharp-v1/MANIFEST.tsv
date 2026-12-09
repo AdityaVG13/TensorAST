@@ -1,0 +1,16 @@
+stem	origin	sha256
+arrays_loops	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	a005787a79a6558fb8addc4f5d6e45115ffe07cc4b349bd30f9739ee9ed97029
+async_task	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	84524150bf46f99924a61df9ac9522c1130765f2372d1a224b0863f0d5d245ea
+attribute_type	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	194d47443adf0b27be4d1636a1c2b0081811e0caf0ed3b8b945a66b1c22741ef
+config_class	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	201721d8d6dc55710c6c0e4f9b4bf7967ad1a3613084952a3870484fdcd4c008
+enum_methods	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	ad941407f7c2e952d62bbe2bcede9971b093ba22a58b7f8d9c206cb4a7eccb80
+generic_repository	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	0ae0a8270b95b3e8df64724d9055888aaa7912534f6f163b626bb8251da51306
+interface_defaults	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	67db7b568395987c78718e4d6011b48aef1f05ce3fac13d3fffcc28aa0cdbe27
+interpolated_text	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	1325c9dd0e13d507e167fb930840a7c64a7387bec09fe40eb26521e46cbe4b24
+lambda_linq	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	25348076b9f43a9ca82e1234c3d1cfb1109478235537764490250467e3dfe695
+nested_class	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	cda6bb4a344191318e206dbab464a31ac35bda89852279fc91d368799bb1a9ef
+raw_string	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	e1526c3d137e84d638d8aeaa14fe6d2685b720798168858fa518d5f1369eceef
+record_data	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	c2e9dd98479e9c9341208556eb5618d04193d2344cbd8d0cf4ad5138f7e15399
+struct_pattern	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	7b24a802d42cc0cdd7fa39c8eabccadc47d020723c08e7d94dc5ae940859597f
+switch_expression	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	2478543187cede8cbfbebc409c7f55b97cb04dc3cf837870b7e86c870bb4ad3a
+using_try	handwritten W2-H; tree-sitter-c-sharp 0.23.5; ta-oracle-new; clean	acf83893af8e4650c2e1df86ddbe9a1dae851780aab6de828fd6eca7a3102edd

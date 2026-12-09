@@ -1,0 +1,11 @@
+name bash
+abi 15
+version 0.25.1
+source crate tree-sitter-bash 0.25.1 9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062
+source npm tree-sitter-bash 0.25.1 d4b2819508ea97cb8953fff7e304a610d443007bd395c8f03a15de9a8ae4a6f9
+source git tree-sitter/tree-sitter-bash v0.25.1
+file grammar src/grammar.json 6c14f325170826cbc6c523ff5c2aeaa46f24bbff3a6e5eadb4533d9838fe3d81
+file scanner @scanner.json 722acbdb5e1879cdee6778c93ca5a256b023c5b84f733ce3d27695f64ef425de
+file license LICENSE 49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559
+file query highlights queries/highlights.scm b74220d954f485b7626d2b2b61f37b522e12eb1830803e388e57dd797dc99f11
+file query tags @tags.scm 66c7c834c0ccbd2feb314945340e063bb7183686081f5927f49aa7862f28b022

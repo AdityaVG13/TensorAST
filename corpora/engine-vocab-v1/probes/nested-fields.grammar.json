@@ -1,0 +1,11 @@
+{
+"name":"e5_fields","extras":[],
+"rules":{
+"root":{"type":"SEQ","members":[
+ {"type":"FIELD","name":"outer","content":{"type":"FIELD","name":"inner","content":{"type":"SYMBOL","name":"foo"}}},
+ {"type":"FIELD","name":"blank_field","content":{"type":"BLANK"}},
+ {"type":"FIELD","name":"alpha","content":{"type":"STRING","value":";"}}
+]},
+"foo":{"type":"STRING","value":"x"},
+"unused":{"type":"FIELD","name":"unused","content":{"type":"STRING","value":"u"}}
+}}

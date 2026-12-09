@@ -1,0 +1,11 @@
+name r
+abi 14
+source crate tree-sitter-r 1.3.0 ffc9954ec870dcad6cffdd302b405306c68cf031ed79a78cd9746f6740d9fe20
+source npm @davisvaughan/tree-sitter-r 1.3.0 b95845f14f0e44eb3910efa8f450e5be13ce6dbe26f10d9e476cc9be1b45358f
+source git r-lib/tree-sitter-r v1.3.0
+file grammar src/grammar.json 90a92dc73949699d60c0dc29add88c8158411d36a11c0fadada07d96764a30b1
+file scanner @scanner.json c1e762fc9367ecf21b166ab30a8f55ecf7f529f6991bea1f5900d6e953ad1288
+file license LICENSE de2e49529f03d573bc3fa229dc83acfe22c63a5ad1766b289563edfd45b72dea
+file query highlights queries/highlights.scm 7fd08df9b6529a3b38507aac14da883025779f81c255a896ba961900cf0b4cd6
+file query locals queries/locals.scm 33c4c3a9631820de93bb02b256bcb64d8b918e8b1e00422f14fb1c08e6f930ab
+file query tags queries/tags.scm 282aac27b55709b027ccf78fa690c5158a3cb2646c4fcd7776cb5ae8775c6dd0

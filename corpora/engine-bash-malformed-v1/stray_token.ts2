@@ -1,0 +1,12 @@
+TSDUMP/2
+0	program	0	23	0	0	3	0	-	n	-	-	-	+	3
+0.0	command	0	10	0	0	0	10	-	n	-	-	-	-	2
+0.0.0	command_name	0	4	0	0	0	4	name	n	-	-	-	-	1
+0.0.0.0	word	0	4	0	0	0	4	-	n	-	-	-	-	0
+0.0.1	word	5	10	0	5	0	10	argument	n	-	-	-	-	0
+0.1	ERROR	11	12	1	0	1	1	-	n	+	-	+	+	1
+0.1.0	)	11	12	1	0	1	1	-	a	-	-	-	-	0
+0.2	command	13	22	2	0	2	9	-	n	-	-	-	-	2
+0.2.0	command_name	13	17	2	0	2	4	name	n	-	-	-	-	1
+0.2.0.0	word	13	17	2	0	2	4	-	n	-	-	-	-	0
+0.2.1	word	18	22	2	5	2	9	argument	n	-	-	-	-	0

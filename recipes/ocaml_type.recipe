@@ -1,0 +1,11 @@
+name ocaml_type
+abi 15
+version 0.25.0
+source crate tree-sitter-ocaml 0.26.0 43adb10fcccbcbbce0f4adc9dab7cd55f0a5eafc2d71bd4c03fcc5d6767066e0
+source git tree-sitter/tree-sitter-ocaml v0.26.0
+file grammar grammars/type/src/grammar.json c7d53b1de88964351731b1cf9d618a4d05673004e09e1b17a7a46e9a7a0b5fc9
+file scanner @scanner.json 1d6eddc1bfc4b73ab978764b093ae38cc36d69b2a5e12e044418a87df33e05bd
+file license LICENSE f977a20805dd6e275f14bc090a5f8e638401dad4df366841c1060f12c75b74ae
+file query highlights queries/highlights.scm 0e4e33416c72feca0b9c797bf9615a85dc31bd83bc3361e1c8adb124b0eeb54e
+file query locals queries/locals.scm 594e282fa69c85a54255e54f574c525c9400b8357db81c314ab4b93e59f49363
+file query tags queries/tags.scm bed0a869d8e842e9a5b4e84f0f4940293801b3791c21dcee8b9f73f67776a2d1

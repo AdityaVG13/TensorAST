@@ -1,0 +1,34 @@
+{
+  "grammar": {
+    "name": "w2c_cost_hidden",
+    "rules": {
+      "root": {"type":"REPEAT","content":{"type":"SYMBOL","name":"statement"}},
+      "statement": {"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"SYMBOL","name":"_expression"},{"type":"STRING","value":";"}]},{"type":"SYMBOL","name":"block"}]},
+      "_expression": {"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"STRING","value":"."},{"type":"SYMBOL","name":"word"}]},
+      "block": {"type":"SEQ","members":[{"type":"STRING","value":"{"},{"type":"SYMBOL","name":"number"},{"type":"STRING","value":"}"}]},
+      "word": {"type":"PATTERN","value":"[a-zé]+"},
+      "number": {"type":"PATTERN","value":"[0-9]+"}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"}]
+  },
+  "probes": [
+    {
+      "id": "hidden_forest",
+      "input": "r.abc {1}",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tstatement\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t+\t4",
+        "0.0.0\tword\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.1\t.\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.2\tword\t2\t5\t0\t2\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.3\t;\t5\t5\t0\t5\t0\t5\t-\ta\t-\t+\t-\t+\t0",
+        "0.1\tstatement\t6\t9\t0\t6\t0\t9\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0\tblock\t6\t9\t0\t6\t0\t9\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0.0\t{\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.1\tnumber\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.2\t}\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

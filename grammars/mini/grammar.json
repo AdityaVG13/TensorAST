@@ -1,0 +1,55 @@
+{
+  "name": "mini",
+  "rules": {
+    "source": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": { "type": "SYMBOL", "name": "interpolation_regular_start" },
+              "named": true,
+              "value": "interpolation_start"
+            },
+            {
+              "type": "ALIAS",
+              "content": { "type": "SYMBOL", "name": "interpolation_start_quote" },
+              "named": false,
+              "value": "\""
+            },
+            {
+              "type": "ALIAS",
+              "content": { "type": "SYMBOL", "name": "interpolation_string_content" },
+              "named": true,
+              "value": "string_content"
+            },
+            {
+              "type": "ALIAS",
+              "content": { "type": "SYMBOL", "name": "interpolation_end_quote" },
+              "named": false,
+              "value": "\""
+            }
+          ]
+        },
+        { "type": "SYMBOL", "name": "string_literal" }
+      ]
+    },
+    "string_literal": {
+      "type": "SEQ",
+      "members": [
+        { "type": "STRING", "value": "\"" },
+        { "type": "PATTERN", "value": "[^\"]*" },
+        { "type": "STRING", "value": "\"" }
+      ]
+    }
+  },
+  "extras": [{ "type": "PATTERN", "value": "\\s" }],
+  "externals": [
+    { "type": "SYMBOL", "name": "interpolation_regular_start" },
+    { "type": "SYMBOL", "name": "interpolation_start_quote" },
+    { "type": "SYMBOL", "name": "interpolation_end_quote" },
+    { "type": "SYMBOL", "name": "interpolation_string_content" }
+  ]
+}

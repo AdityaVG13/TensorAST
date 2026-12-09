@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "delimiters": [
+    {"prefixes": ["("], "tails": [")"], "pairs": ["**"], "nested": true, "eof": true, "skips": [1, 2, 3], "word": "(?:[A-Za-z_]|[^\\x00-\\x7f])(?:[A-Za-z0-9_']|[^\\x00-\\x7f])*"},
+    {"prefixes": [""], "tails": [""], "pairs": ["\"\""], "escape": "\\", "eof": true},
+    {"prefixes": [""], "tails": [""], "pairs": ["''"], "escape": "\\", "max": 1, "escape_unit": "[0-9]{3}|x[0-9a-fA-F]{2}|o[0-7]{3}"},
+    {"prefixes": ["{"], "tails": ["}"], "capture": "[a-z_]", "pairs": ["||"], "eof": true, "lead": "%%?[A-Za-z_][A-Za-z0-9_'.]*[ \\t\\r\\n]*"},
+    {"prefixes": [""], "tails": ["}"], "capture": "[a-z_]", "pairs": ["||"], "peek_tail": true}
+  ],
+  "tokens": [
+    {"external": "_error_sentinel", "primitive": "never", "sentinel": true},
+    {"external": "_null", "primitive": "literal", "text": "\u0000"},
+    {"external": "comment", "primitive": "delimiter", "group": 0, "phase": "whole", "skip": "space", "guard": {"not_valid": ["_null"]}},
+    {"external": "line_number_directive", "primitive": "pattern", "skip": "space", "context": {"position": "line"}, "pattern": "#[ \\t]*[0-9]+[ \\t]*\"[^\"\\n]*\"[^\\r\\n]*", "guard": {"not_valid": ["_null"]}},
+    {"external": "\"", "primitive": "literal", "text": "\"", "skip": "space", "guard": {"not_valid": ["_null"]}},
+    {"external": "\"", "primitive": "literal", "text": "\""},
+    {"external": "_left_quoted_string_delimiter", "primitive": "delimiter", "group": 4, "phase": "open", "skip": "space"},
+    {"external": "_right_quoted_string_delimiter", "primitive": "delimiter", "group": 4, "phase": "close"}
+  ]
+}

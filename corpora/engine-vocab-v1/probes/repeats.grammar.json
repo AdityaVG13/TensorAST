@@ -1,0 +1,22 @@
+{
+  "name": "e5_vocab",
+  "rules": {
+    "root": {"type":"SEQ","members":[
+      {"type":"STRING","value":"lit"},
+      {"type":"SYMBOL","name":"word"},
+      {"type":"ALIAS","named":true,"value":"renamed","content":{"type":"SYMBOL","name":"_hidden"}},
+      {"type":"ALIAS","named":false,"value":"anon","content":{"type":"SYMBOL","name":"_other"}},
+      {"type":"ALIAS","named":true,"value":"word","content":{"type":"STRING","value":"aliased"}},
+      {"type":"REPEAT1","content":{"type":"STRING","value":"x"}},
+      {"type":"STRING","value":"sep"},
+      {"type":"REPEAT","content":{"type":"STRING","value":"x"}},
+      {"type":"SYMBOL","name":"ext"}
+    ]},
+    "word":{"type":"PATTERN","value":"[a-z]+"},
+    "_hidden":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"}]},
+    "_other":{"type":"SEQ","members":[{"type":"STRING","value":"c"},{"type":"STRING","value":"d"}]},
+    "unused":{"type":"STRING","value":"unused"}
+  },
+  "extras":[],
+  "externals":[{"type":"SYMBOL","name":"ext"},{"type":"STRING","value":"lit"}]
+}

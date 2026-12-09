@@ -1,0 +1,17 @@
+TSDUMP/2
+0	chunk	0	32	0	0	1	0	-	n	-	-	-	-	1
+0.0	function_declaration	0	31	0	0	0	31	-	n	-	-	-	-	5
+0.0.0	function	0	8	0	0	0	8	-	a	-	-	-	-	0
+0.0.1	identifier	9	10	0	9	0	10	name	n	-	-	-	-	0
+0.0.2	parameters	10	18	0	10	0	18	parameters	n	-	-	-	-	5
+0.0.2.0	(	10	11	0	10	0	11	-	a	-	-	-	-	0
+0.0.2.1	identifier	11	12	0	11	0	12	name	n	-	-	-	-	0
+0.0.2.2	,	12	13	0	12	0	13	-	a	-	-	-	-	0
+0.0.2.3	vararg_expression	14	17	0	14	0	17	-	n	-	-	-	-	0
+0.0.2.4	)	17	18	0	17	0	18	-	a	-	-	-	-	0
+0.0.3	block	19	27	0	19	0	27	body	n	-	-	-	-	1
+0.0.3.0	return_statement	19	27	0	19	0	27	-	n	-	-	-	-	2
+0.0.3.0.0	return	19	25	0	19	0	25	-	a	-	-	-	-	0
+0.0.3.0.1	expression_list	26	27	0	26	0	27	-	n	-	-	-	-	1
+0.0.3.0.1.0	identifier	26	27	0	26	0	27	-	n	-	-	-	-	0
+0.0.4	end	28	31	0	28	0	31	-	a	-	-	-	-	0

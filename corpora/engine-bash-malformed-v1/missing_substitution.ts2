@@ -1,0 +1,16 @@
+TSDUMP/2
+0	program	0	29	0	0	2	0	-	n	-	-	-	+	1
+0.0	variable_assignment	0	29	0	0	2	0	-	n	-	-	-	+	3
+0.0.0	variable_name	0	5	0	0	0	5	name	n	-	-	-	-	0
+0.0.1	=	5	6	0	5	0	6	-	a	-	-	-	-	0
+0.0.2	command_substitution	6	29	0	6	2	0	value	n	-	-	-	+	4
+0.0.2.0	$(	6	8	0	6	0	8	-	a	-	-	-	-	0
+0.0.2.1	command	8	18	0	8	0	18	-	n	-	-	-	-	2
+0.0.2.1.0	command_name	8	12	0	8	0	12	name	n	-	-	-	-	1
+0.0.2.1.0.0	word	8	12	0	8	0	12	-	n	-	-	-	-	0
+0.0.2.1.1	word	13	18	0	13	0	18	argument	n	-	-	-	-	0
+0.0.2.2	command	19	28	1	0	1	9	-	n	-	-	-	-	2
+0.0.2.2.0	command_name	19	23	1	0	1	4	name	n	-	-	-	-	1
+0.0.2.2.0.0	word	19	23	1	0	1	4	-	n	-	-	-	-	0
+0.0.2.2.1	word	24	28	1	5	1	9	argument	n	-	-	-	-	0
+0.0.2.3	)	29	29	2	0	2	0	-	a	-	+	-	+	0

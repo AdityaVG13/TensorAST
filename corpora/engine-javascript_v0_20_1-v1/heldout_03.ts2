@@ -1,0 +1,21 @@
+TSDUMP/2
+0	program	1	428	1	0	12	0	-	n	-	-	-	-	9
+0.0	comment	1	67	1	0	1	66	-	n	+	-	-	-	0
+0.1	expression_statement	68	74	2	0	2	6	-	n	-	-	-	-	2
+0.1.0	binary_expression	68	73	2	0	2	5	-	n	-	-	-	-	3
+0.1.0.0	identifier	68	69	2	0	2	1	left	n	-	-	-	-	0
+0.1.0.1	*	70	71	2	2	2	3	operator	a	-	-	-	-	0
+0.1.0.2	identifier	72	73	2	4	2	5	right	n	-	-	-	-	0
+0.1.1	;	73	74	2	5	2	6	-	a	-	-	-	-	0
+0.2	comment	75	148	3	0	3	73	-	n	+	-	-	-	0
+0.3	expression_statement	150	156	5	0	5	6	-	n	-	-	-	-	2
+0.3.0	binary_expression	150	155	5	0	5	5	-	n	-	-	-	-	3
+0.3.0.0	identifier	150	151	5	0	5	1	left	n	-	-	-	-	0
+0.3.0.1	+	152	153	5	2	5	3	operator	a	-	-	-	-	0
+0.3.0.2	number	154	155	5	4	5	5	right	n	-	-	-	-	0
+0.3.1	;	155	156	5	5	5	6	-	a	-	-	-	-	0
+0.4	comment	157	216	5	7	5	66	-	n	+	-	-	-	0
+0.5	comment	218	289	7	0	7	71	-	n	+	-	-	-	0
+0.6	comment	290	335	8	0	8	45	-	n	+	-	-	-	0
+0.7	comment	336	399	9	0	9	63	-	n	+	-	-	-	0
+0.8	comment	400	426	10	0	10	26	-	n	+	-	-	-	0

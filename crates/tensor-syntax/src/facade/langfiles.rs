@@ -1,0 +1,175 @@
+//! Compiler-free builtin language files. Gzip is a smaller repository encoding of the
+//! same TALANG payload: the build script inflates shipped language files, so a
+//! builtin load borrows embedded bytes (no inflate, no copy) and validates,
+//! never compiles grammar.json. Caller-supplied gzip language files still inflate here.
+//! Only languages whose `lang-<name>` feature is on are embedded; the build script
+//! resolves each from `TENSORAST_LANG_DIR` or the machine store.
+use super::roster::LanguageSpec;
+use super::tags::{self, TagsConfiguration};
+use super::{Language, LanguageActivationError, Query};
+use crate::gzip::{inflate_gzip, is_gzip};
+use std::sync::{Arc, OnceLock};
+use tensor_engine::{LangFileError, Language as EngineLanguage};
+
+include!(concat!(env!("OUT_DIR"), "/builtin_languages.rs"));
+
+static LANGS: [OnceLock<Result<Arc<EngineLanguage>, LanguageActivationError>>; BUILTIN_COUNT] =
+    [const { OnceLock::new() }; BUILTIN_COUNT];
+
+type PackSlot = OnceLock<Option<Result<Query, LanguageActivationError>>>;
+type PackTable = OnceLock<Vec<(Box<str>, PackSlot)>>;
+static PACKS: [PackTable; BUILTIN_COUNT] = [const { OnceLock::new() }; BUILTIN_COUNT];
+
+type PreparedTags = Option<Result<TagsConfiguration, tags::Error>>;
+static TAG_CONFIGS: [OnceLock<PreparedTags>; BUILTIN_COUNT] =
+    [const { OnceLock::new() }; BUILTIN_COUNT];
+
+fn builtin_index(name: &str) -> Option<usize> {
+    BUILTIN_LANGUAGES
+        .binary_search_by(|(n, _)| (*n).cmp(name))
+        .ok()
+}
+
+/// The shipped language file bytes of roster language `name`.
+pub(super) fn builtin_bytes(name: &str) -> Option<&'static [u8]> {
+    builtin_index(name).map(|index| BUILTIN_LANGUAGES[index].1)
+}
+
+pub(super) fn builtin_digest(name: &str) -> Option<[u8; 32]> {
+    builtin_index(name).map(|index| BUILTIN_DIGESTS[index])
+}
+
+/// The process-lifetime decode slot of builtin entry `index`.
+fn entry(index: usize) -> &'static Result<Arc<EngineLanguage>, LanguageActivationError> {
+    LANGS[index].get_or_init(|| {
+        decode_static(BUILTIN_LANGUAGES[index].1)
+            .map(Arc::new)
+            .map_err(LanguageActivationError::from)
+    })
+}
+
+/// A roster language's embedded file. A row whose feature is off refuses with
+/// the feature to enable and the run-time alternative.
+pub(super) fn builtin(name: &'static str) -> Result<Arc<EngineLanguage>, LanguageActivationError> {
+    builtin_ref(name).cloned()
+}
+
+pub(super) fn builtin_ref(
+    name: &'static str,
+) -> Result<&'static Arc<EngineLanguage>, LanguageActivationError> {
+    let index = builtin_index(name).ok_or(LanguageActivationError::not_embedded(name))?;
+    entry(index).as_ref().map_err(|&error| error)
+}
+
+/// Whether `engine` is the embedded file of roster language `name`.
+pub(super) fn is_builtin(engine: &Arc<EngineLanguage>, name: &str) -> bool {
+    builtin_static(name).is_some_and(|builtin| Arc::ptr_eq(builtin, engine))
+}
+
+/// Licence text per embedded language, sorted by name.
+pub(crate) fn notices() -> &'static [(&'static str, &'static str)] {
+    NOTICES
+}
+
+/// Borrowed process-lifetime language file of roster language `name`.
+///
+/// A roster handle answers every metadata query from this file, so no
+/// activation step precedes it — the reference runtime has none either.
+/// `None` when no builtin ships under `name` or its bytes are refused.
+pub(super) fn builtin_static(name: &str) -> Option<&'static Arc<EngineLanguage>> {
+    entry(builtin_index(name)?).as_ref().ok()
+}
+
+/// The `tags` query pack of roster language `name`'s shipped language file,
+/// activated once.
+pub(super) fn builtin_tags(name: &'static str) -> Option<&'static Query> {
+    builtin_pack(name, "tags").and_then(Result::ok)
+}
+
+/// Prepared query pack `pack_name` of roster language `name`'s shipped file,
+/// activated once per pack and shared across calls.
+pub(super) fn builtin_pack(
+    name: &'static str,
+    pack_name: &str,
+) -> Option<Result<&'static Query, LanguageActivationError>> {
+    builtin_pack_by_index(builtin_index(name)?, pack_name)
+}
+
+fn builtin_pack_by_index(
+    index: usize,
+    pack_name: &str,
+) -> Option<Result<&'static Query, LanguageActivationError>> {
+    let engine = match entry(index) {
+        Ok(engine) => engine,
+        Err(error) => return Some(Err(*error)),
+    };
+    let table = PACKS[index].get_or_init(|| {
+        engine
+            .queries
+            .names()
+            .map(|pack| (Box::<str>::from(pack), OnceLock::new()))
+            .collect()
+    });
+    let (_, slot) = table.iter().find(|(pack, _)| &**pack == pack_name)?;
+    slot.get_or_init(|| {
+        engine
+            .query_pack(pack_name)
+            .map(|pack| pack.map(Query::from_engine).map_err(LanguageActivationError::from))
+    })
+    .as_ref()
+    .map(|pack| pack.as_ref().map_err(|&error| error))
+}
+
+pub(super) fn builtin_tags_configuration(
+    spec: &'static LanguageSpec,
+) -> Option<Result<&'static TagsConfiguration, tags::Error>> {
+    let index = builtin_index(spec.name)?;
+    TAG_CONFIGS[index]
+        .get_or_init(|| {
+            let query = builtin_pack_by_index(index, "tags")?.ok()?.clone();
+            let locals = builtin_pack_by_index(index, "locals")
+                .and_then(Result::ok)
+                .cloned();
+            Some(TagsConfiguration::from_queries(
+                Language::build(spec),
+                query,
+                locals,
+            ))
+        })
+        .as_ref()
+        .map(|config| config.as_ref().map_err(Clone::clone))
+}
+
+/// Plain embedded bytes are borrowed for the language's lifetime, never copied.
+pub(super) fn decode_static(bytes: &'static [u8]) -> Result<EngineLanguage, LangFileError> {
+    if is_gzip(bytes) {
+        EngineLanguage::from_owned_bytes(inflate(bytes)?)
+    } else {
+        EngineLanguage::from_static_bytes(bytes)
+    }
+}
+
+/// The TALANG payload of a supplied file (inflated when gzip), shared so the
+/// caller can hash it on demand without another copy.
+pub(super) fn decode_shared(bytes: &[u8]) -> Result<(EngineLanguage, Arc<Vec<u8>>), LangFileError> {
+    let payload = Arc::new(payload(bytes)?);
+    Ok((
+        EngineLanguage::from_shared_bytes(Arc::clone(&payload))?,
+        payload,
+    ))
+}
+
+fn payload(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
+    if is_gzip(bytes) {
+        inflate(bytes)
+    } else {
+        Ok(bytes.to_vec())
+    }
+}
+
+fn inflate(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
+    inflate_gzip(bytes).ok_or(LangFileError {
+        offset: 0,
+        reason: "malformed gzip language file",
+    })
+}

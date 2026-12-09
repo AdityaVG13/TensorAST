@@ -1,0 +1,15 @@
+
+["""
+invalid
+multiline
+basic
+key
+"""]
+
+['''
+invalid
+multiline
+basic
+key
+''']
+

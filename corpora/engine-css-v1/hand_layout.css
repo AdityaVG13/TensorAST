@@ -1,0 +1,4 @@
+/* responsive cards */
+:root { --gap: 1rem; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
+@media (max-width: 40rem) { .cards { grid-template-columns: 1fr; } }

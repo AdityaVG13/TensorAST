@@ -1,0 +1,12 @@
+name haskell
+abi 15
+version 0.24.1
+source crate tree-sitter-haskell 0.24.1 781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814
+source git tree-sitter/tree-sitter-haskell v0.24.1
+file grammar src/grammar.json 235f99308b0bdc7e639007ca8c154cd2226c4470f602a6738ed02268f1371ebe
+file scanner @scanner.json f0ab1e08a796947d3fd1aafa385c6849aaa595aa38fda9f2933fa6e649cc0720
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm fbce7eeb38a24999958a54e8ea3c086d36467f4b34c919772fa6abc9747e8adf
+file query injections queries/injections.scm 156d5d5e67ff199cb768a7ce72eccacfbfd2de9701f7f8c44cb016a4cddfc04e
+file query locals queries/locals.scm bc584a6e978e99f2456a238dbe8560501fa065110df9541a8580794e199033c2
+file query tags @tags.scm da830c9b3ce16a4f8dcf81ea17646bfbf8e262c05f1e8a228c2671c6b58199c3

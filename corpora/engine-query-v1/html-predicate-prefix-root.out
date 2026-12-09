@@ -1,0 +1,7 @@
+TA-QUERY/1
+N	0	n
+N	1	root
+P	0	0	68
+Q	0	[OneOrMore, One]
+C	0	0	1	root	document	0	21
+L	false	false

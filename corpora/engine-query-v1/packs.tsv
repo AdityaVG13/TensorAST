@@ -1,0 +1,57 @@
+# name	language	pin	cursor-settings	source	query
+# @/ paths name unchanged repository files; expected outputs come only from the external oracle.
+pack-css-highlights-normal	css	old	all	@/corpora/engine-css-v1/hand_layout.css	@/grammars/css/queries/highlights.scm
+pack-css-highlights-damaged	css	old	all	@/corpora/engine-css-malformed-v1/missing_brace.css	@/grammars/css/queries/highlights.scm
+pack-json-highlights-normal	json	old	all	@/corpora/engine-json-v1/hand_service.json	@/grammars/json/queries/highlights.scm
+pack-json-highlights-damaged	json	old	all	@/corpora/engine-json-malformed-v1/missing_brace.json	@/grammars/json/queries/highlights.scm
+pack-html-highlights-normal	html	old	all	@/corpora/engine-html-v1/hand_embedded.html	@/grammars/html/queries/highlights.scm
+pack-html-highlights-damaged	html	old	all	@/corpora/engine-html-malformed-v1/mismatched_tags.html	@/grammars/html/queries/highlights.scm
+pack-html-injections-normal	html	old	all	@/corpora/engine-html-v1/hand_embedded.html	@/grammars/html/queries/injections.scm
+pack-html-injections-damaged	html	old	all	@/corpora/engine-html-malformed-v1/mismatched_tags.html	@/grammars/html/queries/injections.scm
+pack-toml-highlights-normal	toml	old	all	@/corpora/kernel-toml-probes-v1/example_toml_lang.toml	@/grammars/toml/queries/highlights.scm
+pack-lua-alias-body-impossible-child	lua	new	all	local x<const> = 1\n	(attribute (number) @bad)\n
+pack-lua-alias-body-wrong-field	lua	new	all	local x<const> = 1\n	(variable_list name: (attribute) @bad)\n
+pack-lua-alias-body-wrong-order	lua	new	all	local x<const> = 1\n	(attribute ">" "<")\n
+pack-lua-alias-body-valid	lua	new	all	local x<const> = 1\n	(variable_list attribute: (attribute (identifier) @attribute)) @list\n
+# Repeated prefixes retain independent loop and suffix owners at adjacent named siblings.
+pack-lua-repeat-suffix-limit1	lua	new	limit,1	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f (function_declaration) @tail) @root\n(chunk (function_declaration)+ @g (function_declaration) @tail2) @root2\n
+pack-lua-repeat-suffix-limit2	lua	new	limit,2	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f (function_declaration) @tail) @root\n(chunk (function_declaration)+ @g (function_declaration) @tail2) @root2\n
+pack-lua-repeat-suffix-limit4	lua	new	limit,4	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f (function_declaration) @tail) @root\n(chunk (function_declaration)+ @g (function_declaration) @tail2) @root2\n
+pack-lua-repeat-suffix-unlimited	lua	new	all	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f (function_declaration) @tail) @root\n(chunk (function_declaration)+ @g (function_declaration) @tail2) @root2\n
+# Greedy repeat capture snapshots must not depend on having exactly two patterns.
+pack-lua-adjacent-repeat-single-unlimited	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-three-unlimited	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n(chunk (function_declaration)+ @g) @root2\n(chunk (function_declaration)+ @h) @root3\n
+pack-lua-adjacent-repeat-closed-unlimited	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f)\n
+pack-lua-adjacent-repeat-three-siblings-unlimited	lua	new	all	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f) @root\n
+# Finite terminal repeats must retain real per-prefix owners beyond two siblings.
+pack-lua-adjacent-repeat-three-siblings-limit1	lua	new	limit,1	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-three-siblings-limit2	lua	new	limit,2	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-three-siblings-limit4	lua	new	limit,4	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f) @root\n
+# Actual adjacent named siblings distinguish a greedy repeat from a single-step stand-in.
+pack-lua-adjacent-repeat-limit1	lua	new	limit,1	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n(chunk (function_declaration)+ @g) @root2\n
+pack-lua-adjacent-repeat-limit2	lua	new	limit,2	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n(chunk (function_declaration)+ @g) @root2\n
+pack-lua-adjacent-repeat-limit4	lua	new	limit,4	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n(chunk (function_declaration)+ @g) @root2\n
+pack-lua-adjacent-repeat-unlimited	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	(chunk (function_declaration)+ @f) @root\n(chunk (function_declaration)+ @g) @root2\n
+pack-lua-highlights-valid	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	@/grammars/lua/queries/highlights.scm
+pack-lua-highlights-damaged	lua	new	all	@/corpora/engine-lua-malformed-v1/missing_end.lua	@/grammars/lua/queries/highlights.scm
+pack-lua-injections-valid	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	@/grammars/lua/queries/injections.scm
+pack-lua-locals-valid	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	@/grammars/lua/queries/locals.scm
+pack-lua-tags-valid	lua	new	all	@/corpora/kernel-lua-probes-v1/pin_main_010.lua	@/grammars/lua/queries/tags.scm
+pack-r-highlights-valid	r	new	all	@/corpora/engine-r-v1/hand_function.r	@/grammars/r/queries/highlights.scm
+pack-r-highlights-damaged	r	new	all	@/corpora/engine-r-malformed-v1/missing_brace.r	@/grammars/r/queries/highlights.scm
+pack-r-locals-valid	r	new	all	@/corpora/engine-r-v1/hand_function.r	@/grammars/r/queries/locals.scm
+pack-r-tags-valid	r	new	all	@/corpora/engine-r-v1/hand_function.r	@/grammars/r/queries/tags.scm
+pack-lua-highlights-constants-valid	lua	new	all	@/corpora/engine-query-v1/lua_real_003.lua	@/grammars/lua/queries/highlights.scm
+pack-r-locals-damaged	r	new	all	@/corpora/engine-r-malformed-v1/missing_brace.r	@/grammars/r/queries/locals.scm
+pack-r-tags-damaged	r	new	all	@/corpora/engine-r-malformed-v1/missing_brace.r	@/grammars/r/queries/tags.scm
+pack-r-highlights-closures-valid	r	new	all	@/corpora/engine-r-v1/hand_closures.r	@/grammars/r/queries/highlights.scm
+pack-r-highlights-paren-damaged	r	new	all	@/corpora/engine-r-malformed-v1/missing_paren.r	@/grammars/r/queries/highlights.scm
+# Finite terminal owner boundaries: another slot, another sibling, and no captured ancestor.
+pack-lua-adjacent-repeat-three-siblings-limit3	lua	new	limit,3	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-four-siblings-limit2	lua	new	limit,2	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\nfunction fourth() return 4 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-four-siblings-limit3	lua	new	limit,3	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\nfunction fourth() return 4 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-four-siblings-limit4	lua	new	limit,4	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\nfunction fourth() return 4 end\n	(chunk (function_declaration)+ @f) @root\n
+pack-lua-adjacent-repeat-rootless-three-siblings-limit1	lua	new	limit,1	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
+pack-lua-adjacent-repeat-rootless-three-siblings-limit2	lua	new	limit,2	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
+pack-lua-adjacent-repeat-rootless-three-siblings-limit3	lua	new	limit,3	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
+pack-lua-adjacent-repeat-rootless-three-siblings-limit4	lua	new	limit,4	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n

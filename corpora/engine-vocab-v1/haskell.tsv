@@ -1,0 +1,639 @@
+TA-VOCAB/1
+C	552	84
+S	0	end	0	0	0
+S	1	variable	1	1	0
+S	2	;	0	1	0
+S	3	let	0	1	0
+S	4	,	0	1	0
+S	5	{	0	1	0
+S	6	}	0	1	0
+S	7	_	0	1	0
+S	8	'	0	1	0
+S	9	*	0	1	0
+S	10	★	0	1	0
+S	11	forall	0	1	0
+S	12	∀	0	1	0
+S	13	.	0	1	0
+S	14	type	0	1	0
+S	15	=	0	1	0
+S	16	instance	0	1	0
+S	17	..	0	1	0
+S	18	family	0	1	0
+S	19	representational	0	1	0
+S	20	nominal	0	1	0
+S	21	phantom	0	1	0
+S	22	role	0	1	0
+S	23	''	0	1	0
+S	24	then	0	1	0
+S	25	group	0	1	0
+S	26	by	0	1	0
+S	27	using	0	1	0
+S	28	|	0	1	0
+S	29	\\	0	1	0
+S	30	in	0	1	0
+S	31	if	0	1	0
+S	32	else	0	1	0
+S	33	rec	0	1	0
+S	34	mdo	0	1	0
+S	35	do	0	1	0
+S	36	case	0	1	0
+S	37	of	0	1	0
+S	38	cases	0	1	0
+S	39	-	0	1	0
+S	40	pattern	0	1	0
+S	41	import	0	1	0
+S	42	qualified	0	1	0
+S	43	as	0	1	0
+S	44	hiding	0	1	0
+S	45	module	0	1	0
+S	46	via	0	1	0
+S	47	stock	0	1	0
+S	48	newtype	0	1	0
+S	49	anyclass	0	1	0
+S	50	deriving	0	1	0
+S	51	data	0	1	0
+S	52	default	0	1	0
+S	53	class	0	1	0
+S	54	1	0	1	0
+S	55	infixr	0	1	0
+S	56	->	0	1	0
+S	57	infixl	0	1	0
+S	58	infix	0	1	0
+S	59	calling_convention	1	1	0
+S	60	safety	1	1	0
+S	61	foreign	0	1	0
+S	62	export	0	1	0
+S	63	$	0	1	0
+S	64	$$	0	1	0
+S	65	[	0	1	0
+S	66	|]	0	1	0
+S	67	⟧	0	1	0
+S	68	⟦	0	1	0
+S	69	e	0	1	0
+S	70	t	0	1	0
+S	71	p	0	1	0
+S	72	d	0	1	0
+S	73	||	0	1	0
+S	74	||]	0	1	0
+S	75	float	1	1	0
+S	76	char	1	1	0
+S	77	string	1	1	0
+S	78	_integer_literal	0	0	0
+S	79	_binary_literal	0	0	0
+S	80	_octal_literal	0	0	0
+S	81	_hex_literal	0	0	0
+S	82	`	0	1	0
+S	83	#	0	1	0
+S	84	#	0	1	0
+S	85	|	0	1	0
+S	86	implicit_variable	1	1	0
+S	87	name	1	1	0
+S	88	label	1	1	0
+S	89	=>	0	1	0
+S	90	⇒	0	1	0
+S	91	→	0	1	0
+S	92	->.	0	1	0
+S	93	⊸	0	1	0
+S	94	<-	0	1	0
+S	95	←	0	1	0
+S	96	::	0	1	0
+S	97	∷	0	1	0
+S	98	@	0	1	0
+S	99	!	0	1	0
+S	100	~	0	1	0
+S	101	%	0	1	0
+S	102	(	0	1	0
+S	103	)	0	1	0
+S	104	]	0	1	0
+S	105	#)	0	1	0
+S	106	where	0	1	0
+S	107	_token1	0	0	0
+S	108	error_sentinel	1	1	0
+S	109	_cond_layout_semicolon	0	0	0
+S	110	_cmd_layout_start	0	0	0
+S	111	_cmd_layout_start_do	0	0	0
+S	112	_cmd_layout_start_case	0	0	0
+S	113	_cmd_layout_start_if	0	0	0
+S	114	_cmd_layout_start_let	0	0	0
+S	115	_cmd_layout_start_quote	0	0	0
+S	116	{	0	1	0
+S	117	_cond_layout_end	0	0	0
+S	118	}	0	1	0
+S	119	_cmd_brace_open	0	0	0
+S	120	_cmd_brace_close	0	0	0
+S	121	_cmd_texp_start	0	0	0
+S	122	_cmd_texp_end	0	0	0
+S	123	_phantom_where	0	0	0
+S	124	_phantom_in	0	0	0
+S	125	_phantom_arrow	0	0	0
+S	126	_phantom_bar	0	0	0
+S	127	_phantom_deriving	0	0	0
+S	128	comment	1	1	0
+S	129	haddock	1	1	0
+S	130	cpp	1	1	0
+S	131	pragma	1	1	0
+S	132	_cond_quote_start	0	0	0
+S	133	quasiquote_body	1	1	0
+S	134	_cond_splice	0	0	0
+S	135	_cond_qual_dot	0	0	0
+S	136	_cond_tight_dot	0	0	0
+S	137	_cond_prefix_dot	0	0	0
+S	138	_cond_dotdot	0	0	0
+S	139	_cond_tight_at	0	0	0
+S	140	_cond_prefix_at	0	0	0
+S	141	_cond_tight_bang	0	0	0
+S	142	_cond_prefix_bang	0	0	0
+S	143	_cond_tight_tilde	0	0	0
+S	144	_cond_prefix_tilde	0	0	0
+S	145	_cond_prefix_percent	0	0	0
+S	146	_cond_qualified_op	0	0	0
+S	147	_cond_left_section_op	0	0	0
+S	148	_cond_no_section_op	0	0	0
+S	149	_cond_minus	0	0	0
+S	150	_cond_context	0	0	0
+S	151	_cond_infix	0	0	0
+S	152	_cond_data_infix	0	0	0
+S	153	_cond_assoc_tyinst	0	0	0
+S	154	_varsym	0	0	0
+S	155	_consym	0	0	0
+S	156	haskell	1	1	0
+S	157	generator	1	1	0
+S	158	local_binds	1	1	0
+S	159	let	1	1	0
+S	160	guard	0	0	1
+S	161	guards	1	1	0
+S	162	_guards	0	0	0
+S	163	inferred	1	1	0
+S	164	parens	1	1	0
+S	165	wildcard	1	1	0
+S	166	annotated	1	1	0
+S	167	invisible	1	1	0
+S	168	type_param	0	0	1
+S	169	_ktype_param	0	0	0
+S	170	type_params	1	1	0
+S	171	quantified_variables	1	1	0
+S	172	parens	1	1	0
+S	173	_type_tuple_elems	0	0	0
+S	174	tuple	1	1	0
+S	175	unboxed_tuple	1	1	0
+S	176	unboxed_sum	1	1	0
+S	177	list	1	1	0
+S	178	promoted	1	1	0
+S	179	star	1	1	0
+S	180	wildcard	1	1	0
+S	181	kind_application	1	1	0
+S	182	apply	1	1	0
+S	183	infix	1	1	0
+S	184	type	0	0	1
+S	185	_forall_keyword	0	0	0
+S	186	_forall_body	0	0	0
+S	187	forall	1	1	0
+S	188	forall_required	1	1	0
+S	189	forall	1	1	0
+S	190	forall_required	1	1	0
+S	191	_fun_arrow	0	0	0
+S	192	modifier	1	1	0
+S	193	_linear_fun_arrow	0	0	0
+S	194	strict_field	1	1	0
+S	195	lazy_field	1	1	0
+S	196	function	1	1	0
+S	197	linear_function	1	1	0
+S	198	context	1	1	0
+S	199	quantified_type	0	0	1
+S	200	signature	1	1	0
+S	201	_ktype	0	0	0
+S	202	_type_head_name	0	0	0
+S	203	parens	1	1	0
+S	204	_type_head_params	0	0	0
+S	205	infix	1	1	0
+S	206	parens	1	1	0
+S	207	_type_instance_head_params	0	0	0
+S	208	type_patterns	1	1	0
+S	209	type_synonym	1	1	0
+S	210	kind_signature	1	1	0
+S	211	_type_instance_common	0	0	0
+S	212	_type_instance	0	0	0
+S	213	type_instance	1	1	0
+S	214	type_family_result	1	1	0
+S	215	type_family_injectivity	1	1	0
+S	216	_tyfam_inj	0	0	0
+S	217	_tyfam	0	0	0
+S	218	equations	1	1	0
+S	219	abstract_family	1	1	0
+S	220	type_family	1	1	0
+S	221	type_role	1	1	0
+S	222	role_annotation	1	1	0
+S	223	apply	1	1	0
+S	224	infix	1	1	0
+S	225	parens	1	1	0
+S	226	tuple	1	1	0
+S	227	implicit_parameter	1	1	0
+S	228	constraint	0	0	1
+S	229	forall	1	1	0
+S	230	context	1	1	0
+S	231	signature	1	1	0
+S	232	constraints	0	0	1
+S	233	_context_inline	0	0	0
+S	234	context	1	1	0
+S	235	th_quoted_name	1	1	0
+S	236	parens	1	1	0
+S	237	_exp_tuple_elems	0	0	0
+S	238	tuple	1	1	0
+S	239	unboxed_tuple	1	1	0
+S	240	unboxed_sum	1	1	0
+S	241	list	1	1	0
+S	242	arithmetic_sequence	1	1	0
+S	243	group	1	1	0
+S	244	transform	1	1	0
+S	245	qualifier	0	0	1
+S	246	qualifiers	1	1	0
+S	247	list_comprehension	1	1	0
+S	248	lambda	1	1	0
+S	249	let_in	1	1	0
+S	250	conditional	1	1	0
+S	251	exp	1	1	0
+S	252	statement	0	0	1
+S	253	_statements	0	0	0
+S	254	rec	1	1	0
+S	255	_do_keyword	0	0	0
+S	256	do_module	1	1	0
+S	257	_do	0	0	0
+S	258	do	1	1	0
+S	259	match	1	1	0
+S	260	match	1	1	0
+S	261	_matches	0	0	0
+S	262	alternative	1	1	0
+S	263	alternative	1	1	0
+S	264	alternatives	1	1	0
+S	265	alternatives	1	1	0
+S	266	case	1	1	0
+S	267	lambda_case	1	1	0
+S	268	lambda_cases	1	1	0
+S	269	multi_way_if	1	1	0
+S	270	field_update	1	1	0
+S	271	record	1	1	0
+S	272	projection_selector	1	1	0
+S	273	projection	1	1	0
+S	274	explicit_type	1	1	0
+S	275	apply	1	1	0
+S	276	_exp_op	0	0	0
+S	277	left_section	1	1	0
+S	278	right_section	1	1	0
+S	279	negation	1	1	0
+S	280	infix	1	1	0
+S	281	expression	0	0	1
+S	282	signature	1	1	0
+S	283	_exp	0	0	0
+S	284	parens	1	1	0
+S	285	_pat_tuple_elems	0	0	0
+S	286	tuple	1	1	0
+S	287	unboxed_tuple	1	1	0
+S	288	unboxed_sum	1	1	0
+S	289	list	1	1	0
+S	290	field_pattern	1	1	0
+S	291	record	1	1	0
+S	292	as	1	1	0
+S	293	wildcard	1	1	0
+S	294	strict	1	1	0
+S	295	irrefutable	1	1	0
+S	296	apply	1	1	0
+S	297	negation	1	1	0
+S	298	infix	1	1	0
+S	299	pattern	0	0	1
+S	300	patterns	1	1	0
+S	301	signature	1	1	0
+S	302	_pat	0	0	0
+S	303	view_pattern	1	1	0
+S	304	_modid_prefix	0	0	0
+S	305	_qualifying_module	0	0	0
+S	306	module	1	1	0
+S	307	namespace	1	1	0
+S	308	associated_type	1	1	0
+S	309	_child	0	0	0
+S	310	children	1	1	0
+S	311	import_name	1	1	0
+S	312	import_list	1	1	0
+S	313	import	1	1	0
+S	314	module_export	1	1	0
+S	315	exports	1	1	0
+S	316	header	1	1	0
+S	317	imports	1	1	0
+S	318	declarations	1	1	0
+S	319	_body	0	0	0
+S	320	_layout_end	0	0	0
+S	321	declaration	0	0	1
+S	322	field_name	1	1	0
+S	323	qualified	1	1	0
+S	324	_field_names	0	0	0
+S	325	field_path	1	1	0
+S	326	_field_spec	0	0	0
+S	327	field	1	1	0
+S	328	fields	1	1	0
+S	329	via	1	1	0
+S	330	deriving_strategy	1	1	0
+S	331	deriving	1	1	0
+S	332	prefix	1	1	0
+S	333	record	1	1	0
+S	334	gadt_constructor	1	1	0
+S	335	gadt_constructors	1	1	0
+S	336	_gadt	0	0	0
+S	337	prefix	1	1	0
+S	338	infix	1	1	0
+S	339	record	1	1	0
+S	340	unboxed_sum	1	1	0
+S	341	special	1	1	0
+S	342	data_constructor	1	1	0
+S	343	data_constructors	1	1	0
+S	344	_data_rhs	0	0	0
+S	345	_data	0	0	0
+S	346	data_type	1	1	0
+S	347	field	1	1	0
+S	348	newtype_constructor	1	1	0
+S	349	_newtype	0	0	0
+S	350	newtype	1	1	0
+S	351	_datafam	0	0	0
+S	352	data_family	1	1	0
+S	353	_inst_adt	0	0	0
+S	354	data_type	1	1	0
+S	355	_inst_newtype	0	0	0
+S	356	newtype	1	1	0
+S	357	data_instance	1	1	0
+S	358	type_family	1	1	0
+S	359	type_instance	1	1	0
+S	360	data_family	1	1	0
+S	361	data_type	1	1	0
+S	362	newtype	1	1	0
+S	363	data_instance	1	1	0
+S	364	default_signature	1	1	0
+S	365	class_decl	0	0	1
+S	366	fundep	1	1	0
+S	367	fundeps	1	1	0
+S	368	class_declarations	1	1	0
+S	369	class	1	1	0
+S	370	instance_decl	0	0	1
+S	371	instance_declarations	1	1	0
+S	372	_instance	0	0	0
+S	373	instance	1	1	0
+S	374	deriving_instance	1	1	0
+S	375	integer	1	1	0
+S	376	_fun_arrow_fixity	0	0	0
+S	377	fixity	1	1	0
+S	378	binding_list	1	1	0
+S	379	binding_list	1	1	0
+S	380	signature	1	1	0
+S	381	match	1	1	0
+S	382	match	1	1	0
+S	383	_bind_matches	0	0	0
+S	384	_function_name	0	0	0
+S	385	function_head_parens	1	1	0
+S	386	infix	1	1	0
+S	387	function	1	1	0
+S	388	bind	1	1	0
+S	389	decl	0	0	1
+S	390	_local_decl	0	0	0
+S	391	local_binds	1	1	0
+S	392	_where_binds	0	0	0
+S	393	entity	1	1	0
+S	394	foreign_import	1	1	0
+S	395	foreign_export	1	1	0
+S	396	default_types	1	1	0
+S	397	signature	1	1	0
+S	398	constructor_synonyms	1	1	0
+S	399	equation	1	1	0
+S	400	pattern_synonym	1	1	0
+S	401	_splice_exp	0	0	0
+S	402	_splice_dollars	0	0	0
+S	403	splice	1	1	0
+S	404	top_splice	1	1	0
+S	405	quoter	1	1	0
+S	406	quasiquote	1	1	0
+S	407	quoted_decls	1	1	0
+S	408	quote	1	1	0
+S	409	typed_quote	1	1	0
+S	410	integer	1	1	0
+S	411	empty_list	1	1	0
+S	412	unit	1	1	0
+S	413	unboxed_unit	1	1	0
+S	414	prefix_tuple	1	1	0
+S	415	prefix_unboxed_tuple	1	1	0
+S	416	prefix_unboxed_sum	1	1	0
+S	417	literal	1	1	0
+S	418	qualified	1	1	0
+S	419	_qvarid	0	0	0
+S	420	_qvar	0	0	0
+S	421	infix_id	1	1	0
+S	422	infix_id	1	1	0
+S	423	qualified	1	1	0
+S	424	_qconid	0	0	0
+S	425	infix_id	1	1	0
+S	426	infix_id	1	1	0
+S	427	qualified	1	1	0
+S	428	_qtyconid	0	0	0
+S	429	prefix_id	1	1	0
+S	430	qualified	1	1	0
+S	431	prefix_id	1	1	0
+S	432	promoted	1	1	0
+S	433	_promoted_tycons	0	0	0
+S	434	infix_id	1	1	0
+S	435	infix_id	1	1	0
+S	436	_tyconids_ticked	0	0	0
+S	437	promoted	1	1	0
+S	438	_promoted_tyconops	0	0	0
+S	439	_ops	0	0	0
+S	440	_qname	0	0	0
+S	441	operator	1	1	0
+S	442	_operator_hash_head	0	0	0
+S	443	operator	1	1	0
+S	444	_operator_alias	0	0	0
+S	445	_operator_minus	0	0	0
+S	446	prefix_id	1	1	0
+S	447	_pvarsym	0	0	0
+S	448	qualified	1	1	0
+S	449	prefix_id	1	1	0
+S	450	_pqvarsym	0	0	0
+S	451	constructor_operator	1	1	0
+S	452	_constructor_operator_alias	0	0	0
+S	453	prefix_id	1	1	0
+S	454	_pconsym	0	0	0
+S	455	qualified	1	1	0
+S	456	prefix_id	1	1	0
+S	457	_pqconsym	0	0	0
+S	458	_sym_prefix	0	0	0
+S	459	_carrow	0	0	0
+S	460	_arrow	0	0	0
+S	461	_linear_arrow	0	0	0
+S	462	_larrow	0	0	0
+S	463	_colon2	0	0	0
+S	464	_qual_dot	0	0	0
+S	465	_tight_dot	0	0	0
+S	466	_prefix_dot	0	0	0
+S	467	_tight_at	0	0	0
+S	468	_prefix_at	0	0	0
+S	469	_prefix_bang	0	0	0
+S	470	_tight_bang	0	0	0
+S	471	_any_prefix_bang	0	0	0
+S	472	_prefix_tilde	0	0	0
+S	473	_tight_tilde	0	0	0
+S	474	_any_prefix_tilde	0	0	0
+S	475	_prefix_percent	0	0	0
+S	476	_dotdot	0	0	0
+S	477	_paren_open	0	0	0
+S	478	_paren_close	0	0	0
+S	479	_bracket_open	0	0	0
+S	480	_bracket_close	0	0	0
+S	481	_unboxed_open	0	0	0
+S	482	_unboxed_close	0	0	0
+S	483	_where	0	0	0
+S	484	_bar	0	0	0
+S	485	_let_binds_repeat1	0	0	0
+S	486	_let_binds_repeat2	0	0	0
+S	487	guards_repeat1	0	0	0
+S	488	type_params_repeat1	0	0	0
+S	489	quantified_variables_repeat1	0	0	0
+S	490	_type_tuple_elems_repeat1	0	0	0
+S	491	_type_unboxed_sum_repeat1	0	0	0
+S	492	type_patterns_repeat1	0	0	0
+S	493	type_family_injectivity_repeat1	0	0	0
+S	494	_tyfam_equations_repeat1	0	0	0
+S	495	role_annotation_repeat1	0	0	0
+S	496	_ctr_tuple_repeat1	0	0	0
+S	497	_exp_tuple_elems_repeat1	0	0	0
+S	498	_exp_tuple_elems_repeat2	0	0	0
+S	499	_exp_unboxed_sum_repeat1	0	0	0
+S	500	_exp_list_repeat1	0	0	0
+S	501	qualifiers_repeat1	0	0	0
+S	502	_exp_list_comprehension_repeat1	0	0	0
+S	503	_statements_repeat1	0	0	0
+S	504	_matches_repeat1	0	0	0
+S	505	alternatives_repeat1	0	0	0
+S	506	_nalts_repeat1	0	0	0
+S	507	_exp_multi_way_if_repeat1	0	0	0
+S	508	_exp_record_repeat1	0	0	0
+S	509	_exp_projection_selector_repeat1	0	0	0
+S	510	_pat_tuple_elems_repeat1	0	0	0
+S	511	_pat_record_repeat1	0	0	0
+S	512	patterns_repeat1	0	0	0
+S	513	module_repeat1	0	0	0
+S	514	children_repeat1	0	0	0
+S	515	import_list_repeat1	0	0	0
+S	516	exports_repeat1	0	0	0
+S	517	imports_repeat1	0	0	0
+S	518	declarations_repeat1	0	0	0
+S	519	field_path_repeat1	0	0	0
+S	520	field_repeat1	0	0	0
+S	521	_record_fields_repeat1	0	0	0
+S	522	gadt_constructors_repeat1	0	0	0
+S	523	_datacon_prefix_repeat1	0	0	0
+S	524	data_constructors_repeat1	0	0	0
+S	525	_data_repeat1	0	0	0
+S	526	fundeps_repeat1	0	0	0
+S	527	class_declarations_repeat1	0	0	0
+S	528	instance_declarations_repeat1	0	0	0
+S	529	fixity_repeat1	0	0	0
+S	530	_con_binding_list_repeat1	0	0	0
+S	531	_var_binding_list_repeat1	0	0	0
+S	532	_bind_matches_repeat1	0	0	0
+S	533	local_binds_repeat1	0	0	0
+S	534	default_types_repeat1	0	0	0
+S	535	_patsyn_cons_repeat1	0	0	0
+S	536	quoted_decls_repeat1	0	0	0
+S	537	(#	0	1	0
+S	538	all_names	1	1	0
+S	539	boolean	1	1	0
+S	540	constructor	1	1	0
+S	541	constructor_synonym	1	1	0
+S	542	export	1	1	0
+S	543	import_package	1	1	0
+S	544	module_id	1	1	0
+S	545	pattern_guard	1	1	0
+S	546	prefix_list	1	1	0
+S	547	quoted_expression	1	1	0
+S	548	quoted_pattern	1	1	0
+S	549	quoted_type	1	1	0
+S	550	type_application	1	1	0
+S	551	type_binder	1	1	0
+F	1	alias
+F	2	alternative
+F	3	alternatives
+F	4	argument
+F	5	arrow
+F	6	associativity
+F	7	bind
+F	8	binds
+F	9	body
+F	10	calling_convention
+F	11	children
+F	12	classes
+F	13	classifier
+F	14	closed_family
+F	15	constraint
+F	16	constructor
+F	17	constructors
+F	18	context
+F	19	decl
+F	20	declaration
+F	21	declarations
+F	22	deriving
+F	23	determined
+F	24	element
+F	25	else
+F	26	entity
+F	27	equation
+F	28	export
+F	29	exports
+F	30	expression
+F	31	field
+F	32	fields
+F	33	forall
+F	34	from
+F	35	function
+F	36	fundep
+F	37	fundeps
+F	38	guard
+F	39	guards
+F	40	id
+F	41	if
+F	42	implicit
+F	43	import
+F	44	imports
+F	45	key
+F	46	kind
+F	47	left_operand
+F	48	match
+F	49	matched
+F	50	minus
+F	51	module
+F	52	multiplicity
+F	53	name
+F	54	names
+F	55	namespace
+F	56	number
+F	57	operator
+F	58	package
+F	59	parameter
+F	60	parens
+F	61	pattern
+F	62	patterns
+F	63	precedence
+F	64	qualifier
+F	65	qualifiers
+F	66	quantifier
+F	67	quoter
+F	68	result
+F	69	right_operand
+F	70	role
+F	71	safety
+F	72	signature
+F	73	statement
+F	74	step
+F	75	strategy
+F	76	subfield
+F	77	synonym
+F	78	then
+F	79	to
+F	80	transformation
+F	81	type
+F	82	variable
+F	83	variables
+F	84	via
+E	65535	ERROR	1	1	0

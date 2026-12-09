@@ -1,0 +1,99 @@
+TA-QUERY/1
+N	0	tag
+N	1	tag.error
+N	2	constant
+N	3	attribute
+N	4	string
+N	5	comment
+N	6	punctuation.bracket
+P	0	0	16
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	16	52
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	2	52	72
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	3	72	100
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	4	100	126
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	5	126	146
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	6	146	197
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	6	6	punctuation.bracket	<	0	1
+M	1	0	0	tag	tag_name	1	8
+M	2	3	3	attribute	attribute_name	9	14
+M	3	4	4	string	attribute_value	16	21
+M	4	6	6	punctuation.bracket	>	22	23
+M	5	6	6	punctuation.bracket	<	23	24
+M	6	0	0	tag	tag_name	24	29
+M	7	6	6	punctuation.bracket	>	29	30
+M	8	6	6	punctuation.bracket	</	53	55
+M	9	0	0	tag	tag_name	55	60
+M	10	6	6	punctuation.bracket	>	60	61
+M	11	6	6	punctuation.bracket	<	62	63
+M	12	0	0	tag	tag_name	63	69
+M	13	6	6	punctuation.bracket	>	69	70
+M	14	6	6	punctuation.bracket	</	98	100
+M	15	0	0	tag	tag_name	100	106
+M	16	6	6	punctuation.bracket	>	106	107
+M	17	6	6	punctuation.bracket	<	107	108
+M	18	0	0	tag	tag_name	108	110
+M	19	6	6	punctuation.bracket	>	110	111
+M	20	6	6	punctuation.bracket	<	111	112
+M	21	0	0	tag	tag_name	112	115
+M	22	3	3	attribute	attribute_name	116	119
+M	23	4	4	string	attribute_value	121	129
+M	24	3	3	attribute	attribute_name	131	134
+M	25	4	4	string	attribute_value	136	140
+M	26	6	6	punctuation.bracket	>	141	142
+M	27	6	6	punctuation.bracket	<	143	144
+M	28	0	0	tag	tag_name	144	155
+M	29	3	3	attribute	attribute_name	156	163
+M	30	4	4	string	attribute_value	165	167
+M	31	6	6	punctuation.bracket	>	168	169
+M	32	6	6	punctuation.bracket	</	174	176
+M	33	0	0	tag	tag_name	176	187
+M	34	6	6	punctuation.bracket	>	187	188
+M	35	6	6	punctuation.bracket	</	188	190
+M	36	0	0	tag	tag_name	190	197
+M	37	6	6	punctuation.bracket	>	197	198
+C	0	6	6	punctuation.bracket	<	0	1
+C	1	0	0	tag	tag_name	1	8
+C	2	3	3	attribute	attribute_name	9	14
+C	3	4	4	string	attribute_value	16	21
+C	4	6	6	punctuation.bracket	>	22	23
+C	5	6	6	punctuation.bracket	<	23	24
+C	6	0	0	tag	tag_name	24	29
+C	7	6	6	punctuation.bracket	>	29	30
+C	8	6	6	punctuation.bracket	</	53	55
+C	9	0	0	tag	tag_name	55	60
+C	10	6	6	punctuation.bracket	>	60	61
+C	11	6	6	punctuation.bracket	<	62	63
+C	12	0	0	tag	tag_name	63	69
+C	13	6	6	punctuation.bracket	>	69	70
+C	14	6	6	punctuation.bracket	</	98	100
+C	15	0	0	tag	tag_name	100	106
+C	16	6	6	punctuation.bracket	>	106	107
+C	17	6	6	punctuation.bracket	<	107	108
+C	18	0	0	tag	tag_name	108	110
+C	19	6	6	punctuation.bracket	>	110	111
+C	20	6	6	punctuation.bracket	<	111	112
+C	21	0	0	tag	tag_name	112	115
+C	22	3	3	attribute	attribute_name	116	119
+C	23	4	4	string	attribute_value	121	129
+C	24	3	3	attribute	attribute_name	131	134
+C	25	4	4	string	attribute_value	136	140
+C	26	6	6	punctuation.bracket	>	141	142
+C	27	6	6	punctuation.bracket	<	143	144
+C	28	0	0	tag	tag_name	144	155
+C	29	3	3	attribute	attribute_name	156	163
+C	30	4	4	string	attribute_value	165	167
+C	31	6	6	punctuation.bracket	>	168	169
+C	32	6	6	punctuation.bracket	</	174	176
+C	33	0	0	tag	tag_name	176	187
+C	34	6	6	punctuation.bracket	>	187	188
+C	35	6	6	punctuation.bracket	</	188	190
+C	36	0	0	tag	tag_name	190	197
+C	37	6	6	punctuation.bracket	>	197	198
+L	false	false

@@ -1,0 +1,521 @@
+# tensor-syntax contract
+
+Parse source text into a concrete syntax tree, walk it, query it, and reparse
+after edits, over 40 roster languages from one Rust crate: no C, no grammar
+crates, no per-language code. The crate ships one pinned recipe per language and
+embeds the compiled language file of every enabled `lang-<name>` feature (see
+[Distribution](#distribution-recipes-store-and-features)). Requires Rust 1.100+
+(edition 2024). Alpha.
+
+This file is the crate's documentation (`#![doc = include_str!("../CONTRACT.md")]`),
+so every `rust` block below is a doc-test. Non-Rust blocks are fenced `sh`,
+`text` or `toml` so rustdoc never compiles them.
+
+## Purpose and layer
+
+L6. `tensor-syntax` owns the public Rust API, language selection and the lifetime of supplied or embedded language data. It delegates recognition, recovery and query matching to `tensor-engine`. Its replacement target is the caller-visible behavior of the reference, not an ABI for loading reference parser code.
+
+The replacement target is one runtime over grammar *data*. Shipping a language
+means adding a data file plus one selection row, never a `cpp.rs` or
+`haskell.rs` module. Caller-observable parity (kinds, ids, fields, spans, points,
+flags, child order, ERROR/MISSING structure, queries, edits, ranges) is the
+contract; internal mechanism is not.
+
+Native parsing accepts text; the `Parser` also accepts byte slices, chunked
+readers, UTF-16 and explicit custom decoding. Every tree prints as a plain-text
+S-expression (`Node::to_sexp`), so results can be read, diffed and asserted
+without any viewer.
+
+## Module map
+
+| Area | Files | Responsibility |
+|---|---|---|
+| crate root & unsafe leaves | `src/lib.rs`, `src/capture_names.rs`, `src/digest.rs` | Crate re-exports (`LANGUAGE_VERSION = 15`, `MIN_COMPATIBLE_LANGUAGE_VERSION = 13`, `third_party_notices`), audited `LoggerSlot` `Sync` wrapper, erased-lifetime `CaptureNames` holder, lazy `ArtifactDigest`. |
+| facade core & catalog | `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 40-row `catalog!` macro (`SPECS`), `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
+| parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
+| queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
+| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,tar,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v11` installation, `curl` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
+
+## Public surface
+
+Re-exported from `src/lib.rs`; the modules themselves are private.
+
+- Selection: `Language`, `Language::named`, `Language::from_path`,
+  `Language::from_source`, `Language::all` (40 handles, roster order),
+  `Language::selection_name`, `Language::name`, `Language::abi_version`,
+  `Language::metadata`, `Language::supertypes`,
+  `Language::subtypes_for_supertype`, `Language::grammar_digest`,
+  `Language::artifact_digest`, `Language::prepared_identity`,
+  `Language::is_parseable`, `Language::activate`, `Language::from_bytes`
+  (gzip or raw supplied artifact), `Language::query_pack`,
+  `Language::query_pack_names`.
+- Parsing: `Language::parse` / `Language::try_parse` (bytes, like the reference
+  `Parser::parse`: `&str`, `String`, `&[u8]`, `Vec<u8>`), `Language::parse_file`,
+  `Language::parse_path`, `ParseFailure`, and the tree-sitter call shape `Parser`
+  (`new`, `set_language`, `parse`,
+  `reset`, `set_timeout_micros`, `set_included_ranges`, `set_cancellation_flag`,
+  `set_logger`, `print_dot_graphs` on Unix), plus `parse_utf16_le`,
+  `parse_utf16_be`, `parse_with`, `parse_with_options`, `parse_custom_encoding`
+  and the `*_with_options` variants. Like the reference, `Parser` owns its
+  configuration: no lifetime parameter, `Send + Sync`, and `set_logger` takes a
+  `Send + 'static` callback. `set_cancellation_flag(Option<Arc<AtomicUsize>>)`
+  is an extension the reference does not have. `ParseOptions`, `ParseState`, `Logger`,
+  `LogType`, `Decode`, `IncludedRangesError`, `LookaheadIterator`.
+- Trees: `Tree` (`root_node`, `walk`, `source`, `has_error`, `edit`,
+  `reparse`, `try_reparse`, `query`, `nodes_of_kind`, `tags`, `defs`, `calls`, `imports`,
+  `impls`, `items`, `surface`, `changed_ranges`, `included_ranges`,
+  `construct_at_line`, `print_dot_graph`), `Node`, `TreeCursor`, `Point`,
+  `Range`, `NamedSpan`, `CallSite`, `StructuralJob`, `JobSpan`, `Surface`,
+  `JobHit`, `compile_span`/`construct_at_line`/`format_sexp`,
+  `CompileSpanError`/`CompileSpanCause`.
+- Edits: `InputEdit` with `edit_point`/`edit_range` relocation.
+- Queries: `Query` (`new`, `capture_name`, `capture_index_for_name`,
+  `pattern_count`, `start_byte_for_pattern`, `end_byte_for_pattern`,
+  `is_pattern_rooted`, `is_pattern_non_local`, `is_pattern_guaranteed_at_step`,
+  `disable_capture`, `disable_pattern`, `deep_clone`), `QueryCursor`
+  (`matches`, `captures`, `*_with_options`, byte/point range setters,
+  `set_containing_*`, `set_max_start_depth`, `set_match_limit`,
+  `did_exceed_match_limit`), `QueryMatch`, `OwnedQueryMatch`, `QueryCapture`, `QueryMatches`,
+  `QueryCaptures`, `QueryCursorOptions`, `QueryCursorState`, `QueryError`,
+  `QueryErrorKind`, `QueryPredicate`, `QueryPredicateArg`, `QueryProperty`,
+  `CaptureQuantifier`, `TextProvider`.
+- Supply and packaging: `LanguageBundle`, `LanguageBundleEntry`,
+  `LanguageBundleError`, `LanguageArtifact`, `LanguageDescriptor`,
+  `LanguageMetadata`, `QueryPacks`, `CapabilityRequirement`,
+  `SUPPORTED_CAPABILITIES`, `LanguageSpec`, `SPECS`, `LanguageLoadError`,
+  `LanguageActivationError`, `LanguageError`, `LanguageRef`, `Tag`, `TagsError`,
+  `LossyUtf8`.
+- Tags: the `tags` module, a drop-in for `tree-sitter-tags` 0.27.1 (see
+  [Tags](#tags)): `TagsConfiguration`, `TagsContext`, `Tag`, `NamedCapture`,
+  `Error`, re-exported at the crate root except `tags::Error`.
+- Distribution: `Language::load_installed`, `Language::load_installed_from`,
+  `third_party_notices()` (licence text per embedded language) and the
+  `store` module: `root`, `version_dir`, `recipes`, `recipe`, `cache_key`,
+  `language_path`, `Recipe`/`Source`/`File`/`Role`/`RecipeError`,
+  `StoreError`/`StoreErrorKind`, `LANGFILE_VERSION`, and with feature `add`
+  `add`, `add_with`, `AddOptions`.
+- Constants: `LANGUAGE_VERSION` (15, newest accepted grammar ABI) and
+  `MIN_COMPATIBLE_LANGUAGE_VERSION` (13).
+- Re-export: `streaming_iterator::{StreamingIterator, StreamingIteratorMut}`.
+
+The safe API is the compatibility target. This crate does not expose
+tree-sitter's raw C ABI, opaque parser pointers or generator interfaces.
+
+## Quickstart
+
+The examples assume `features = ["all-languages"]` (the doc-tests run with it).
+Pick a language by name, file path or extension, then parse and print:
+
+```rust
+use tensor_syntax::{Language, LanguageBundle};
+
+let json = Language::named("json").expect("shipped grammar");
+let tree = json.parse("[1, true]");
+assert_eq!(tree.root_node().to_sexp(), "(document (array (number) (true)))");
+assert!(!tree.has_error());
+
+assert_eq!(
+    Language::from_path("src/main.rs").expect("by extension").name(),
+    Some("rust")
+);
+let toml = LanguageBundle::builtins()
+    .from_path("Cargo.lock")
+    .expect("unambiguous")
+    .expect("by exact file name");
+// The pinned TOML grammar is ABI 13; like the reference, `name()` reports
+// names only for ABI 15 languages.
+assert_eq!(toml.name(), None);
+assert_eq!(toml.parse("a = 1\n").root_node().kind(), "document");
+```
+Walk the tree: nodes expose kind, byte span, children and field names; a
+cursor visits every node in preorder.
+
+```rust
+use tensor_syntax::Language;
+
+let src = "fn add(a: i32) -> i32 { a + 1 }";
+let tree = Language::RUST.parse(src);
+let item = tree.root_node().named_child(0).expect("item");
+assert_eq!(item.kind(), "function_item");
+let name = item.child_by_field_name("name").expect("name field");
+assert_eq!(name.utf8_text(src.as_bytes()).expect("utf8"), "add");
+
+assert_eq!(tree.nodes_of_kind("function_item").len(), 1);
+assert_eq!(item.named_child_count(), 4);
+```
+
+Query with tree-sitter query syntax (S-expression patterns and `@captures`):
+
+```rust
+use tensor_syntax::{Language, Query, QueryCursor, StreamingIterator};
+
+let src = "fn kept() {}\nfn other() {}";
+let tree = Language::RUST.parse(src);
+let names: Vec<_> = tree
+    .query("(function_item name: (identifier) @name)")
+    .expect("query compiles")
+    .iter()
+    .map(|m| m.get("name").expect("capture").utf8_text(src.as_bytes()).expect("utf8"))
+    .collect();
+assert_eq!(names, ["kept", "other"]);
+
+// The same through the explicit Query/QueryCursor shape.
+let query = Query::new(&tree.language(), "(function_item) @f").expect("query compiles");
+assert_eq!(QueryCursor::new().matches(&query, tree.root_node(), src).count(), 2);
+```
+
+Edit and reparse: describe the replaced byte range, then reparse the new
+text with the edited tree as the old tree. The result equals a fresh parse.
+
+```rust
+use tensor_syntax::{InputEdit, Language};
+
+let old = "fn a() { one(); }";
+let new = "fn a() { two(); }";
+let mut tree = Language::RUST.parse(old);
+let start = old.find("one").expect("call");
+tree.edit(&InputEdit {
+    start_byte: start,
+    old_end_byte: start + "one".len(),
+    new_end_byte: start + "two".len(),
+    ..Default::default()
+});
+let tree = tree.reparse(new);
+assert_eq!(tree.root_node().to_sexp(), Language::RUST.parse(new).root_node().to_sexp());
+```
+
+Malformed input still yields a complete tree; `has_error()` reports it and the
+S-expression shows `ERROR` / `MISSING` nodes where recovery happened.
+
+## Roster
+
+40 languages, each with its own `lang-<name>` feature (`all-languages` enables
+every one): 34 primary grammars and six older-reference schema variants,
+covering 26 programming-language families and five data, markup or style
+formats. TypeScript ships `typescript` and `tsx`; OCaml ships three grammars.
+Name, then the file extensions (and exact file names) that select it:
+
+| name | selected by |
+| --- | --- |
+| rust | .rs |
+| python | .py .pyi |
+| javascript | .js .mjs .cjs .jsx |
+| typescript | .ts .mts .cts |
+| tsx | .tsx |
+| go | .go |
+| java | .java |
+| c | .c .h |
+| cpp | .cc .cpp .cxx .hpp .hh .hxx .ipp .cu .cuh |
+| csharp | .cs |
+| kotlin | .kt .kts |
+| ruby | .rb, Gemfile, Rakefile |
+| php | .php |
+| swift | .swift |
+| dart | .dart |
+| moonbit | .mbt .mbti .mbtx |
+| lua | .lua |
+| bash | .sh .bash .zsh |
+| zig | .zig |
+| scala | .scala .sc |
+| haskell | .hs |
+| elixir | .ex .exs |
+| julia | .jl |
+| perl | .pl .pm |
+| r | .r .R |
+| hcl | .hcl |
+| ocaml | .ml |
+| `ocaml_interface` | .mli |
+| `ocaml_type` | (by name only) |
+| json | .json |
+| html | .html .htm |
+| css | .css |
+| yaml | .yaml .yml |
+| toml | .toml, Cargo.lock |
+| `yaml_v0_5_0`, `go_v0_20_0`, `javascript_v0_20_1`, `typescript_v0_20_3`, `tsx_v0_20_3`, `python_v0_20_4` | (by name only; older pins) |
+
+`#!` interpreter lines and a small set of leading openers also select
+(`Language::from_source`). The table is `SPECS` in code:
+
+```rust
+use tensor_syntax::{Language, SPECS};
+
+assert_eq!(SPECS.len(), 40);
+assert!(SPECS.iter().all(|spec| Language::named(spec.name).is_some()));
+assert_eq!(Language::all().len(), SPECS.len());
+```
+
+## Data-file model
+
+One language file per grammar, zero per-language code. `grammar.json`, an
+optional `scanner.json` (declarative external-token rules) and query packs
+compile into one `<name>.tlang` through `tensor_engine::recipe::build`, which
+the repository writer (`dump` example) and `store::add` share, so the same
+inputs give the same bytes. Shipping a language means a catalog row, a recipe
+and a feature, never parsing code. The same engine runs every language.
+
+The embedded file is aligned to 8 bytes in place (zero-copy views never depend
+on linker placement); its build-time-verified SHA-256 is the artifact digest.
+The build script does not validate language files: a file written before a
+wire-format change is refused at load time, and `tests/roster.rs` names it, the
+loader's reason and the regeneration command. `Language::from_bytes` loads a
+caller's file (gzip or raw) and hashes it on the first `artifact_digest` call.
+
+## Distribution: recipes, store and features
+
+- **Recipe** (repository root `recipes/<name>.recipe`, staged into packaged
+  `recipes/<name>.recipe` with `@file` inputs under `recipes/<name>/`; format
+  in `src/store/recipe.rs`): ABI, version, upstream sources (crates.io/npm
+  tarball with its SHA-256, or a GitHub ref) and every input's SHA-256. `@file`
+  inputs are TensorAST-authored (`scanner.json`, tags packs) resolved directly
+  from `grammars/` in a checkout and staged into packaged `recipes/<name>/` for
+  archive builds. `build.rs` refuses a row without a recipe or feature, a
+  recipe without a row, and a bundled file that differs from its line.
+- **Store**: `<root>/v<LANGFILE_VERSION>/<key>.tlang` and `<key>.LICENSE`, where
+  `<key>` (`store::cache_key`) hashes `(LANGFILE_VERSION, pkg_version, recipe
+  name, abi, version, non-License input roles + SHA-256s)`; root
+  `TENSORAST_STORE`, else the user cache (`$XDG_CACHE_HOME` or `~/.cache`,
+  `~/Library/Caches`, `%LOCALAPPDATA%`) plus `tensorast`. Install writes a
+  temporary file, syncs it, makes it read-only and links it into place; an
+  existing file is re-verified, never rewritten. No locks.
+- **`store::add`** (feature `add`; CLI `tensorast add <name>...|--all [--from
+  <dir|url>]`, `path [<name>...]`, `list`, feature `cli`): keep a verified
+  installed file, else take a valid `<key>.tlang` from a mirror, else fetch
+  every input (mirrors, then sources through `curl`), verify input SHA-256s,
+  compile, validate the compiled image and query packs, and install. Licences
+  go first; `TENSORAST_NO_FETCH` forbids downloads, and directory/`file://`
+  mirrors still work.
+- **`Language::load_installed(name)`** never fetches, compiles or eagerly
+  hashes (`artifact_digest` hashes lazily on demand); `mmap` maps each path
+  once per process. `NotInstalled` names `tensorast add`.
+- **Build resolution** per enabled `lang-<name>`: `TENSORAST_LANG_DIR`
+  (`<key>.tlang`, `<name>.tlang.gz`, `<name>.tlang`), then the store, then an
+  automatic `tensorast add` (installer under `<root>/tools/`, offline then
+  online; `TENSORAST_BOOTSTRAP=1` and `DOCS_RS` embed nothing). Every file's
+  header and embedded `grammar_digest` are verified on every build, and
+  `.cargo/config.toml` points `TENSORAST_LANG_DIR` at `src/languages` so
+  checkout builds never fetch.
+- **Failure**: one paragraph naming the languages, the store,
+  `TENSORAST_LANG_DIR`, `tensorast add` and why the automatic add stopped. A
+  roster language whose feature is off refuses with `NotEmbedded` naming
+  `lang-<name>`, `all-languages` and `load_installed`.
+- **Notices**: `third_party_notices()` is `(language, licence)` for every
+  embedded language whose recipe pins a licence (perl ships none upstream).
+
+## Tags
+
+`tags` mirrors `tree-sitter-tags` 0.27.1, the release pairing with runtime
+0.27.1: `TagsConfiguration::new(Language, &str, &str)`, `syntax_type_name(&self,
+u32) -> &str`, public `language`/`query` fields, `TagsContext::new()`,
+`Default`, `parser(&mut self) -> &mut Parser`, and `generate_tags<'a>(&'a mut
+self, &'a TagsConfiguration, &'a [u8], Option<&'a AtomicUsize>) -> Result<(impl
+Iterator<Item = Result<Tag, Error>> + 'a, bool), Error>` with the reference's
+five `Error` variants and eight `Tag` fields. `Tag` adds `syntax_type`, the
+id's name, and `Error::Regex` carries its reason string because this crate links
+no regex crate; `syntax_type_name` returns `""` past the table where the
+reference panics. `Tree::tags()` is a convenience over the same core. Honoured
+operators: `#strip!` (a bounded pattern subset, refused otherwise),
+`#select-adjacent!` and `#is-not? local` (lexical resolution over the locals
+query); `#is? local` and the cancellation flag are inert in 0.27.1. The probes
+and frozen transcripts live in `corpora/engine-tags-v1/README.md`.
+
+## Invariants
+
+- Every shipped artifact loads through the same validated engine format and
+  runtime; there is no legacy or per-language parser path.
+- Activated built-ins retain the SHA-256 of their embedded payload, computed at
+  build time. Supplied and store-loaded artifacts hash their payload on the
+  first `artifact_digest` request. Store files are named by `store::cache_key`.
+- Trees retain their language and source ownership independently of later
+  parser language switches.
+- Public nodes include required anonymous tokens and extras, with stable kind,
+  field, span, point and error metadata.
+- Empty included-range configuration selects the whole document; a nonempty
+  zero-width window selects nothing. Failed setters preserve prior
+  configuration.
+- UTF-16 and custom-decoding entrypoints preserve original-encoding coordinates
+  and distinguish invalid input from valid replacement characters.
+- Edits and queries operate on the authoritative tree and never silently switch
+  grammar or language.
+- Language-specific behavior lives in artifacts and query packs, never in
+  facade dispatch on a language name.
+- Tag coordinates are the canonical text's, so an encoded tree reports the same
+  tags as the same text parsed natively.
+- Three owner-approved leaves sit outside the forbidden-unsafe facade; see
+  [Unsafe boundary](#unsafe-boundary).
+- Query iterators resume the engine traversal on demand. A match may require a whole
+  subtree or the whole search scope (finite limits, for example). Callback-controlled
+  execution publishes only a complete successful batch. Capture slices remain valid
+  across advances; match IDs and removal are local to an execution.
+
+## Selection versus source metadata
+
+`selection_name()` is the stable host/bundle identity used by indexing,
+persistence and `CodeMode`. The reference-compatible `name()`, `abi_version()` and
+`metadata()` report the source grammar declaration, not the selection label or
+its package version. Older source ABIs expose neither a public name nor version
+metadata (the TOML ABI-13 example above). A roster handle carries no grammar of
+its own: every metadata query (`name`, `abi_version`, `metadata`,
+`node_kind_for_id`, `field_name_for_id`, `next_state`, supertypes, prepared and
+artifact identity) reads its shipped language file, decoded once per process
+alongside cached `PACKS` and `TAG_CONFIGS`, so a dormant handle answers what an
+activated one does.
+
+## Error model
+
+- `Parser::set_language` reports `LanguageError::{Version, NotParseable}`.
+- Activation retains byte/reason diagnostics in `LanguageActivationError`.
+- Supplied-artifact and catalog loading use `LanguageLoadError` and
+  `LanguageBundleError`.
+- Query compilation returns `QueryError` with kind and source position.
+- Invalid included ranges return `IncludedRangesError(usize)`, a tuple struct
+  whose field is the index of the first invalid range (reference shape);
+  invalid span compilation returns `CompileSpanError`.
+- Tags failures use `tags::Error` (the reference's variants) from an explicit
+  configuration and `TagsError::{NoPack, Refused}` from `Tree::tags()`.
+- Store operations return `StoreError { kind, detail, fix }`; kinds
+  `UnknownLanguage`, `NoRoot`, `NotInstalled`, `Io`, `Fetch`, `Compile`,
+  `Digest` (bytes differ from the pin; never replaced) and `Refused`.
+- The compatibility `Parser::parse` shape returns `Option<Tree>`: `None` means
+  no language or an engine refusal. Controlled entrypoints keep the structured
+  refusal.
+
+A syntax-error tree is a valid parse result and is distinct from a refused
+call. A decoder protocol violation refuses with an encoding error and publishes
+nothing; a negative scalar becomes an INVALID lexical atom rather than a panic.
+
+## Determinism
+
+For identical language artifacts, input, ranges, query settings and control
+decisions, public output is deterministic. Catalog order is roster or descriptor
+order; capture order follows the query executor contract. Cached activation must
+not change coordinates, output order or error behavior.
+
+## Fuel, cancellation and call boundary
+
+Every operation is synchronous and caller owned. `ParseOptions`, timeouts,
+cancellation flags, query limits and engine `Invocation` values share explicit
+call permission. Logger and progress callbacks execute inside the triggering
+call. No host thread, watcher or background loop is created. DOT output is
+emitted within the initiating parse or explicit tree call; no trace daemon.
+Destruction, lazy access and activation costs belong to the triggering call.
+
+## Unsafe boundary
+
+The facade and the engine forbid unsafe code. Three owner-approved leaves live
+outside the facade module:
+
+- `src/lib.rs` `logger::LoggerSlot`: one audited `unsafe impl Sync`. Shared
+  access exposes only the opaque `FnMut` trait object, never its concrete
+  captures; calling or replacing it needs an exclusive mutable borrow. This
+  holder must not be generalized to concrete callback types.
+- `src/capture_names.rs`: retains immutable boxed query names through shared
+  ownership and stores a private erased-lifetime view so the public const getter
+  can borrow names from its holder. Every clone retains the owners; views drop
+  first; no string or static reference escapes.
+
+- `src/store/map.rs` (feature `mmap`): one `memmap2::Mmap::map` over a store
+  file, sound because store files are written to a unique temporary file, made
+  read-only before linking into place and never rewritten (hand edits void it);
+  the mapping is leaked and cached per path.
+
+Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mmap` the third.
+
+## Feature flags
+
+- `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
+  predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
+  and ocaml highlight packs need them).
+- `--no-default-features`: compiler-free runtime. Language loading, prepared
+  query packs and the bounded-regex subset still work.
+- `lang-<name>` per row and `all-languages` embed languages (none by default);
+  `add` (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
+
+Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
+(public iterator traits), `filedescriptor` (Unix DOT output), `tensor-engine`
+(the only syntax authority), optional `memmap2` (`mmap`). Downloads run the
+`curl` program; no HTTP or TLS crate is linked. This crate never depends on a
+tree-sitter runtime.
+
+## Build and regenerate
+
+Regenerate every language file from `grammars/` data, then its recipe
+(`python3 scripts/generate-recipes.py [names]`: inputs located by SHA-256 in
+the pinned tarballs and `grammars/`, written to top-level
+`recipes/<name>.recipe`). The catalog is the
+authority: one command per row, validated before embedding, `gzip -9 -n` so the
+payload is reproducible, with a checked target-usage budget:
+
+```sh
+sh scripts/regenerate-language-files.sh            # all 40 rows
+sh scripts/regenerate-language-files.sh rust json  # named rows only
+```
+
+The gzip *bytes* are reproducible only on the same gzip implementation; across
+hosts move the raw `target/langfile/<name>.tlang` files instead.
+
+One row by hand, same steps:
+
+```sh
+TENSOR_ENGINE_COMPILE_SECS=1800 cargo run --release -p tensor-engine --features compiler --example dump -- \
+  GRAMMAR /dev/null target/NAME.tlang >/dev/null
+gzip -9 -n -c target/NAME.tlang > crates/tensor-syntax/src/languages/NAME.tlang.gz
+```
+
+Examples: `cargo run -p tensor-syntax --example parse_query` (selection, parse,
+query), `cargo run -p tensor-syntax --example sexp -- FILE` (prints FILE's tree
+as text, grammar chosen from the file name) and `examples/consumer.rs`, the
+worked example of the whole advertised surface.
+
+## Tests
+
+- `tests/api.rs` and `tests/api/`: public compatibility, encodings, parser
+  controls, node edits, query streams, caller-supplied languages, shared family
+  checks, per-language contracts, and the `tags_dropin` reference-style program
+  and strip-quantifier `ReDoS` guard. It runs with or without `engine-compiler`;
+  only tests that build their own grammar require the compiler.
+- `tests/roster.rs` and `tests/roster/`: every shipped image loads and carries
+  exactly its grammar's query packs. Frozen vocabularies, TSDUMP/2 corpora,
+  recovery pins, and TAGS/2 transcripts check public behavior against the oracle.
+  The roster-wide comparisons report every language's gap in one run.
+- `tests/support/`: shared ordered test lanes, parser setup, and checkout or
+  SDK-store artifact loading.
+- `tests/query_names.rs`: query-name views survive owner moves, clones and
+  thread handoff (the `src/capture_names.rs` leaf).
+- `tests/native.rs`: native `try_parse`/`try_reparse`, query, unembedded refusal,
+  and the tags-backed `defs`/`calls` projections.
+- `tests/store.rs` (features `add`, `all-languages`, optionally `mmap`; no
+  network): recipe round trip and refusals, recipe inputs equal `grammars/`,
+  notices, json compiled from a mirror to a validated store artifact parsing
+  like the embedded file, tampered inputs/outputs/store files refused, no
+  rewrite, and eight concurrent installers leaving one complete file.
+- `build.rs` itself: catalog rows, recipes, features and bundled files must
+  correspond; every embedded file must carry a valid `.tlang` header and
+  `grammar_digest` matching its `GrammarJson` input.
+
+These checks do not replace packaged execution on every native host, complete
+latency qualification or the paired release examples.
+
+## Status and limits
+
+Alpha, unpublished. No latency claim appears here: complete-call sub-1ms
+qualification is open, and first use (activation, cold tables) is charged to the call.
+
+Parity is measured by `tests/roster.rs`, not asserted by this document. Known
+divergences at this alpha are recorded row by row, with evidence paths, in
+`docs/KNOWN_ISSUES.md` and `docs/known-issues/api-packaging-and-stack.md`: public parser
+state graphs and lookahead order, `subtypes_for_supertype`, query error text,
+directive patterns under byte/point windows, several recovery shapes, changed
+ranges, progress-cadence differences and the perf-corpus rows.
+
+Distribution limits: tests cover only the mirror path of `add`; downloads,
+the build-script bootstrap and Windows paths are untested.
+
+Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
+WASM engine replacement, arbitrary application migration or language-standard
+compiler behavior; no preprocessing, type checking, macro execution or
+evaluation; no semantic-write authority beyond what evidence, ambiguity and the
+explicitly supported operations allow. `c_lib` is not mirrored: the raw C ABI is
+out of scope. For verified workspace parity, latency, and SDK runs, see
+[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md) in the repository root.
+See the repository root `NOTICE.md` and
+`THIRD-PARTY-GRAMMARS.md` for license status; publication is not authorized.

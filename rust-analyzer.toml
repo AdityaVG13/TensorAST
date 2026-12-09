@@ -1,0 +1,6 @@
+# Scope rust-analyzer to the workspace manifest and keep any local
+# reference-oracle checkout excluded from workspace analysis.
+linkedProjects = ["Cargo.toml"]
+
+[files]
+exclude = ["oracle"]

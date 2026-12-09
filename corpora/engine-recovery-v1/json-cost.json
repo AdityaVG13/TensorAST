@@ -1,0 +1,38 @@
+{
+  "grammar_path": "grammars/json/grammar.json",
+  "oracle": "ta-oracle-old json (pinned v0.20.2)",
+  "probes": [
+    {
+      "id": "deletion_beats_one_missing_leaf",
+      "input": "[1,]",
+      "dump": [
+        "TSDUMP/2",
+        "0\tdocument\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tarray\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t4",
+        "0.0.0\t[\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tnumber\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\tERROR\t2\t3\t0\t2\t0\t3\t-\tn\t+\t-\t+\t+\t1",
+        "0.0.2.0\t,\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.3\t]\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "missing_beats_multi_token_loss",
+      "input": "{\"a\":}",
+      "dump": [
+        "TSDUMP/2",
+        "0\tdocument\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tobject\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t+\t3",
+        "0.0.0\t{\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tpair\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t+\t3",
+        "0.0.1.0\tstring\t1\t4\t0\t1\t0\t4\tkey\tn\t-\t-\t-\t-\t3",
+        "0.0.1.0.0\t\"\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1.0.1\tstring_content\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.1.0.2\t\"\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1.1\t:\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1.2\tnumber\t5\t5\t0\t5\t0\t5\tvalue\tn\t-\t+\t-\t+\t0",
+        "0.0.2\t}\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

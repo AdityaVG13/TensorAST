@@ -1,0 +1,35 @@
+TA-QUERY/1
+N	0	v
+P	0	0	26
+Q	0	[One]
+P	1	26	42
+Q	1	[Zero]
+I	1	true	"role"	Some("x")	None
+P	2	42	59
+Q	2	[Zero]
+I	2	false	"local"	None	None
+M	0	1	-
+M	1	2	-
+M	2	1	-
+M	3	2	-
+M	4	1	-
+M	5	2	-
+M	6	1	-
+M	7	2	-
+M	8	1	-
+M	9	2	-
+M	10	1	-
+M	11	2	-
+M	12	1	-
+M	13	2	-
+M	14	1	-
+M	15	2	-
+M	16	1	-
+M	17	2	-
+M	18	0	0	v	number	5	6
+M	19	1	-
+M	20	2	-
+M	21	1	-
+M	22	2	-
+C	0	0	0	v	number	5	6
+L	false	false

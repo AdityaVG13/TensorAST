@@ -1,0 +1,24 @@
+TA-QUERY/1
+N	0	name
+N	1	definition.function
+N	2	definition.method
+N	3	reference.call
+P	0	0	141
+Q	0	[One, One, Zero, Zero]
+P	1	141	249
+Q	1	[One, Zero, One, Zero]
+P	2	249	483
+Q	2	[One, One, Zero, Zero]
+P	3	483	597
+Q	3	[One, One, Zero, Zero]
+P	4	597	788
+Q	4	[One, Zero, Zero, One]
+M	0	0	1	definition.function	function_declaration	0	28
+M	0	0	0	name	identifier	9	13
+M	1	0	1	definition.function	function_declaration	29	57
+M	1	0	0	name	identifier	38	42
+C	0	0	1	definition.function	function_declaration	0	28
+C	1	0	0	name	identifier	9	13
+C	2	0	1	definition.function	function_declaration	29	57
+C	3	0	0	name	identifier	38	42
+L	false	false

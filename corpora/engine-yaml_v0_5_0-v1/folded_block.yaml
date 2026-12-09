@@ -1,0 +1,6 @@
+description: >-
+  The editor opens a workspace
+  and restores the previous session.
+
+  Unsaved buffers remain visible.
+priority: normal

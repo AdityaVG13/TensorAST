@@ -1,0 +1,25 @@
+TSDUMP/2
+0	program	0	51	0	0	3	0	-	n	-	-	-	+	3
+0.0	lexical_declaration	0	22	0	0	0	22	-	n	-	-	-	-	3
+0.0.0	const	0	5	0	0	0	5	kind	a	-	-	-	-	0
+0.0.1	variable_declarator	6	21	0	6	0	21	-	n	-	-	-	-	3
+0.0.1.0	identifier	6	11	0	6	0	11	name	n	-	-	-	-	0
+0.0.1.1	=	12	13	0	12	0	13	-	a	-	-	-	-	0
+0.0.1.2	jsx_self_closing_element	14	21	0	14	0	21	value	n	-	-	-	-	3
+0.0.1.2.0	<	14	15	0	14	0	15	-	a	-	-	-	-	0
+0.0.1.2.1	identifier	15	18	0	15	0	18	name	n	-	-	-	-	0
+0.0.1.2.2	/>	19	21	0	19	0	21	-	a	-	-	-	-	0
+0.0.2	;	21	22	0	21	0	22	-	a	-	-	-	-	0
+0.1	ERROR	23	25	1	0	1	2	-	n	+	-	+	+	2
+0.1.0	@	23	24	1	0	1	1	-	a	-	-	-	-	0
+0.1.1	ERROR	24	25	1	1	1	2	-	n	-	-	+	-	0
+0.2	lexical_declaration	26	50	2	0	2	24	-	n	-	-	-	-	3
+0.2.0	const	26	31	2	0	2	5	kind	a	-	-	-	-	0
+0.2.1	variable_declarator	32	49	2	6	2	23	-	n	-	-	-	-	3
+0.2.1.0	identifier	32	38	2	6	2	12	name	n	-	-	-	-	0
+0.2.1.1	=	39	40	2	13	2	14	-	a	-	-	-	-	0
+0.2.1.2	jsx_self_closing_element	41	49	2	15	2	23	value	n	-	-	-	-	3
+0.2.1.2.0	<	41	42	2	15	2	16	-	a	-	-	-	-	0
+0.2.1.2.1	identifier	42	46	2	16	2	20	name	n	-	-	-	-	0
+0.2.1.2.2	/>	47	49	2	21	2	23	-	a	-	-	-	-	0
+0.2.2	;	49	50	2	23	2	24	-	a	-	-	-	-	0

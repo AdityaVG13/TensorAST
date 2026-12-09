@@ -1,0 +1,11 @@
+TSDUMP/2
+0	type	0	14	0	0	1	0	-	n	-	-	-	+	1
+0.0	parenthesized_type	0	13	0	0	0	13	-	n	-	-	-	+	3
+0.0.0	(	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.1	tuple_type	1	13	0	1	0	13	-	n	-	-	-	-	3
+0.0.1.0	type_constructor_path	1	4	0	1	0	4	-	n	-	-	-	-	1
+0.0.1.0.0	type_constructor	1	4	0	1	0	4	-	n	-	-	-	-	0
+0.0.1.1	*	5	6	0	5	0	6	-	a	-	-	-	-	0
+0.0.1.2	type_constructor_path	7	13	0	7	0	13	-	n	-	-	-	-	1
+0.0.1.2.0	type_constructor	7	13	0	7	0	13	-	n	-	-	-	-	0
+0.0.2	)	13	13	0	13	0	13	-	a	-	+	-	+	0

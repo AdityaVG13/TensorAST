@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_assignment	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	edcc626572b2e50fa741f04cf2fb3012e3c13025cf4811c51cd16c5a00d1e8f6
+half_call	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	c5adb97d11425ac5b23c14675324a62a3a0a2179fb6f0316787da0fd8c41f6f6
+missing_brace	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	59559ba03e77f15c30037a753bb62e53104ae5f070008c5bd1573fe35d6de128
+missing_paren	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	2ce547b41a9ce0e4cea1233acf1a05278109cf03fc8fef6f64f07516d19d761b
+stray_token	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	29886edae8b27da7f3ce78a2759fd4bba2441bbcbb2213b501ea928b80753788
+unterminated_string	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; malformed	b2c533d8dedf71688284f1eae91da5d4e7da0df238efab9b41f0edf8d9e51323

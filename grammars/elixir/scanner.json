@@ -1,0 +1,842 @@
+{
+ "version": 1,
+ "tokens": [
+  {
+   "external": "_quoted_content_i_single",
+   "primitive": "until",
+   "stops": [
+    "'",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_double",
+   "primitive": "until",
+   "stops": [
+    "\"",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_parenthesis",
+   "primitive": "until",
+   "stops": [
+    ")",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_curly",
+   "primitive": "until",
+   "stops": [
+    "}",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_square",
+   "primitive": "until",
+   "stops": [
+    "]",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_angle",
+   "primitive": "until",
+   "stops": [
+    ">",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_bar",
+   "primitive": "until",
+   "stops": [
+    "|",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_slash",
+   "primitive": "until",
+   "stops": [
+    "/",
+    "\\",
+    "#{"
+   ]
+  },
+  {
+   "external": "_quoted_content_i_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*#*)(?:\\\\?\\n[ \\t]*(?:'{1,2}\\\\?\\n[ \\t]*)*(?:(?:(?:'{1,2}(?:[^\\\\\\n#']|#+[^\\\\\\n#{])|[^\\\\\\n# \\t']|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*#*)|'{0,2}#+))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+#*|#+",
+   "guard": {
+    "not_followed_by": [
+     "{"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_i_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*)(?:#*\\\\?\\n[ \\t]*(?:'{1,2}\\\\?\\n[ \\t]*)*(?:(?:'{1,2}(?:[^\\\\\\n#']|#+[^\\\\\\n#{])|[^\\\\\\n# \\t']|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+",
+   "guard": {
+    "not_followed_by": [
+     "##"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_i_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*)(?:#*\\\\?\\n[ \\t]*(?:'{1,2}\\\\?\\n[ \\t]*)*(?:(?:'{1,2}(?:[^\\\\\\n#']|#+[^\\\\\\n#{])|[^\\\\\\n# \\t']|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+)?#",
+   "guard": {
+    "not_followed_by": [
+     "{"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_i_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*#*)(?:\\\\?\\n[ \\t]*(?:\"{1,2}\\\\?\\n[ \\t]*)*(?:(?:(?:\"{1,2}(?:[^\\\\\\n#\"]|#+[^\\\\\\n#{])|[^\\\\\\n# \\t\"]|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*#*)|\"{0,2}#+))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+#*|#+",
+   "guard": {
+    "not_followed_by": [
+     "{"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_i_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*)(?:#*\\\\?\\n[ \\t]*(?:\"{1,2}\\\\?\\n[ \\t]*)*(?:(?:\"{1,2}(?:[^\\\\\\n#\"]|#+[^\\\\\\n#{])|[^\\\\\\n# \\t\"]|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+",
+   "guard": {
+    "not_followed_by": [
+     "##"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_i_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*)(?:#*\\\\?\\n[ \\t]*(?:\"{1,2}\\\\?\\n[ \\t]*)*(?:(?:\"{1,2}(?:[^\\\\\\n#\"]|#+[^\\\\\\n#{])|[^\\\\\\n# \\t\"]|#+[^\\\\\\n#{])(?:(?:[^\\\\\\n#]|#+[^\\\\\\n#{])*))?)+|(?:[^\\\\\\n#]|#+[^\\\\\\n#{])+)?#",
+   "guard": {
+    "not_followed_by": [
+     "{"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_single",
+   "primitive": "until",
+   "stops": [
+    "\\'",
+    "'"
+   ]
+  },
+  {
+   "external": "_quoted_content_double",
+   "primitive": "until",
+   "stops": [
+    "\\\"",
+    "\""
+   ]
+  },
+  {
+   "external": "_quoted_content_parenthesis",
+   "primitive": "until",
+   "stops": [
+    "\\)",
+    ")"
+   ]
+  },
+  {
+   "external": "_quoted_content_curly",
+   "primitive": "until",
+   "stops": [
+    "\\}",
+    "}"
+   ]
+  },
+  {
+   "external": "_quoted_content_square",
+   "primitive": "until",
+   "stops": [
+    "\\]",
+    "]"
+   ]
+  },
+  {
+   "external": "_quoted_content_angle",
+   "primitive": "until",
+   "stops": [
+    "\\>",
+    ">"
+   ]
+  },
+  {
+   "external": "_quoted_content_bar",
+   "primitive": "until",
+   "stops": [
+    "\\|",
+    "|"
+   ]
+  },
+  {
+   "external": "_quoted_content_slash",
+   "primitive": "until",
+   "stops": [
+    "\\/",
+    "/"
+   ]
+  },
+  {
+   "external": "_quoted_content_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*\\\\*)(?:\\n[ \\t]*(?:'{1,2}\\n[ \\t]*)*(?:(?:(?:'{1,2}(?:[^\\\\\\n\\\\']|\\\\+[^\\\\\\n\\\\'])|[^\\\\\\n\\\\ \\t']|\\\\+[^\\\\\\n\\\\'])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*\\\\*)|'{0,2}\\\\+))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])+\\\\*|\\\\+",
+   "guard": {
+    "not_followed_by": [
+     "'"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*)(?:\\\\*\\n[ \\t]*(?:'{1,2}\\n[ \\t]*)*(?:(?:'{1,2}(?:[^\\\\\\n\\\\']|\\\\+[^\\\\\\n\\\\'])|[^\\\\\\n\\\\ \\t']|\\\\+[^\\\\\\n\\\\'])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])+",
+   "guard": {
+    "not_followed_by": [
+     "\\\\"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_heredoc_single",
+   "primitive": "pattern",
+   "pattern": "(?:(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*)(?:\\\\*\\n[ \\t]*(?:'{1,2}\\n[ \\t]*)*(?:(?:'{1,2}(?:[^\\\\\\n\\\\']|\\\\+[^\\\\\\n\\\\'])|[^\\\\\\n\\\\ \\t']|\\\\+[^\\\\\\n\\\\'])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])*))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\'])+)?\\\\",
+   "guard": {
+    "not_followed_by": [
+     "'"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*\\\\*)(?:\\n[ \\t]*(?:\"{1,2}\\n[ \\t]*)*(?:(?:(?:\"{1,2}(?:[^\\\\\\n\\\\\"]|\\\\+[^\\\\\\n\\\\\"])|[^\\\\\\n\\\\ \\t\"]|\\\\+[^\\\\\\n\\\\\"])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*\\\\*)|\"{0,2}\\\\+))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])+\\\\*|\\\\+",
+   "guard": {
+    "not_followed_by": [
+     "\""
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*)(?:\\\\*\\n[ \\t]*(?:\"{1,2}\\n[ \\t]*)*(?:(?:\"{1,2}(?:[^\\\\\\n\\\\\"]|\\\\+[^\\\\\\n\\\\\"])|[^\\\\\\n\\\\ \\t\"]|\\\\+[^\\\\\\n\\\\\"])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])+",
+   "guard": {
+    "not_followed_by": [
+     "\\\\"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_content_heredoc_double",
+   "primitive": "pattern",
+   "pattern": "(?:(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*)(?:\\\\*\\n[ \\t]*(?:\"{1,2}\\n[ \\t]*)*(?:(?:\"{1,2}(?:[^\\\\\\n\\\\\"]|\\\\+[^\\\\\\n\\\\\"])|[^\\\\\\n\\\\ \\t\"]|\\\\+[^\\\\\\n\\\\\"])(?:(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])*))?)+|(?:[^\\\\\\n\\\\]|\\\\+[^\\\\\\n\\\\\"])+)?\\\\",
+   "guard": {
+    "not_followed_by": [
+     "\""
+    ]
+   }
+  },
+  {
+   "external": "_not_in",
+   "primitive": "pattern",
+   "skip": "horizontal",
+   "pattern": "not[ \\t]+in",
+   "guard": {
+    "not_followed_by": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i",
+     "j",
+     "k",
+     "l",
+     "m",
+     "n",
+     "o",
+     "p",
+     "q",
+     "r",
+     "s",
+     "t",
+     "u",
+     "v",
+     "w",
+     "x",
+     "y",
+     "z",
+     "A",
+     "B",
+     "C",
+     "D",
+     "E",
+     "F",
+     "G",
+     "H",
+     "I",
+     "J",
+     "K",
+     "L",
+     "M",
+     "N",
+     "O",
+     "P",
+     "Q",
+     "R",
+     "S",
+     "T",
+     "U",
+     "V",
+     "W",
+     "X",
+     "Y",
+     "Z",
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "_",
+     "?",
+     "!"
+    ]
+   }
+  },
+  {
+   "external": "_before_unary_op",
+   "primitive": "boundary",
+   "skip": "horizontal",
+   "following": "&+-!^~@n",
+   "unicode": false,
+   "guard": {
+    "followed_by": [
+     "&",
+     "+",
+     "-",
+     "!",
+     "^",
+     "~~~",
+     "@",
+     "not"
+    ],
+    "not_followed_by": [
+     "- ",
+     "-\t",
+     "-\n",
+     "-\r",
+     "--",
+     "->",
+     "-:",
+     "+ ",
+     "+\t",
+     "+\n",
+     "+\r",
+     "++",
+     "+:",
+     "&&",
+     "!=",
+     "^^^",
+     "nota",
+     "notb",
+     "notc",
+     "notd",
+     "note",
+     "notf",
+     "notg",
+     "noth",
+     "noti",
+     "notj",
+     "notk",
+     "notl",
+     "notm",
+     "notn",
+     "noto",
+     "notp",
+     "notq",
+     "notr",
+     "nots",
+     "nott",
+     "notu",
+     "notv",
+     "notw",
+     "notx",
+     "noty",
+     "notz",
+     "notA",
+     "notB",
+     "notC",
+     "notD",
+     "notE",
+     "notF",
+     "notG",
+     "notH",
+     "notI",
+     "notJ",
+     "notK",
+     "notL",
+     "notM",
+     "notN",
+     "notO",
+     "notP",
+     "notQ",
+     "notR",
+     "notS",
+     "notT",
+     "notU",
+     "notV",
+     "notW",
+     "notX",
+     "notY",
+     "notZ",
+     "not0",
+     "not1",
+     "not2",
+     "not3",
+     "not4",
+     "not5",
+     "not6",
+     "not7",
+     "not8",
+     "not9",
+     "not_",
+     "not?",
+     "not!"
+    ]
+   }
+  },
+  {
+   "external": "_quoted_atom_start",
+   "primitive": "literal",
+   "text": ":",
+   "skip": "horizontal",
+   "guard": {
+    "followed_by": [
+     "\"",
+     "'"
+    ]
+   }
+  },
+  {
+   "external": "_newline_before_do",
+   "primitive": "pattern",
+   "skip": "horizontal",
+   "pattern": "(?:\\r?\\n[ \\t]*)+",
+   "guard": {
+    "followed_by": [
+     "do"
+    ],
+    "not_followed_by": [
+     "doa",
+     "dob",
+     "doc",
+     "dod",
+     "doe",
+     "dof",
+     "dog",
+     "doh",
+     "doi",
+     "doj",
+     "dok",
+     "dol",
+     "dom",
+     "don",
+     "doo",
+     "dop",
+     "doq",
+     "dor",
+     "dos",
+     "dot",
+     "dou",
+     "dov",
+     "dow",
+     "dox",
+     "doy",
+     "doz",
+     "doA",
+     "doB",
+     "doC",
+     "doD",
+     "doE",
+     "doF",
+     "doG",
+     "doH",
+     "doI",
+     "doJ",
+     "doK",
+     "doL",
+     "doM",
+     "doN",
+     "doO",
+     "doP",
+     "doQ",
+     "doR",
+     "doS",
+     "doT",
+     "doU",
+     "doV",
+     "doW",
+     "doX",
+     "doY",
+     "doZ",
+     "do0",
+     "do1",
+     "do2",
+     "do3",
+     "do4",
+     "do5",
+     "do6",
+     "do7",
+     "do8",
+     "do9",
+     "do_",
+     "do?",
+     "do!",
+     "do:"
+    ]
+   }
+  },
+  {
+   "external": "_newline_before_comment",
+   "primitive": "pattern",
+   "skip": "horizontal",
+   "pattern": "(?:\\r?\\n[ \\t]*)+",
+   "guard": {
+    "followed_by": [
+     "#"
+    ]
+   }
+  },
+  {
+   "external": "_newline_before_binary_operator",
+   "primitive": "pattern",
+   "skip": "horizontal",
+   "pattern": "(?:\\r?\\n[ \\t]*)+",
+   "guard": {
+    "followed_by": [
+     "|",
+     "&&",
+     "=",
+     "<",
+     ">",
+     "*",
+     "/",
+     "\\\\",
+     "!=",
+     "^^^",
+     "~>",
+     "::",
+     ".",
+     "--",
+     "++",
+     "->",
+     "in",
+     "and",
+     "or",
+     "when",
+     "not in",
+     "not\tin",
+     "not  in",
+     "not   in"
+    ],
+    "not_followed_by": [
+     "...",
+     "<<",
+     "ina",
+     "inb",
+     "inc",
+     "ind",
+     "ine",
+     "inf",
+     "ing",
+     "inh",
+     "ini",
+     "inj",
+     "ink",
+     "inl",
+     "inm",
+     "inn",
+     "ino",
+     "inp",
+     "inq",
+     "inr",
+     "ins",
+     "int",
+     "inu",
+     "inv",
+     "inw",
+     "inx",
+     "iny",
+     "inz",
+     "inA",
+     "inB",
+     "inC",
+     "inD",
+     "inE",
+     "inF",
+     "inG",
+     "inH",
+     "inI",
+     "inJ",
+     "inK",
+     "inL",
+     "inM",
+     "inN",
+     "inO",
+     "inP",
+     "inQ",
+     "inR",
+     "inS",
+     "inT",
+     "inU",
+     "inV",
+     "inW",
+     "inX",
+     "inY",
+     "inZ",
+     "in0",
+     "in1",
+     "in2",
+     "in3",
+     "in4",
+     "in5",
+     "in6",
+     "in7",
+     "in8",
+     "in9",
+     "in_",
+     "in?",
+     "in!",
+     "anda",
+     "andb",
+     "andc",
+     "andd",
+     "ande",
+     "andf",
+     "andg",
+     "andh",
+     "andi",
+     "andj",
+     "andk",
+     "andl",
+     "andm",
+     "andn",
+     "ando",
+     "andp",
+     "andq",
+     "andr",
+     "ands",
+     "andt",
+     "andu",
+     "andv",
+     "andw",
+     "andx",
+     "andy",
+     "andz",
+     "andA",
+     "andB",
+     "andC",
+     "andD",
+     "andE",
+     "andF",
+     "andG",
+     "andH",
+     "andI",
+     "andJ",
+     "andK",
+     "andL",
+     "andM",
+     "andN",
+     "andO",
+     "andP",
+     "andQ",
+     "andR",
+     "andS",
+     "andT",
+     "andU",
+     "andV",
+     "andW",
+     "andX",
+     "andY",
+     "andZ",
+     "and0",
+     "and1",
+     "and2",
+     "and3",
+     "and4",
+     "and5",
+     "and6",
+     "and7",
+     "and8",
+     "and9",
+     "and_",
+     "and?",
+     "and!",
+     "ora",
+     "orb",
+     "orc",
+     "ord",
+     "ore",
+     "orf",
+     "org",
+     "orh",
+     "ori",
+     "orj",
+     "ork",
+     "orl",
+     "orm",
+     "orn",
+     "oro",
+     "orp",
+     "orq",
+     "orr",
+     "ors",
+     "ort",
+     "oru",
+     "orv",
+     "orw",
+     "orx",
+     "ory",
+     "orz",
+     "orA",
+     "orB",
+     "orC",
+     "orD",
+     "orE",
+     "orF",
+     "orG",
+     "orH",
+     "orI",
+     "orJ",
+     "orK",
+     "orL",
+     "orM",
+     "orN",
+     "orO",
+     "orP",
+     "orQ",
+     "orR",
+     "orS",
+     "orT",
+     "orU",
+     "orV",
+     "orW",
+     "orX",
+     "orY",
+     "orZ",
+     "or0",
+     "or1",
+     "or2",
+     "or3",
+     "or4",
+     "or5",
+     "or6",
+     "or7",
+     "or8",
+     "or9",
+     "or_",
+     "or?",
+     "or!",
+     "whena",
+     "whenb",
+     "whenc",
+     "whend",
+     "whene",
+     "whenf",
+     "wheng",
+     "whenh",
+     "wheni",
+     "whenj",
+     "whenk",
+     "whenl",
+     "whenm",
+     "whenn",
+     "wheno",
+     "whenp",
+     "whenq",
+     "whenr",
+     "whens",
+     "whent",
+     "whenu",
+     "whenv",
+     "whenw",
+     "whenx",
+     "wheny",
+     "whenz",
+     "whenA",
+     "whenB",
+     "whenC",
+     "whenD",
+     "whenE",
+     "whenF",
+     "whenG",
+     "whenH",
+     "whenI",
+     "whenJ",
+     "whenK",
+     "whenL",
+     "whenM",
+     "whenN",
+     "whenO",
+     "whenP",
+     "whenQ",
+     "whenR",
+     "whenS",
+     "whenT",
+     "whenU",
+     "whenV",
+     "whenW",
+     "whenX",
+     "whenY",
+     "whenZ",
+     "when0",
+     "when1",
+     "when2",
+     "when3",
+     "when4",
+     "when5",
+     "when6",
+     "when7",
+     "when8",
+     "when9",
+     "when_",
+     "when?",
+     "when!"
+    ],
+    "except_followed_by": [
+     "<<<",
+     "<<~"
+    ]
+   }
+  }
+ ]
+}

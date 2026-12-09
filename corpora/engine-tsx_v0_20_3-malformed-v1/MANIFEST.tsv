@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_expression	copied from corpora/engine-tsx-malformed-v1/half_expression.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	7a0acbbdc32b4eef7c0f2261f05d91689c991d98902d46ad734dac11de8fa6ed
+half_props	copied from corpora/engine-tsx-malformed-v1/half_props.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	7dd0a6e0431d380d54782be8088d9ae8efff0234f3f5bfc0a051f3f2c046366c
+missing_brace	copied from corpora/engine-tsx-malformed-v1/missing_brace.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	56fef6ef290f1884ff154f5935605f243ec0a42b7cf0e37dd6adbb0241213a25
+missing_tag	copied from corpora/engine-tsx-malformed-v1/missing_tag.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	fe7e60ebb17592442e360cf7a1515d81cc55432f94560760c090285255eb2496
+stray_token	copied from corpora/engine-tsx-malformed-v1/stray_token.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	4d60570bcf9b898c21ae658fe50ba630d196218081979463766392154afe592c
+unterminated_attribute	copied from corpora/engine-tsx-malformed-v1/unterminated_attribute.tsx; tree-sitter-tsx v0.20.3; ta-oracle-old; malformed	b919f557526af6da6d0acdb0150e731dc560be2af8a265fb46eb6db52696dd95

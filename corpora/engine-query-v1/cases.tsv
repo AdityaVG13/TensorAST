@@ -1,0 +1,77 @@
+# name	language	oracle pin	cursor settings	escaped source	escaped query
+html-predicates	html	old	all	<a></a><b></b>	(document (element (start_tag (tag_name) @name))+ (#any-eq? @name "a"))\n(document (element (start_tag (tag_name) @name))+ (#eq? @name "a"))\n(document (element (start_tag (tag_name) @name))+ (#any-of? @name "a"))\n(document (element (start_tag (tag_name) @name))+ (#any-not-eq? @name "a"))\n
+html-predicate-failed-first	html	old	all	<a></a><b></b>	(document (element (start_tag (tag_name) @n))+ (#not-eq? @n "a"))\n(document (element (start_tag (tag_name) @n))+ (#eq? @n "a"))\n
+html-predicate-prefix-root	html	old	all	<a></a><b></b><c></c>	(document (element (start_tag (tag_name) @n))+ (#eq? @n "a")) @root\n
+html-predicate-prefix-copies	html	old	all	<a></a><b></b><c></c>	(document (element (start_tag (tag_name) @n @m))+ (#any-eq? @n "a"))\n
+html-predicate-prefix-single	html	old	all	<a></a><b></b><a></a>	(document (element (start_tag (tag_name) @n))+ (#eq? @n "a"))\n
+html-predicate-prefix-leaves	html	old	all	<a></a><b></b>	(document (element (start_tag (tag_name) @n))+ (#eq? @n "a"))\n(tag_name) @tag\n
+json-any-predicates	json	old	all	[1,2,11]	((number) @n (#any-eq? @n "1"))\n((number) @n (#any-not-eq? @n "1"))\n((number) @n (#any-match? @n "^1$"))\n((number) @n (#any-not-match? @n "^1$"))\n
+json-fields	json	old	all	{"a":1,"b":"s"}	(pair key: (string) @key value: (_) @value) @pair\n(number !value) @no_field\n(pair !value) @absent\n
+json-order	json	old	all	[1,2,3]	(array (number) @a (number) @b) @root\n(array . (number) @first)\n(array (number) @last .)\n(number) @n\n(array (number)+ @q) @r\n(array (number)? @o) @s\n
+json-captures	json	old	all	[1,{"a":2}]	(number) @n\n(array (number) @a (object) @b) @array\n(_) @named\n_ @any\n
+json-quant	json	old	all	[1,2,3]	(array (number)+ @q) @a\n(array (number)* @s) @b\n(array (number)? @o) @c\n((number) @a (number) @b)\n
+json-empty	json	old	all	[]	(array (number)? @x) @a\n(array (number)* @y) @b\n_ @n\n
+json-alternation	json	old	all	[1,null,"s",true]	[(number) (null) (true)] @scalar\n[(string) @text (array) @container] @any\n
+json-group	json	old	all	[1,2,3]	((number) (number)) @group\n((number) @a . (number) @b)\n(number) @x @y\n
+json-predicates	json	old	all	[1,2,11]	((number) @n (#eq? @n "1"))\n((number) @n (#not-eq? @n "1"))\n((number) @n (#match? @n "^(1|2)$"))\n((number) @n (#any-of? @n "2" "11"))\n((number) @n (#not-match? @n "^1"))\n((number) @n (#not-any-of? @n "2" "11"))\n
+json-properties	json	old	all	[1]	((number) @n (#set! @n local "yes") (#is? @n local) (#is-not? global) (#custom? @n "arg"))\n
+json-byte-range	json	old	bytes,2,3	[1,2,3]	(number) @x @y\n(array (number) @n) @a\n
+json-point-range	json	old	points,1,1,1,2	[\n 1,\n 2\n]	(number) @n\n(array (number) @n) @a\n
+json-limit	json	old	limit,1	[1,2,3]	(array (number) @a (number) @b) @root\n(number) @n\n
+json-limit-root	json	old	limit,1	[1,2,3]	(array (number) @n) @a\n
+json-supertype	json	old	all	[1,null,true,"s"]	(_value/number) @number\n(_value) @value\n
+json-missing	json	old	all	{"a":1	(MISSING) @m\n(MISSING "}") @brace\n(ERROR) @error\n
+json-error	json	old	all	@	(ERROR) @error\n(MISSING) @missing\n
+error-kind	json	old	all		(xyz) @a
+error-anonymous	json	old	all		"xyz" @a
+error-field	json	old	all		(pair nope: (number))
+error-negated-field	json	old	all		(array !nope)
+error-structure-field	json	old	all		(pair key: (number))
+error-structure-leaf	json	old	all		(number (number))
+error-capture	json	old	all		((number) @a (#eq? @b "1"))
+error-syntax-eof	json	old	all		(array
+error-syntax-close	json	old	all		(array))
+error-syntax-alternation	json	old	all		[ ]
+error-predicate-arity	json	old	all		((number) @n (#eq? @n))
+error-predicate-type	json	old	all		((number) @n (#eq? "1" "2"))
+error-predicate-regex	json	old	all		((number) @n (#match? @n "["))
+lua-basic	lua	new	all	local x = 1\nreturn x + 2\n	(identifier) @id\n(number) @n\n(binary_expression left: (_) @left right: (_) @right) @bin\n
+toml-basic	toml	old	all	a = 1\nb = [2, 3]\n	(bare_key) @key\n(integer) @int\n(pair (bare_key) @k (integer) @v) @p\n
+css-basic	css	old	all	a:hover { color: red; }\n	(rule_set) @rule\n(tag_name) @tag\n(property_name) @property\n(plain_value) @value\n
+html-basic	html	old	all	<p id="x">hi</p>	(element) @el\n(tag_name) @tag\n(attribute_name) @attr\n(text) @text\n"<" @open\n
+r-basic	r	new	all	x <- 1 + 2\n	(identifier) @id\n(float) @num\n(binary_operator lhs: (_) @lhs rhs: (_) @rhs) @bin\n
+html-repeat	html	old	all	<a></a><b></b><c></c>	(element)+ @elements\n(document (element)+ @nested)\n(document (element)+ @prefix (element) @last)\n
+json-regex-unicode	json	old	all	["α","beta","é"]	((string_content) @word (#match? @word "^\\\\p{Greek}+$"))\n((string_content) @word (#match? @word "(?i)^BETA$"))\n
+error-unicode-offset	json	old	all		; é\n(number (number))
+json-limit-zero	json	old	limit,0	[1,2]	(number) @n\n
+json-limit-retained	json	old	limit,2	[1,2,3,4]	(array (number) @n) @a\n
+json-limit-solo	json	old	limit,1	[1,2,3,4]	(array (number) @a (number) @b) @root\n
+json-capture-declaration	json	old	all	[1,2]	(number) @a\n(number) @b @a\n
+json-no-captures	json	old	all	[1,2,3]	(array (number))\n
+json-capture-quantifier	json	old	all	[1,2]	(array (number) @n? (#eq? @n "1"))\n
+error-structure-order	json	old	all		(pair value: (number) key: (string))
+error-structure-duplicate	json	old	all		(pair key: (string) value: (string) value: (number))
+error-predicate-offset	json	old	all		(number) @x\n\n ((number) @n (#match? @n "["))
+json-root-optionals	json	old	all	[]	(number)? @a\n(number)* @b\n(number)+? @c\n(number)?+ @d\n
+error-anchor-double	json	old	all		(array . . (number))
+error-anchor-empty	json	old	all		(array .)
+error-supertype	json	old	all		(number/number)
+error-supertype-wildcard	json	old	all		(_/number)
+json-group-parent-valid	json	old	all	{"a":1}	(pair ((string) @key (number) @value)) @pair\n
+json-group-parent-order-invalid	json	old	all	{"a":1}	(pair ((number) @value (string) @key)) @pair\n
+json-group-parent-tail-invalid	json	old	all	{"a":1}	(pair ((string) @key (number) @value (string) @extra)) @pair\n
+json-group-array-anchors	json	old	all	[1,2,3]	(array ((number) @a . (number) @b)) @root\n
+json-group-array-repeat	json	old	all	[1,2,3]	(array ((number) @a . (number) @b)+) @root\n
+error-structure-alternation-field	json	old	all	{"a":1}	(pair key: [(number) @bad (string) @key])\n
+html-group-repeat-basic	html	old	all	<a></a><b></b><c></c>	(document ((element) @a (element) @b)+) @root
+html-group-root-repeat-basic	html	old	all	<a></a><b></b><c></c>	((element) @a (element) @b)+
+json-properties-bare	json	old	all	1	((number) @n (#set! config.key config.value) (#is? config.ready) (#vendor! config.key config.value))\n
+error-type-dotted	json	old	all	1	(array. (number))\n
+error-syntax-leading-dot-property	json	old	all	1	((number) @n (#set! .config value))\n
+error-alternative-parent-valid	json	old	all	[1,"s"]	(array [(number) (pair)] @c)
+error-alternative-field-valid	json	old	all	{"a":1}	(pair key: [(string) @key (number) @bad])
+error-alternative-group-valid	json	old	all	{"a":1}	(pair [((string) (number)) ((number) (string))] @c)
+error-alternative-later-inner-invalid	json	old	all	{"a":1}	(array [(number) (object (number))] @c)
+json-missing-supertype	json	old	all	[1,{"k":}]	(MISSING _value) @v\n(MISSING _value/number) @n\n(MISSING _value/string) @s\n(_value/number) @all\n
+
+

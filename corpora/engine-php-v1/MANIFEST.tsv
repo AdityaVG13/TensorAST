@@ -1,0 +1,16 @@
+stem	origin	sha256
+mixed_template	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	d53b26be7d85f6bcc4c89de4d73f7fe9ba09a52fb714f90cb037591920cd86ba
+namespace_class	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	8e9d4173e107ba9ba68934992461ab051f103334ac7b679813539e14826b205b
+interface_trait	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	85563473801a779b9745013b36aea47330ae52b92751691992dc7625f15ce56e
+array_pipeline	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	6da18067286577e188bf996483375cba5a722a3214c6d76a2ef424929c088010
+match_expression	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	2fcbc70c8e1f314c4c306d373515bf5f1dc2bf79a3a13c69ee29dc5ef56b1186
+nullsafe_coalesce	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	656003e970f028cdac630d960cfc6b17c0e997cfeee3558a56d4caa0a7fdec2f
+closure_capture	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	f54c05444fe24ad063379171503ad7cb30a5155ed8a600c1b98f0c7d94ab86b2
+exceptions	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	482cd0b47546d11edbe1fb9cd4b1bb5d56dce1d8d7f7a4d76f648b43388999af
+attributes	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	f6978e77564286cc59a6f68d18987d6a0f9cb138bbe652138c33413bf17aaba8
+enum_backed	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	760f7dc0f21e3c15c4a3b671189c467413f48592913d1c6d5d3a9d4c1bf1b1a5
+heredoc	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	a76ba7f3d386307d1f64aeb88f54d30c9f99d2bc10a03bef041d3817f332de86
+variadic_types	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	eb69165711b206393dde53046a09b16af95015eb2c6e532f668dae5376ab218e
+yield_generator	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	280d116442161777583a59f709a950adf3ae43004e8edebf9634bd7c1712613d
+anonymous_class	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	2cdc34ed137533b99a5b3df42f341af3a74ac24f03cc76cf5258a63056dc3d90
+switch_loops	handwritten W2-H; tree-sitter-php 0.25.1; ta-oracle-new; clean	4fe8018c4107582f9d28e81e80be25378bd193fec65fe0e68d58370e63390d2a

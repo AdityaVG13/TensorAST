@@ -1,0 +1,442 @@
+//! Stage 0 storage behavior: catalogs, the crash window, the lease and recovery.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier};
+use std::time::{Duration, Instant, SystemTime};
+use tensor_digest::sha256;
+use tensor_epoch::{Catalog, EpochId, EpochRoot, EpochStore, RootError, JOURNAL_FILE, LEASE_FILE};
+use tensor_vault::BlobId;
+
+fn directory(label: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "ta-epoch-{label}-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos())
+    ))
+}
+
+fn root_with(store: &EpochStore, parent: Option<EpochId>, marker: &[u8]) -> EpochRoot {
+    let segment = store.vault().put(marker).expect("segment");
+    let vault_root = store.vault().put(b"vault").expect("vault root");
+    let receipt = store.vault().put(b"receipt").expect("receipt");
+    store
+        .root(
+            parent,
+            vault_root,
+            &Catalog::new(vec![segment]).expect("segment catalog"),
+            &Catalog::new(Vec::new()).expect("pack catalog"),
+            receipt,
+        )
+        .expect("root")
+}
+
+#[test]
+fn commits_publish_catalogs_and_parent_chain_is_immutable() {
+    let store = EpochStore::new(directory("commit")).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    assert_eq!(first.parent(), None);
+    let segments = Catalog::decode(&store.vault().get(first.segment_catalog()).expect("catalog"))
+        .expect("decoded catalog");
+    assert_eq!(segments.len(), 1);
+    assert_ne!(segments.members()[0], first.pack_catalog());
+
+    let first_id = store.commit(&first, None).expect("first commit");
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("load"), first);
+
+    let second = root_with(&store, Some(first_id), b"second segment");
+    assert!(matches!(
+        store.commit(&second, None),
+        Err(RootError::Conflict)
+    ));
+    assert_eq!(store.current().expect("current"), Some(first_id));
+
+    let second_id = store.commit(&second, Some(first_id)).expect("second");
+    assert_eq!(store.current().expect("current"), Some(second_id));
+    assert_eq!(store.load(first_id).expect("old root"), first);
+    assert_eq!(store.load(second_id).expect("new root"), second);
+    let mut bytes = first.encode();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    assert!(EpochRoot::decode(&bytes).is_err());
+}
+
+#[test]
+fn catalogs_are_all_or_nothing_and_reject_damage() {
+    let store = EpochStore::new(directory("catalog")).expect("store");
+    let segment = store.vault().put(b"segment").expect("segment");
+    let packs = Catalog::new(Vec::new()).expect("packs");
+
+    let missing = BlobId::from_bytes(sha256(b"missing"));
+    let hollow = store
+        .root(
+            None,
+            store.vault().put(b"vault").expect("vault"),
+            &Catalog::new(vec![missing]).expect("catalog"),
+            &packs,
+            store.vault().put(b"receipt").expect("receipt"),
+        )
+        .expect("root");
+    assert!(matches!(
+        store.commit(&hollow, None),
+        Err(RootError::MissingMember(id)) if id == missing
+    ));
+    assert_eq!(store.current().expect("current"), None);
+
+    assert!(matches!(
+        Catalog::new(vec![segment, segment]),
+        Err(RootError::DuplicateMember(id)) if id == segment
+    ));
+
+    let mut bytes = Catalog::new(vec![segment]).expect("catalog").encode();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    assert!(Catalog::decode(&bytes).is_err());
+
+    let not_catalog = store.vault().put(b"not a catalog").expect("blob");
+    let damaged = EpochRoot::new(
+        None,
+        store.vault().put(b"vault").expect("vault"),
+        not_catalog,
+        store.vault().put(&packs.encode()).expect("packs"),
+        store.vault().put(b"receipt").expect("receipt"),
+    );
+    assert!(matches!(
+        store.commit(&damaged, None),
+        Err(RootError::Decode(_))
+    ));
+    assert_eq!(store.current().expect("current"), None);
+}
+
+#[test]
+fn kill_between_stage_and_publish_keeps_previous_root() {
+    if let Ok(dir) = std::env::var("TA_EPOCH_CRASH_CHILD") {
+        crash_child(Path::new(&dir));
+    }
+    let root = directory("crash");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+
+    let mut child = Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--exact", "kill_between_stage_and_publish_keeps_previous_root"])
+        .env("TA_EPOCH_CRASH_CHILD", &root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("child");
+    let marker = root.join("STAGED");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !marker.is_file() {
+        assert!(
+            Instant::now() < deadline,
+            "child never reached the crash window"
+        );
+        assert!(
+            child.try_wait().expect("try_wait").is_none(),
+            "child exited before the crash window"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let staged = parse_hex(&fs::read_to_string(&marker).expect("marker"));
+
+    let killed = Command::new("kill")
+        .args(["-9", &child.id().to_string()])
+        .status()
+        .expect("kill");
+    assert!(killed.success());
+    let status = child.wait().expect("wait");
+    assert!(
+        status.code().is_none(),
+        "publisher was not killed by a signal"
+    );
+
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("old root"), first);
+    let staged_root = store.load(staged).expect("staged manifest");
+    assert_eq!(staged_root.parent(), Some(first_id));
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!(recovery.id, first_id);
+    assert!(recovery.current);
+}
+
+fn crash_child(root: &Path) -> ! {
+    let store = EpochStore::new(root).expect("store");
+    let current = store.current().expect("current").expect("published");
+    let staged = store
+        .stage(&root_with(&store, Some(current), b"second segment"))
+        .expect("stage");
+    fs::write(root.join("STAGED"), staged.hex()).expect("marker");
+    for _ in 0..120 {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    std::process::exit(1)
+}
+
+#[test]
+fn exclusive_lease_blocks_until_released() {
+    let root = directory("lease");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+
+    let lease = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join(LEASE_FILE))
+        .expect("lease file");
+    lease.try_lock().expect("test holds the lease");
+    assert!(matches!(
+        store.commit(&second, Some(first_id)),
+        Err(RootError::Busy)
+    ));
+    assert_eq!(store.current().expect("current"), Some(first_id));
+
+    lease.unlock().expect("release the lease");
+    let second_id = store.commit(&second, Some(first_id)).expect("released");
+    assert_eq!(store.current().expect("current"), Some(second_id));
+}
+
+#[test]
+fn concurrent_process_spawn_does_not_leak_lease_across_commits() {
+    if std::env::var_os("TA_EPOCH_SPAWN_NOOP").is_some() {
+        return;
+    }
+    let root = directory("spawn-lease");
+    let store = EpochStore::new(&root).expect("store");
+    let segment = store.vault().put(b"segment").expect("segment");
+    let vault_root = store.vault().put(b"vault").expect("vault root");
+    let receipt = store.vault().put(b"receipt").expect("receipt");
+    let segments = Catalog::new(vec![segment]).expect("segments");
+    let packs = Catalog::new(Vec::new()).expect("packs");
+    let base = store
+        .root(None, vault_root, &segments, &packs, receipt)
+        .expect("base root");
+    let segment_catalog = base.segment_catalog();
+    let pack_catalog = base.pack_catalog();
+
+    let exe = std::env::current_exe().expect("test binary");
+    let barrier = Arc::new(Barrier::new(2));
+    let done = Arc::new(AtomicBool::new(false));
+    let spawns = Arc::new(AtomicUsize::new(0));
+
+    let spawner_barrier = Arc::clone(&barrier);
+    let spawner_done = Arc::clone(&done);
+    let spawner_count = Arc::clone(&spawns);
+    let spawner = std::thread::spawn(move || {
+        spawner_barrier.wait();
+        while !spawner_done.load(Ordering::Acquire) {
+            let status = Command::new(&exe)
+                .args([
+                    "--exact",
+                    "concurrent_process_spawn_does_not_leak_lease_across_commits",
+                ])
+                .env("TA_EPOCH_SPAWN_NOOP", "1")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .expect("spawn noop child");
+            assert!(status.success(), "noop child failed: {status}");
+            spawner_count.fetch_add(1, Ordering::Release);
+        }
+    });
+
+    barrier.wait();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut previous = None;
+    let mut commits = 0_usize;
+    while commits < 64 || (spawns.load(Ordering::Acquire) < 8 && Instant::now() < deadline) {
+        let next = EpochRoot::new(
+            previous,
+            vault_root,
+            segment_catalog,
+            pack_catalog,
+            receipt,
+        );
+        let id = store
+            .commit(&next, previous)
+            .unwrap_or_else(|error| panic!("commit {commits} failed: {error}"));
+        previous = Some(id);
+        commits += 1;
+        if commits >= 64 && spawns.load(Ordering::Acquire) < 8 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    done.store(true, Ordering::Release);
+    spawner.join().expect("spawner thread");
+
+    assert!(
+        spawns.load(Ordering::Acquire) >= 8,
+        "spawner did not exercise concurrent process creation in time"
+    );
+    assert_eq!(store.current().expect("current"), previous);
+    assert!(store.audit().expect("audit").is_chain());
+}
+
+#[test]
+fn corruption_falls_back_to_prior_root_and_repair_rewrites_pointer() {
+    let root = directory("recover");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store.commit(&second, Some(first_id)).expect("second");
+
+    fs::write(store.vault().root().join(second_id.hex()), b"garbage").expect("corrupt");
+    assert!(store.load(second_id).is_err());
+    let recovery = store.recover().expect("recover").expect("fallback");
+    assert_eq!(recovery.id, first_id);
+    assert_eq!(recovery.superseded, Some(second_id));
+    assert!(!recovery.current);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+
+    let repaired = store.repair().expect("repair").expect("repaired");
+    assert_eq!(repaired.id, first_id);
+    assert!(repaired.current);
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("prior root"), first);
+}
+
+#[test]
+fn missing_pointer_recovers_from_journal_and_repairs() {
+    let root = directory("missing-pointer");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+
+    fs::remove_file(root.join("CURRENT")).expect("remove pointer");
+    assert_eq!(store.current().expect("current"), None);
+
+    let recovery = store
+        .recover()
+        .expect("recover")
+        .expect("journal fallback");
+    assert_eq!(recovery.id, first_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+    assert_eq!(store.current().expect("current"), None);
+
+    let repaired = store.repair().expect("repair").expect("repaired");
+    assert_eq!(repaired.id, first_id);
+    assert!(repaired.current);
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("root"), first);
+
+    fs::write(root.join("CURRENT"), format!("{}\n", first_id.hex().to_ascii_uppercase()))
+        .expect("uppercase pointer");
+    assert_eq!(store.current().expect("uppercase current"), Some(first_id));
+    fs::write(root.join("CURRENT"), "not-hex\n").expect("corrupt pointer");
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+}
+
+#[test]
+fn journal_failure_does_not_fail_a_published_pointer() {
+    let root = directory("journal-failure");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+
+    fs::remove_file(root.join(JOURNAL_FILE)).expect("remove journal");
+    fs::create_dir(root.join(JOURNAL_FILE)).expect("block journal writes");
+
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("the published pointer is authoritative");
+    assert_eq!(store.current().expect("current"), Some(second_id));
+
+    let audit = store.audit().expect("audit");
+    assert_eq!(audit.current, Some(second_id));
+    assert!(!audit.current_journaled);
+    assert!(!audit.is_chain(), "an unwritten journal cannot prove the chain");
+}
+
+#[test]
+fn audit_rejects_a_journal_that_extends_past_current() {
+    let root = directory("audit-tail");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store.commit(&second, Some(first_id)).expect("second");
+
+    let third = root_with(&store, Some(second_id), b"third segment");
+    let third_id = store.stage(&third).expect("stage");
+    let mut journal = fs::OpenOptions::new()
+        .append(true)
+        .open(root.join(JOURNAL_FILE))
+        .expect("journal");
+    writeln!(journal, "{}", third_id.hex()).expect("append");
+    drop(journal);
+
+    let audit = store.audit().expect("audit");
+    assert_eq!(audit.roots, vec![first_id, second_id, third_id]);
+    assert!(audit.forks.is_empty());
+    assert!(audit.dangling.is_empty());
+    assert!(audit.current_journaled);
+    assert_eq!(audit.current, Some(second_id));
+    assert!(
+        !audit.is_chain(),
+        "CURRENT must be the last distinct journaled root"
+    );
+}
+
+#[test]
+fn audit_proves_one_chain_and_detects_a_fork() {
+    let root = directory("audit");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store.commit(&second, Some(first_id)).expect("second");
+    let third = root_with(&store, Some(second_id), b"third segment");
+    let third_id = store.commit(&third, Some(second_id)).expect("third");
+
+    let audit = store.audit().expect("audit");
+    assert!(audit.is_chain());
+    assert_eq!(audit.roots, vec![first_id, second_id, third_id]);
+    assert_eq!(audit.current, Some(third_id));
+    assert!(audit.current_journaled);
+
+    // A second child of the first root cannot come from a leased publish, so
+    // record one through the journal to prove the audit sees the fork.
+    let forked = root_with(&store, Some(first_id), b"forked segment");
+    let forked_id = store.stage(&forked).expect("stage");
+    let mut journal = fs::OpenOptions::new()
+        .append(true)
+        .open(root.join(JOURNAL_FILE))
+        .expect("journal");
+    writeln!(journal, "{}", forked_id.hex()).expect("append");
+    drop(journal);
+
+    let audit = store.audit().expect("audit");
+    assert!(!audit.is_chain());
+    assert_eq!(audit.forks, vec![(first_id, vec![second_id, forked_id])]);
+    assert_eq!(audit.roots.len(), 4);
+
+    fs::write(store.vault().root().join(second_id.hex()), b"garbage").expect("corrupt");
+    let audit = store.audit().expect("audit");
+    assert_eq!(audit.unreadable, vec![second_id]);
+    assert!(!audit.is_chain());
+}
+
+fn parse_hex(text: &str) -> EpochId {
+    let text = text.trim();
+    assert_eq!(text.len(), 64, "not a digest: {text}");
+    let mut bytes = [0_u8; 32];
+    for (index, slot) in bytes.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).expect("hex");
+    }
+    EpochId::from(BlobId::from_bytes(bytes))
+}

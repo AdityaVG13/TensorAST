@@ -1,0 +1,10 @@
+name c
+abi 15
+version 0.24.2
+source crate tree-sitter-c 0.24.2 a9b2eb57a55fed6b00812912e730b7a275cf4fe98bfd6a5d76263d4438371728
+source npm tree-sitter-c 0.24.1 8e9ecd7687665d2fa1b3c07fbd1f4380b7d285850d6954629e2156e1b757451e
+source git tree-sitter/tree-sitter-c v0.24.2
+file grammar src/grammar.json d0bc53bfd8e9eff4d5e0c3ca2c8049bec2caa8a15f119807de68fd527f172368
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm 3378d854dda695b2b282b9468247524ed4271ef74af691033d2e36883379409c
+file query tags queries/tags.scm 774ca67cfe23b0e0d1d3a4f01788049a822beb1311feee72b20a595a37be1e28

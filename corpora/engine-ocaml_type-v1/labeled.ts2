@@ -1,0 +1,26 @@
+TSDUMP/2
+0	type	0	41	0	0	1	0	-	n	-	-	-	-	1
+0.0	function_type	0	40	0	0	0	40	-	n	-	-	-	-	3
+0.0.0	labeled_argument_type	0	9	0	0	0	9	domain	n	-	-	-	-	4
+0.0.0.0	?	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.0.1	label_name	1	5	0	1	0	5	-	n	-	-	-	-	0
+0.0.0.2	:	5	6	0	5	0	6	-	a	-	-	-	-	0
+0.0.0.3	type_constructor_path	6	9	0	6	0	9	type	n	-	-	-	-	1
+0.0.0.3.0	type_constructor	6	9	0	6	0	9	-	n	-	-	-	-	0
+0.0.1	->	10	12	0	10	0	12	-	a	-	-	-	-	0
+0.0.2	function_type	13	40	0	13	0	40	codomain	n	-	-	-	-	3
+0.0.2.0	labeled_argument_type	13	21	0	13	0	21	domain	n	-	-	-	-	3
+0.0.2.0.0	label_name	13	17	0	13	0	17	-	n	-	-	-	-	0
+0.0.2.0.1	:	17	18	0	17	0	18	-	a	-	-	-	-	0
+0.0.2.0.2	type_constructor_path	18	21	0	18	0	21	type	n	-	-	-	-	1
+0.0.2.0.2.0	type_constructor	18	21	0	18	0	21	-	n	-	-	-	-	0
+0.0.2.1	->	22	24	0	22	0	24	-	a	-	-	-	-	0
+0.0.2.2	function_type	25	40	0	25	0	40	codomain	n	-	-	-	-	3
+0.0.2.2.0	type_constructor_path	25	28	0	25	0	28	domain	n	-	-	-	-	1
+0.0.2.2.0.0	type_constructor	25	28	0	25	0	28	-	n	-	-	-	-	0
+0.0.2.2.1	->	29	31	0	29	0	31	-	a	-	-	-	-	0
+0.0.2.2.2	constructed_type	32	40	0	32	0	40	codomain	n	-	-	-	-	2
+0.0.2.2.2.0	type_constructor_path	32	35	0	32	0	35	-	n	-	-	-	-	1
+0.0.2.2.2.0.0	type_constructor	32	35	0	32	0	35	-	n	-	-	-	-	0
+0.0.2.2.2.1	type_constructor_path	36	40	0	36	0	40	-	n	-	-	-	-	1
+0.0.2.2.2.1.0	type_constructor	36	40	0	36	0	40	-	n	-	-	-	-	0

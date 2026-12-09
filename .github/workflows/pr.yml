@@ -1,0 +1,52 @@
+name: PR Checks
+
+on:
+  pull_request:
+
+jobs:
+  invariants:
+    name: Docs & Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check workspace invariants and formatting
+        run: |
+          python3 scripts/check_invariants.py --strict-docs
+          git diff --check
+      - name: Check README SVG generator runs cleanly
+        run: |
+          python3 scripts/update_readme_graphics.py
+          git diff --exit-code docs/assets/roadmap-dark.svg docs/assets/roadmap-light.svg docs/assets/dropin-dark.svg docs/assets/dropin-light.svg
+
+  rust-linux:
+    name: Rust Clippy & Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (all workspace targets)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (compiler-free engine runtime)
+        run: cargo clippy -p tensor-engine --no-default-features -- -D warnings
+      - name: Workspace test suite
+        run: cargo test --workspace --profile test-fast
+      - name: Syntax facade API tests (all languages, no default compiler feature)
+        run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
+
+  cross-platform-check:
+    name: Compile Check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - name: Workspace cargo check
+        run: cargo check --workspace --all-targets

@@ -1,0 +1,8 @@
+TSDUMP/2
+0	type	0	7	0	0	1	0	-	n	-	-	-	+	1
+0.0	function_type	0	6	0	0	0	6	-	n	-	-	-	+	3
+0.0.0	type_constructor_path	0	3	0	0	0	3	domain	n	-	-	-	-	1
+0.0.0.0	type_constructor	0	3	0	0	0	3	-	n	-	-	-	-	0
+0.0.1	->	4	6	0	4	0	6	-	a	-	-	-	-	0
+0.0.2	type_constructor_path	6	6	0	6	0	6	codomain	n	-	-	-	+	1
+0.0.2.0	type_constructor	6	6	0	6	0	6	-	n	-	-	-	+	0

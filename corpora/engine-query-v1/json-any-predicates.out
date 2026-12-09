@@ -1,0 +1,35 @@
+TA-QUERY/1
+N	0	n
+P	0	0	32
+Q	0	[One]
+P	1	32	68
+Q	1	[One]
+P	2	68	105
+Q	2	[One]
+P	3	105	146
+Q	3	[One]
+M	0	0	0	n	number	1	2
+M	1	1	0	n	number	1	2
+M	2	2	0	n	number	1	2
+M	3	3	0	n	number	1	2
+M	4	0	0	n	number	3	4
+M	5	1	0	n	number	3	4
+M	6	2	0	n	number	3	4
+M	7	3	0	n	number	3	4
+M	8	0	0	n	number	5	7
+M	9	1	0	n	number	5	7
+M	10	2	0	n	number	5	7
+M	11	3	0	n	number	5	7
+C	0	0	0	n	number	1	2
+C	1	1	0	n	number	1	2
+C	2	2	0	n	number	1	2
+C	3	3	0	n	number	1	2
+C	4	0	0	n	number	3	4
+C	5	1	0	n	number	3	4
+C	6	2	0	n	number	3	4
+C	7	3	0	n	number	3	4
+C	8	0	0	n	number	5	7
+C	9	1	0	n	number	5	7
+C	10	2	0	n	number	5	7
+C	11	3	0	n	number	5	7
+L	false	false

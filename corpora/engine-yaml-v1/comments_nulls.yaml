@@ -1,0 +1,7 @@
+# Local configuration; comments are observable extras.
+root: . # current directory
+cache: null
+fallback: ~
+flags:
+  debug: false
+  trace: true

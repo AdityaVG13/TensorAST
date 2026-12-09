@@ -1,0 +1,12 @@
+name lua
+abi 15
+version 0.5.0
+source crate tree-sitter-lua 0.5.0 8daaf5f4235188a58603c39760d5fa5d4b920d36a299c934adddae757f32a10c
+source git tree-sitter-grammars/tree-sitter-lua v0.5.0
+file grammar src/grammar.json 016172714e10e7b5a3b25433cfd2a9626c983c6ede228fcc8301537da516e462
+file scanner @scanner.json 1861cdfec00c19de8cdcdc0125e3e200050cdaac06f0923ec7e567312d2ccaf1
+file license LICENSE.md 9a32b02e4c917b1ce6b5e79d8ea81e25cefd7f27d89c7235f2afb262c06cf32e
+file query highlights queries/highlights.scm d2625fb712357f86386878602d18845f9f3e90fee81f02a5ecd87be6512918d1
+file query injections queries/injections.scm 74914a7e9801547dad61d5b348d7b2128e8d426d51cbabb19053b75763764d33
+file query locals queries/locals.scm 0a72d6880e9d8d6ef7715914d02ece1f08fb148eac715b195191030da8aedd2f
+file query tags queries/tags.scm fbe7ac23484845fe5ec15d40100f54d7a92e8b2788648414961bdbddaec9f976

@@ -1,0 +1,4 @@
+
+--a-variable: -5px;
+a-property: calc(5px + var(--a-variable));
+

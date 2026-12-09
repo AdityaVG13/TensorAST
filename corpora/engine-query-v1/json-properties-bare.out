@@ -1,0 +1,10 @@
+TA-QUERY/1
+N	0	n
+P	0	0	101
+Q	0	[One]
+S	0	"config.key"	Some("config.value")	None
+I	0	true	"config.ready"	None	None
+G	0	vendor!	[String("config.key"), String("config.value")]
+M	0	0	0	n	number	0	1
+C	0	0	0	n	number	0	1
+L	false	false

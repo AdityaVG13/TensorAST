@@ -1,0 +1,10 @@
+TSDUMP/2
+0	ERROR	0	20	0	0	1	12	-	n	-	-	+	+	1
+0.0	block_mapping_pair	0	20	0	0	1	12	-	n	-	-	-	-	3
+0.0.0	flow_node	0	4	0	0	0	4	key	n	-	-	-	-	1
+0.0.0.0	plain_scalar	0	4	0	0	0	4	-	n	-	-	-	-	1
+0.0.0.0.0	string_scalar	0	4	0	0	0	4	-	n	-	-	-	-	0
+0.0.1	:	4	5	0	4	0	5	-	a	-	-	-	-	0
+0.0.2	flow_node	6	20	0	6	1	12	value	n	-	-	-	-	1
+0.0.2.0	plain_scalar	6	20	0	6	1	12	-	n	-	-	-	-	1
+0.0.2.0.0	string_scalar	6	20	0	6	1	12	-	n	-	-	-	-	0

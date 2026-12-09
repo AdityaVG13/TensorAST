@@ -1,0 +1,27 @@
+[package]
+name = "tensor-codemode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Compiler-free programmatic call surface for syntax and caller-owned core sessions"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+serde_json = "1"
+tensor-cache = { version = "=0.1.0", path = "../tensor-cache" }
+tensor-epoch = { version = "=0.1.0", path = "../tensor-epoch" }
+tensor-index = { version = "=0.1.0", path = "../tensor-index" }
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+tensor-lens = { version = "=0.1.0", path = "../tensor-lens" }
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }
+tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
+
+[dev-dependencies]
+tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
+
+[lints]
+workspace = true

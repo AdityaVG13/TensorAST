@@ -1,0 +1,116 @@
+{
+  "oracle": "ta-oracle-new 0.27.1; CLI 0.25.10 generation, ABI 14",
+  "grammar": {
+    "name": "decision_room_padding_probe",
+    "rules": {
+      "source": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "head_a"
+              },
+              {
+                "type": "STRING",
+                "value": "y"
+              },
+              {
+                "type": "STRING",
+                "value": "x"
+              },
+              {
+                "type": "STRING",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "head_b"
+              },
+              {
+                "type": "STRING",
+                "value": "y"
+              },
+              {
+                "type": "STRING",
+                "value": "z"
+              },
+              {
+                "type": "STRING",
+                "value": "1"
+              }
+            ]
+          }
+        ]
+      },
+      "head_a": {
+        "type": "STRING",
+        "value": "a"
+      },
+      "head_b": {
+        "type": "STRING",
+        "value": "a"
+      }
+    },
+    "extras": [
+      {
+        "type": "PATTERN",
+        "value": "[ x]"
+      }
+    ],
+    "conflicts": [
+      [
+        "head_a",
+        "head_b"
+      ]
+    ]
+  },
+  "probes": [
+    {
+      "id": "contextual_padding",
+      "input": "a y xz1",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t7\t0\t0\t0\t7\t-\tn\t-\t-\t-\t-\t4",
+        "0.0\thead_b\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tz\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t1\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "ordinary_padding",
+      "input": "a y z1",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t4",
+        "0.0\thead_b\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tz\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t1\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "admitted_atom",
+      "input": "a y x0",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t4",
+        "0.0\thead_a\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\ty\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tx\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t0\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

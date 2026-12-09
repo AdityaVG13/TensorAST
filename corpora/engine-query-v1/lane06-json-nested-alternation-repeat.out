@@ -1,0 +1,19 @@
+TA-QUERY/1
+N	0	n
+N	1	s
+N	2	r
+P	0	0	38
+Q	0	[ZeroOrMore, ZeroOrMore, One]
+M	0	0	2	r	array	0	9
+M	0	0	0	n	number	1	2
+M	1	0	2	r	array	0	9
+M	1	0	1	s	string	3	6
+M	2	0	2	r	array	0	9
+M	2	0	0	n	number	7	8
+C	0	0	2	r	array	0	9
+C	1	0	2	r	array	0	9
+C	2	0	2	r	array	0	9
+C	3	0	0	n	number	1	2
+C	4	0	1	s	string	3	6
+C	5	0	0	n	number	7	8
+L	false	false

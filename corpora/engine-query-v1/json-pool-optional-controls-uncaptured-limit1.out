@@ -1,0 +1,18 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	x
+N	3	y
+P	0	0	33
+Q	0	[ZeroOrOne, One, Zero, Zero]
+P	1	33	66
+Q	1	[Zero, Zero, ZeroOrOne, One]
+M	0	0	1	b	number	1	2
+M	1	0	1	b	number	3	4
+M	2	0	1	b	number	5	6
+M	3	0	1	b	number	7	8
+C	0	0	1	b	number	1	2
+C	1	0	1	b	number	3	4
+C	2	0	1	b	number	5	6
+C	3	0	1	b	number	7	8
+L	true	true

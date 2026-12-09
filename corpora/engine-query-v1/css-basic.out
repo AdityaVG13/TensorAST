@@ -1,0 +1,22 @@
+TA-QUERY/1
+N	0	rule
+N	1	tag
+N	2	property
+N	3	value
+P	0	0	17
+Q	0	[One, Zero, Zero, Zero]
+P	1	17	33
+Q	1	[Zero, One, Zero, Zero]
+P	2	33	59
+Q	2	[Zero, Zero, One, Zero]
+P	3	59	80
+Q	3	[Zero, Zero, Zero, One]
+M	0	0	0	rule	rule_set	0	23
+M	1	1	1	tag	tag_name	0	1
+M	2	2	2	property	property_name	10	15
+M	3	3	3	value	plain_value	17	20
+C	0	0	0	rule	rule_set	0	23
+C	1	1	1	tag	tag_name	0	1
+C	2	2	2	property	property_name	10	15
+C	3	3	3	value	plain_value	17	20
+L	false	false

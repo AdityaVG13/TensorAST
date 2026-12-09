@@ -1,0 +1,5 @@
+RANGE	1	2	9	8	1	0
+TSDUMP/2
+0	document	1	2	9	8	9	9	-	n	-	-	-	-	1
+0.0	number	1	2	9	8	9	9	-	n	-	-	-	-	0
+S	(document (number))

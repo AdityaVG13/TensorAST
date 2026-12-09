@@ -1,0 +1,10 @@
+TA-QUERY/1
+N	0	n
+P	0	0	16
+Q	0	[Zero]
+P	1	16	34
+Q	1	[One]
+M	0	0	-
+M	1	1	0	n	number	1	2
+C	0	1	0	n	number	1	2
+L	false	false

@@ -1,0 +1,3 @@
+-- lead
+local x = a.b
+return {x, f(2)}

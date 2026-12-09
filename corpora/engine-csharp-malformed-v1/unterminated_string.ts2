@@ -1,0 +1,22 @@
+TSDUMP/2
+0	compilation_unit	0	64	0	0	3	0	-	n	-	-	-	+	1
+0.0	class_declaration	0	63	0	0	2	1	-	n	-	-	-	+	3
+0.0.0	class	0	5	0	0	0	5	-	a	-	-	-	-	0
+0.0.1	identifier	6	11	0	6	0	11	name	n	-	-	-	-	0
+0.0.2	declaration_list	12	63	0	12	2	1	body	n	-	-	-	+	3
+0.0.2.0	{	12	13	0	12	0	13	-	a	-	-	-	-	0
+0.0.2.1	field_declaration	14	61	0	14	1	20	-	n	-	-	-	+	2
+0.0.2.1.0	variable_declaration	14	60	0	14	1	19	-	n	-	-	-	+	2
+0.0.2.1.0.0	predefined_type	14	20	0	14	0	20	type	n	-	-	-	-	0
+0.0.2.1.0.1	variable_declarator	21	60	0	21	1	19	-	n	-	-	-	+	4
+0.0.2.1.0.1.0	identifier	21	26	0	21	0	26	name	n	-	-	-	-	0
+0.0.2.1.0.1.1	=	27	28	0	27	0	28	-	a	-	-	-	-	0
+0.0.2.1.0.1.2	ERROR	29	48	0	29	1	7	-	n	+	-	+	+	2
+0.0.2.1.0.1.2.0	"	29	30	0	29	0	30	-	a	-	-	-	-	0
+0.0.2.1.0.1.2.1	string_literal_content	30	40	0	30	0	40	-	n	-	-	-	-	0
+0.0.2.1.0.1.3	assignment_expression	49	60	1	8	1	19	-	n	-	-	-	-	3
+0.0.2.1.0.1.3.0	identifier	49	56	1	8	1	15	left	n	-	-	-	-	0
+0.0.2.1.0.1.3.1	=	57	58	1	16	1	17	operator	a	-	-	-	-	0
+0.0.2.1.0.1.3.2	integer_literal	59	60	1	18	1	19	right	n	-	-	-	-	0
+0.0.2.1.1	;	60	61	1	19	1	20	-	a	-	-	-	-	0
+0.0.2.2	}	62	63	2	0	2	1	-	a	-	-	-	-	0

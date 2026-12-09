@@ -1,0 +1,41 @@
+{
+  "grammar": {
+    "name": "w2c_choice",
+    "rules": {
+      "root": {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"FIELD","name":"value","content":{"type":"SYMBOL","name":"atom"}},{"type":"STRING","value":")"}]},
+      "atom": {"type":"CHOICE","members":[{"type":"SYMBOL","name":"alpha"},{"type":"SYMBOL","name":"beta"}]},
+      "alpha": {"type":"STRING","value":"x"},
+      "beta": {"type":"STRING","value":"y"}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"}]
+  },
+  "probes": [
+    {
+      "id": "missing_tie",
+      "input": "()",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t3",
+        "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tatom\t1\t1\t0\t1\t0\t1\tvalue\tn\t-\t-\t-\t+\t1",
+        "0.1.0\talpha\t1\t1\t0\t1\t0\t1\t-\tn\t-\t+\t-\t+\t0",
+        "0.2\t)\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "pop_alias_field",
+      "input": "(xy)",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t4",
+        "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t+\t-\t+\t+\t1",
+        "0.1.0\tatom\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\talpha\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.2\tatom\t2\t3\t0\t2\t0\t3\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.2.0\tbeta\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0",
+        "0.3\t)\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

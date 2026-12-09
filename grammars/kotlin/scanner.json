@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "selection": "first",
+  "delimiters": [
+    {"prefixes": ["/"], "tails": ["/"], "pairs": ["**"], "nested": true}
+  ],
+  "tokens": [
+    {"external": "_multiline_string_content", "primitive": "until", "recovery": true, "eof_external": "_semi", "stops": ["\"\"\"", "${", "$a", "$b", "$c", "$d", "$e", "$f", "$g", "$h", "$i", "$j", "$k", "$l", "$m", "$n", "$o", "$p", "$q", "$r", "$s", "$t", "$u", "$v", "$w", "$x", "$y", "$z", "$A", "$B", "$C", "$D", "$E", "$F", "$G", "$H", "$I", "$J", "$K", "$L", "$M", "$N", "$O", "$P", "$Q", "$R", "$S", "$T", "$U", "$V", "$W", "$X", "$Y", "$Z"]},
+    {"external": "$", "primitive": "literal", "text": "$", "recovery": true, "guard": {"not_followed_by": ["{"]}},
+    {"external": "get", "primitive": "literal", "text": "get", "word": true, "skip": "space"},
+    {"external": "set", "primitive": "literal", "text": "set", "word": true, "skip": "space"},
+    {"external": "constructor", "primitive": "literal", "text": "constructor", "word": true, "skip": "space"},
+    {"external": "_semi", "primitive": "literal", "text": ";", "skip": "space"},
+    {"external": "_semi", "primitive": "terminator", "continuation": ".?:&|=<>+-*/%[{,", "continuation_prefixes": ["!="], "continuation_words": ["in", "instanceof", "else", "as", "where", "by", "private get", "private set", "protected get", "protected set", "public get", "public set", "internal get", "internal set", "override get", "override set", "open get", "open set", "final get", "final set", "abstract get", "abstract set", "inline get", "inline set", "external get", "external set"], "newline_exceptions": ["++", "--"]},
+    {"external": "_class_member_semi", "primitive": "literal", "text": ";", "skip": "space"},
+    {"external": "_class_member_semi", "primitive": "terminator", "continuation": ".?:&|=<>+-*/%[{,", "continuation_prefixes": ["!="], "continuation_words": ["in", "instanceof", "else", "as", "where", "by", "private get", "private set", "protected get", "protected set", "public get", "public set", "internal get", "internal set", "override get", "override set", "open get", "open set", "final get", "final set", "abstract get", "abstract set", "inline get", "inline set", "external get", "external set"], "newline_exceptions": ["++", "--"]},
+
+    {"external": "block_comment", "primitive": "delimiter", "phase": "whole", "skip": "space"},
+    {"external": "_not_is", "primitive": "literal", "text": "!is", "word": true, "skip": "space"},
+    {"external": "_in", "primitive": "literal", "text": "in", "word": true, "skip": "space"},
+    {"external": "_q_dot", "primitive": "literal", "text": "?.", "skip": "space"}
+  ]
+}

@@ -1,0 +1,16 @@
+stem	origin	sha256
+config_class	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	992be26efd4ecedfca88e3899656a9e8c320d21683af0b57597016bcd214ef4e
+generic_repository	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	cd2170e64b3ca93a7fa74ed4195d3e4deb1e67fc6de02e2de1c21dc251775932
+interface_defaults	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	98c011ab2f3a5fd23e2cec3c1bca81352535716d2263902e1f40cd0b851b9177
+enum_methods	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	636906213403258805a6e57a47417fb5ffd9fd7adf523d694baa5543f6693e0b
+record_data	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	343448b1810a1b89f55d33055ffebd5441e4dee111ae2018db44512aa6d29abc
+lambda_stream	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	013d3411bf311355f86582e1887c6b1be29fd098b0b22306d4eb9ee57cf4ca56
+try_resources	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	1bfbf11592018ef0868fb7d1d6fe345c821eda378f04d7aaf214be0c69d6b154
+annotation_type	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	a5f7decf987b8b38d72e33ec41bb078a69d8e257c1d5a1d0442110f87671b030
+nested_class	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	02f248f564e560f49cfb2b2d70d14c0af75f4879dfbc18ab5663a1e52156513b
+switch_expression	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	ad4c5816948571e9adeda9de12935892be6b6df5375960aa95cde1908ccfbeaa
+synchronized_state	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	7f29957d716508796c2cf6c6b57d8de60f9d9a12707a2144393577603f4cbc05
+arrays_loops	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	f51f99235f7deaf4ae42454924765d68835f4473bc370e6dcc174f6eb20c3b5e
+wildcard_bounds	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	4f7280f559b3cb1af7dd4a91b5d3c26cb56db4861777d86ebd79089e64e4ace5
+text_block	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	1ff5d498fe5a014b15a8a6f71fa7ffa64f0db87aa46eb5d9aa26842fa330eb72
+anonymous_class	handwritten W2-H; tree-sitter-java 0.23.5; ta-oracle-new; clean	421f34df6013066c7f80d5cccc1bbc316e3dfe3551f1376b952673c851412119

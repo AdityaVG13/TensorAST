@@ -1,0 +1,39 @@
+{
+  "grammar": {
+    "name": "w2c_four",
+    "rules": {
+      "root": {"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"},{"type":"STRING","value":"c"},{"type":"STRING","value":"d"}]}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"}]
+  },
+  "probes": [
+    {
+      "id": "dup_interior",
+      "input": "a b c c d",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t5",
+        "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tb\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tc\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\tERROR\t6\t7\t0\t6\t0\t7\t-\tn\t+\t-\t+\t+\t1",
+        "0.3.0\tc\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+        "0.4\td\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "dup_final",
+      "input": "a b c d d",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t5",
+        "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tb\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tc\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\tERROR\t6\t7\t0\t6\t0\t7\t-\tn\t+\t-\t+\t+\t1",
+        "0.3.0\td\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+        "0.4\td\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

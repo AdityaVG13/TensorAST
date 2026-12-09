@@ -1,0 +1,18 @@
+stem	origin	sha256
+android_view	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	9eb36730ce36b68abeaf04ff58ca04ae442b18050bc193a61ecf6a66208bc5f4
+annotations	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	487d977e59606a358957c66994da7a16291ec8944927b7ab06d877f4cd03cfb0
+basics	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	e33ef4846806dfaa85c558d4bfae63a734021049e3dfe366f7ef7c34555db798
+build.gradle	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	420be39fe7292978c1daf6b8e3e7cc524525b4e317f14c8e255e092002158165
+classes	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	735c5adb042fde62438906b79c04a4f4812623a7e6a2570d075b80116b3d36b6
+collections	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	c6479e0df82e36de427c2f8637130d4f0df57e1ef17af7deffefb5aebe24edda
+comments	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	6981a3e130c1f734378812460cc37595dd2bd61f1e6aa292705def1ad3ef13d8
+control_flow	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	198f6c785bd880178ac9a736c3f7834033933877d4638230df257b183f45e750
+coroutines	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	f1b529e7277622d7dd80918b2903e3bbd2912503ec79265ce679659c8605a3f2
+delegation	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	3b831596e040e448836ae2b12a8ae91dc14865118aacaf7b18fb80e0a9a1b12b
+enums_objects	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	c1e5f216103f4d4e84b9de97745522b39216b97023bfea66bbf29c47867b5869
+extensions	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	3a2c659d55c94b4fd4797128e53fd959367ebc0c6d0c5657119b8854b10fbfbd
+generics	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	e26928c6898cc47fc4cb85cfe90f61ccddbbb4ce101a8d0653ab210df0c55b45
+interfaces_sealed	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	691a7c7672f2ed9a5611bc6e8b686dc553f4f2d0e8bc865b6e0cb620d71be039
+lambdas	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	f0d1fd46003f877ae746e6141f307257b4143d6d36e4b97a94c6907b07146622
+script.main	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	733d0b68452ea388dd28069bcad867cf932362ec71ebb0fcc5cf3aa6c82ef3fb
+strings	handwritten engine-kotlin; tree-sitter-kotlin-ng (oracle kotlin); ta-query-observer target-new; clean	d7a7c6bf432ce0e160f041fe53b36c2302f245e1f630f361ef42083b9fb08d54

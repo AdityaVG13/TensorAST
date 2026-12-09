@@ -1,0 +1,24 @@
+[package]
+name = "tensor-lens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Task-shaped structural views with canonical receipts"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+tensor-index = { version = "=0.1.0", path = "../tensor-index" }
+tensor-relation = { version = "=0.1.0", path = "../tensor-relation" }
+tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
+
+[dev-dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }
+
+[lints]
+workspace = true

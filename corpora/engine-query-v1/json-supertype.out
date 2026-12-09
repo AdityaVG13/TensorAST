@@ -1,0 +1,20 @@
+TA-QUERY/1
+N	0	number
+N	1	value
+P	0	0	24
+Q	0	[One, Zero]
+P	1	24	40
+Q	1	[Zero, One]
+M	0	1	1	value	array	0	17
+M	1	0	0	number	number	1	2
+M	2	1	1	value	number	1	2
+M	3	1	1	value	null	3	7
+M	4	1	1	value	true	8	12
+M	5	1	1	value	string	13	16
+C	0	1	1	value	array	0	17
+C	1	0	0	number	number	1	2
+C	2	1	1	value	number	1	2
+C	3	1	1	value	null	3	7
+C	4	1	1	value	true	8	12
+C	5	1	1	value	string	13	16
+L	false	false

@@ -1,0 +1,43 @@
+{
+  "oracle": "tree-sitter 0.27.1, CLI 0.25.10, ABI 14",
+  "input": "(word;\n",
+  "cases": [
+    {
+      "layers": 8,
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t7\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tgroup\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t+\t3",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tlayer7\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0\tlayer6\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0\tlayer5\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0\tlayer4\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0.0\tlayer3\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0.0.0\tlayer2\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0.0.0.0\tlayer1\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0.0.0.0.0\tlayer0\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0.0.0.0.0.0.0\tword\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\t)\t5\t5\t0\t5\t0\t5\t-\ta\t-\t+\t-\t+\t0",
+        "0.1\t;\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "layers": 9,
+      "dump": [
+        "TSDUMP/2",
+        "0\tERROR\t0\t7\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t3",
+        "0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tlayer6\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0\tlayer5\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tlayer4\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0\tlayer3\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0.0\tlayer2\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0.0.0\tlayer1\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0.0.0.0\tlayer0\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0.0.0.0.0\tword\t1\t5\t0\t1\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.2\t;\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

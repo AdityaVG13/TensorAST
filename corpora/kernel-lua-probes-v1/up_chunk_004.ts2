@@ -1,0 +1,6 @@
+TSDUMP/2
+0	chunk	1	12	1	0	3	0	-	n	-	-	-	-	1
+0.0	return_statement	1	10	1	0	1	9	-	n	-	-	-	-	2
+0.0.0	return	1	7	1	0	1	6	-	a	-	-	-	-	0
+0.0.1	expression_list	8	10	1	7	1	9	-	n	-	-	-	-	1
+0.0.1.0	number	8	10	1	7	1	9	-	n	-	-	-	-	0

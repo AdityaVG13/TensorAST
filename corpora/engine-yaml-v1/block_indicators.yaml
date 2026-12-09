@@ -1,0 +1,8 @@
+literal: |2-
+    indented text
+    second line
+folded: >+
+  first paragraph
+
+  second paragraph
+

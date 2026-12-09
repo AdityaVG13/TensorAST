@@ -1,0 +1,29 @@
+TSDUMP/2
+0	source_file	0	63	0	0	3	0	-	n	-	-	-	+	3
+0.0	package_clause	0	14	0	0	0	14	-	n	-	-	-	-	2
+0.0.0	package	0	7	0	0	0	7	-	a	-	-	-	-	0
+0.0.1	package_identifier	8	14	0	8	0	14	-	n	-	-	-	-	0
+0.1	
+	14	15	0	14	1	0	-	a	-	-	-	-	0
+0.2	function_declaration	15	63	1	0	3	0	-	n	-	-	-	+	5
+0.2.0	func	15	19	1	0	1	4	-	a	-	-	-	-	0
+0.2.1	identifier	20	24	1	5	1	9	name	n	-	-	-	-	0
+0.2.2	parameter_list	24	35	1	9	1	20	parameters	n	-	-	-	-	3
+0.2.2.0	(	24	25	1	9	1	10	-	a	-	-	-	-	0
+0.2.2.1	parameter_declaration	25	34	1	10	1	19	-	n	-	-	-	-	2
+0.2.2.1.0	identifier	25	30	1	10	1	15	name	n	-	-	-	-	0
+0.2.2.1.1	type_identifier	31	34	1	16	1	19	type	n	-	-	-	-	0
+0.2.2.2	)	34	35	1	19	1	20	-	a	-	-	-	-	0
+0.2.3	type_identifier	36	39	1	21	1	24	result	n	-	-	-	-	0
+0.2.4	block	40	63	1	25	3	0	body	n	-	-	-	+	4
+0.2.4.0	{	40	41	1	25	1	26	-	a	-	-	-	-	0
+0.2.4.1	return_statement	46	62	2	4	2	20	-	n	-	-	-	-	2
+0.2.4.1.0	return	46	52	2	4	2	10	-	a	-	-	-	-	0
+0.2.4.1.1	expression_list	53	62	2	11	2	20	-	n	-	-	-	-	1
+0.2.4.1.1.0	binary_expression	53	62	2	11	2	20	-	n	-	-	-	-	3
+0.2.4.1.1.0.0	identifier	53	58	2	11	2	16	left	n	-	-	-	-	0
+0.2.4.1.1.0.1	+	59	60	2	17	2	18	operator	a	-	-	-	-	0
+0.2.4.1.1.0.2	int_literal	61	62	2	19	2	20	right	n	-	-	-	-	0
+0.2.4.2	
+	62	63	2	20	3	0	-	a	-	-	-	-	0
+0.2.4.3	}	63	63	3	0	3	0	-	a	-	+	-	+	0

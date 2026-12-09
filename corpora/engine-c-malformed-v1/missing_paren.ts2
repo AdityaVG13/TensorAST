@@ -1,0 +1,22 @@
+TSDUMP/2
+0	translation_unit	0	42	0	0	1	0	-	n	-	-	-	+	1
+0.0	function_definition	0	41	0	0	0	41	-	n	-	-	-	+	3
+0.0.0	primitive_type	0	3	0	0	0	3	type	n	-	-	-	-	0
+0.0.1	function_declarator	4	19	0	4	0	19	declarator	n	-	-	-	+	2
+0.0.1.0	identifier	4	9	0	4	0	9	declarator	n	-	-	-	-	0
+0.0.1.1	parameter_list	9	19	0	9	0	19	parameters	n	-	-	-	+	3
+0.0.1.1.0	(	9	10	0	9	0	10	-	a	-	-	-	-	0
+0.0.1.1.1	parameter_declaration	10	19	0	10	0	19	-	n	-	-	-	-	2
+0.0.1.1.1.0	primitive_type	10	13	0	10	0	13	type	n	-	-	-	-	0
+0.0.1.1.1.1	identifier	14	19	0	14	0	19	declarator	n	-	-	-	-	0
+0.0.1.1.2	)	19	19	0	19	0	19	-	a	-	+	-	+	0
+0.0.2	compound_statement	20	41	0	20	0	41	body	n	-	-	-	-	3
+0.0.2.0	{	20	21	0	20	0	21	-	a	-	-	-	-	0
+0.0.2.1	return_statement	22	39	0	22	0	39	-	n	-	-	-	-	3
+0.0.2.1.0	return	22	28	0	22	0	28	-	a	-	-	-	-	0
+0.0.2.1.1	binary_expression	29	38	0	29	0	38	-	n	-	-	-	-	3
+0.0.2.1.1.0	identifier	29	34	0	29	0	34	left	n	-	-	-	-	0
+0.0.2.1.1.1	>	35	36	0	35	0	36	operator	a	-	-	-	-	0
+0.0.2.1.1.2	number_literal	37	38	0	37	0	38	right	n	-	-	-	-	0
+0.0.2.1.2	;	38	39	0	38	0	39	-	a	-	-	-	-	0
+0.0.2.2	}	40	41	0	40	0	41	-	a	-	-	-	-	0

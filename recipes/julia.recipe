@@ -1,0 +1,10 @@
+name julia
+abi 14
+source crate tree-sitter-julia 0.23.1 4144731a178812ee867619b1e98b3b91e54c1652304b26e5ebe3175b701de323
+source npm tree-sitter-julia 0.23.1 b0d621076a49afceef10465c1a4acffd775cfc4668e2718ab1ed73532e287f10
+source git tree-sitter/tree-sitter-julia v0.23.1
+file grammar src/grammar.json 7f55ea01fddf342e3c87d24a4f7b1dfd4026ad8a8443f3d897d8b65b77963337
+file scanner @scanner.json 6b0cb18d0fe79d4ed35670645897327814b76d41790f0759bafd799035be423e
+file license LICENSE 74f800107f200f4e28da33e9c3f86230d37d8f4c0a4916f7111e800c395ee3a2
+file query highlights queries/highlights.scm 6963a8450d144a18761a7b4e68787af497d06e51e92c31c15893cc583a19d0a4
+file query tags @tags.scm 2a5d4a9f89b9d3b452e7ed747b10ae24e503fd3855e29b187d9ac0eb1d1f868a

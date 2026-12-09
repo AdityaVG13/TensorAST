@@ -1,0 +1,10 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	x
+N	3	y
+P	0	0	32
+Q	0	[One, One, Zero, Zero]
+P	1	32	64
+Q	1	[Zero, Zero, One, One]
+L	true	true

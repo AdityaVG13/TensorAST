@@ -1,0 +1,9 @@
+TAGS/2
+T	def	interface	1	16	24	6	60	6	60	1	10	1	18	10	18	-
+T	def	function	5	43	47	27	58	6	60	1	37	1	41	37	41	-
+T	def	interface	1	67	72	61	178	61	74	2	6	2	11	6	11	-
+T	def	field	4	97	102	79	116	79	116	3	22	3	27	22	27	-
+T	def	function	5	137	141	121	176	121	176	4	20	4	24	20	24	-
+T	def	class	2	185	197	179	232	179	232	6	6	6	18	6	18	-
+T	ref	implementation	3	209	217	198	217	179	232	6	30	6	38	30	38	-
+H	false

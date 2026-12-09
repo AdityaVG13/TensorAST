@@ -1,0 +1,4 @@
+? [name, version]
+: [editor, 1]
+? {host: localhost, port: 80}
+: primary

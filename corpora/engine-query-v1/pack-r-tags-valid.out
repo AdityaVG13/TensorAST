@@ -1,0 +1,69 @@
+TA-QUERY/1
+N	0	name
+N	1	definition.function
+N	2	reference.call
+P	0	0	119
+Q	0	[One, One, Zero]
+P	1	119	237
+Q	1	[One, One, Zero]
+P	2	237	352
+Q	2	[One, One, Zero]
+P	3	352	466
+Q	3	[One, One, Zero]
+P	4	466	524
+Q	4	[One, Zero, One]
+P	5	524	620
+Q	5	[One, Zero, One]
+M	0	0	1	definition.function	binary_operator	0	193
+M	0	0	0	name	identifier	0	13
+M	1	4	2	reference.call	call	39	56
+M	1	4	0	name	identifier	39	42
+M	2	4	2	reference.call	call	46	55
+M	2	4	0	name	identifier	46	52
+M	3	4	2	reference.call	call	62	101
+M	3	4	0	name	identifier	62	71
+M	4	4	2	reference.call	call	72	81
+M	4	4	0	name	identifier	72	78
+M	5	4	2	reference.call	call	85	100
+M	5	4	0	name	identifier	85	91
+M	6	4	2	reference.call	call	113	121
+M	6	4	0	name	identifier	113	118
+M	7	4	2	reference.call	call	125	139
+M	7	4	0	name	identifier	125	130
+M	8	4	2	reference.call	call	142	170
+M	8	4	0	name	identifier	142	145
+M	9	4	2	reference.call	call	173	191
+M	9	4	0	name	identifier	173	176
+M	10	4	2	reference.call	call	194	232
+M	10	4	0	name	identifier	194	207
+M	11	4	2	reference.call	call	208	219
+M	11	4	0	name	identifier	208	209
+M	12	4	2	reference.call	call	221	231
+M	12	4	0	name	identifier	221	222
+C	0	0	1	definition.function	binary_operator	0	193
+C	1	0	0	name	identifier	0	13
+C	2	4	2	reference.call	call	39	56
+C	3	4	0	name	identifier	39	42
+C	4	4	2	reference.call	call	46	55
+C	5	4	0	name	identifier	46	52
+C	6	4	2	reference.call	call	62	101
+C	7	4	0	name	identifier	62	71
+C	8	4	2	reference.call	call	72	81
+C	9	4	0	name	identifier	72	78
+C	10	4	2	reference.call	call	85	100
+C	11	4	0	name	identifier	85	91
+C	12	4	2	reference.call	call	113	121
+C	13	4	0	name	identifier	113	118
+C	14	4	2	reference.call	call	125	139
+C	15	4	0	name	identifier	125	130
+C	16	4	2	reference.call	call	142	170
+C	17	4	0	name	identifier	142	145
+C	18	4	2	reference.call	call	173	191
+C	19	4	0	name	identifier	173	176
+C	20	4	2	reference.call	call	194	232
+C	21	4	0	name	identifier	194	207
+C	22	4	2	reference.call	call	208	219
+C	23	4	0	name	identifier	208	209
+C	24	4	2	reference.call	call	221	231
+C	25	4	0	name	identifier	221	222
+L	false	false

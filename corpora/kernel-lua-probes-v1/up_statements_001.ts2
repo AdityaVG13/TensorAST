@@ -1,0 +1,8 @@
+TSDUMP/2
+0	chunk	1	7	1	0	4	0	-	n	-	-	-	-	3
+0.0	empty_statement	1	2	1	0	1	1	-	n	-	-	-	-	1
+0.0.0	;	1	2	1	0	1	1	-	a	-	-	-	-	0
+0.1	empty_statement	3	4	2	0	2	1	-	n	-	-	-	-	1
+0.1.0	;	3	4	2	0	2	1	-	a	-	-	-	-	0
+0.2	empty_statement	4	5	2	1	2	2	-	n	-	-	-	-	1
+0.2.0	;	4	5	2	1	2	2	-	a	-	-	-	-	0

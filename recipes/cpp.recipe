@@ -1,0 +1,11 @@
+name cpp
+abi 14
+source crate tree-sitter-cpp 0.23.4 df2196ea9d47b4ab4a31b9297eaa5a5d19a0b121dceb9f118f6790ad0ab94743
+source npm tree-sitter-cpp 0.23.4 615d152f70e7a6bed8f15a93c3c0c264c40dc71c1b6a1445646fff9439e776bc
+source git tree-sitter/tree-sitter-cpp v0.23.4
+file grammar src/grammar.json c0a93751d708440bb2c1929d738a5b03c4b835f61e5aeb580d0af269faf68f8d
+file scanner @scanner.json f3527d3d4e95d1ef923edbe8453694025bbbe93bc9066f978eaa3891b27a553c
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm 52136576a9a9dacd9e95a8de0f351689bf46140738572ab4e9f24c9278e6b458
+file query injections queries/injections.scm 0791a308ef7c0a9e40b8415a2e9cee85b528a8bb21697e65c79872e8848dd972
+file query tags queries/tags.scm 029731ca946e32f919491d9f76c85a50e5deb5ad1934e37fd6849312c0d4a705

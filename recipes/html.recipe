@@ -1,0 +1,10 @@
+name html
+abi 14
+source npm tree-sitter-html 0.20.1 33588e3fa1c5cad20eeda8983d2f4027559f5b755963ad60c69b93cff5821fe9
+source crate tree-sitter-html 0.20.3 95b3492b08a786bf5cc79feb0ef2ff3b115d5174364e0ddfd7860e0b9b088b53
+source git tree-sitter/tree-sitter-html v0.20.1
+file grammar src/grammar.json aa7365a7632b2a161b2ccecd6ff232069cfd888153f05c37c0fd3cd80849c7c2
+file scanner @scanner.json 357304fc7ed744951e6f73e785608e32cb15f6a6140b68c482c1d7ebdb62d689
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm 1ebb3811a8cdc054385b847a3aac6fbf7079faefd5b3dfab5bbad256cd5afdcf
+file query injections queries/injections.scm 6faa29537e952ee444aaa6ac00f72956d13f65616aade74bd665f5ac405f9c32

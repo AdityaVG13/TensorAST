@@ -1,0 +1,16 @@
+stem	origin	sha256
+namespace_class	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	17f5761cddb7e992c7967b74d94c5daef67e599bd148eee7b3286de36c032c5f
+template_vector	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	f6dc94de476cf127b6fc726a4f835c81cdd3f23490893957bf3ee85ec64b8cd8
+lambda_algorithm	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	7712607fa9f46f529262e7412789d041baa3d0867bdea5dad2ac0c4b410a824e
+unique_resource	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	d2fbd543468ef128a95a230589845bf90cf8c42fcf6366a731bfefe0c9219917
+structured_bindings	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	c539c2c39e68d80ef6c03de80f45a0172837c0f6cf645686bd4ca318dccc71d6
+operator_overload	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	ad0cf6ba1be3aa489da23acff704f7d65e4c5da237bc33e0f22967b3ecbe27d4
+inheritance	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	10699537ab85384a1856a30bd0a68b8788e969ad2c527c7364f4821738029acf
+constexpr_array	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	1b8c6d199f451fcd6571e219d0c4e4e72deba1ad63f314a578399071cf29bc10
+nested_templates	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	b132d322013ab091467f2ea5083b2e7d7cff8cc0dbc7f64cbcd543be7d911a13
+raw_literal	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	050f546b50067257821dbaf3e9fb2f822417a5fa610dfd1551fd190fd51e13cb
+exception_raii	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	a2ef9bb23b5b38892c93cbd62535315c2c05e406a6649ced4fc3986ed46c7c1f
+variadic_fold	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	9b4ce5c5b2dfe73e7f084d5a25e244483f59f16e9bade52936c3a8314e7f72ae
+concept_requires	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	ba70c3da32001a7d239c8edc10090216db821fdb18720c30f4a28141cc589bdb
+function_pointer	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	ef9c83cf68eb3d933cc53429b5ea4f8897d0c2fce0d6bb6eac4dc5c66b15752b
+conditional_include	handwritten W2-H; tree-sitter-cpp 0.23.4; ta-oracle-new; clean	e83eeb5b4c80f67d34210293b245290aa79a76ca3eabf1ace3e20d3e99d21b96

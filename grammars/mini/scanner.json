@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "selection": "first",
+  "tokens": [
+    {"external": "interpolation_regular_start", "primitive": "pattern", "pattern": "\\$+"},
+    {"external": "interpolation_start_quote", "primitive": "pattern", "pattern": "\"+"},
+    {"external": "interpolation_end_quote", "primitive": "pattern", "pattern": "\"+"},
+    {"external": "interpolation_string_content", "primitive": "until", "stops": ["\"", "{"], "escape": "\\", "empty": true}
+  ]
+}

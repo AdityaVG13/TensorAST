@@ -1,0 +1,4 @@
+district dock:
+  (crate) >> pier
+  [% note %] (barrel) << store
+(parcel) >> quay

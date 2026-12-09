@@ -1,0 +1,16 @@
+stem	origin	sha256
+script_options	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	f68baca49a75e6b8604f0249f0d1b6069c3d80745bb0b689c395a82cb8079fbe
+function_args	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	6933000fca53c25d1bf2c2538fce406064d4dd36061b28b5c8449e27473cb012
+for_loop	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	8e87b9d9efd3958e246b7561051528fec422dc2b9aa265e540174570acbcdb07
+case_options	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	451063884e7204292ded04e7b383f1383eca6c38f5605e931f14feb4de9f01bd
+pipeline	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	9d8336027832bcbd6116e55bc8df1f24ebd9837d7955e64fa2f24688a6978f14
+heredoc	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	63e5d9f26256df102007cc32c74353a87123abe71345a0ebd61d816769f59531
+literal_heredoc	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	e99213af66f4d57ac5bc77ba8e4bd817ffe963b34d63b20a46ac4fa4740500d9
+substitution	handwritten W2-H plus parameter-word boundaries; tree-sitter-bash 0.25.1; ta-oracle-new; clean	b7145656612cbb1ac06509fe3c179a598c5fc6ea756497ac20d3f7c3e364a1f7
+arithmetic	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	59e7d057073b3b19779d43fe3b2511c3118854881923f5d2f8daab7304482cb6
+trap_cleanup	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	50da5d2be87cc0b71e7fa40a4868a4b00e808280811b784fc6183f46a1d36460
+process_substitution	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	6ca493173a57bd9f57bbc7ce3915479630c951ea0c6e984e5460cc5d5e056e99
+arrays	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	601330daafa7ae1b32adb2650d3d05f158aa0878fdd72e2450d8d52e57a1e890
+subshell	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	2b54ad4215e0190b13ad6610eb3b32e5e80bd0514f6f743fe3d686f885024200
+redirects	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	f7039afaa41e29f66a9f10c5e0115a727b7778ba8e65069cffdd77549bb292d8
+read_options	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; clean	39a7c6ef041bfa6526677f17c751aa65f15cc1eff5b49f946b6fe31eec3830e9

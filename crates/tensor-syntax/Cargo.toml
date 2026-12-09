@@ -1,0 +1,151 @@
+[package]
+name = "tensor-syntax"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "TensorAST public parse, tree, query and edit API"
+readme = false
+include = [
+    "CONTRACT.md",
+    "Cargo.toml", "build.rs",
+    "src/**", "!src/languages/**", "recipes/**", "tests/**", "examples/**",
+    "!**/._*", "!**/.DS_Store",
+]
+
+[features]
+# `Query::new` needs the engine's regex compiler for `#match?` patterns beyond the
+# compiler-free ASCII subset (groups inside a sequence, `.`, Unicode classes):
+# ruby, swift, moonbit and ocaml highlights.scm all use them.
+default = ["engine-compiler"]
+engine-compiler = ["tensor-engine/compiler"]
+# `tensor_syntax::store::add`: fetch, verify and compile recipes into the store.
+add = ["engine-compiler"]
+# The `tensorast` installer binary.
+cli = ["add"]
+# `Language::load_installed` maps store files zero-copy instead of reading them.
+mmap = ["dep:memmap2"]
+# One feature per catalog row embeds that language's file (see build.rs); no
+# language is embedded by default.
+all-languages = [
+    "lang-rust",
+    "lang-python",
+    "lang-javascript",
+    "lang-typescript",
+    "lang-tsx",
+    "lang-go",
+    "lang-java",
+    "lang-c",
+    "lang-cpp",
+    "lang-csharp",
+    "lang-kotlin",
+    "lang-ruby",
+    "lang-php",
+    "lang-swift",
+    "lang-dart",
+    "lang-moonbit",
+    "lang-lua",
+    "lang-bash",
+    "lang-zig",
+    "lang-scala",
+    "lang-haskell",
+    "lang-elixir",
+    "lang-julia",
+    "lang-perl",
+    "lang-r",
+    "lang-hcl",
+    "lang-ocaml",
+    "lang-ocaml_interface",
+    "lang-ocaml_type",
+    "lang-json",
+    "lang-html",
+    "lang-css",
+    "lang-yaml",
+    "lang-toml",
+    "lang-yaml_v0_5_0",
+    "lang-go_v0_20_0",
+    "lang-javascript_v0_20_1",
+    "lang-typescript_v0_20_3",
+    "lang-tsx_v0_20_3",
+    "lang-python_v0_20_4",
+]
+lang-rust = []
+lang-python = []
+lang-javascript = []
+lang-typescript = []
+lang-tsx = []
+lang-go = []
+lang-java = []
+lang-c = []
+lang-cpp = []
+lang-csharp = []
+lang-kotlin = []
+lang-ruby = []
+lang-php = []
+lang-swift = []
+lang-dart = []
+lang-moonbit = []
+lang-lua = []
+lang-bash = []
+lang-zig = []
+lang-scala = []
+lang-haskell = []
+lang-elixir = []
+lang-julia = []
+lang-perl = []
+lang-r = []
+lang-hcl = []
+lang-ocaml = []
+lang-ocaml_interface = []
+lang-ocaml_type = []
+lang-json = []
+lang-html = []
+lang-css = []
+lang-yaml = []
+lang-yaml_v0_5_0 = []
+lang-toml = []
+lang-go_v0_20_0 = []
+lang-javascript_v0_20_1 = []
+lang-typescript_v0_20_3 = []
+lang-tsx_v0_20_3 = []
+lang-python_v0_20_4 = []
+
+[dependencies]
+bumpalo = "=3.20.3"
+miniz_oxide = "0.8"
+streaming-iterator = "0.1.9"
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-engine = { version = "=0.1.0", path = "../tensor-engine", default-features = false }
+memmap2 = { version = "=0.9.12", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+filedescriptor = "=0.8.3"
+
+[[bin]]
+name = "tensorast"
+path = "src/bin/tensorast.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "store"
+required-features = ["add", "all-languages"]
+
+[build-dependencies]
+miniz_oxide = "0.8"
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+
+# Match workspace lints with the owner-approved logger and query-name leaves.
+# The facade module itself still forbids unsafe code.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "forbid"
+unwrap_used = "warn"
+expect_used = "warn"
+inline_always = "warn"

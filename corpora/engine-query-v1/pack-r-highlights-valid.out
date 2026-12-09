@@ -1,0 +1,272 @@
+TA-QUERY/1
+N	0	number
+N	1	string
+N	2	string.escape
+N	3	comment
+N	4	operator
+N	5	punctuation.bracket
+N	6	punctuation.delimiter
+N	7	variable
+N	8	function
+N	9	keyword
+N	10	variable.parameter
+N	11	namespace
+N	12	keyword.function
+N	13	conditional
+N	14	repeat
+N	15	boolean
+N	16	constant.builtin
+N	17	error
+P	0	30	48
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	48	64
+Q	1	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	64	83
+Q	2	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	83	100
+Q	3	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	100	172
+Q	4	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	172	205
+Q	5	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	205	399
+Q	6	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	7	399	470
+Q	7	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	8	470	515
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	9	515	552
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	10	552	654
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	11	654	764
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	12	764	1520
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	13	1520	1611
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	14	1611	1675
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	15	1675	1751
+Q	15	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	16	1751	1802
+Q	16	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	17	1802	1886
+Q	17	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	18	1886	1943
+Q	18	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	19	1943	1987
+Q	19	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	20	1987	2027
+Q	20	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	21	2027	2061
+Q	21	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	22	2061	2103
+Q	22	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	23	2103	2136
+Q	23	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	24	2136	2223
+Q	24	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	25	2223	2238
+Q	25	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	9	7	variable	identifier	0	13
+M	1	6	4	operator	<-	14	16
+M	2	10	8	function	identifier	0	13
+M	3	18	12	keyword.function	function	17	25
+M	4	7	5	punctuation.bracket	(	25	26
+M	5	14	10	variable.parameter	identifier	26	27
+M	6	9	7	variable	identifier	26	27
+M	7	8	6	punctuation.delimiter	comma	27	28
+M	8	14	10	variable.parameter	identifier	29	36
+M	9	9	7	variable	identifier	29	36
+M	10	6	4	operator	=	37	38
+M	11	12	8	function	identifier	39	42
+M	12	9	7	variable	identifier	39	42
+M	13	7	5	punctuation.bracket	(	42	43
+M	14	1	0	number	float	43	44
+M	15	8	6	punctuation.delimiter	comma	44	45
+M	16	12	8	function	identifier	46	52
+M	17	9	7	variable	identifier	46	52
+M	18	7	5	punctuation.bracket	(	52	53
+M	19	9	7	variable	identifier	53	54
+M	20	7	5	punctuation.bracket	)	54	55
+M	21	7	5	punctuation.bracket	)	55	56
+M	22	7	5	punctuation.bracket	)	56	57
+M	23	7	5	punctuation.bracket	{	58	59
+M	24	12	8	function	identifier	62	71
+M	25	9	7	variable	identifier	62	71
+M	26	7	5	punctuation.bracket	(	71	72
+M	27	12	8	function	identifier	72	78
+M	28	9	7	variable	identifier	72	78
+M	29	7	5	punctuation.bracket	(	78	79
+M	30	9	7	variable	identifier	79	80
+M	31	7	5	punctuation.bracket	)	80	81
+M	32	6	4	operator	==	82	84
+M	33	12	8	function	identifier	85	91
+M	34	9	7	variable	identifier	85	91
+M	35	7	5	punctuation.bracket	(	91	92
+M	36	9	7	variable	identifier	92	99
+M	37	7	5	punctuation.bracket	)	99	100
+M	38	7	5	punctuation.bracket	)	100	101
+M	39	9	7	variable	identifier	104	108
+M	40	6	4	operator	<-	109	111
+M	41	6	4	operator	!	112	113
+M	42	12	8	function	identifier	113	118
+M	43	9	7	variable	identifier	113	118
+M	44	7	5	punctuation.bracket	(	118	119
+M	45	9	7	variable	identifier	119	120
+M	46	7	5	punctuation.bracket	)	120	121
+M	47	6	4	operator	&	122	123
+M	48	6	4	operator	!	124	125
+M	49	12	8	function	identifier	125	130
+M	50	9	7	variable	identifier	125	130
+M	51	7	5	punctuation.bracket	(	130	131
+M	52	9	7	variable	identifier	131	138
+M	53	7	5	punctuation.bracket	)	138	139
+M	54	12	8	function	identifier	142	145
+M	55	9	7	variable	identifier	142	145
+M	56	7	5	punctuation.bracket	(	145	146
+M	57	9	7	variable	identifier	146	147
+M	58	7	5	punctuation.bracket	[	147	148
+M	59	9	7	variable	identifier	148	152
+M	60	7	5	punctuation.bracket	]	152	153
+M	61	6	4	operator	*	154	155
+M	62	9	7	variable	identifier	156	163
+M	63	7	5	punctuation.bracket	[	163	164
+M	64	9	7	variable	identifier	164	168
+M	65	7	5	punctuation.bracket	]	168	169
+M	66	7	5	punctuation.bracket	)	169	170
+M	67	6	4	operator	/	171	172
+M	68	12	8	function	identifier	173	176
+M	69	9	7	variable	identifier	173	176
+M	70	7	5	punctuation.bracket	(	176	177
+M	71	9	7	variable	identifier	177	184
+M	72	7	5	punctuation.bracket	[	184	185
+M	73	9	7	variable	identifier	185	189
+M	74	7	5	punctuation.bracket	]	189	190
+M	75	7	5	punctuation.bracket	)	190	191
+M	76	7	5	punctuation.bracket	}	192	193
+M	77	12	8	function	identifier	194	207
+M	78	9	7	variable	identifier	194	207
+M	79	7	5	punctuation.bracket	(	207	208
+M	80	12	8	function	identifier	208	209
+M	81	9	7	variable	identifier	208	209
+M	82	7	5	punctuation.bracket	(	209	210
+M	83	1	0	number	float	210	211
+M	84	8	6	punctuation.delimiter	comma	211	212
+M	85	1	0	number	float	213	214
+M	86	8	6	punctuation.delimiter	comma	214	215
+M	87	24	16	constant.builtin	na	216	218
+M	88	7	5	punctuation.bracket	)	218	219
+M	89	8	6	punctuation.delimiter	comma	219	220
+M	90	12	8	function	identifier	221	222
+M	91	9	7	variable	identifier	221	222
+M	92	7	5	punctuation.bracket	(	222	223
+M	93	1	0	number	float	223	224
+M	94	8	6	punctuation.delimiter	comma	224	225
+M	95	1	0	number	float	226	227
+M	96	8	6	punctuation.delimiter	comma	227	228
+M	97	1	0	number	float	229	230
+M	98	7	5	punctuation.bracket	)	230	231
+M	99	7	5	punctuation.bracket	)	231	232
+C	0	9	7	variable	identifier	0	13
+C	1	10	8	function	identifier	0	13
+C	2	6	4	operator	<-	14	16
+C	3	18	12	keyword.function	function	17	25
+C	4	7	5	punctuation.bracket	(	25	26
+C	5	9	7	variable	identifier	26	27
+C	6	14	10	variable.parameter	identifier	26	27
+C	7	8	6	punctuation.delimiter	comma	27	28
+C	8	9	7	variable	identifier	29	36
+C	9	14	10	variable.parameter	identifier	29	36
+C	10	6	4	operator	=	37	38
+C	11	9	7	variable	identifier	39	42
+C	12	12	8	function	identifier	39	42
+C	13	7	5	punctuation.bracket	(	42	43
+C	14	1	0	number	float	43	44
+C	15	8	6	punctuation.delimiter	comma	44	45
+C	16	9	7	variable	identifier	46	52
+C	17	12	8	function	identifier	46	52
+C	18	7	5	punctuation.bracket	(	52	53
+C	19	9	7	variable	identifier	53	54
+C	20	7	5	punctuation.bracket	)	54	55
+C	21	7	5	punctuation.bracket	)	55	56
+C	22	7	5	punctuation.bracket	)	56	57
+C	23	7	5	punctuation.bracket	{	58	59
+C	24	9	7	variable	identifier	62	71
+C	25	12	8	function	identifier	62	71
+C	26	7	5	punctuation.bracket	(	71	72
+C	27	9	7	variable	identifier	72	78
+C	28	12	8	function	identifier	72	78
+C	29	7	5	punctuation.bracket	(	78	79
+C	30	9	7	variable	identifier	79	80
+C	31	7	5	punctuation.bracket	)	80	81
+C	32	6	4	operator	==	82	84
+C	33	9	7	variable	identifier	85	91
+C	34	12	8	function	identifier	85	91
+C	35	7	5	punctuation.bracket	(	91	92
+C	36	9	7	variable	identifier	92	99
+C	37	7	5	punctuation.bracket	)	99	100
+C	38	7	5	punctuation.bracket	)	100	101
+C	39	9	7	variable	identifier	104	108
+C	40	6	4	operator	<-	109	111
+C	41	6	4	operator	!	112	113
+C	42	9	7	variable	identifier	113	118
+C	43	12	8	function	identifier	113	118
+C	44	7	5	punctuation.bracket	(	118	119
+C	45	9	7	variable	identifier	119	120
+C	46	7	5	punctuation.bracket	)	120	121
+C	47	6	4	operator	&	122	123
+C	48	6	4	operator	!	124	125
+C	49	9	7	variable	identifier	125	130
+C	50	12	8	function	identifier	125	130
+C	51	7	5	punctuation.bracket	(	130	131
+C	52	9	7	variable	identifier	131	138
+C	53	7	5	punctuation.bracket	)	138	139
+C	54	9	7	variable	identifier	142	145
+C	55	12	8	function	identifier	142	145
+C	56	7	5	punctuation.bracket	(	145	146
+C	57	9	7	variable	identifier	146	147
+C	58	7	5	punctuation.bracket	[	147	148
+C	59	9	7	variable	identifier	148	152
+C	60	7	5	punctuation.bracket	]	152	153
+C	61	6	4	operator	*	154	155
+C	62	9	7	variable	identifier	156	163
+C	63	7	5	punctuation.bracket	[	163	164
+C	64	9	7	variable	identifier	164	168
+C	65	7	5	punctuation.bracket	]	168	169
+C	66	7	5	punctuation.bracket	)	169	170
+C	67	6	4	operator	/	171	172
+C	68	9	7	variable	identifier	173	176
+C	69	12	8	function	identifier	173	176
+C	70	7	5	punctuation.bracket	(	176	177
+C	71	9	7	variable	identifier	177	184
+C	72	7	5	punctuation.bracket	[	184	185
+C	73	9	7	variable	identifier	185	189
+C	74	7	5	punctuation.bracket	]	189	190
+C	75	7	5	punctuation.bracket	)	190	191
+C	76	7	5	punctuation.bracket	}	192	193
+C	77	9	7	variable	identifier	194	207
+C	78	12	8	function	identifier	194	207
+C	79	7	5	punctuation.bracket	(	207	208
+C	80	9	7	variable	identifier	208	209
+C	81	12	8	function	identifier	208	209
+C	82	7	5	punctuation.bracket	(	209	210
+C	83	1	0	number	float	210	211
+C	84	8	6	punctuation.delimiter	comma	211	212
+C	85	1	0	number	float	213	214
+C	86	8	6	punctuation.delimiter	comma	214	215
+C	87	24	16	constant.builtin	na	216	218
+C	88	7	5	punctuation.bracket	)	218	219
+C	89	8	6	punctuation.delimiter	comma	219	220
+C	90	9	7	variable	identifier	221	222
+C	91	12	8	function	identifier	221	222
+C	92	7	5	punctuation.bracket	(	222	223
+C	93	1	0	number	float	223	224
+C	94	8	6	punctuation.delimiter	comma	224	225
+C	95	1	0	number	float	226	227
+C	96	8	6	punctuation.delimiter	comma	227	228
+C	97	1	0	number	float	229	230
+C	98	7	5	punctuation.bracket	)	230	231
+C	99	7	5	punctuation.bracket	)	231	232
+L	false	false

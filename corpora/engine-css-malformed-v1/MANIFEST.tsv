@@ -1,0 +1,7 @@
+stem	origin	sha256
+missing_brace	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	8b74bd3d6f6549368449b727ab518fb6b03818d81dfb4305e26e4074cdc799e3
+missing_paren	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	1912d4fecb5a84f1e0a3aa5c024df3a487e22d1c7224d390060fdfa950b88582
+stray_token	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	cf51d716d03c85316a1fd0feaa86f572f4f523be049283fd66d17a4f57c4a2e3
+unterminated_string	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	1898a734238d5fd169c906992a69aad03b6e2ea9f422ea8435257c2529a92e0f
+half_declaration	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	b5c0b1cb8a6b03f71371ec9b045f170e8cf18cbeb35a5593277931b4ac37b886
+half_selector	handwritten W2-H; tree-sitter-css v0.20.0 / 98c7b3dceb24f1ee17f1322f3947e55638251c37; ta-oracle-old; malformed	1822d5396fd60ebe073edf902d65977431efd49458281f9e2979bf6923045055

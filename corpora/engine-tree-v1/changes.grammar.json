@@ -1,0 +1,17 @@
+{
+  "name":"w3g_changes",
+  "extras":[],
+  "rules":{
+    "source":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"_hidden_only"},{"type":"SYMBOL","name":"_grouping"},{"type":"SYMBOL","name":"_aliased"}]},
+    "_hidden_only":{"type":"SEQ","members":[{"type":"STRING","value":"h"},{"type":"CHOICE","members":[{"type":"SYMBOL","name":"_x"},{"type":"SYMBOL","name":"_y"}]}]},
+    "_grouping":{"type":"SEQ","members":[{"type":"STRING","value":"g"},{"type":"CHOICE","members":[{"type":"SYMBOL","name":"_two"},{"type":"SYMBOL","name":"_three"}]}]},
+    "_aliased":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"CHOICE","members":[{"type":"ALIAS","content":{"type":"SYMBOL","name":"_left"},"named":true,"value":"box"},{"type":"ALIAS","content":{"type":"SYMBOL","name":"_right"},"named":true,"value":"box"}]}]},
+    "_two":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"word"}]},
+    "_three":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"word"}]},
+    "_left":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"_x"}]},
+    "_right":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"_y"}]},
+    "word":{"type":"STRING","value":"n"},
+    "_x":{"type":"PATTERN","value":"x"},
+    "_y":{"type":"PATTERN","value":"y"}
+  }
+}

@@ -1,0 +1,19 @@
+TSDUMP/2
+0	chunk	0	31	0	0	1	0	-	n	-	-	-	-	1
+0.0	for_statement	0	30	0	0	0	30	-	n	-	-	-	-	5
+0.0.0	for	0	3	0	0	0	3	-	a	-	-	-	-	0
+0.0.1	for_generic_clause	4	14	0	4	0	14	clause	n	-	-	-	-	3
+0.0.1.0	variable_list	4	8	0	4	0	8	-	n	-	-	-	-	3
+0.0.1.0.0	identifier	4	5	0	4	0	5	name	n	-	-	-	-	0
+0.0.1.0.1	,	5	6	0	5	0	6	-	a	-	-	-	-	0
+0.0.1.0.2	identifier	7	8	0	7	0	8	name	n	-	-	-	-	0
+0.0.1.1	in	9	11	0	9	0	11	-	a	-	-	-	-	0
+0.0.1.2	expression_list	12	14	0	12	0	14	-	n	-	-	-	-	1
+0.0.1.2.0	identifier	12	14	0	12	0	14	-	n	-	-	-	-	0
+0.0.2	do	15	17	0	15	0	17	-	a	-	-	-	-	0
+0.0.3	block	18	26	0	18	0	26	body	n	-	-	-	-	1
+0.0.3.0	return_statement	18	26	0	18	0	26	-	n	-	-	-	-	2
+0.0.3.0.0	return	18	24	0	18	0	24	-	a	-	-	-	-	0
+0.0.3.0.1	expression_list	25	26	0	25	0	26	-	n	-	-	-	-	1
+0.0.3.0.1.0	identifier	25	26	0	25	0	26	-	n	-	-	-	-	0
+0.0.4	end	27	30	0	27	0	30	-	a	-	-	-	-	0

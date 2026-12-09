@@ -1,0 +1,10 @@
+TA-QUERY/1
+N	0	n
+N	1	s
+P	0	0	48
+Q	0	[ZeroOrOne, ZeroOrOne]
+M	0	0	0	n	number	2	3
+M	1	0	1	s	string	5	8
+C	0	0	0	n	number	2	3
+C	1	0	1	s	string	5	8
+L	false	false

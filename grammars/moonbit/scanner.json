@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "tokens": [
+    {"external": "_scanner_reset", "primitive": "pattern", "pattern": "\\r?\\n", "skip": "horizontal",
+     "guard": {"if_valid": ["#|", "$|"], "followed_by": ["#|","$|"," #|"," $|","  #|","  $|","   #|","   $|","    #|","    $|","     #|","     $|","      #|","      $|","       #|","       $|","        #|","        $|","         #|","         $|","          #|","          $|","           #|","           $|","            #|","            $|","             #|","             $|","              #|","              $|","               #|","               $|","                #|","                $|","                 #|","                 $|","                  #|","                  $|","                   #|","                   $|","                    #|","                    $|","                     #|","                     $|","                      #|","                      $|","                       #|","                       $|","                        #|","                        $|","                         #|","                         $|","                          #|","                          $|","                           #|","                           $|","                            #|","                            $|","                             #|","                             $|","                              #|","                              $|","                               #|","                               $|","                                #|","                                $|","                                 #|","                                 $|","                                  #|","                                  $|","                                   #|","                                   $|","                                    #|","                                    $|","                                     #|","                                     $|","                                      #|","                                      $|","                                       #|","                                       $|","                                        #|","                                        $|","\t#|","\t$|","\t\t#|","\t\t$|","\t\t\t#|","\t\t\t$|","\t\t\t\t#|","\t\t\t\t$|","\t\t\t\t\t#|","\t\t\t\t\t$|","\t\t\t\t\t\t#|","\t\t\t\t\t\t$|"]}},
+    {"external": ";", "primitive": "literal", "text": ";", "skip": "space", "hold": true},
+    {"external": "#|", "primitive": "literal", "text": "#|", "skip": "horizontal"},
+    {"external": "$|", "primitive": "literal", "text": "$|", "skip": "horizontal"},
+    {"external": "_automatic_semicolon", "primitive": "terminator", "lead": "[ \\t\\r]*\\n",
+     "continuation": "!),.:;=?]|",
+     "continuation_prefixes": ["%=", "*=", "+=", "-=", "/=", "<+", "<?", "<|", "//",
+       "as0","as1","as2","as3","as4","as5","as6","as7","as8","as9","catch0","catch1","catch2","catch3","catch4","catch5","catch6","catch7","catch8","catch9","derive0","derive1","derive2","derive3","derive4","derive5","derive6","derive7","derive8","derive9","else0","else1","else2","else3","else4","else5","else6","else7","else8","else9","in0","in1","in2","in3","in4","in5","in6","in7","in8","in9","is0","is1","is2","is3","is4","is5","is6","is7","is8","is9","nobreak0","nobreak1","nobreak2","nobreak3","nobreak4","nobreak5","nobreak6","nobreak7","nobreak8","nobreak9","with0","with1","with2","with3","with4","with5","with6","with7","with8","with9"],
+     "continuation_words": ["as", "catch", "derive", "else", "in", "is", "nobreak", "with"],
+     "newline_exceptions": ["...", "||"], "hold_comments": [["//", "\n"]], "hold": true,
+     "guard": {"lookahead": {
+       "stops": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",
+       "accept": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",
+       "eof": true}}},
+    {"external": "_automatic_semicolon", "primitive": "terminator",
+     "continuation": "!),.:;=?]|",
+     "continuation_prefixes": ["%=", "*=", "+=", "-=", "/=", "<+", "<?", "<|", "//",
+       "as0","as1","as2","as3","as4","as5","as6","as7","as8","as9","catch0","catch1","catch2","catch3","catch4","catch5","catch6","catch7","catch8","catch9","derive0","derive1","derive2","derive3","derive4","derive5","derive6","derive7","derive8","derive9","else0","else1","else2","else3","else4","else5","else6","else7","else8","else9","in0","in1","in2","in3","in4","in5","in6","in7","in8","in9","is0","is1","is2","is3","is4","is5","is6","is7","is8","is9","nobreak0","nobreak1","nobreak2","nobreak3","nobreak4","nobreak5","nobreak6","nobreak7","nobreak8","nobreak9","with0","with1","with2","with3","with4","with5","with6","with7","with8","with9"],
+     "continuation_words": ["as", "catch", "derive", "else", "in", "is", "nobreak", "with"],
+     "newline_exceptions": ["...", "||"], "hold_comments": [["//", "\n"]], "hold": true,
+     "guard": {"lookahead": {
+       "stops": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",
+       "accept": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"}}},
+    {"external": "for", "primitive": "literal", "text": "for", "word": true, "skip": "space", "hold": true},
+    {"external": "_double_literal", "primitive": "pattern", "skip": "space",
+     "pattern": "0[xX][0-9a-fA-F_]*\\.(?:[0-9a-fA-F_]+(?:[pP][+-]?[0-9_]*)?|[pP][+-]?[0-9_]*)"},
+    {"external": "_double_literal", "primitive": "pattern", "skip": "space",
+     "pattern": "0[xX][0-9a-fA-F_]*\\.", "guard": {"not_followed_by": ["."]}},
+    {"external": "_double_literal", "primitive": "pattern", "skip": "space",
+     "pattern": "[0-9][0-9_]*\\.(?:[0-9_]+(?:[eE][+-]?[0-9_]*)?|[eE][+-]?[0-9_]*)"},
+    {"external": "_double_literal", "primitive": "pattern", "skip": "space",
+     "pattern": "[0-9][0-9_]*\\.", "guard": {"not_followed_by": ["."]}},
+
+    {"external": "error_sentinel", "primitive": "never", "sentinel": true}
+  ]
+}

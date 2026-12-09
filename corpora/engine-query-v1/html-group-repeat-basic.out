@@ -1,0 +1,25 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	root
+P	0	0	45
+Q	0	[OneOrMore, OneOrMore, One]
+M	0	0	2	root	document	0	21
+M	0	0	0	a	element	0	7
+M	0	0	1	b	element	7	14
+M	1	0	2	root	document	0	21
+M	1	0	0	a	element	0	7
+M	1	0	1	b	element	14	21
+M	2	0	2	root	document	0	21
+M	2	0	0	a	element	7	14
+M	2	0	1	b	element	14	21
+C	0	0	2	root	document	0	21
+C	1	0	0	a	element	0	7
+C	2	0	2	root	document	0	21
+C	3	0	0	a	element	0	7
+C	4	0	2	root	document	0	21
+C	5	0	1	b	element	7	14
+C	6	0	0	a	element	7	14
+C	7	0	1	b	element	14	21
+C	8	0	1	b	element	14	21
+L	false	false

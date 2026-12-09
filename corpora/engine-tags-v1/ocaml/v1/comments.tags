@@ -1,0 +1,14 @@
+TAGS/2
+T	def	function	9	376	379	376	391	372	414	16	4	16	7	4	7	[add a b] returns the sum of [a] and [b].
+T	ref	call	5	388	389	386	391	372	414	16	16	16	17	16	17	-
+T	def	function	9	420	423	420	448	416	448	18	4	18	7	4	7	trailing comment
+T	ref	call	5	445	446	443	448	416	448	18	29	18	30	29	30	-
+T	def	function	9	498	501	498	532	494	507	24	4	24	7	4	7	* Block style\n * comment with stars
+T	ref	call	5	529	530	527	532	527	532	26	4	26	5	4	5	-
+T	ref	module	0	698	704	698	704	689	776	34	9	34	15	9	15	-
+T	ref	call	5	705	711	698	776	689	776	34	16	34	22	16	22	-
+T	ref	call	5	729	732	729	736	689	776	34	40	34	43	40	43	-
+T	ref	call	5	739	742	739	746	689	776	34	50	34	53	50	53	-
+T	ref	call	5	749	752	749	756	689	776	34	60	34	63	60	63	-
+T	ref	call	5	759	763	759	775	689	776	34	70	34	74	70	74	-
+H	false

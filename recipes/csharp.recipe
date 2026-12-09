@@ -1,0 +1,11 @@
+name csharp
+abi 15
+version 0.23.5
+source crate tree-sitter-c-sharp 0.23.5 c1aac67f1ad71de1d6d39708d34811081c26dfa495658de6c14c34200849357c
+source npm tree-sitter-c-sharp 0.23.5 dde5d56fe441a7d64616462c8d741ab4af7874484de6aa74548ac5770c50c414
+source git tree-sitter/tree-sitter-c-sharp v0.23.5
+file grammar src/grammar.json 143aeac9b44ab76868c59b601d0d67a475dddd77ab782fa7db79ce30372ecd14
+file scanner @scanner.json 25ded1d87759b48c8f94a06e059f2ed94b0b6de3ce4a408bb8bb11e39a16de0d
+file license LICENSE 778fb7d63b8c1844da315648c02f325c4713a6f4a5d19644fd413421422776d3
+file query highlights queries/highlights.scm ab8a9930aeeee70fa2dbfde82e4763170b7e826bc642338ad0683772c20c060f
+file query tags queries/tags.scm 4ed08da0162ecd48206ac34bebe7ea9757a8c7b617f6ad8f70c168d685d514fe

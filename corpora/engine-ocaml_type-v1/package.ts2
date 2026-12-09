@@ -1,0 +1,20 @@
+TSDUMP/2
+0	type	0	38	0	0	1	0	-	n	-	-	-	-	1
+0.0	package_type	0	37	0	0	0	37	-	n	-	-	-	-	4
+0.0.0	(	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.1	module	1	7	0	1	0	7	-	a	-	-	-	-	0
+0.0.2	module_type_constraint	8	36	0	8	0	36	module_type	n	-	-	-	-	3
+0.0.2.0	module_type_path	8	13	0	8	0	13	module_type	n	-	-	-	-	3
+0.0.2.0.0	extended_module_path	8	11	0	8	0	11	-	n	-	-	-	-	1
+0.0.2.0.0.0	module_name	8	11	0	8	0	11	-	n	-	-	-	-	0
+0.0.2.0.1	.	11	12	0	11	0	12	-	a	-	-	-	-	0
+0.0.2.0.2	module_type_name	12	13	0	12	0	13	-	n	-	-	-	-	0
+0.0.2.1	with	14	18	0	14	0	18	-	a	-	-	-	-	0
+0.0.2.2	constrain_type	19	36	0	19	0	36	-	n	-	-	-	-	4
+0.0.2.2.0	type	19	23	0	19	0	23	-	a	-	-	-	-	0
+0.0.2.2.1	type_constructor_path	24	27	0	24	0	27	-	n	-	-	-	-	1
+0.0.2.2.1.0	type_constructor	24	27	0	24	0	27	-	n	-	-	-	-	0
+0.0.2.2.2	=	28	29	0	28	0	29	-	a	-	-	-	-	0
+0.0.2.2.3	type_constructor_path	30	36	0	30	0	36	equation	n	-	-	-	-	1
+0.0.2.2.3.0	type_constructor	30	36	0	30	0	36	-	n	-	-	-	-	0
+0.0.3	)	36	37	0	36	0	37	-	a	-	-	-	-	0

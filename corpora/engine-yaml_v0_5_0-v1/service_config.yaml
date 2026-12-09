@@ -1,0 +1,7 @@
+service:
+  name: editor
+  port: 8080
+  enabled: true
+  hosts:
+    - localhost
+    - backup.internal

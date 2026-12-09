@@ -1,0 +1,555 @@
+{
+ "version": 1,
+ "selection": "first",
+ "neutral_checkpoint": true,
+ "delimiters": [
+  {
+   "prefixes": [
+    "/"
+   ],
+   "tails": [
+    "/"
+   ],
+   "pairs": [
+    "**"
+   ],
+   "nested": true
+  }
+ ],
+ "tokens": [
+  {
+   "external": "multiline_comment",
+   "primitive": "delimiter",
+   "recovery": true,
+   "phase": "whole",
+   "skip": "space"
+  },
+  {
+   "external": "_explicit_semi",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": ";"
+  },
+  {
+   "external": "raw_str_part",
+   "primitive": "until",
+   "recovery": true,
+   "skip": "space",
+   "prefixes": [
+    "##\""
+   ],
+   "stops": [
+    "\\##(",
+    "\"##"
+   ],
+   "guard": {
+    "followed_by": [
+     "\\##("
+    ]
+   }
+  },
+  {
+   "external": "raw_str_end_part",
+   "primitive": "pattern",
+   "recovery": true,
+   "skip": "space",
+   "pattern": "##\"(?:[^\"]|\"(?:\"|#\")*(?:[^\"#]|#[^\"#]))*\"(?:\"|#\")*##"
+  },
+  {
+   "external": "raw_str_part",
+   "primitive": "until",
+   "recovery": true,
+   "skip": "space",
+   "prefixes": [
+    "#\""
+   ],
+   "stops": [
+    "\\#(",
+    "\"#"
+   ],
+   "guard": {
+    "followed_by": [
+     "\\#("
+    ]
+   }
+  },
+  {
+   "external": "raw_str_end_part",
+   "primitive": "pattern",
+   "recovery": true,
+   "skip": "space",
+   "pattern": "#\"(?:[^\"]|\"+[^\"#])*\"+#"
+  },
+  {
+   "external": "raw_str_part",
+   "primitive": "until",
+   "recovery": true,
+   "skip": "space",
+   "prefixes": [
+    ""
+   ],
+   "stops": [
+    "\\#(",
+    "\"#"
+   ],
+   "empty": true,
+   "guard": {
+    "followed_by": [
+     "\\#("
+    ],
+    "not_valid": [
+     "_dot_custom",
+     "_custom_operator"
+    ]
+   }
+  },
+  {
+   "external": "raw_str_end_part",
+   "primitive": "pattern",
+   "recovery": true,
+   "skip": "space",
+   "pattern": "(?:[^\"]|\"+[^\"#])*\"+#+",
+   "guard": {
+    "not_valid": [
+     "_dot_custom",
+     "_custom_operator"
+    ]
+   }
+  },
+  {
+   "external": "raw_str_continuing_indicator",
+   "primitive": "never"
+  },
+  {
+   "external": "_directive_elseif",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "#elseif"
+  },
+  {
+   "external": "_directive_endif",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "#endif"
+  },
+  {
+   "external": "_directive_else",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "#else"
+  },
+  {
+   "external": "_directive_if",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "#if"
+  },
+  {
+   "external": "_hash_symbol_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "#",
+   "guard": { "not_followed_by": ["#", "\""] }
+  },
+  {
+   "external": "default_keyword",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "default",
+   "word": true
+  },
+  {
+   "external": "where_keyword",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "where",
+   "word": true
+  },
+  {
+   "external": "else",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "else",
+   "word": true
+  },
+  {
+   "external": "catch_keyword",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "catch",
+   "word": true
+  },
+  {
+   "external": "_throws_keyword",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "throws",
+   "word": true
+  },
+  {
+   "external": "_rethrows_keyword",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "rethrows",
+   "word": true
+  },
+  {
+   "external": "_async_keyword_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "async",
+   "word": true
+  },
+  {
+   "external": "_as_quest_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "as?"
+  },
+  {
+   "external": "_as_bang_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "as!"
+  },
+  {
+   "external": "_as_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "as",
+   "word": true
+  },
+  {
+   "external": "_arrow_operator_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "->",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_conjunction_operator_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "&&",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_disjunction_operator_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "||",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_nil_coalescing_operator_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "??",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_double_optional_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "??",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_eq_eq_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "==",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_eq_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "=",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_plus_then_ws",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "+",
+   "guard": {
+    "followed_by": [
+     " ",
+     "\t",
+     "\n",
+     "\r"
+    ]
+   }
+  },
+  {
+   "external": "_minus_then_ws",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "-",
+   "guard": {
+    "followed_by": [
+     " ",
+     "\t",
+     "\n",
+     "\r"
+    ]
+   }
+  },
+  {
+   "external": "_dot_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": ".",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?",
+     "."
+    ]
+   }
+  },
+  {
+   "external": "_custom_operator",
+   "primitive": "pattern",
+   "recovery": true,
+   "skip": "space",
+   "pattern": "(?:/[\\-+!%<>&|\\^~?]|=[\\/\\-+!*%<>&|\\^~?]|-[\\/+!*%<&|\\^~?]|\\+[\\/\\-!*%<>&|\\^~?]|![\\/=\\-+!*%<>&|\\^~?]|\\*[\\/\\-+!*%<>&|\\^~?]|%[\\/\\-+!*%<>&|\\^~?]|<[\\/=\\-+!*%>&|\\^~?]|>[\\/=\\-+!*%<&|\\^~?]|&[\\/=\\-+!*%<>&|\\^~?]|\\|[\\/=\\-+!*%<>&|\\^~?]|\\^[\\/=\\-+!*%<>&|\\^~?]|~[\\/=\\-+!*%<>&|\\^~?]|\\?[\\/=\\-+!*%<>&|\\^~?])|(?:[\\-+!*%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?]+|=[\\/\\-+!*%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?]+|==[\\/\\-+!*%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?]*|===[\\/=\\-+!*%<>&|\\^~?]+|/[=\\-+!%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?]+)|(?:\\.[\\/=\\-+!*%<>&|\\^~?][\\/=\\-+!*%<>&|\\^~?.]*|\\.\\.[\\/=\\-+!*%>&|\\^~?][\\/=\\-+!*%<>&|\\^~?.]*|\\.\\.\\.[\\/=\\-+!*%<>&|\\^~?.]+|\\.\\.<[\\/=\\-+!*%<>&|\\^~?.]+)|(?:(?:[\\/=\\-+!*%<>&|\\^~?]*[\u00a1-\u00a7\u00a9\u00ab\u00ac\u00ae\u00b0\u00b1\u00b6\u00bb\u00bf\u00d7\u00f7\u2016\u2017\u2020-\u2027\u2030-\u203e\u2041-\u2053\u2055-\u205e\u2190-\u23ff\u2500-\u2775\u2794-\u2bff\u2e00-\u2e7f\u3001-\u3003\u3008-\u3020\u3030]|[\\/=\\-+!*%<>&|\\^~?]+[\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f\udb40\udd00-\udb40\uddef])[\\/=\\-+!*%<>&|\\^~?\u00a1-\u00a7\u00a9\u00ab\u00ac\u00ae\u00b0\u00b1\u00b6\u00bb\u00bf\u00d7\u00f7\u2016\u2017\u2020-\u2027\u2030-\u203e\u2041-\u2053\u2055-\u205e\u2190-\u23ff\u2500-\u2775\u2794-\u2bff\u2e00-\u2e7f\u3001-\u3003\u3008-\u3020\u3030\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f\udb40\udd00-\udb40\uddef]*)",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ]
+   }
+  },
+  {
+   "external": "_implicit_semi",
+   "primitive": "pattern",
+   "recovery": true,
+   "pattern": "[ \\t\\r\\f]*\\n[ \\t\\r\\n\\f]*",
+   "guard": {
+    "not_followed_by": [
+     "&&",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "/",
+     "? ",
+     "?\t",
+     "?\r",
+     "?\n",
+     "{",
+     "!="
+    ],
+    "except_followed_by": [
+     "||",
+     "??",
+     "?."
+    ]
+   }
+  },
+  {
+   "external": "_bang_custom",
+   "primitive": "literal",
+   "recovery": true,
+   "skip": "space",
+   "text": "!",
+   "guard": {
+    "not_followed_by": [
+     "/",
+     "=",
+     "-",
+     "+",
+     "!",
+     "*",
+     "%",
+     "<",
+     ">",
+     "&",
+     "|",
+     "^",
+     "~",
+     "?"
+    ],
+    "not_valid": [
+     "_fake_try_bang"
+    ]
+   }
+  },
+  {
+   "external": "_fake_try_bang",
+   "primitive": "never"
+  }
+ ]
+}

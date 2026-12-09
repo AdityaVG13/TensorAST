@@ -1,0 +1,254 @@
+use super::machine::{Head, Machine, Operator, RecoveryOutcome, Step};
+use super::tests::compile_fixture;
+use crate::language::Language;
+use crate::parse::deferred::ProbeCursor;
+use crate::parse::input::Input;
+
+const QUOTE_SCANNER: &str = r#"{
+    "version":1,
+    "quotes":{"prefixes":[""],"quotes":"\"","escape":"\\","braces":"{}"},
+    "tokens":[
+        {"external":"open","primitive":"quoted","phase":"open"},
+        {"external":"close","primitive":"quoted","phase":"close"}
+    ]
+}"#;
+
+fn quoted_fixture(grammar_json: &str) -> Language {
+    compile_fixture(grammar_json, Some(QUOTE_SCANNER))
+}
+
+fn find_missing_close(machine: &Machine<'_>, head: Head, language: &Language) -> u16 {
+    machine
+        .missing_candidates(head)
+        .expect("missing candidates")
+        .iter()
+        .copied()
+        .find(|&symbol| language.symbol_name(symbol) == "close")
+        .expect("required closer")
+}
+
+#[test]
+fn missing_shift_records_zero_width_repair_without_consuming_the_cursor() {
+    let language = super::tests::fixture();
+    let mut input = Input::with_ranges_and_control(&language, b"", &[], None).expect("input");
+    let cursor = ProbeCursor {
+        pos: 0,
+        snapshot: 0,
+    };
+    let (mut machine, head) = Machine::start(&language, None, cursor).expect("machine");
+    let state = language.table.start();
+    let work = crate::control::Work::new(None, crate::control::Phase::Recover);
+    let symbol = language
+        .recovery_index(work, 0)
+        .expect("index")
+        .missing_candidates(&language, state, work, 0)
+        .expect("missing candidates")[0];
+    let RecoveryOutcome::Continue(head) = machine
+        .apply(&mut input, head, Operator::InsertMissing(symbol))
+        .expect("unlimited work")
+    else {
+        panic!("the nominated missing shift must continue");
+    };
+    assert_eq!(head.cursor, cursor);
+    assert!(matches!(
+        machine.arena.journal(head.journal.expect("repair journal")).step,
+        Step::Missing { symbol: inserted, at: 0, .. } if inserted == symbol
+    ));
+}
+
+#[test]
+fn missing_external_closer_updates_scanner_without_consuming_stale_quote_content() {
+    let language = quoted_fixture(
+        r#"{
+            "name":"quote_checkpoint",
+            "externals":[{"type":"SYMBOL","name":"open"},{"type":"SYMBOL","name":"close"}],
+            "extras":[{"type":"PATTERN","value":"\\s"}],
+            "rules":{"document":{"type":"SEQ","members":[
+                {"type":"SYMBOL","name":"open"},{"type":"SYMBOL","name":"close"},
+                {"type":"STRING","value":"x"}
+            ]}}
+        }"#,
+    );
+    let mut input = Input::with_ranges_and_control(&language, b"\" x", &[], None).expect("input");
+    let (mut machine, mut head) =
+        Machine::start(&language, None, input.recovery_start(0)).expect("machine");
+    for operator in [Operator::Observe, Operator::Shift, Operator::Observe] {
+        let RecoveryOutcome::Continue(next) =
+            machine.apply(&mut input, head, operator).expect("work")
+        else {
+            panic!("opening quote shifts before the missing closer");
+        };
+        head = next;
+    }
+    assert!(input.quote_in_progress(head.cursor));
+    let close = find_missing_close(&machine, head, &language);
+    let RecoveryOutcome::Continue(repaired) = machine
+        .apply(&mut input, head, Operator::InsertMissing(close))
+        .expect("work")
+    else {
+        panic!("missing closer shifts");
+    };
+    assert!(
+        !input.quote_in_progress(repaired.cursor),
+        "a missing external closer must close its scanner scope"
+    );
+    assert_eq!(repaired.cursor.pos, head.cursor.pos);
+    assert!(
+        repaired.look.is_none(),
+        "old scanner lookahead is invalid after the close"
+    );
+    assert!(matches!(
+        machine
+            .arena
+            .journal(repaired.journal.expect("closer journal"))
+            .step,
+        Step::Missing { at: 1, .. }
+    ));
+}
+
+#[test]
+fn trailing_separator_after_unclosed_external_quote_observes_physical_eof() {
+    let language = quoted_fixture(
+        r#"{
+            "name":"quote_eof_chain",
+            "externals":[{"type":"SYMBOL","name":"open"},{"type":"SYMBOL","name":"close"}],
+            "extras":[{"type":"PATTERN","value":"\\s"}],
+            "rules":{
+                "document":{"type":"REPEAT1","content":{"type":"SYMBOL","name":"str"}},
+                "str":{"type":"SEQ","members":[
+                    {"type":"SYMBOL","name":"open"},
+                    {"type":"SYMBOL","name":"close"}
+                ]}
+            }
+        }"#,
+    );
+    // Open quote at 0, newline at 1, second unclosed open quote at 2, trailing newline at 3 before EOF at 4.
+    let mut input = Input::with_ranges_and_control(&language, b"\"\n\"\n", &[], None).expect("input");
+    let (mut machine, mut head) =
+        Machine::start(&language, None, input.recovery_start(0)).expect("machine");
+    for op in [Operator::Observe, Operator::Shift] {
+        let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).expect("work")
+        else {
+            panic!("first open quote must shift");
+        };
+        head = next;
+    }
+    let close = find_missing_close(&machine, head, &language);
+    let RecoveryOutcome::Continue(mut head) = machine
+        .apply(&mut input, head, Operator::InsertMissing(close))
+        .expect("work")
+    else {
+        panic!("missing closer must continue");
+    };
+    let mut caller_before_second = None;
+    for _ in 0..16 {
+        let state = machine.arena.stack(head.stack).value.state;
+        let op = if let Some(look) = head.look {
+            match machine.actions(state, Some(look)) {
+                [action @ crate::table::Action::Reduce { .. }] => Operator::Reduce(*action),
+                [crate::table::Action::Shift { .. }] => {
+                    caller_before_second = Some(head.stack);
+                    Operator::Shift
+                }
+                _ => break,
+            }
+        } else {
+            Operator::Observe
+        };
+        let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).expect("work")
+        else {
+            panic!("expected continue while advancing to second quote");
+        };
+        head = next;
+        if head.cursor.pos == 3 {
+            break;
+        }
+    }
+    assert_eq!(head.cursor.pos, 3, "must have shifted second open quote");
+    // Trailing separator before EOF must yield PhysicalEof (END 4..4), not UnrecognizedRun.
+    let RecoveryOutcome::Continue(head) = machine
+        .apply(&mut input, head, Operator::Observe)
+        .expect("work")
+    else {
+        panic!("observe at trailing separator before EOF must continue");
+    };
+    let look = head.look.expect("EOF observation");
+    assert_eq!(look.provenance, super::machine::ObsOrigin::PhysicalEof);
+    assert_eq!(look.token.symbol, crate::language::END);
+    assert_eq!((look.token.start, look.token.end), (4, 4));
+    let caller = caller_before_second.expect("caller before second quote");
+    let RecoveryOutcome::Continue(mut head) = machine
+        .apply(&mut input, head, Operator::ReturnToCaller(caller))
+        .expect("work")
+    else {
+        panic!("return to caller on PhysicalEof must be admissible");
+    };
+    let mut accepted = false;
+    for _ in 0..8 {
+        let state = machine.arena.stack(head.stack).value.state;
+        let op = match machine.actions(state, head.look) {
+            [action @ crate::table::Action::Reduce { .. }] => Operator::Reduce(*action),
+            [crate::table::Action::Accept] => Operator::Finish(super::machine::Finish::Accept),
+            other => panic!("unexpected actions after return: {other:?}"),
+        };
+        match machine.apply(&mut input, head, op).expect("work") {
+            RecoveryOutcome::Continue(next) => head = next,
+            RecoveryOutcome::CompleteDocument(_) => {
+                accepted = true;
+                break;
+            }
+            _ => panic!("unexpected outcome"),
+        }
+    }
+    assert!(accepted, "two-error quote chain must finish with CompleteDocument");
+}
+
+#[test]
+fn error_mode_observes_error_lexer_and_return_restores_normal_phase() {
+    let language = compile_fixture(
+        r#"{
+            "name":"error_mode_lex",
+            "extras":[{"type":"PATTERN","value":"\\s"}],
+            "rules":{
+                "document":{"type":"REPEAT1","content":{"type":"CHOICE","members":[
+                    {"type":"SEQ","members":[
+                        {"type":"STRING","value":"<"},
+                        {"type":"STRING","value":"a"},
+                        {"type":"STRING","value":">"}
+                    ]},
+                    {"type":"SEQ","members":[
+                        {"type":"STRING","value":"<"},
+                        {"type":"STRING","value":"a"},
+                        {"type":"STRING","value":"/>"}
+                    ]},
+                    {"type":"STRING","value":"/"}
+                ]}}
+            }
+        }"#,
+        None,
+    );
+    // Inside `< a`, `/` followed by `>` is lexed as `/>` in state mode,
+    // whereas after skipping an unrecognized `!`, error mode observes `/` or `/>`
+    // via the error lexer, and ReturnToCaller restores HeadPhase::Normal.
+    let mut input = Input::with_ranges_and_control(&language, b"< a ! />", &[], None).expect("input");
+    let (mut machine, mut head) =
+        Machine::start(&language, None, input.recovery_start(0)).expect("machine");
+    for op in [
+        Operator::Observe,
+        Operator::Shift, // <
+        Operator::Observe,
+        Operator::Shift, // a
+        Operator::Observe, // ! (unrecognized)
+        Operator::SkipUnit, // enters ErrorMode
+        Operator::Observe, // must use error-mode observation
+    ] {
+        let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).expect("work")
+        else {
+            panic!("expected continue during {op:?}");
+        };
+        head = next;
+    }
+    assert!(matches!(head.phase, super::machine::HeadPhase::ErrorMode(_)));
+    let look = head.look.expect("error-mode observation");
+    assert_eq!(look.provenance, super::machine::ObsOrigin::ErrorLexer);
+}

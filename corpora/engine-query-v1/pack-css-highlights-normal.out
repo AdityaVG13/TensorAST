@@ -1,0 +1,181 @@
+TA-QUERY/1
+N	0	comment
+N	1	tag
+N	2	operator
+N	3	string
+N	4	attribute
+N	5	property
+N	6	function
+N	7	variable
+N	8	keyword
+N	9	string.special
+N	10	number
+N	11	type
+N	12	punctuation.delimiter
+P	0	0	20
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	20	36
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	36	60
+Q	2	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	60	87
+Q	3	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	87	101
+Q	4	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	101	115
+Q	5	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	115	129
+Q	6	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	7	129	143
+Q	7	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	8	143	157
+Q	8	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	9	157	171
+Q	9	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	10	171	185
+Q	10	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	11	185	200
+Q	11	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	12	200	215
+Q	12	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	13	215	230
+Q	13	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	14	230	245
+Q	14	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	15	245	261
+Q	15	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	16	261	277
+Q	16	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	17	277	292
+Q	17	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	18	292	308
+Q	18	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	19	308	326
+Q	19	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	20	326	369
+Q	20	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	21	369	417
+Q	21	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	22	417	466
+Q	22	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	23	466	489
+Q	23	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	24	489	509
+Q	24	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	25	509	536
+Q	25	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	26	536	562
+Q	26	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	27	562	588
+Q	27	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	28	588	617
+Q	28	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	29	617	644
+Q	29	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	30	644	699
+Q	30	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	31	699	753
+Q	31	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	32	753	771
+Q	32	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	33	771	790
+Q	33	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	34	790	810
+Q	34	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	35	810	832
+Q	35	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	36	832	853
+Q	36	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	37	853	875
+Q	37	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	38	875	897
+Q	38	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	39	897	911
+Q	39	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	40	911	927
+Q	40	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	41	927	949
+Q	41	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	42	949	972
+Q	42	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	43	972	1003
+Q	43	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	44	1003	1027
+Q	44	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	45	1027	1049
+Q	45	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	46	1049	1063
+Q	46	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	47	1063	1090
+Q	47	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+P	48	1090	1117
+Q	48	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+P	49	1117	1144
+Q	49	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	0	0	comment	comment	0	22
+M	1	49	12	punctuation.delimiter	:	23	24
+M	2	22	4	attribute	class_name	24	28
+M	3	23	5	property	class_name	24	28
+M	4	26	5	property	property_name	31	36
+M	5	30	7	variable	property_name	31	36
+M	6	49	12	punctuation.delimiter	:	36	37
+M	7	44	10	number	integer_value	38	42
+M	8	46	11	type	unit	39	42
+M	9	23	5	property	class_name	47	52
+M	10	26	5	property	property_name	55	62
+M	11	49	12	punctuation.delimiter	:	62	63
+M	12	26	5	property	property_name	70	91
+M	13	49	12	punctuation.delimiter	:	91	92
+M	14	29	6	function	function_name	93	99
+M	15	44	10	number	integer_value	100	101
+M	16	48	12	punctuation.delimiter	,	101	102
+M	17	44	10	number	integer_value	103	106
+M	18	46	11	type	unit	104	106
+M	19	26	5	property	property_name	109	112
+M	20	49	12	punctuation.delimiter	:	112	113
+M	21	29	6	function	function_name	114	117
+M	22	31	7	variable	plain_value	118	123
+M	23	32	8	keyword	@media	128	134
+M	24	27	5	property	feature_name	136	145
+M	25	49	12	punctuation.delimiter	:	145	146
+M	26	44	10	number	integer_value	147	152
+M	27	46	11	type	unit	149	152
+M	28	23	5	property	class_name	157	162
+M	29	26	5	property	property_name	165	186
+M	30	49	12	punctuation.delimiter	:	186	187
+M	31	44	10	number	integer_value	188	191
+M	32	46	11	type	unit	189	191
+C	0	0	0	comment	comment	0	22
+C	1	49	12	punctuation.delimiter	:	23	24
+C	2	22	4	attribute	class_name	24	28
+C	3	23	5	property	class_name	24	28
+C	4	26	5	property	property_name	31	36
+C	5	30	7	variable	property_name	31	36
+C	6	49	12	punctuation.delimiter	:	36	37
+C	7	44	10	number	integer_value	38	42
+C	8	46	11	type	unit	39	42
+C	9	23	5	property	class_name	47	52
+C	10	26	5	property	property_name	55	62
+C	11	49	12	punctuation.delimiter	:	62	63
+C	12	26	5	property	property_name	70	91
+C	13	49	12	punctuation.delimiter	:	91	92
+C	14	29	6	function	function_name	93	99
+C	15	44	10	number	integer_value	100	101
+C	16	48	12	punctuation.delimiter	,	101	102
+C	17	44	10	number	integer_value	103	106
+C	18	46	11	type	unit	104	106
+C	19	26	5	property	property_name	109	112
+C	20	49	12	punctuation.delimiter	:	112	113
+C	21	29	6	function	function_name	114	117
+C	22	31	7	variable	plain_value	118	123
+C	23	32	8	keyword	@media	128	134
+C	24	27	5	property	feature_name	136	145
+C	25	49	12	punctuation.delimiter	:	145	146
+C	26	44	10	number	integer_value	147	152
+C	27	46	11	type	unit	149	152
+C	28	23	5	property	class_name	157	162
+C	29	26	5	property	property_name	165	186
+C	30	49	12	punctuation.delimiter	:	186	187
+C	31	44	10	number	integer_value	188	191
+C	32	46	11	type	unit	189	191
+L	false	false

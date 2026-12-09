@@ -1,0 +1,11 @@
+name typescript
+abi 14
+source crate tree-sitter-typescript 0.23.2 6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff
+source npm tree-sitter-typescript 0.23.2 0fdf63c35930a75885145d75ee63cb879da2d49db9bfe454bd8e60b08ba778a1
+source git tree-sitter/tree-sitter-typescript v0.23.2
+file grammar typescript/src/grammar.json 99dc4b95424dff47c89acb50d5d3f25b081b07eaff43994b7881dccd4186b214
+file scanner @scanner.json fe153c73e7870fab83cf44a26f05046cd84627ad3320a2744a3bd408f6d567dd
+file license LICENSE 49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559
+file query highlights queries/highlights.scm e0c35adb819127bfd4f853fac5419e7d8ba44760246201d04a4a5ce0228a10c5
+file query locals queries/locals.scm c3680f9b56276fb2ccc9f1d5f4d03dbca5d64bdf3e6d52ce5a4ad342cec162d5
+file query tags @tags.scm 7439efd808ddd480b71b1e8584dcfefe25f7be4a3319f2f773b1e27db14d3f44

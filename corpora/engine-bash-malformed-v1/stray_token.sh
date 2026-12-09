@@ -1,0 +1,3 @@
+echo ready
+)
+echo done

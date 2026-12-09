@@ -1,0 +1,32 @@
+{
+  "oracle": "CLI 0.25.10 + ta-oracle-new, scratch /private/tmp/ta-w3c-anon-c3b; ABI 14",
+  "grammar": {
+    "name": "w3c_anon",
+    "rules": {
+      "root": {"type":"REPEAT","content":{"type":"SYMBOL","name":"statement"}},
+      "statement": {"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"SYMBOL","name":"_expression"},{"type":"STRING","value":";"}]},{"type":"SYMBOL","name":"block"}]},
+      "_expression": {"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"."},{"type":"STRING","value":"b"}]},
+      "block": {"type":"SEQ","members":[{"type":"STRING","value":"{"},{"type":"SYMBOL","name":"number"},{"type":"STRING","value":"}"}]},
+      "number": {"type":"PATTERN","value":"[0-9]+"}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"}]
+  },
+  "probes": [{
+    "id": "anonymous_forest_is_not_free",
+    "input": "a.b {1}",
+    "dump": [
+      "TSDUMP/2",
+      "0\troot\t0\t7\t0\t0\t0\t7\t-\tn\t-\t-\t-\t+\t2",
+      "0.0\tstatement\t0\t3\t0\t0\t0\t3\t-\tn\t-\t-\t-\t+\t4",
+      "0.0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+      "0.0.1\t.\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+      "0.0.2\tb\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+      "0.0.3\t;\t3\t3\t0\t3\t0\t3\t-\ta\t-\t+\t-\t+\t0",
+      "0.1\tstatement\t4\t7\t0\t4\t0\t7\t-\tn\t-\t-\t-\t-\t1",
+      "0.1.0\tblock\t4\t7\t0\t4\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+      "0.1.0.0\t{\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+      "0.1.0.1\tnumber\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0",
+      "0.1.0.2\t}\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+    ]
+  }]
+}

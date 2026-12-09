@@ -1,0 +1,18 @@
+TA-QUERY/1
+N	0	c
+N	1	p
+P	0	0	14
+Q	0	[One, One]
+M	0	0	1	p	document	0	6
+M	0	0	0	c	array	0	6
+M	1	0	1	p	array	0	6
+M	1	0	0	c	number	1	2
+M	2	0	1	p	array	0	6
+M	2	0	0	c	number	4	5
+C	0	0	1	p	document	0	6
+C	1	0	0	c	array	0	6
+C	2	0	1	p	array	0	6
+C	3	0	1	p	array	0	6
+C	4	0	0	c	number	1	2
+C	5	0	0	c	number	4	5
+L	false	false

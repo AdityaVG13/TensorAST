@@ -1,0 +1,10 @@
+name yaml_v0_5_0
+abi 13
+version 0.5.0
+source npm tree-sitter-yaml 0.5.0 edd7936152588339d643a62b8d2df6e37986eb3f3c2babc88b318378b45dc920
+source crate tree-sitter-yaml 0.0.1 324767d0ad6bc588467aa4b98f6f5cd6eda64ece1eae568f8fcf5b899bcf0fe9
+source git ikatyang/tree-sitter-yaml v0.5.0
+file grammar src/grammar.json 6746b39a47439ebb0411c1e70da326a608fe34e9d11d783cf6a404cd75c5e651
+file scanner @scanner.json e840c4429247dd275150233de3ef1eaca7f95319ac86768b1494d4c4f3c54e77
+file license LICENSE b727eee929bee836e8102cecf749a795b199f291b58c885bcd81cae727ac5a46
+file query tags @tags.scm 19898b01e5cc1f92aa8c1e3444816e0132e44d636e6ba974734e02dab7cc9b43

@@ -1,0 +1,15 @@
+
+"""
+invalid
+multiline
+basic
+key
+""" = false
+
+'''
+invalid
+multiline
+literal
+key
+''' = false
+

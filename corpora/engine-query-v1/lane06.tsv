@@ -1,0 +1,52 @@
+lane06-json-standalone-set-tail	json	old	all	{"a":1}	(pair key: (string) @k)\n(#set! role "x")\n
+lane06-json-standalone-is-tail	json	old	all	{"a":1}	(pair value: (number) @v)\n(#is? role "x")\n(#is-not? local)\n
+lane06-json-standalone-only-is	json	old	all	{"a":1}	(#is? role "x")\n
+lane06-json-standalone-only-general	json	old	all	{"a":1}	(#foo @nope)\n
+lane06-json-duplicate-capture-name	json	old	all	[1,2]	(array (number) @n (number) @n)\n
+lane06-json-later-pattern-capture-in-predicate	json	old	all	[1,2]	((number) @a (#eq? @b "x"))\n((number) @b)\n
+lane06-json-group-repeat-quantifiers	json	old	all	[[1],["a"]]	(array [(number) @a (string) @b]+ @inner)\n
+lane06-json-field-wildcard	json	old	all	{"a":1}	(pair key: (_) @k)\n
+lane06-json-anonymous-repeat	json	old	all	[1,2]	(array ","* @c)\n
+lane06-json-empty-query	json	old	all	[1]	\n
+lane06-json-comment-only	json	old	all	[1]	; nothing\n
+lane06-json-trailing-comment-offsets	json	old	all	[1]	(array) ; one\n  (number) @n ; two\n
+lane06-json-reversed-bytes	json	old	bytes,10,2	[1,2,3]	(number) @n\n
+lane06-json-empty-bytes	json	old	bytes,0,0	[1,2,3]	(number) @n\n
+lane06-json-empty-points	json	old	points,0,0,0,0	[1,2,3]	(number) @n\n
+lane06-json-bytes-past-end	json	old	bytes,4,999	[1,2,3]	(number) @n\n
+lane06-json-points-mid-token	json	old	points,0,2,0,4	[1,2,3]	(number) @n\n
+lane06-json-error-node	json	old	all	[1,,2]	(ERROR) @e\n
+lane06-json-missing-query	json	old	all	[1,]	(MISSING _) @m\n
+lane06-json-missing-named	json	old	all	[1,]	(MISSING "]") @m\n
+lane06-json-nested-alternation-repeat	json	old	all	[1,"a",2]	(array [(number) @n (string) @s]+) @r\n
+lane06-json-quantified-group-capture	json	old	all	[[1],[2]]	(array ((number) @n)* @g) @r\n
+lane06-json-capture-in-optional-alternation	json	old	all	{"a":1}	(pair [(string) @s (number) @n]? (_) @v)\n
+lane06-json-anchored-sibling	json	old	all	[1,2]	(array . (number) @a . (number) @b) @r\n
+lane06-json-supertype-child	json	old	all	{"a":1}	(_/number) @n\n
+lane06-json-wildcard-supertype-invalid	json	old	all	{"a":1}	(pair key: (_/string) @k)\n
+lane06-json-negated-field-order	json	old	all	{"a":1}	(pair !value key: (string) @k)\n
+lane06-json-predicate-two-captures	json	old	all	[1,1]	(array (number) @a "," (number) @b (#eq? @a @b))\n
+lane06-json-any-of-values	json	old	all	[1,2]	(array (number) @n (#any-of? @n "1" "2"))\n
+lane06-json-set-property-captureless	json	old	all	[1]	(array) @a (#set! key)\n
+lane06-json-set-property-priority	json	old	all	[1]	(array) @a (#set! priority 123)\n
+lane06-json-is-explicit-value	json	old	all	[1]	(array) @a (#is? local)\n
+lane06-json-three-patterns-shared-captures	json	old	all	[[1,2]]	(number) @n\n(string) @s\n(array (number) @n) @r\n
+lane06-json-limit-zero-match	json	old	limit,0	[1,2]	(number) @n\n
+lane06-json-limit-one-stream	json	old	limit,1	[1,2]	(number) @n (number) @m\n
+lane06-json-provisional-optional-predicate	json	old	all	[[1],"a"]	(array [(number) @n (string) @s] (#eq? @n "1"))\n
+lane06-json-standalone-object-order	json	old	all	{"a":1}	(object) @o\n(#set! r "x")\n
+lane06-json-standalone-leaf-order	json	old	all	{"a":1}	(pair) @p\n(object) @o\n(#set! r "x")\n
+lane06-json-standalone-directive-before-rooted	json	old	all	{"a":1}	(#set! r "x")\n(object) @o\n
+lane06-json-standalone-earlier-capture-predicate	json	old	all	[1]	(array) @a\n(#eq? @a "[1]")\n
+lane06-error-predicate-name-bare	json	old	all	[1]	((number) @n (#eq @n "1"))
+lane06-error-predicate-name-x	json	old	all	[1]	((number) @n (#x))
+lane06-error-predicate-name-standalone	json	old	all	{"a":1}	(#foo @nope)
+lane06-json-general-predicate-suffix	json	old	all	[1]	((number) @n (#foo? @n))
+lane06-json-standalone-error-subtree	json	old	all	[1,,2]	(#set! r "x")
+lane06-json-standalone-missing-node	json	old	all	[1	(#set! r "x")
+lane06-json-wildcard-skips-error	json	old	all	[1,,2]	(_) @n\n
+lane06-json-anonymous-wildcard-skips-error	json	old	all	[1,,2]	_ @n\n
+lane06-json-wildcard-error-sibling-anchor	json	old	all	[1,,2]	(array (number) @a . (_) @b)\n
+lane06-json-wildcard-error-parent	json	old	all	[1,,2]	(_ (_) @c) @p\n
+lane06-json-directive-byte-descent	json	old	bytes,3,4	[1,2,3]	(number) @n\n(#set! role "x")
+lane06-json-directive-point-descent	json	old	points,1,8,1,9	{\n"a": [1,2,3]\n}	(#set! role "x")\n(number) @n

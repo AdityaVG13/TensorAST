@@ -1,0 +1,12 @@
+stem	origin	sha256
+blocks_nested	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	a711114b7d90c261941af8be34adb5300604f2dc2997a1103139373bc0c02321
+expressions	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	110ce59d3dc4cb6f8d87b3f70f851a4fdad0db28a59e683691a68724e4931288
+heredoc_quotes	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	1a7872f793f8cf45e8133133eabdc7c087c4ae77fd3da28f4a2c314d76a247e1
+heredocs	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	09b85a32726d8fa759ee74382d68f6071ecb03cf41f728bc01d308fdab7400e9
+locals_templates	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	dda7498d7e4c8db035e9817eff49a36f9a7b420d8d7c388246b983b55690e69e
+module_and_variables	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	9cca4cde788f4631146cf5c0b1998a353345a25a99cad226ec4fc87714507840
+providers_and_data	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	a0747d2721ca3f7b9e6ac8156c8a0c750c240dace7997417fc58be930f69b6ab
+quoted_escapes	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	0e4c17245ac3f1fbdb971632d704f5ac9de799b16cba78a7dd4bff32d6166d28
+resource_block	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	13d589bf3311b1d426b22a01524eeaf3c47c0a730babc8e28b27089f9ac5b254
+service_config	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	f03f329190ff907c49607b7b194e3137edfcc8e6ed67e90b491a95addcd64d66
+terraform_block	handwritten W1; tree-sitter-hcl 1.1.0; ta-oracle-new --library libhcl110.dylib; clean	a0a578393e36afc5130d45957d4c88ccc028238fa65b3df25391450db7c8b018

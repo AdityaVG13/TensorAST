@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_statement	copied from corpora/engine-typescript-malformed-v1/half_statement.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	06f14e1c513f6eb68595887e63528d3b18b7991d12c5026f9f740106a554e9c0
+half_type	copied from corpora/engine-typescript-malformed-v1/half_type.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	c2d7e3c0b203921b79c46ea8caf35318006ab850674837b9ba67dff1150ab8e3
+missing_brace	copied from corpora/engine-typescript-malformed-v1/missing_brace.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	57bbf4e8c1bdb96d57d9ab927f989ec3138a36d3c6562bf076476bf983c8d95b
+missing_paren	copied from corpora/engine-typescript-malformed-v1/missing_paren.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	ecc7e47b2ee760e3a0279949a920064d45ece845f2200164b5730f7fc471cc25
+stray_token	copied from corpora/engine-typescript-malformed-v1/stray_token.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	bc22a49e0e96ae7e907c3b21cf9233510d3702f5835e08b33018f99d45cea60a
+unterminated_string	copied from corpora/engine-typescript-malformed-v1/unterminated_string.ts; tree-sitter-typescript v0.20.3; ta-oracle-old; malformed	fe81307d1917e5e4fe687e8ca20f275dbc9ca56c25ffc4551b76dee89b59685a

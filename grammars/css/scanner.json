@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "selection": "first",
+  "tokens": [
+    {
+      "external": "_descendant_operator", "primitive": "boundary", "skip": "space",
+      "following": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.#[:*", "unicode": false,
+      "guard": {
+        "not_followed_by": [": ", ":\t", ":\n", ":\r", ":\f", ":\u000b"],
+        "lookahead": {"when": ":", "unless": ["::"], "stops": "{};", "accept": "{"}
+      }
+    },
+    {
+      "external": "_pseudo_class_selector_colon", "primitive": "literal", "skip": "space", "text": ":",
+      "guard": {
+        "not_followed_by": [":"],
+        "adjacent_if_valid": ["_descendant_operator"],
+        "lookahead": {"stops": "{};", "accept": "{"}
+      }
+    },
+    {"external": "__error_recovery", "primitive": "never", "sentinel": true}
+  ]
+}

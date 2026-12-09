@@ -1,0 +1,11 @@
+name ruby
+abi 14
+source crate tree-sitter-ruby 0.23.1 be0484ea4ef6bb9c575b4fdabde7e31340a8d2dbc7d52b321ac83da703249f95
+source npm tree-sitter-ruby 0.23.1 1f0f0c100e31ddf650962ebb1f1fb8420bdbabccd49582f6e731ea7478db639d
+source git tree-sitter/tree-sitter-ruby v0.23.1
+file grammar src/grammar.json ff0a0ab48788daea51cb418d9cfc14086dfcad50ac10e4981776be8b4d9296ab
+file scanner @scanner.json 682df0d17ca97e3a1c2ffb95f1af0d8e43804480a661db784df022d233031cfa
+file license LICENSE ee006f02a3d856df282e409be2a86e24a65bb573a98b9c28343771141351bb6b
+file query highlights queries/highlights.scm 0858de9feece6dcd3408a541f995a34918d587ac2c552096026b0e47e2b332e6
+file query locals queries/locals.scm f00178e94b9c2ea672fd4ee2e60ac5d7d90be59c72e86292e22620358ac9dbb0
+file query tags queries/tags.scm ed1e7dc07a95b87aef267e7f9715c6717a70f09efbd7b6f48bbd51c7b7510cf3

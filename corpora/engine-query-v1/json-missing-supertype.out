@@ -1,0 +1,22 @@
+TA-QUERY/1
+N	0	v
+N	1	n
+N	2	s
+N	3	all
+P	0	0	20
+Q	0	[One, Zero, Zero, Zero]
+P	1	20	47
+Q	1	[Zero, One, Zero, Zero]
+P	2	47	74
+Q	2	[Zero, Zero, One, Zero]
+P	3	74	95
+Q	3	[Zero, Zero, Zero, One]
+M	0	3	3	all	number	1	2
+M	1	0	0	v	number	8	8
+M	2	1	1	n	number	8	8
+M	3	3	3	all	number	8	8
+C	0	3	3	all	number	1	2
+C	1	0	0	v	number	8	8
+C	2	1	1	n	number	8	8
+C	3	3	3	all	number	8	8
+L	false	false

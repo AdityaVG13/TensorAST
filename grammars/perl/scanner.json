@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "regions": [
+    {"prefixes": [""], "quotes": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "pairs": "()[]{}<>", "stops": ["$"], "escape": "\\"},
+    {"prefixes": [""], "quotes": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "pairs": "()[]{}<>", "stops": ["$"], "escape": "\\"},
+    {"prefixes": [""], "quotes": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "pairs": "()[]{}<>", "stops": ["$"], "escape": "\\"},
+    {"prefixes": [""], "quotes": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "pairs": "()[]{}<>", "raw": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "escape": "\\"},
+    {"prefixes": [""], "quotes": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "pairs": "()[]{}<>", "stops": [" ", "\t", "\n", "\r"]}
+  ],
+  "heredocs": [
+    {"prefixes": [""], "modifiers": "~3", "quotes": "\"'", "raw_quotes": "'", "stops": ["$"], "escape": "\\", "end_owns_indent": true, "content_at_eof": true}
+  ],
+  "tokens": [
+    {"external": "_scalar_variable_external", "primitive": "pattern", "skip": "space", "pattern": "[a-zA-Z][a-zA-Z0-9_]*|[0-9][a-zA-Z0-9][a-zA-Z0-9_]*|\\^[A-Z]"},
+
+    {"external": "_start_delimiter", "primitive": "region", "phase": "open", "group": 0, "skip": "space"},
+    {"external": "_start_delimiter", "primitive": "region", "phase": "empty_open", "group": 0, "skip": "space"},
+    {"external": "_string_qq_quoted_content", "primitive": "region", "phase": "content"},
+    {"external": "_string_qq_quoted_content", "primitive": "pattern", "pattern": "\\\\[^tnrfbae]"},
+    {"external": "_string_single_q_quoted_content", "primitive": "region", "phase": "content"},
+    {"external": "_string_single_q_quoted_content", "primitive": "pattern", "pattern": "[$\\\\]"},
+    {"external": "_end_delimiter", "primitive": "region", "phase": "close"},
+
+    {"external": "_string_double_quoted_content", "primitive": "pattern", "pattern": "(?:[^\"$\\\\]|\\\\[^tnrfbae])"},
+    {"external": "_string_single_quoted_content", "primitive": "pattern", "pattern": "(?:[^'\\\\]|\\\\'|\\\\)"},
+
+    {"external": "_start_delimiter_qw", "primitive": "region", "phase": "open", "group": 4, "skip": "space"},
+    {"external": "_start_delimiter_qw", "primitive": "region", "phase": "empty_open", "group": 4, "skip": "space"},
+    {"external": "_element_in_qw", "primitive": "region", "phase": "content", "skip": "space"},
+    {"external": "_end_delimiter_qw", "primitive": "region", "phase": "close", "skip": "space"},
+
+    {"external": "_start_delimiter_regex", "primitive": "region", "phase": "open", "group": 1, "skip": "space"},
+    {"external": "_start_delimiter_regex", "primitive": "region", "phase": "empty_open", "group": 1, "skip": "space"},
+    {"external": "_regex_pattern", "primitive": "region", "phase": "content"},
+    {"external": "_regex_pattern", "primitive": "pattern", "pattern": "\\\\[^tnrfbae]"},
+    {"external": "_regex_pattern", "primitive": "pattern", "pattern": "\\$", "guard": {"followed_by": ["/", "}", "#", "!", ",", "]", ")", ">"]}},
+    {"external": "_end_delimiter_regex", "primitive": "region", "phase": "close"},
+
+    {"external": "_start_delimiter_search_replace", "primitive": "region", "phase": "open", "group": 2, "skip": "space"},
+    {"external": "_start_delimiter_search_replace", "primitive": "region", "phase": "empty_open", "group": 2, "skip": "space"},
+    {"external": "_search_replace_content", "primitive": "region", "phase": "content"},
+    {"external": "_search_replace_content", "primitive": "pattern", "pattern": "\\\\[^tnrfbae]"},
+    {"external": "_search_replace_content", "primitive": "pattern", "pattern": "\\$", "guard": {"followed_by": ["/", "}", "#", "!", ",", "]", ")", ">"]}},
+    {"external": "_separator_delimiter_search_replace", "primitive": "pattern", "lead": "\\}\\s+", "pattern": "\\{"},
+    {"external": "_separator_delimiter_search_replace", "primitive": "pattern", "lead": "\\)\\s+", "pattern": "\\("},
+    {"external": "_separator_delimiter_search_replace", "primitive": "pattern", "lead": "\\]\\s+", "pattern": "\\["},
+    {"external": "_separator_delimiter_search_replace", "primitive": "pattern", "lead": ">\\s+", "pattern": "<"},
+    {"external": "_separator_delimiter_search_replace", "primitive": "pattern", "pattern": "\\}\\s*\\{|\\)\\s*\\(|\\]\\s*\\[|>\\s*<|[^$\\\\\\s\\w})\\]>]"},
+    {"external": "_separator_delimiter_search_replace", "primitive": "region", "phase": "empty_boundary", "group": 2},
+    {"external": "_end_delimiter_search_replace", "primitive": "region", "phase": "close"},
+
+    {"external": "_start_delimiter_transliteration", "primitive": "region", "phase": "open", "group": 3, "skip": "space"},
+    {"external": "_start_delimiter_transliteration", "primitive": "region", "phase": "empty_open", "group": 3, "skip": "space"},
+    {"external": "_transliteration_content", "primitive": "region", "phase": "content"},
+    {"external": "_separator_delimiter_transliteration", "primitive": "pattern", "lead": "\\}\\s+", "pattern": "\\{"},
+    {"external": "_separator_delimiter_transliteration", "primitive": "pattern", "lead": "\\)\\s+", "pattern": "\\("},
+    {"external": "_separator_delimiter_transliteration", "primitive": "pattern", "lead": "\\]\\s+", "pattern": "\\["},
+    {"external": "_separator_delimiter_transliteration", "primitive": "pattern", "lead": ">\\s+", "pattern": "<"},
+    {"external": "_separator_delimiter_transliteration", "primitive": "pattern", "pattern": "\\}\\s*\\{|\\)\\s*\\(|\\]\\s*\\[|>\\s*<|[^\\\\\\s\\w})\\]>]"},
+    {"external": "_separator_delimiter_transliteration", "primitive": "region", "phase": "empty_boundary", "group": 3},
+    {"external": "_end_delimiter_transliteration", "primitive": "region", "phase": "close"},
+
+    {"external": "_imaginary_heredoc_start", "primitive": "heredoc", "phase": "begin", "group": 0},
+    {"external": "heredoc_start_identifier", "primitive": "heredoc", "phase": "open", "group": 0, "skip": "horizontal"},
+    {"external": "_heredoc_content", "primitive": "heredoc", "phase": "content", "group": 0},
+    {"external": "_heredoc_content", "primitive": "pattern", "pattern": "\\\\[^tnrfbae]"},
+    {"external": "heredoc_end_identifier", "primitive": "heredoc", "phase": "close", "group": 0},
+
+    {"external": "_pod_content", "primitive": "pattern", "pattern": "[^\\n]*(?:(?:\\n(?:=(?:cu?)?)?)*\\n(?:[^=\\n]|=[^c\\n]|=c[^u\\n]|=cu[^t\\n])[^\\n]*)*(?:\\n(?:=(?:cu?)?)?)*(?:\\n=cut[^\\n]*)?", "peek": true},
+    {"external": "data_not_for_compiler", "primitive": "pattern", "pattern": "[\\s\\S]*", "peek": true},
+
+    {"external": "_automatic_semicolon", "primitive": "eof", "skip": "space"},
+    {"external": "_automatic_semicolon", "primitive": "boundary", "skip": "space", "following": "}", "unicode": false},
+    {"external": "_automatic_semicolon", "primitive": "pattern", "pattern": "", "peek": true, "skip": "space", "guard": {"followed_by": ["}"]}},
+
+    {"external": "_string_content", "primitive": "never"},
+    {"external": "_start_delimiter_slash", "primitive": "never"}
+  ]
+}

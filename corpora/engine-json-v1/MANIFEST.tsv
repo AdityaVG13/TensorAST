@@ -1,0 +1,10 @@
+stem	origin	sha256
+hand_package	handwritten engine-v1 json/package	6c47dc3b7c8a9a2df14327a419365c571f7b46b8f2550fd98410fdf0a51fb169
+hand_records	handwritten engine-v1 json/records	703c70aedc4bef2bf10faa7f1b0e4f47ad7cd169abdf94c8d699c55c552d44c0
+hand_service	handwritten engine-v1 json/service	12eef79bcc79060d271a54e8a61c4dc35d119d5c48aa15133085f4503236a502
+up_main_001	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:4 input #1	40d2cefd34a0261b16ead7fca6a50439b28c68a8d2dd88c525a3feef50b6c9e6
+up_main_002	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:37 input #2	260ca039af103d65f4810d22acb1131a2ef0ffc009e915e94fcf18d896184b7e
+up_main_003	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:72 input #3	efc2d1a1dd0e680b7b8dfcbd5fe7b7c8fc9577cfbddb651bde453adab6e6c9c1
+up_main_004	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:83 input #4	e03fbcf0825f9d78f47f9e4084a709ca4af1135aeb9966553354359bb68b2e76
+up_main_005	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:94 input #5	fceb3e29fab88b31de13978972e852e4861ce267282357e454902ae4252af986
+up_main_006	~/Downloads/ts-oracles/tree-sitter-json-c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2/test/corpus/main.txt:134 input #6	103f694185a977310e8f79b267c3e7141be35d03734451ca3e911a4c22dad8f6

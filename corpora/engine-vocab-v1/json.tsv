@@ -1,0 +1,31 @@
+TA-VOCAB/1
+C	26	2
+S	0	end	0	0	0
+S	1	{	0	1	0
+S	2	,	0	1	0
+S	3	}	0	1	0
+S	4	:	0	1	0
+S	5	[	0	1	0
+S	6	]	0	1	0
+S	7	"	0	1	0
+S	8	string_content_token1	0	0	0
+S	9	escape_sequence	1	1	0
+S	10	number	1	1	0
+S	11	true	1	1	0
+S	12	false	1	1	0
+S	13	null	1	1	0
+S	14	comment	1	1	0
+S	15	document	1	1	0
+S	16	_value	0	0	1
+S	17	object	1	1	0
+S	18	pair	1	1	0
+S	19	array	1	1	0
+S	20	string	1	1	0
+S	21	string_content	1	1	0
+S	22	document_repeat1	0	0	0
+S	23	object_repeat1	0	0	0
+S	24	array_repeat1	0	0	0
+S	25	string_content_repeat1	0	0	0
+F	1	key
+F	2	value
+E	65535	ERROR	1	1	0

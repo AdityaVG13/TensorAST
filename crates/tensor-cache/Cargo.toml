@@ -1,0 +1,24 @@
+[package]
+name = "tensor-cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Exact-key causal cache for structural lens views"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-index = { version = "=0.1.0", path = "../tensor-index" }
+tensor-lens = { version = "=0.1.0", path = "../tensor-lens" }
+tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+
+[dev-dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }
+
+[lints]
+workspace = true

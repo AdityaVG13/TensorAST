@@ -1,0 +1,13 @@
+TSDUMP/2
+0	program	0	35	0	0	1	0	-	n	-	-	-	-	1
+0.0	lexical_declaration	0	34	0	0	0	34	-	n	-	-	-	-	3
+0.0.0	const	0	5	0	0	0	5	kind	a	-	-	-	-	0
+0.0.1	variable_declarator	6	33	0	6	0	33	-	n	-	-	-	-	3
+0.0.1.0	identifier	6	7	0	6	0	7	name	n	-	-	-	-	0
+0.0.1.1	=	8	9	0	8	0	9	-	a	-	-	-	-	0
+0.0.1.2	glimmer_template	10	33	0	10	0	33	value	n	-	-	-	-	2
+0.0.1.2.0	glimmer_opening_tag	10	20	0	10	0	20	open_tag	n	-	-	-	-	1
+0.0.1.2.0.0	<template>	10	20	0	10	0	20	-	a	-	-	-	-	0
+0.0.1.2.1	glimmer_closing_tag	22	33	0	22	0	33	close_tag	n	-	-	-	-	1
+0.0.1.2.1.0	</template>	22	33	0	22	0	33	-	a	-	-	-	-	0
+0.0.2	;	33	34	0	33	0	34	-	a	-	-	-	-	0

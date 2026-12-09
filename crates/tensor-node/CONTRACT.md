@@ -1,0 +1,112 @@
+# tensor-node contract
+
+## Purpose and layer
+
+L13. `tensor-node` exports the compiler-free core through a Node N-API `cdylib`. Host calls delegate to the Rust core; there is no JavaScript parser, extra semantic authority or background service.
+
+It is a thin adapter over `tensor-codemode` and `tensor-syntax`; it defines no
+syntax, query, lens or identity behavior of its own. The Node host owns the
+process, the module lifetime and the call sequence. There is no server,
+watcher, background thread or autonomous commit.
+
+## Module map
+
+- [`src/lib.rs`](src/lib.rs): N-API `cdylib` entrypoint exporting 7 synchronous JavaScript functions (`languageNames`, `parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`, `execute`) with checked `f64 -> usize`/`u64` parameter validation.
+
+## Public surface
+
+Each exported function is an ordinary synchronous N-API call. The `napi` macro
+publishes them under camelCase names.
+
+| Export | Delegates to | Returns |
+| --- | --- | --- |
+| `languageNames()` | `Language::all()` | catalog selection names in roster order |
+| `parseSexp(language, source)` | `tensor_codemode::parse_sexp` | root S-expression string |
+| `queryTexts(language, source, query)` | `tensor_codemode::query_texts` | capture text, match order |
+| `lensView(language, path, source, lens, name, budget, mode, tokens?)` | `tensor_codemode::lens_view` | lens view JSON (view, plan, receipt) |
+| `capsuleView(language, path, source, lens, name, budget, mode, tokens?, expires)` | `tensor_codemode::capsule_view` | view JSON plus `intent`, `fuel`, `expires_epoch`, `ambiguous` |
+| `coreExecute(request)` | `tensor_codemode::execute_session` | core-session JSON result |
+| `execute(request)` | `tensor_codemode::execute` | stateless JSON result, or a routed `core.*` session call |
+
+The JSON operations and their semantics are defined in
+`crates/tensor-codemode/CONTRACT.md`. This crate does not duplicate them.
+
+Numeric arguments (`budget`, `tokens`, `expires`) are typed `f64` and validated
+before delegation: the value must be finite, non-negative, integral and no
+greater than `4294967295`. A 32-bit integer parameter read by the host would
+apply JavaScript `ToUint32`, so `-1` would arrive as `4294967295`, `1.5` as `1`
+and `2 ** 32` as `0`; a malformed budget would then be granted, or a valid one
+silently narrowed. Malformed values refuse and name the field. Optional
+`tokens` may be omitted or `null`, which is the documented "no limit" case.
+`expires` passes through the same count validation and converts to `u64`.
+
+## Invariants
+
+- Every syntax, lens and semantic result comes from the shared Rust core.
+- No language name selects an alternate Node implementation.
+- Calls are ordinary synchronous N-API invocations returning values or errors.
+- Core session and capsule handles are process-local, owned by the module
+  registry, and released by `core.close` or process exit.
+- The module creates no server, watcher, worker or autonomous commit.
+- Returned tree text and JSON require no JavaScript knowledge of Rust memory
+  layout.
+
+## Error model
+
+Rust helper errors become N-API errors carrying the reason string; malformed
+numeric arguments refuse with a field-naming message. `execute` and
+`coreExecute` never throw for request problems: they return a structured JSON
+result with `ok:false` and an `error` string.
+
+Unknown languages, malformed requests, stale handles, invalid edits, stale
+capsules and commit conflicts fail closed. N-API conversion failures and host
+runtime failures remain host concerns; the adapter does not claim to recover
+from process abort or every embedding failure.
+
+## Determinism
+
+Returned values are deterministic when the delegated request and core state are
+deterministic. Handle numbering is process-local allocation order and is not
+stable across processes. No Node scheduling, promise queue or asynchronous
+ordering is introduced by this crate.
+
+## Fuel, cancellation and call boundary
+
+Calls run synchronously on the invoking Node thread. Node and token budgets,
+capsules and engine controls apply exactly where the delegated operation
+exposes them. The adapter itself has no cancellation token, deadline or
+absolute timeout; a host that needs to bound total duration must supervise the
+call externally. No latency claim follows from a budget field.
+
+## Unsafe boundary
+
+The crate sets `unsafe_code = "allow"` because `napi-derive` expands Node ABI
+glue. The hand-written surface in `src/lib.rs` contains no unchecked pointer
+work, and the only pointer-shaped work is the validated `f64 -> usize`
+conversion, whose range proof is written next to it.
+
+## Feature flags
+
+None. Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
+`napi-build` (build), `tensor-codemode`, and `tensor-syntax` with
+`default-features = false` (no grammar compiler in the shipped module).
+
+## Tests
+
+- [`tests/node_core.js`](tests/node_core.js) loads the real native library and checks: the exact
+  catalog order (including HCL and the older YAML pin), clean and damaged parses through a scanner-bearing grammar
+  (python) and a format (json), the stateless `execute` route, capture texts,
+  refusals for unknown language and invalid query, lens/capsule views, numeric
+  argument refusals, reported capsule fuel, and the core
+  ingest/capsule/rename/commit/reopen journey including a refused request that
+  must leave the candidate unchanged. Run it as
+  `node tests/node_core.js <built library>`.
+- Clippy on the crate with warnings denied, as a targeted check.
+
+## Status and limits
+
+Alpha. This is not a general Node AST ecosystem compatibility layer, an
+asynchronous parser service or a browser/WASM binding. It adds no semantic
+capability beyond the shared core.
+
+Verification and open gates: Linux `x86_64` [`scripts/verify-native.sh`](../../scripts/verify-native.sh) (`NATIVE_VERIFICATION_PASS`) and [`scripts/verify-sdk.sh`](../../scripts/verify-sdk.sh) (`SDK_VERIFICATION_PASS`) exercised `tests/node_core.js` on `2026-12-07`, and workspace `clippy -D warnings` builds cleanly at the Alpha checkpoint; re-running `verify-native.sh` and `verify-sdk.sh` after current `v11` image regeneration, macOS `aarch64` SDK qualification, and Post-Alpha sub-1ms latency remain open (see [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md)). Parity divergences in the shared engine are recorded in [`docs/KNOWN_ISSUES.md`](../../docs/KNOWN_ISSUES.md); this adapter inherits them rather than fixing or hiding them.

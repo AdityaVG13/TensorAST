@@ -1,0 +1,1494 @@
+{
+  "version": 1,
+  "selection": "longest",
+  "tokens": [
+    {
+      "external": "_eof",
+      "primitive": "eof_exhausted",
+      "skip": "space"
+    },
+    {
+      "external": "_s_dir_yml_bgn",
+      "primitive": "literal",
+      "text": "%YAML",
+      "skip": "space",
+      "context": {
+        "position": "line"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_dir_yml_ver",
+      "primitive": "pattern",
+      "pattern": "[0-9]+\\.[0-9]+",
+      "skip": "horizontal",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_s_dir_tag_bgn",
+      "primitive": "literal",
+      "text": "%TAG",
+      "skip": "space",
+      "context": {
+        "position": "line"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_dir_tag_hdl",
+      "primitive": "pattern",
+      "pattern": "!(?:[a-zA-Z0-9-]+!)?|!!",
+      "skip": "horizontal",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_r_dir_tag_pfx",
+      "primitive": "pattern",
+      "pattern": "[^ \\t\\r\\n#][^ \\t\\r\\n]*",
+      "skip": "horizontal",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_s_dir_rsv_bgn",
+      "primitive": "pattern",
+      "pattern": "%[^ \\t\\r\\n]+",
+      "skip": "space",
+      "context": {
+        "position": "line"
+      }
+    },
+    {
+      "external": "_r_dir_rsv_prm",
+      "primitive": "pattern",
+      "pattern": "[^ \\t\\r\\n#][^ \\t\\r\\n]*",
+      "skip": "horizontal",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_s_drs_end",
+      "primitive": "literal",
+      "text": "---",
+      "skip": "space",
+      "context": {
+        "position": "line",
+        "terminator": true
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_s_doc_end",
+      "primitive": "literal",
+      "text": "...",
+      "skip": "space",
+      "context": {
+        "position": "line",
+        "terminator": true
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_blk_seq_bgn",
+      "primitive": "literal",
+      "text": "-",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_br_blk_seq_bgn",
+      "primitive": "literal",
+      "text": "-",
+      "skip": "space",
+      "context": {
+        "position": "indented",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_b_blk_seq_bgn",
+      "primitive": "literal",
+      "text": "-",
+      "skip": "space",
+      "context": {
+        "position": "aligned",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_blk_key_bgn",
+      "primitive": "literal",
+      "text": "?",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_br_blk_key_bgn",
+      "primitive": "literal",
+      "text": "?",
+      "skip": "space",
+      "context": {
+        "position": "indented",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_b_blk_key_bgn",
+      "primitive": "literal",
+      "text": "?",
+      "skip": "space",
+      "context": {
+        "position": "aligned",
+        "separator": true
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_blk_val_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "separator": true,
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_br_blk_val_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "indented",
+        "separator": true,
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_b_blk_val_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "aligned",
+        "separator": true
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_blk_imp_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "stack": "push"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_blk_lit_bgn",
+      "primitive": "block",
+      "phase": "open",
+      "markers": "|",
+      "indicators": "+-123456789",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "stack": "push"
+      }
+    },
+    {
+      "external": "_br_blk_lit_bgn",
+      "primitive": "block",
+      "phase": "open",
+      "markers": "|",
+      "indicators": "+-123456789",
+      "skip": "space",
+      "context": {
+        "position": "indented",
+        "stack": "push"
+      }
+    },
+    {
+      "external": "_r_blk_fld_bgn",
+      "primitive": "block",
+      "phase": "open",
+      "markers": ">",
+      "indicators": "+-123456789",
+      "skip": "space",
+      "context": {
+        "position": "same",
+        "stack": "push"
+      }
+    },
+    {
+      "external": "_br_blk_fld_bgn",
+      "primitive": "block",
+      "phase": "open",
+      "markers": ">",
+      "indicators": "+-123456789",
+      "skip": "space",
+      "context": {
+        "position": "indented",
+        "stack": "push"
+      }
+    },
+    {
+      "external": "_br_blk_str_ctn",
+      "primitive": "block",
+      "phase": "content",
+      "context": {
+        "position": "any"
+      }
+    },
+    {
+      "external": "_r_flw_seq_bgn",
+      "primitive": "literal",
+      "text": "[",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_seq_bgn",
+      "primitive": "literal",
+      "text": "[",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_flw_seq_bgn",
+      "primitive": "literal",
+      "text": "[",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_flw_seq_end",
+      "primitive": "literal",
+      "text": "]",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_seq_end",
+      "primitive": "literal",
+      "text": "]",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_flw_seq_end",
+      "primitive": "literal",
+      "text": "]",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_flw_map_bgn",
+      "primitive": "literal",
+      "text": "{",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_map_bgn",
+      "primitive": "literal",
+      "text": "{",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_flw_map_bgn",
+      "primitive": "literal",
+      "text": "{",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_flw_map_end",
+      "primitive": "literal",
+      "text": "}",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_map_end",
+      "primitive": "literal",
+      "text": "}",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_flw_map_end",
+      "primitive": "literal",
+      "text": "}",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_flw_sep_bgn",
+      "primitive": "literal",
+      "text": ",",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_sep_bgn",
+      "primitive": "literal",
+      "text": ",",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_flw_key_bgn",
+      "primitive": "literal",
+      "text": "?",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {"followed_by": ["", " ", "\t", "\r", "\n"]}
+    },
+    {
+      "external": "_br_flw_key_bgn",
+      "primitive": "literal",
+      "text": "?",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {"followed_by": ["", " ", "\t", "\r", "\n"]}
+    },
+    {
+      "external": "_r_flw_jsv_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_flw_jsv_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_flw_njv_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ",",
+          "[",
+          "]",
+          "{",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_br_flw_njv_bgn",
+      "primitive": "literal",
+      "text": ":",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ",",
+          "[",
+          "]",
+          "{",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_r_dqt_str_bgn",
+      "primitive": "literal",
+      "text": "\"",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_dqt_str_bgn",
+      "primitive": "literal",
+      "text": "\"",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_dqt_str_bgn",
+      "primitive": "literal",
+      "text": "\"",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_dqt_str_ctn",
+      "primitive": "until",
+      "stops": [
+        "\"",
+        "\\",
+        "\r",
+        "\n"
+      ],
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_dqt_str_ctn",
+      "primitive": "until",
+      "stops": [
+        "\"",
+        "\\",
+        "\r",
+        "\n"
+      ],
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_dqt_esc_nwl",
+      "primitive": "pattern",
+      "pattern": "\\\\",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_br_dqt_esc_nwl",
+      "primitive": "pattern",
+      "pattern": "\\\\",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "\r",
+          "\n"
+        ]
+      }
+    },
+    {
+      "external": "_r_dqt_esc_seq",
+      "primitive": "pattern",
+      "pattern": "\\x5c(?:[0abtnvfre /N_LP\\x22\\x5c]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_dqt_esc_seq",
+      "primitive": "pattern",
+      "pattern": "\\x5c(?:[0abtnvfre /N_LP\\x22\\x5c]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_dqt_str_end",
+      "primitive": "literal",
+      "text": "\"",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_dqt_str_end",
+      "primitive": "literal",
+      "text": "\"",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_sqt_str_bgn",
+      "primitive": "literal",
+      "text": "'",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_sqt_str_bgn",
+      "primitive": "literal",
+      "text": "'",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_b_sqt_str_bgn",
+      "primitive": "literal",
+      "text": "'",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      }
+    },
+    {
+      "external": "_r_sqt_str_ctn",
+      "primitive": "until",
+      "stops": [
+        "'",
+        "\r",
+        "\n"
+      ],
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_sqt_str_ctn",
+      "primitive": "until",
+      "stops": [
+        "'",
+        "\r",
+        "\n"
+      ],
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_sqt_esc_sqt",
+      "primitive": "literal",
+      "text": "''",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_sqt_esc_sqt",
+      "primitive": "literal",
+      "text": "''",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_sqt_str_end",
+      "primitive": "literal",
+      "text": "'",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_sqt_str_end",
+      "primitive": "literal",
+      "text": "'",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_mtl_pln_str_blk",
+      "primitive": "indented",
+      "repeat_boundary": ":",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#]|:+[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*",
+      "refuse": "[\\[\\]{},&*!|>'\"%@`]|[?:+-][ \\t\\r\\n\\x0B\\x0C]",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_mtl_pln_str_blk",
+      "primitive": "indented",
+      "repeat_boundary": ":",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#]|:+[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*",
+      "refuse": "[\\[\\]{},&*!|>'\"%@`]|[?:+-][ \\t\\r\\n\\x0B\\x0C]",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_mtl_pln_str_flw",
+      "primitive": "indented",
+      "repeat_boundary": ":",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#,\\[\\]{}]|:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*",
+      "refuse": "[\\[\\]{},&*!|>'\"%@`]|[?:+-][ \\t\\r\\n\\x0B\\x0C,\\[\\]{}]",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_br_mtl_pln_str_flw",
+      "primitive": "indented",
+      "repeat_boundary": ":",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#,\\[\\]{}]|:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*",
+      "refuse": "[\\[\\]{},&*!|>'\"%@`]|[?:+-][ \\t\\r\\n\\x0B\\x0C,\\[\\]{}]",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      }
+    },
+    {
+      "external": "_r_sgl_pln_nul_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "~|null|Null|NULL",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_nul_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "~|null|Null|NULL",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_b_sgl_pln_nul_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "~|null|Null|NULL",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_nul_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "~|null|Null|NULL",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_nul_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "~|null|Null|NULL",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_bol_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "true|True|TRUE|false|False|FALSE",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_bol_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "true|True|TRUE|false|False|FALSE",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_b_sgl_pln_bol_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "true|True|TRUE|false|False|FALSE",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_bol_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "true|True|TRUE|false|False|FALSE",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_bol_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "true|True|TRUE|false|False|FALSE",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_int_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_int_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_b_sgl_pln_int_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_int_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "[-+]?(?:[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_int_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "[-+]?(?:[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_flt_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+\\.[0-9]*(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+|\\.[0-9]+|\\.(?:inf|Inf|INF))|\\.(?:nan|NaN|NAN)",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_flt_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+\\.[0-9]*(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+|\\.[0-9]+|\\.(?:inf|Inf|INF))|\\.(?:nan|NaN|NAN)",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_b_sgl_pln_flt_blk",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C])",
+      "pattern": "[-+]?(?:[0-9]+\\.[0-9]*(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+|\\.[0-9]+|\\.(?:inf|Inf|INF))|\\.(?:nan|NaN|NAN)",
+      "skip": "space",
+      "context": {
+        "position": "aligned"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_flt_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "[-+]?(?:[0-9]+\\.[0-9]*(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+|\\.[0-9]+|\\.(?:inf|Inf|INF))|\\.(?:nan|NaN|NAN)",
+      "skip": "space",
+      "context": {
+        "position": "same"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_br_sgl_pln_flt_flw",
+      "primitive": "pattern",
+      "refuse": "[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]+(?:(?:[ ]*\\t)|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C,\\[\\]{}])",
+      "pattern": "[-+]?(?:[0-9]+\\.[0-9]*(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+|\\.[0-9]+|\\.(?:inf|Inf|INF))|\\.(?:nan|NaN|NAN)",
+      "skip": "space",
+      "context": {
+        "position": "indented"
+      },
+      "guard": {
+        "followed_by": [
+          "",
+          " ",
+          "\t",
+          "\r",
+          "\n",
+          ":",
+          ",",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "external": "_r_sgl_pln_tms_blk",
+      "primitive": "never"
+    },
+    {
+      "external": "_br_sgl_pln_tms_blk",
+      "primitive": "never"
+    },
+    {
+      "external": "_b_sgl_pln_tms_blk",
+      "primitive": "never"
+    },
+    {
+      "external": "_r_sgl_pln_tms_flw",
+      "primitive": "never"
+    },
+    {
+      "external": "_br_sgl_pln_tms_flw",
+      "primitive": "never"
+    },
+    {
+      "external": "_r_sgl_pln_str_blk",
+      "primitive": "pattern",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*",
+      "skip": "space",
+      "context": {"position": "same"},
+      "guard": {"not_followed_by": [":"]}
+    },
+    {
+      "external": "_r_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])(?:[ \\t]*(?:::)+)?|(?:::)+)",
+      "skip": "space", "context": {"position": "same"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_r_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])?[ \\t]*:(?:::)*",
+      "skip": "space", "context": {"position": "same"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_blk",
+      "primitive": "pattern",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*",
+      "skip": "space",
+      "context": {"position": "indented"},
+      "guard": {"not_followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])(?:[ \\t]*(?:::)+)?|(?:::)+)",
+      "skip": "space", "context": {"position": "indented"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])?[ \\t]*:(?:::)*",
+      "skip": "space", "context": {"position": "indented"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_b_sgl_pln_str_blk",
+      "primitive": "pattern",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*",
+      "skip": "space",
+      "context": {"position": "aligned"},
+      "guard": {"not_followed_by": [":"], "no_indented_continuation": {"comment": "#"}}
+    },
+    {
+      "external": "_b_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])(?:[ \\t]*(?:::)+)?|(?:::)+)",
+      "skip": "space", "context": {"position": "aligned"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_b_sgl_pln_str_blk", "primitive": "pattern",
+      "pattern": "(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:])(?:[^ \\t\\r\\n\\x0B\\x0C:]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:])*|[?+-])?[ \\t]*:(?:::)*",
+      "skip": "space", "context": {"position": "aligned"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_r_sgl_pln_str_flw",
+      "primitive": "pattern",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*",
+      "skip": "space",
+      "context": {"position": "same"},
+      "guard": {"not_followed_by": [":"]}
+    },
+    {
+      "external": "_r_sgl_pln_str_flw", "primitive": "pattern",
+      "pattern": "(?:(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*|[?+-])(?:[ \\t]*(?:::)+)?|(?:::)+)",
+      "skip": "space", "context": {"position": "same"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_r_sgl_pln_str_flw", "primitive": "pattern",
+      "pattern": "(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*|[?+-])?[ \\t]*:(?:::)*",
+      "skip": "space", "context": {"position": "same"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_flw",
+      "primitive": "pattern",
+      "pattern": "(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*",
+      "skip": "space",
+      "context": {"position": "indented"},
+      "guard": {"not_followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_flw", "primitive": "pattern",
+      "pattern": "(?:(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*|[?+-])(?:[ \\t]*(?:::)+)?|(?:::)+)",
+      "skip": "space", "context": {"position": "indented"},
+      "guard": {"followed_by": [":"]}
+    },
+    {
+      "external": "_br_sgl_pln_str_flw", "primitive": "pattern",
+      "pattern": "(?:(?:[^ \\t\\r\\n\\x0B\\x0C:#\\[\\]{},&*!|>'\"%@\\x60?+-]|[?:+-]:*[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])(?:[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}]|[ \\t]+[^ \\t\\r\\n\\x0B\\x0C#:,\\[\\]{}]|[ \\t]*:+[^ \\t\\r\\n\\x0B\\x0C:,\\[\\]{}])*|[?+-])?[ \\t]*:(?:::)*",
+      "skip": "space", "context": {"position": "indented"},
+      "guard": {"followed_by": [":"]}
+    },
+    {"external": "_r_tag", "primitive": "pattern",
+      "pattern": "!<(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()!,\\[\\]-])+>|![a-zA-Z0-9-]*!(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])+|![a-zA-Z0-9-]*(?:%[0-9a-fA-F]{2}|[#:;/?@&=+$_.~*'()])(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])*",
+      "skip": "space", "context": {"position": "same"}},
+    {"external": "_r_tag", "primitive": "pattern",
+      "pattern": "![a-zA-Z0-9-]+",
+      "skip": "space", "context": {"position": "same"}, "guard": {"not_followed_by":["!"]}},
+    {"external": "_r_tag", "primitive": "literal",
+      "text": "!",
+      "skip": "space", "context": {"position": "same"}, "guard": {"followed_by":[""," ","\t","\r","\n"]}},
+    {"external": "_br_tag", "primitive": "pattern",
+      "pattern": "!<(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()!,\\[\\]-])+>|![a-zA-Z0-9-]*!(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])+|![a-zA-Z0-9-]*(?:%[0-9a-fA-F]{2}|[#:;/?@&=+$_.~*'()])(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])*",
+      "skip": "space", "context": {"position": "indented"}},
+    {"external": "_br_tag", "primitive": "pattern",
+      "pattern": "![a-zA-Z0-9-]+",
+      "skip": "space", "context": {"position": "indented"}, "guard": {"not_followed_by":["!"]}},
+    {"external": "_br_tag", "primitive": "literal",
+      "text": "!",
+      "skip": "space", "context": {"position": "indented"}, "guard": {"followed_by":[""," ","\t","\r","\n"]}},
+    {"external": "_b_tag", "primitive": "pattern",
+      "pattern": "!<(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()!,\\[\\]-])+>|![a-zA-Z0-9-]*!(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])+|![a-zA-Z0-9-]*(?:%[0-9a-fA-F]{2}|[#:;/?@&=+$_.~*'()])(?:%[0-9a-fA-F]{2}|[a-zA-Z0-9#:;/?@&=+$_.~*'()-])*",
+      "skip": "space", "context": {"position": "aligned"}},
+    {"external": "_b_tag", "primitive": "pattern",
+      "pattern": "![a-zA-Z0-9-]+",
+      "skip": "space", "context": {"position": "aligned"}, "guard": {"not_followed_by":["!"]}},
+    {"external": "_b_tag", "primitive": "literal",
+      "text": "!",
+      "skip": "space", "context": {"position": "aligned"}, "guard": {"followed_by":[""," ","\t","\r","\n"]}},
+    {
+      "external": "_r_acr_bgn",
+      "primitive": "literal",
+      "text": "&",
+      "skip": "space",
+      "context": {"position": "same"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_br_acr_bgn",
+      "primitive": "literal",
+      "text": "&",
+      "skip": "space",
+      "context": {"position": "indented"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_b_acr_bgn",
+      "primitive": "literal",
+      "text": "&",
+      "skip": "space",
+      "context": {"position": "aligned"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_r_acr_ctn",
+      "primitive": "pattern",
+      "pattern": "[^ \\t\\r\\n,\\[\\]{}]+",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "_r_als_bgn",
+      "primitive": "literal",
+      "text": "*",
+      "skip": "space",
+      "context": {"position": "same"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_br_als_bgn",
+      "primitive": "literal",
+      "text": "*",
+      "skip": "space",
+      "context": {"position": "indented"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_b_als_bgn",
+      "primitive": "literal",
+      "text": "*",
+      "skip": "space",
+      "context": {"position": "aligned"},
+      "guard": {"not_followed_by":[""," ","\t","\r","\n",",","[","]","{","}","\u0000"]}
+    },
+    {
+      "external": "_r_als_ctn",
+      "primitive": "pattern",
+      "pattern": "[^ \\t\\r\\n,\\[\\]{}]+",
+      "context": {
+        "position": "same"
+      }
+    },
+    {
+      "external": "comment",
+      "primitive": "until",
+      "prefix": "#",
+      "guard": {"not_valid": ["_r_sqt_str_ctn", "_br_sqt_str_ctn", "_r_dqt_str_ctn", "_br_dqt_str_ctn"]},
+      "stops": [
+        "\r",
+        "\n"
+      ],
+      "skip": "space",
+      "context": {
+        "position": "any"
+      }
+    },
+    {
+      "external": "_bl",
+      "primitive": "layout",
+      "action": "dedent_eof",
+      "same_column": true
+    },
+    {
+      "external": "_err_rec",
+      "primitive": "never"
+    }
+  ]
+}

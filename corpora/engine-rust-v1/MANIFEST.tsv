@@ -1,0 +1,16 @@
+stem	origin	sha256
+config_struct	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	10c9faead10bfab3681c34238b56d580c495d034b4c92a2d11e449fe45ef3cb4
+option_match	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	74bbcb4cc779fbdce0547d676364e0554a065154afefa978efbe3290401e0fac
+trait_impl	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	2059bb208221d9340a4fb475c231ee182eb76accef6597a04aeae147da836e68
+borrowed_view	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	7f4c0a059d5cb73eb7fd8d5e696ff5dbe857bbb2747e118435540aa367a44767
+iterator_pipeline	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	6042584534cfaff8974f7abec26b3a5ca84c78029dd09d15b5708b41b9fb713c
+error_result	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	a22e1df220ee054f959d0ebcd14ab314966ccc930a8cf35d88a5fc13446e1eb4
+async_block	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	b6e15a85173e53708d9b15f7a163129eead5bb65bf04ccfc52933207534f360c
+macro_rules	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	99f733deed016a14a5ec101d5831360a50af2e95ee8aa42312eb1e77b4490c8c
+module_visibility	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	6f6d7a71307a0bc4e5b6bdcad1fa721c437f497b501c4c44feb5ef49addec6a7
+loops_labels	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	3ed6ae2640896779f51c3240ce0a716b3132abeed1334fa930d4a2edc7179b35
+patterns_ranges	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	cf2f6da6808137d5d6c2cc4d4fe42ff0dfb3ad9e2de0ea8509a0711b8103c9f8
+raw_strings	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	86ecf85b457958c051e516a8c7b5a7c1aea34aaad079ee70d1a909388c879c4b
+where_bounds	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	dc187ba4cee30c10bfb4e4edc409efbe14d6aa493dd4ecc19aa1dc4e3a7329b4
+const_generics	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	e99ea95d8c0593ecc28ff9e2c7beb0c698d70536c87b7aa8e1d0c038da4edf34
+unsafe_boundary	handwritten W2-H; tree-sitter-rust 0.24.2; ta-oracle-new; clean	aab90dcb5b3147d239ef5b906b9467bb34094fa88490ad14180a2bc0a6580e8c

@@ -1,0 +1,12 @@
+TA-QUERY/1
+N	0	error
+N	1	missing
+P	0	0	15
+Q	0	[One, Zero]
+P	1	15	34
+Q	1	[Zero, One]
+M	0	0	0	error	ERROR	0	1
+M	1	0	0	error	ERROR	0	1
+C	0	0	0	error	ERROR	0	1
+C	1	0	0	error	ERROR	0	1
+L	false	false

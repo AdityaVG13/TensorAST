@@ -1,0 +1,17 @@
+TSDUMP/2
+0	chunk	0	30	0	0	1	0	-	n	-	-	-	-	1
+0.0	function_declaration	0	29	0	0	0	29	-	n	-	-	-	-	5
+0.0.0	function	0	8	0	0	0	8	-	a	-	-	-	-	0
+0.0.1	method_index_expression	9	14	0	9	0	14	name	n	-	-	-	-	3
+0.0.1.0	identifier	9	10	0	9	0	10	table	n	-	-	-	-	0
+0.0.1.1	:	10	11	0	10	0	11	-	a	-	-	-	-	0
+0.0.1.2	identifier	11	14	0	11	0	14	method	n	-	-	-	-	0
+0.0.2	parameters	14	16	0	14	0	16	parameters	n	-	-	-	-	2
+0.0.2.0	(	14	15	0	14	0	15	-	a	-	-	-	-	0
+0.0.2.1	)	15	16	0	15	0	16	-	a	-	-	-	-	0
+0.0.3	block	17	25	0	17	0	25	body	n	-	-	-	-	1
+0.0.3.0	return_statement	17	25	0	17	0	25	-	n	-	-	-	-	2
+0.0.3.0.0	return	17	23	0	17	0	23	-	a	-	-	-	-	0
+0.0.3.0.1	expression_list	24	25	0	24	0	25	-	n	-	-	-	-	1
+0.0.3.0.1.0	number	24	25	0	24	0	25	-	n	-	-	-	-	0
+0.0.4	end	26	29	0	26	0	29	-	a	-	-	-	-	0

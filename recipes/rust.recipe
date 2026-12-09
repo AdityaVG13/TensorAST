@@ -1,0 +1,11 @@
+name rust
+abi 15
+version 0.24.1
+source crate tree-sitter-rust 0.24.2 439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45
+source git tree-sitter/tree-sitter-rust v0.24.2
+file grammar src/grammar.json b0f58f41f5461fa141bb98d81fe8abece3056cff979c4068a2e6cddee5aa0663
+file scanner @scanner.json eb695ddcab22b1d4de620d524a1c656ad54a7945689cad6d2544eef2233931ae
+file license LICENSE 31d5b6f4243d5c7c6e1c4ebbbb9f6407bd1457a08bcc4f706521710341acba36
+file query highlights queries/highlights.scm 0f0343107f14a7690157f51090a979eb8f8bfe4eada7c61763ddb4c54b1311d1
+file query injections queries/injections.scm 723146f179bc0edfba2f51731c99afce8bed3b677dfb4435c303859fae299ba5
+file query tags @tags.scm 0300d4be5dcdfed1446226860d801cd7dfc623a23aba02e63c2dc018013cad2b

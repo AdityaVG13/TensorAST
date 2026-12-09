@@ -1,0 +1,7 @@
+script: |
+  set -e
+  echo "workspace ready"
+  build --release
+notes: |+
+  Keep the trailing blank line.
+

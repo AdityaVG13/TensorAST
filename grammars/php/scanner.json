@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "heredocs": [
+    {"prefixes": [""], "indent": "posix_space_no_lf", "stops": ["$", "{$", "\r", "\n"], "escape": "\\", "trim_break": true, "end_follow": "\r\n;,)]}"}
+  ],
+  "tokens": [
+    {"external": "sentinel_error", "primitive": "never", "sentinel": true},
+    {"external": "_automatic_semicolon", "primitive": "pattern", "pattern": "", "peek": true, "skip": "space", "guard": {"followed_by": ["?>"]}},
+    {"external": "_eof", "primitive": "eof", "skip": "space", "peek": true},
+    {"external": "encapsed_string_chars", "primitive": "until", "stops": ["\"", "\\", "$", "{$"], "require_stop": true},
+    {"external": "encapsed_string_chars_after_variable", "primitive": "until", "stops": ["\"", "\\", "$", "{$", "[", "->"], "require_stop": true},
+    {"external": "execution_string_chars", "primitive": "until", "stops": ["`", "\\", "$", "{$"], "require_stop": true},
+    {"external": "execution_string_chars_after_variable", "primitive": "until", "stops": ["`", "\\", "$", "{$", "[", "->"], "require_stop": true},
+    {"external": "encapsed_string_chars_heredoc", "primitive": "heredoc", "phase": "content"},
+    {"external": "encapsed_string_chars_after_variable_heredoc", "primitive": "heredoc", "phase": "content"},
+    {"external": "heredoc_start", "primitive": "heredoc", "phase": "open", "skip": "horizontal"},
+    {"external": "heredoc_end", "primitive": "heredoc", "phase": "close"},
+    {"external": "nowdoc_string", "primitive": "heredoc", "phase": "plain"}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "selection": "first",
+  "delimiters": [
+    {"prefixes": ["r\"", "R\"", "r'", "R'"], "tails": ["\"", "\"", "'", "'"], "marker": "-", "pairs": ["()", "[]", "{}"]}
+  ],
+  "tokens": [
+    {"external": "_start", "primitive": "start"},
+    {"external": "_newline", "primitive": "line_end", "skip": "horizontal", "suppress": true, "join": "else"},
+    {"external": "_semicolon", "primitive": "literal", "skip": "space", "text": ";"},
+    {"external": "_raw_string_open", "primitive": "delimiter", "group": 0, "phase": "open", "skip": "space"},
+    {"external": "_raw_string_content", "primitive": "delimiter", "group": 0, "phase": "content"},
+    {"external": "_raw_string_close", "primitive": "delimiter", "group": 0, "phase": "close"},
+    {"external": "_external_else", "primitive": "literal", "skip": "space", "text": "else", "word": true, "cross_newline": false},
+    {"external": "_external_open_parenthesis", "primitive": "literal", "skip": "space", "text": "(", "stack": "push"},
+    {"external": "_external_close_parenthesis", "primitive": "literal", "skip": "space", "text": ")", "stack": "pop"},
+    {"external": "_external_open_brace", "primitive": "literal", "skip": "space", "text": "{", "stack": "push", "suppress_newline": false},
+    {"external": "_external_close_brace", "primitive": "literal", "skip": "space", "text": "}", "stack": "pop"},
+    {"external": "_external_open_bracket2", "primitive": "literal", "skip": "space", "text": "[[", "stack": "push"},
+    {"external": "_external_close_bracket2", "primitive": "literal", "skip": "space", "text": "]]", "stack": "pop"},
+    {"external": "_external_open_bracket", "primitive": "literal", "skip": "space", "text": "[", "stack": "push"},
+    {"external": "_external_close_bracket", "primitive": "literal", "skip": "space", "text": "]", "stack": "pop"},
+    {"external": "_error_sentinel", "primitive": "never", "sentinel": true}
+  ]
+}

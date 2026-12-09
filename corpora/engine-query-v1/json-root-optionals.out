@@ -1,0 +1,30 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	c
+N	3	d
+P	0	0	13
+Q	0	[ZeroOrOne, Zero, Zero, Zero]
+P	1	13	26
+Q	1	[Zero, ZeroOrMore, Zero, Zero]
+P	2	26	40
+Q	2	[Zero, Zero, ZeroOrMore, Zero]
+P	3	40	54
+Q	3	[Zero, Zero, Zero, ZeroOrMore]
+M	0	0	-
+M	1	1	-
+M	2	2	-
+M	3	3	-
+M	4	0	-
+M	5	1	-
+M	6	2	-
+M	7	3	-
+M	8	0	-
+M	9	1	-
+M	10	2	-
+M	11	3	-
+M	12	0	-
+M	13	1	-
+M	14	2	-
+M	15	3	-
+L	false	false

@@ -1,0 +1,11 @@
+TA-QUERY/1
+N	0	f
+P	0	0	35
+Q	0	[OneOrMore]
+M	0	0	0	f	function_declaration	0	28
+M	1	0	0	f	function_declaration	29	57
+M	2	0	0	f	function_declaration	58	86
+C	0	0	0	f	function_declaration	0	28
+C	1	0	0	f	function_declaration	29	57
+C	2	0	0	f	function_declaration	58	86
+L	true	true

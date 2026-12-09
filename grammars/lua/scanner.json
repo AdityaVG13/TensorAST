@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "selection": "first",
+  "delimiters": [
+    {"prefixes": ["--["], "tails": ["]"], "marker": "=", "pairs": ["[]"], "empty_content": true},
+    {"prefixes": ["["], "tails": ["]"], "marker": "=", "pairs": ["[]"], "empty_content": true}
+  ],
+  "tokens": [
+    {"external": "_block_comment_start", "primitive": "delimiter", "group": 0, "phase": "open", "skip": "space"},
+    {"external": "_block_comment_content", "primitive": "delimiter", "group": 0, "phase": "content"},
+    {"external": "_block_comment_end", "primitive": "delimiter", "group": 0, "phase": "close"},
+    {"external": "_block_string_start", "primitive": "delimiter", "group": 1, "phase": "open", "skip": "space"},
+    {"external": "_block_string_content", "primitive": "delimiter", "group": 1, "phase": "content"},
+    {"external": "_block_string_end", "primitive": "delimiter", "group": 1, "phase": "close"}
+  ]
+}

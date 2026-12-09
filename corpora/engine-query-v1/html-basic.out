@@ -1,0 +1,29 @@
+TA-QUERY/1
+N	0	el
+N	1	tag
+N	2	attr
+N	3	text
+N	4	open
+P	0	0	14
+Q	0	[One, Zero, Zero, Zero, Zero]
+P	1	14	30
+Q	1	[Zero, One, Zero, Zero, Zero]
+P	2	30	53
+Q	2	[Zero, Zero, One, Zero, Zero]
+P	3	53	66
+Q	3	[Zero, Zero, Zero, One, Zero]
+P	4	66	76
+Q	4	[Zero, Zero, Zero, Zero, One]
+M	0	0	0	el	element	0	16
+M	1	4	4	open	<	0	1
+M	2	1	1	tag	tag_name	1	2
+M	3	2	2	attr	attribute_name	3	5
+M	4	3	3	text	text	10	12
+M	5	1	1	tag	tag_name	14	15
+C	0	0	0	el	element	0	16
+C	1	4	4	open	<	0	1
+C	2	1	1	tag	tag_name	1	2
+C	3	2	2	attr	attribute_name	3	5
+C	4	3	3	text	text	10	12
+C	5	1	1	tag	tag_name	14	15
+L	false	false

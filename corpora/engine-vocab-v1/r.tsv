@@ -1,0 +1,159 @@
+TA-VOCAB/1
+C	136	20
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	\\	0	1	0
+S	3	function	0	1	0
+S	4	=	0	1	0
+S	5	if	0	1	0
+S	6	for	0	1	0
+S	7	in	0	1	0
+S	8	while	0	1	0
+S	9	repeat	0	1	0
+S	10	?	0	1	0
+S	11	~	0	1	0
+S	12	!	0	1	0
+S	13	+	0	1	0
+S	14	-	0	1	0
+S	15	<-	0	1	0
+S	16	<<-	0	1	0
+S	17	:=	0	1	0
+S	18	->	0	1	0
+S	19	->>	0	1	0
+S	20	|	0	1	0
+S	21	&	0	1	0
+S	22	||	0	1	0
+S	23	&&	0	1	0
+S	24	<	0	1	0
+S	25	<=	0	1	0
+S	26	>	0	1	0
+S	27	>=	0	1	0
+S	28	==	0	1	0
+S	29	!=	0	1	0
+S	30	*	0	1	0
+S	31	/	0	1	0
+S	32	**	0	1	0
+S	33	^	0	1	0
+S	34	special	0	1	0
+S	35	|>	0	1	0
+S	36	:	0	1	0
+S	37	$	0	1	0
+S	38	@	0	1	0
+S	39	::	0	1	0
+S	40	:::	0	1	0
+S	41	L	0	1	0
+S	42	i	0	1	0
+S	43	_hex_literal	0	0	0
+S	44	_number_literal	0	0	0
+S	45	string_open	1	1	0
+S	46	string_open	1	1	0
+S	47	_single_quoted_string_content_token1	0	0	0
+S	48	_double_quoted_string_content_token1	0	0	0
+S	49	escape_sequence	1	1	0
+S	50	dots	1	1	0
+S	51	dot_dot_i	1	1	0
+S	52	next	1	1	0
+S	53	break	1	1	0
+S	54	true	1	1	0
+S	55	false	1	1	0
+S	56	null	1	1	0
+S	57	inf	1	1	0
+S	58	nan	1	1	0
+S	59	NA	0	1	0
+S	60	NA_integer_	0	1	0
+S	61	NA_real_	0	1	0
+S	62	NA_complex_	0	1	0
+S	63	NA_character_	0	1	0
+S	64	comment	1	1	0
+S	65	comma	1	1	0
+S	66	_start	0	0	0
+S	67	_newline	0	0	0
+S	68	_semicolon	0	0	0
+S	69	string_open	1	1	0
+S	70	string_content	1	1	0
+S	71	string_close	1	1	0
+S	72	else	0	1	0
+S	73	(	0	1	0
+S	74	)	0	1	0
+S	75	{	0	1	0
+S	76	}	0	1	0
+S	77	[	0	1	0
+S	78	]	0	1	0
+S	79	[[	0	1	0
+S	80	]]	0	1	0
+S	81	_error_sentinel	0	0	0
+S	82	program	1	1	0
+S	83	function_definition	1	1	0
+S	84	parameters	1	1	0
+S	85	parameter	1	1	0
+S	86	_parameter_with_default	0	0	0
+S	87	_parameter_without_default	0	0	0
+S	88	_parameter_name	0	0	0
+S	89	if_statement	1	1	0
+S	90	for_statement	1	1	0
+S	91	while_statement	1	1	0
+S	92	repeat_statement	1	1	0
+S	93	braced_expression	1	1	0
+S	94	parenthesized_expression	1	1	0
+S	95	call	1	1	0
+S	96	subset	1	1	0
+S	97	subset2	1	1	0
+S	98	arguments	1	1	0
+S	99	arguments	1	1	0
+S	100	arguments	1	1	0
+S	101	argument	1	1	0
+S	102	_argument_named	0	0	0
+S	103	_argument_unnamed	0	0	0
+S	104	_argument_value	0	0	0
+S	105	unary_operator	1	1	0
+S	106	binary_operator	1	1	0
+S	107	extract_operator	1	1	0
+S	108	namespace_operator	1	1	0
+S	109	integer	1	1	0
+S	110	complex	1	1	0
+S	111	float	1	1	0
+S	112	_float_literal	0	0	0
+S	113	string	1	1	0
+S	114	_raw_string	0	0	0
+S	115	_single_quoted_string	0	0	0
+S	116	_double_quoted_string	0	0	0
+S	117	_single_quoted_string_content	0	0	0
+S	118	_double_quoted_string_content	0	0	0
+S	119	_argument_name_string_or_identifier_or_null	0	0	0
+S	120	na	1	1	0
+S	121	_expression	0	0	0
+S	122	_else	0	0	0
+S	123	_open_parenthesis	0	0	0
+S	124	_close_parenthesis	0	0	0
+S	125	_open_brace	0	0	0
+S	126	_close_brace	0	0	0
+S	127	_open_bracket	0	0	0
+S	128	_close_bracket	0	0	0
+S	129	_open_bracket2	0	0	0
+S	130	_close_bracket2	0	0	0
+S	131	program_repeat1	0	0	0
+S	132	function_definition_repeat1	0	0	0
+S	133	parameters_repeat1	0	0	0
+S	134	braced_expression_repeat1	0	0	0
+S	135	call_arguments_repeat1	0	0	0
+F	1	alternative
+F	2	argument
+F	3	arguments
+F	4	body
+F	5	close
+F	6	condition
+F	7	consequence
+F	8	content
+F	9	default
+F	10	function
+F	11	lhs
+F	12	name
+F	13	open
+F	14	operator
+F	15	parameter
+F	16	parameters
+F	17	rhs
+F	18	sequence
+F	19	value
+F	20	variable
+E	65535	ERROR	1	1	0

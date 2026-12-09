@@ -1,0 +1,21 @@
+stem	origin	sha256
+class_config	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	cf063b0afc895baccac03d079c880c27897c13bcd35bdf464a54f4c08e66eff8
+block_pipeline	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	100b14096c389ae31209c10c03e941cc357e16856dc6d61baa21b6368ec51540
+hash_options	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	fafeac592bc9ec5d8e1e442d5a966236c1884754226c26331048587e139d6883
+interpolation	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	d8f8c8565ad01b63d65757cfebf43c114e3b051fce7d9fbf14315a32162fdac9
+rescue_ensure	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	a3b0f91e0ddb80181171df434b4dc5aada6adae10ccbfb1af082a7b867071ab8
+heredoc	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	3e0592ad1d4120730867521d47514e3c43d616e27b903ac5ab4ef56c4b7ae259
+case_pattern	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	31e403a2cdededa674512de5f6fe1d398458521b30ce9f73b8482893d7b96378
+regex_scan	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	1a9ab5ca06872bb25cfb73853c067ea7aaa02020a96fdeac6d19e2215a85d4e3
+lambda_keywords	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	84b1997e2cd881b46f292103801abdcb462efa7d947bb4eec4d8f74f227d2b66
+range_loops	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	ba2d4f18bb26609da420e89f0b5fc0a8bde8ab0323279ae20e2a9a730e40df08
+symbols_strings	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	cb82a9d027baf71e970633463c1c3e93b8928efbb1ab66e99f1dcdd526b652c5
+singleton_methods	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	47c4e10eada3d2720b19ddec033aaa5f0419f82fa4909fade0ee88294db530ef
+mixin_module	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	5727212d6b3fd45c17e37487a591528edd8bec72e68614c6a747ff424d5110a4
+multi_assignment	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	4cd38876cc62368dfd4ca760af8052bd113a61d229006164985919dccceaa05f
+operator_methods	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	57548a357f6e72d504e3a0275c59f47a0bc0f283e7f0050615585316e575907f
+shell_runner	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	a2363694def16b6bf4d75a3474cbb697189693fe9c87b9b23d2671c4aa20e9e6
+text_matching	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	4f9ee6afa7d60b88896930297eb09380b8630d53ced700e6fb365697f6f43446
+legacy_report	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	484a50b58dfece59cb536107503bd529e35e40d771580de9e6f00174cf1e9d5b
+state_machine	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	b44142770ef8511de487ffd44bfe52abc3ce0a8e950184d1652aee47726d8bfb
+retry_policy	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; clean	36132b88ce4cce30124af0f3d6a5303e1069574d5e23a433814ffe5e5f5dfbbe

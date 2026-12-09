@@ -1,0 +1,54 @@
+name: Add a language
+description: Request or contribute a new language recipe (.tlang) for the shared engine
+title: "[Language]: "
+labels: ["area:languages"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adding a language to TensorAST requires zero per-language Rust parser code. A language ships as grammar data (`grammar.json`, optional `scanner.json` and `.scm` packs), a pinned recipe in `recipes/`, and one selection row in `crates/tensor-syntax/src/facade/catalog.rs`.
+  - type: input
+    id: language_name
+    attributes:
+      label: Language name
+      description: Canonical selection name (lowercase identifier)
+      placeholder: "sql"
+    validations:
+      required: true
+  - type: input
+    id: extensions
+    attributes:
+      label: File extensions, filenames, or shebangs
+      placeholder: ".sql"
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: Upstream grammar repository, pinned revision, and license
+      description: Link the upstream grammar source, revision/tag, and license identifier (`THIRD-PARTY-GRAMMARS.md` compliance).
+    validations:
+      required: true
+  - type: textarea
+    id: scanner_and_queries
+    attributes:
+      label: External scanner and query pack needs
+      description: Does this grammar need an external scanner (`scanner.json` primitives under `crates/tensor-engine/src/scan/`) or query packs (`tags.scm`, `highlights.scm`)?
+    validations:
+      required: false
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case and sample fixtures
+      description: Briefly describe how you will use this grammar and attach or describe clean/damaged sample files.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Compatibility checks
+      options:
+        - label: Compiles into a `.tlang` image via `tensor-engine` without modifying Rust parser code
+          required: false
+        - label: Passes `python3 scripts/check_invariants.py --strict-docs`
+          required: false

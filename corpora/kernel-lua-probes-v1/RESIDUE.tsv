@@ -1,0 +1,61 @@
+pin_main_002	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_main_003	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_main_004	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_main_005	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_main_013	field data: oracle local_declaration, actual - on function_declaration; first payload only, later differences may remain
+pin_main_014	field data: oracle local_declaration, actual - on function_declaration; first payload only, later differences may remain
+pin_main_018	grammar shape/token data: oracle [[, actual function_declaration; first payload only, later differences may remain
+pin_main_019	field data: oracle -, actual name on identifier; first payload only, later differences may remain
+pin_main_020	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_main_021	grammar shape/token data: oracle for_numeric_clause, actual identifier; first payload only, later differences may remain
+pin_main_022	grammar shape/token data: oracle for_numeric_clause, actual identifier; first payload only, later differences may remain
+pin_main_024	grammar shape/token data: oracle for_generic_clause, actual identifier; first payload only, later differences may remain
+pin_main_025	grammar shape/token data: oracle for_numeric_clause, actual identifier; first payload only, later differences may remain
+pin_main_026	grammar shape/token data: oracle for_generic_clause, actual identifier; first payload only, later differences may remain
+pin_main_027	field data: oracle body, actual - on block; first payload only, later differences may remain
+pin_main_028	grammar shape/token data: oracle end, actual break; first payload only, later differences may remain
+pin_main_029	field data: oracle alternative, actual - on elseif_statement; first payload only, later differences may remain
+pin_rows_001	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_rows_002	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_rows_003	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_rows_004	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+pin_rows_005	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+up_chunk_002	grammar shape/token data: oracle hash_bang_line, actual ERROR; first payload only, later differences may remain
+up_chunk_003	grammar shape/token data: oracle hash_bang_line, actual ERROR; first payload only, later differences may remain
+up_comments_001	grammar shape/token data: oracle --, actual comment; first payload only, later differences may remain
+up_expressions_001	grammar shape/token data: oracle nil, actual identifier; first payload only, later differences may remain
+up_expressions_002	grammar shape/token data: oracle false, actual identifier; first payload only, later differences may remain
+up_expressions_003	grammar shape/token data: oracle true, actual identifier; first payload only, later differences may remain
+up_expressions_004	span/extra ownership: number oracle 20..24, actual 20..21; first payload only, later differences may remain
+up_expressions_005	field data: oracle start, actual - on "; first payload only, later differences may remain
+up_expressions_006	field data: oracle start, actual - on "; first payload only, later differences may remain
+up_expressions_008	span/extra ownership: assignment_statement oracle 1..20, actual 1..24; first payload only, later differences may remain
+up_expressions_009	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+up_expressions_010	span/extra ownership: assignment_statement oracle 1..13, actual 1..9; first payload only, later differences may remain
+up_expressions_011	span/extra ownership: assignment_statement oracle 1..12, actual 1..9; first payload only, later differences may remain
+up_expressions_012	span/extra ownership: assignment_statement oracle 1..32, actual 1..9; first payload only, later differences may remain
+up_expressions_013	grammar shape/token data: oracle method_index_expression, actual identifier; first payload only, later differences may remain
+up_expressions_014	span/extra ownership: assignment_statement oracle 1..13, actual 1..11; first payload only, later differences may remain
+up_expressions_015	span/extra ownership: assignment_statement oracle 1..62, actual 1..60; first payload only, later differences may remain
+up_expressions_016	span/extra ownership: assignment_statement oracle 1..22, actual 1..6; first payload only, later differences may remain
+up_expressions_017	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+up_statements_001	grammar shape/token data: oracle empty_statement, actual ERROR; first payload only, later differences may remain
+up_statements_002	grammar shape/token data: oracle variable_list, actual identifier; first payload only, later differences may remain
+up_statements_003	grammar shape/token data: oracle dot_index_expression, actual identifier; first payload only, later differences may remain
+up_statements_004	field data: oracle -, actual name on identifier; first payload only, later differences may remain
+up_statements_005	grammar shape/token data: oracle for_generic_clause, actual identifier; first payload only, later differences may remain
+up_statements_006	field data: oracle -, actual name on identifier; first payload only, later differences may remain
+up_statements_007	grammar shape/token data: oracle do_statement, actual ERROR; first payload only, later differences may remain
+up_statements_008	grammar shape/token data: oracle binary_expression, actual identifier; first payload only, later differences may remain
+up_statements_009	span/extra ownership: repeat_statement oracle 1..39, actual 1..34; first payload only, later differences may remain
+up_statements_010	grammar shape/token data: oracle binary_expression, actual identifier; first payload only, later differences may remain
+up_statements_011	grammar shape/token data: oracle for_generic_clause, actual identifier; first payload only, later differences may remain
+up_statements_012	grammar shape/token data: oracle for_numeric_clause, actual identifier; first payload only, later differences may remain
+up_statements_013	grammar shape/token data: oracle function_declaration, actual block; first payload only, later differences may remain
+up_statements_014	field data: oracle local_declaration, actual - on variable_declaration; first payload only, later differences may remain
+up_statements_015	field data: oracle local_declaration, actual - on variable_declaration; first payload only, later differences may remain
+up_statements_016	grammar shape/token data: oracle variable_declaration, actual function_call; first payload only, later differences may remain
+up_statements_017	grammar shape/token data: oracle variable_declaration, actual function_call; first payload only, later differences may remain
+up_statements_018	grammar shape/token data: oracle function_declaration, actual function_call; first payload only, later differences may remain
+up_statements_019	grammar shape/token data: oracle implicit_variable_declaration, actual ERROR; first payload only, later differences may remain
+up_statements_020	grammar shape/token data: oracle identifier, actual ERROR; first payload only, later differences may remain

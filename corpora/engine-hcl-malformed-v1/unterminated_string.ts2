@@ -1,0 +1,12 @@
+TSDUMP/2
+0	config_file	0	24	0	0	2	0	-	n	-	-	-	+	1
+0.0	body	0	24	0	0	2	0	-	n	-	-	-	+	1
+0.0.0	attribute	0	24	0	0	2	0	-	n	-	-	-	+	3
+0.0.0.0	identifier	0	1	0	0	0	1	-	n	-	-	-	-	0
+0.0.0.1	=	2	3	0	2	0	3	-	a	-	-	-	-	0
+0.0.0.2	expression	4	24	0	4	2	0	-	n	-	-	-	+	1
+0.0.0.2.0	literal_value	4	24	0	4	2	0	-	n	-	-	-	+	1
+0.0.0.2.0.0	string_lit	4	24	0	4	2	0	-	n	-	-	-	+	3
+0.0.0.2.0.0.0	quoted_template_start	4	5	0	4	0	5	-	n	-	-	-	-	0
+0.0.0.2.0.0.1	template_literal	5	23	0	5	1	5	-	n	-	-	-	-	0
+0.0.0.2.0.0.2	quoted_template_end	24	24	2	0	2	0	-	n	-	+	-	+	0

@@ -1,0 +1,7 @@
+TA-QUERY/1
+N	0	n
+P	0	0	66
+Q	0	[OneOrMore]
+P	1	66	128
+Q	1	[OneOrMore]
+L	false	false

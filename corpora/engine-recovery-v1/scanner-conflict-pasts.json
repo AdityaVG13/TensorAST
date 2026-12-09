@@ -1,0 +1,296 @@
+{
+  "oracle": "Independently authored public grammar and scanner, external oracle 0.27.1.",
+  "intent": "Joined failed readings share recovery pasts; an external checkpoint change suppresses raw skipping only when any joined past nominates a resume. Prior neutral observations preserve legal skipping.",
+  "grammar": {
+    "name": "external_observation_probe",
+    "rules": {
+      "root": {
+        "type": "REPEAT",
+        "content": {
+          "type": "SYMBOL",
+          "name": "statement"
+        }
+      },
+      "statement": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_body"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_separator"
+          }
+        ]
+      },
+      "_body": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "type_call"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "expression"
+          }
+        ]
+      },
+      "expression": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "word"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "call"
+          }
+        ]
+      },
+      "call": {
+        "type": "PREC_LEFT",
+        "value": 1,
+        "content": {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "expression"
+            },
+            {
+              "type": "STRING",
+              "value": "("
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "expression"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "string"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ")"
+            }
+          ]
+        }
+      },
+      "word": {
+        "type": "PATTERN",
+        "value": "[a-z]+"
+      },
+      "type": {
+        "type": "SYMBOL",
+        "name": "word"
+      },
+      "type_call": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "type"
+          },
+          {
+            "type": "STRING",
+            "value": "("
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "expression"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "string"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "STRING",
+            "value": ")"
+          }
+        ]
+      },
+      "string": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "\""
+          },
+          {
+            "type": "SYMBOL",
+            "name": "text"
+          },
+          {
+            "type": "STRING",
+            "value": "\""
+          }
+        ]
+      },
+      "text": {
+        "type": "PATTERN",
+        "value": "[^\"\\n]+"
+      }
+    },
+    "word": "word",
+    "conflicts": [
+      [
+        "type",
+        "expression"
+      ]
+    ],
+    "extras": [
+      {
+        "type": "PATTERN",
+        "value": "[ \\t]"
+      },
+      {
+        "type": "SYMBOL",
+        "name": "marker"
+      }
+    ],
+    "externals": [
+      {
+        "type": "SYMBOL",
+        "name": "marker"
+      },
+      {
+        "type": "SYMBOL",
+        "name": "_separator"
+      }
+    ]
+  },
+  "scanner": {
+    "version": 1,
+    "neutral_checkpoint": true,
+    "tokens": [
+      {
+        "external": "marker",
+        "primitive": "literal",
+        "text": "@",
+        "skip": "horizontal"
+      },
+      {
+        "external": "_separator",
+        "primitive": "literal",
+        "text": ";",
+        "skip": "horizontal",
+        "recovery": true
+      }
+    ]
+  },
+  "probes": [
+    {
+      "id": "joined-first-external",
+      "input": "f(\"x\";g(a()));",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t14\t0\t0\t0\t14\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tstatement\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t+\t1",
+        "0.0.0\ttype_call\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t+\t4",
+        "0.0.0.0\ttype\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0.0.0\tword\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.0.1\t(\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.2\tstring\t2\t5\t0\t2\t0\t5\t-\tn\t-\t-\t-\t-\t3",
+        "0.0.0.2.0\t\"\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.2.1\ttext\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.0.2.2\t\"\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.3\t)\t5\t5\t0\t5\t0\t5\t-\ta\t-\t+\t-\t+\t0",
+        "0.1\tstatement\t6\t14\t0\t6\t0\t14\t-\tn\t-\t-\t-\t+\t2",
+        "0.1.0\ttype_call\t6\t12\t0\t6\t0\t12\t-\tn\t-\t-\t-\t-\t4",
+        "0.1.0.0\ttype\t6\t7\t0\t6\t0\t7\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0\tword\t6\t7\t0\t6\t0\t7\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.1\t(\t7\t8\t0\t7\t0\t8\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.2\texpression\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.2.0\tcall\t8\t11\t0\t8\t0\t11\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0.2.0.0\texpression\t8\t9\t0\t8\t0\t9\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.2.0.0.0\tword\t8\t9\t0\t8\t0\t9\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.2.0.1\t(\t9\t10\t0\t9\t0\t10\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.2.0.2\t)\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.3\t)\t11\t12\t0\t11\t0\t12\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tERROR\t12\t13\t0\t12\t0\t13\t-\tn\t+\t-\t+\t+\t1",
+        "0.1.1.0\t)\t12\t13\t0\t12\t0\t13\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "joined-after-external",
+      "input": "@f(\"x\";g(a()));",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t15\t0\t0\t0\t15\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tmarker\t0\t1\t0\t0\t0\t1\t-\tn\t+\t-\t-\t-\t0",
+        "0.1\tstatement\t1\t15\t0\t1\t0\t15\t-\tn\t-\t-\t-\t+\t1",
+        "0.1.0\ttype_call\t1\t14\t0\t1\t0\t14\t-\tn\t-\t-\t-\t+\t5",
+        "0.1.0.0\ttype\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0.0\tword\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.1\t(\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.2\tERROR\t3\t7\t0\t3\t0\t7\t-\tn\t+\t-\t+\t+\t1",
+        "0.1.0.2.0\tstring\t3\t6\t0\t3\t0\t6\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0.2.0.0\t\"\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.2.0.1\ttext\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.2.0.2\t\"\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.3\texpression\t7\t13\t0\t7\t0\t13\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.3.0\tcall\t7\t13\t0\t7\t0\t13\t-\tn\t-\t-\t-\t-\t4",
+        "0.1.0.3.0.0\texpression\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.3.0.0.0\tword\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.3.0.1\t(\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.3.0.2\texpression\t9\t12\t0\t9\t0\t12\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.3.0.2.0\tcall\t9\t12\t0\t9\t0\t12\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0.3.0.2.0.0\texpression\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.3.0.2.0.0.0\tword\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.0.3.0.2.0.1\t(\t10\t11\t0\t10\t0\t11\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.3.0.2.0.2\t)\t11\t12\t0\t11\t0\t12\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.3.0.3\t)\t12\t13\t0\t12\t0\t13\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.0.4\t)\t13\t14\t0\t13\t0\t14\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "joined-clean-call",
+      "input": "f(\"x\");",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t7\t0\t0\t0\t7\t-\tn\t-\t-\t-\t-\t1",
+        "0.0\tstatement\t0\t7\t0\t0\t0\t7\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\texpression\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0.0\tcall\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t4",
+        "0.0.0.0.0\texpression\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0.0.0.0\tword\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.0.0.1\t(\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.0.2\tstring\t2\t5\t0\t2\t0\t5\t-\tn\t-\t-\t-\t-\t3",
+        "0.0.0.0.2.0\t\"\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.0.2.1\ttext\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.0.0.2.2\t\"\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.0.0.3\t)\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "joined-word",
+      "input": "a;",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t-\t1",
+        "0.0\tstatement\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\texpression\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0.0\tword\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

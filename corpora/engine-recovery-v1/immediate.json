@@ -1,0 +1,39 @@
+{
+  "grammar": {
+    "name": "w2c_immediate",
+    "rules": {
+      "root": {"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"},{"type":"STRING","value":"c"}]},{"type":"SEQ","members":[{"type":"STRING","value":"["},{"type":"SYMBOL","name":"chunk"},{"type":"STRING","value":"]"}]}]},
+      "chunk": {"type":"IMMEDIATE_TOKEN","content":{"type":"PATTERN","value":"[^\\]]+"}}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"}]
+  },
+  "probes": [
+    {
+      "id": "immediate_excluded",
+      "input": "a?bc",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t4",
+        "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t+\t-\t+\t+\t1",
+        "0.1.0\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t+\t-\t0",
+        "0.2\tb\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\tc\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "recognized_skips",
+      "input": "a[]bc",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t+\t4",
+        "0.0\ta\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tERROR\t1\t3\t0\t1\t0\t3\t-\tn\t+\t-\t+\t+\t2",
+        "0.1.0\t[\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\t]\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tb\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\tc\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

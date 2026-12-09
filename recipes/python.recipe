@@ -1,0 +1,11 @@
+name python
+abi 15
+version 0.25.0
+source crate tree-sitter-python 0.25.0 6bf85fd39652e740bf60f46f4cda9492c3a9ad75880575bf14960f775cb74a1c
+source npm tree-sitter-python 0.25.0 63b76b3fa8181fd79eaad4abcdb21e2babcb504dbfc7710a89934fa456d26096
+source git tree-sitter/tree-sitter-python v0.25.0
+file grammar src/grammar.json 2adc15e78f4dae293e85de1517c45bcee2f8b075fa30a083c658925b944afec4
+file scanner @scanner.json 63285a6e53509c219e2eb19b1996748a31d507e1396ab27879e17736c5155e39
+file license LICENSE d724405ce238a22c0d35769c5a36b386ad5958192efe8bbb304fb2896254575f
+file query highlights queries/highlights.scm a6708f209381618e2b398972c8f1ccd892f0c064eab35a2a3f911c3e22e79a7e
+file query tags queries/tags.scm d0f3e577878167bfabc30e526e497bce58d1699b9bcabf8ab3a50698efb5ca3e

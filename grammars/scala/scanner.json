@@ -1,0 +1,899 @@
+{
+ "version": 1,
+ "selection": "first",
+ "delimiters": [
+  {"prefixes": ["/"], "tails": ["/"], "pairs": ["**"], "nested": true}
+ ],
+ "tokens": [
+  {
+   "external": "error_sentinel",
+   "primitive": "never",
+   "sentinel": true
+  },
+  {
+   "external": "_outdent",
+   "primitive": "eof",
+   "recovery": true,
+   "skip": "space",
+   "context": {"stack": "pop"}
+   },
+  {
+   "external": "_outdent",
+   "primitive": "eof",
+   "lead": "[ \\t\\r\\n]+",
+   "recovery": true,
+   "context": {"recovery_from_caller": true},
+   "guard": {"if_valid": ["_op_name"]}
+  },
+   {
+   "external": "_outdent",
+   "primitive": "pattern",
+   "pattern": "",
+   "lead": "[ \\t\\r\\n]*",
+   "recovery": true,
+   "context": {"stack": "pop"},
+   "guard": {"if_valid": ["error_sentinel"], "followed_by": [")", "]", "}"]}
+   },
+   {
+   "external": "_outdent",
+   "primitive": "layout",
+   "action": "close",
+   "skip": "horizontal",
+   "guard": {"not_valid": ["error_sentinel"], "followed_by": [")", "]", "}"]}
+   },
+   {
+   "external": "_outdent",
+   "primitive": "layout",
+   "action": "dedent",
+     "skip": "space",
+     "guard": {"not_followed_by": ["//", "/*"]}
+    },
+    {
+   "external": "_indent",
+     "primitive": "layout",
+   "action": "indent",
+   "recovery": true,
+   "skip": "space",
+   "guard": {"not_followed_by": ["//", "/*"]}
+  },
+  {
+   "external": "_comma_outdent",
+   "primitive": "never"
+  },
+  {
+   "external": "else",
+   "primitive": "literal",
+   "text": "else",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "catch",
+   "primitive": "literal",
+   "text": "catch",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "finally",
+   "primitive": "literal",
+   "text": "finally",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "extends",
+   "primitive": "literal",
+   "text": "extends",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "derives",
+   "primitive": "literal",
+   "text": "derives",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "with",
+   "primitive": "literal",
+   "text": "with",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "uses",
+   "primitive": "literal",
+   "text": "uses",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "_control_tail_gate",
+   "primitive": "boundary",
+   "following": "ecfyt",
+   "unicode": false,
+   "skip": "space",
+   "refuse": "(?:else|catch|finally|yield|then)[0-9A-Za-z_$]",
+    "guard": {
+     "followed_by": [
+     "else",
+     "catch",
+     "finally",
+     "yield",
+      "then"
+     ]
+    }
+  },
+   {
+   "external": "_control_tail_gate",
+   "primitive": "adjacent",
+   "refuse": "(?:else|catch|finally|yield|then)[0-9A-Za-z_$]",
+   "guard": {
+     "followed_by": [
+      "else",
+      "catch",
+      "finally",
+      "yield",
+      "then"
+    ]
+    }
+   },
+   {
+    "external": "_automatic_semicolon",
+    "primitive": "pattern",
+    "pattern": "[ \t]*\r?\n[ \t\r\n]*",
+    "guard": {
+     "followed_by": ["case ", "case\t"],
+     "lookahead": {"when": "case", "stops": "\n>", "accept": "\n", "eof": true}
+    }
+   },
+   {
+    "external": "_automatic_semicolon",
+    "primitive": "pattern",
+    "pattern": "[ \t]*\r?\n[ \t\r\n]*",
+    "guard": {
+     "followed_by": ["}"],
+     "lookahead": {
+      "when": "}",
+      "stops": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|~\n\r",
+      "accept": "!\"#$%&'(*+,-.0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|~",
+      "eof": false
+     }
+    }
+   },
+   {
+    "external": "_automatic_semicolon",
+    "primitive": "pattern",
+    "pattern": "[ \t]*\r?\n[ \t\r\n]*",
+    "guard": {
+    "not_followed_by": [".", ",", ")", "]", "}", "//", "/*", "case ", "case\t", "match ", "match\t", "match\n", "match\r", "match{"],
+    "lookahead": {
+      "when": "",
+      "stops": " \"$'(),.0123456789;ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`abcdefghijklmnopqrstuvwxyz{}\t\n\r",
+      "accept": "\"$'(),.0123456789;ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`abcdefghijklmnopqrstuvwxyz{}\n\r",
+     "eof": true
+     }
+    }
+   },
+     {
+      "external": "_automatic_semicolon",
+    "primitive": "layout",
+    "action": "newline",
+    "skip": "space",
+    "guard": {
+    "not_followed_by": [".", ",", ")", "]", "}", "//", "/*", "case ", "case\t", "match ", "match\t", "match\n", "match\r", "match{"],
+    "lookahead": {
+      "when": "",
+      "stops": " \"$'(),.0123456789;ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`abcdefghijklmnopqrstuvwxyz{}\t\n\r",
+      "accept": "\"$'(),.0123456789;ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`abcdefghijklmnopqrstuvwxyz{}\n\r",
+     "eof": false
+     }
+    }
+   },
+    {
+   "external": "_def_semicolon",
+   "primitive": "never"
+  },
+  {
+   "external": "block_comment",
+   "primitive": "delimiter",
+   "phase": "whole",
+   "skip": "space"
+  },
+  {
+   "external": "_suppress_block_comment",
+   "primitive": "never"
+  },
+  {
+   "external": "_raw_string_start",
+   "primitive": "literal",
+   "text": "raw",
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     "\""
+    ]
+   }
+  },
+  {
+   "external": "_simple_multiline_string_start",
+   "primitive": "literal",
+   "text": "\"\"\"",
+   "skip": "space"
+  },
+  {
+   "external": "_simple_string_start",
+   "primitive": "literal",
+   "text": "\"",
+   "skip": "space"
+  },
+  {
+   "external": "_multiline_string_end",
+   "primitive": "pattern",
+   "pattern": "(?:[^\"]|\"[^\"]|\"\"[^\"])*\"\"\"\"*",
+   "guard": {
+    "not_valid": [
+     "_interpolated_multiline_string_middle",
+     "_raw_string_multiline_middle"
+    ]
+   }
+  },
+  {
+   "external": "_multiline_string_end",
+   "primitive": "pattern",
+   "pattern": "(?:[^\"$]|\"[^\"$]|\"\"[^\"$])*(?:\"\"\"\"*)"
+  },
+  {
+   "external": "_interpolated_multiline_string_middle",
+   "primitive": "pattern",
+   "pattern": "(?:[^\"$]|\"[^\"$]|\"\"[^\"$])*(?:\"\"?)?", "peek": true,
+   "guard": {
+    "followed_by": [
+     "$"
+    ]
+   }
+  },
+  {
+   "external": "_raw_string_multiline_middle",
+   "primitive": "pattern",
+   "pattern": "(?:[^\"$]|\"[^\"$]|\"\"[^\"$])*(?:\"\"?)?", "peek": true,
+   "guard": {
+    "followed_by": [
+     "$"
+    ]
+   }
+  },
+  {
+   "external": "_single_line_string_end",
+   "primitive": "pattern",
+   "pattern": "[^\"\\\\\\n]*\"",
+   "guard": {
+    "not_valid": [
+     "_interpolated_string_middle",
+     "_raw_string_middle"
+    ]
+   }
+  },
+  {
+   "external": "_single_line_string_end",
+   "primitive": "pattern",
+   "pattern": "[^\"$\\\\\\n]*\"",
+   "guard": {
+    "not_valid": [
+     "_raw_string_middle",
+      "_simple_string_middle"
+     ]
+    }
+  },
+   {
+   "external": "_single_line_string_end",
+   "primitive": "pattern",
+    "pattern": "[^\"$\\n]*\"",
+   "guard": {
+    "not_valid": [
+     "_simple_string_middle",
+     "_interpolated_string_middle"
+    ]
+   }
+  },
+  {
+   "external": "_single_line_string_end",
+   "primitive": "pattern",
+   "pattern": "[^\"\\\\\\n]*\"",
+   "recovery": true,
+   "guard": {
+    "if_valid": [
+     "error_sentinel"
+    ]
+   }
+  },
+  {
+   "external": "_simple_string_middle",
+   "primitive": "pattern",
+   "pattern": "[^\"\\\\\\n]*", "peek": true,
+   "guard": {
+    "followed_by": [
+     "\\"
+    ]
+   }
+  },
+  {
+   "external": "_interpolated_string_middle",
+   "primitive": "pattern",
+   "pattern": "[^\"$\\\\\\n]*", "peek": true,
+   "guard": {
+    "followed_by": [
+     "$",
+     "\\"
+    ]
+   }
+  },
+  {
+   "external": "_raw_string_middle",
+   "primitive": "pattern",
+   "pattern": "[^\"$\\n]*", "peek": true,
+   "guard": {
+    "followed_by": [
+     "$"
+    ]
+   }
+  },
+  {
+   "external": "_colon_eol",
+   "primitive": "literal",
+   "text": ":",
+   "word": false,
+   "skip": "space",
+   "guard": {
+    "lookahead": {
+     "when": "",
+     "stops": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\n\r",
+     "accept": "\n\r",
+     "eof": true
+    }
+   }
+  },
+  {
+   "external": "_postfix_op",
+   "primitive": "never"
+  },
+  {
+   "external": "_postfix_star",
+   "primitive": "literal",
+   "text": "*",
+   "word": false,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     "",
+     ")",
+     ","
+    ]
+   }
+  },
+  {
+   "external": "_floating_point_with_separators",
+   "primitive": "never"
+  },
+  {
+   "external": "_end_keyword",
+   "primitive": "literal",
+   "text": "end",
+   "word": true,
+   "skip": "space"
+  },
+  {
+   "external": "_xml_tag_start",
+   "primitive": "never"
+  },
+  {
+   "external": "_case_definition_keyword",
+   "primitive": "literal",
+   "text": "case",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " class",
+     " object"
+    ]
+   }
+  },
+  {
+   "external": "_using_directive_start",
+   "primitive": "literal",
+   "text": ">",
+   "guard": {
+    "followed_by": [
+     " using"
+    ]
+   }
+  },
+  {
+   "external": "_wildcard_bound_start",
+   "primitive": "never"
+  },
+  {
+   "external": "_erased_modifier",
+   "primitive": "literal",
+   "text": "erased",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_open_modifier",
+   "primitive": "literal",
+   "text": "open",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_opaque_modifier",
+   "primitive": "literal",
+   "text": "opaque",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_infix_modifier",
+   "primitive": "literal",
+   "text": "infix",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_tracked_modifier",
+   "primitive": "literal",
+   "text": "tracked",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_transparent_modifier",
+   "primitive": "literal",
+   "text": "transparent",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_inline_modifier",
+   "primitive": "literal",
+   "text": "inline",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_into_modifier",
+   "primitive": "literal",
+   "text": "into",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_update_modifier",
+   "primitive": "literal",
+   "text": "update",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_consume_modifier",
+   "primitive": "literal",
+   "text": "consume",
+   "word": true,
+   "skip": "space",
+   "guard": {
+    "followed_by": [
+     " def",
+     " val",
+     " var",
+     " class",
+     " trait",
+     " object",
+     " enum",
+     " given",
+     " type",
+     " case",
+     " inline",
+     " opaque",
+     " override",
+     " private",
+     " protected",
+     " final",
+     " abstract",
+     " sealed",
+     " implicit",
+     " lazy",
+     " open",
+     " transparent",
+     " infix",
+     " erased",
+     " extension",
+     " tracked",
+     " into",
+     " update",
+     " consume",
+     " this",
+     " if",
+     " match",
+     "\n"
+    ]
+   }
+  },
+  {
+   "external": "_op_left_or",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_xor",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_and",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_eq",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_rel",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_colon",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_add",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_mul",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_left_other",
+   "primitive": "internal"
+  },
+  {
+   "external": "_op_name",
+   "primitive": "internal"
+  }
+ ]
+}

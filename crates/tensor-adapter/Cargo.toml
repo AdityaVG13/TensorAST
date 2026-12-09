@@ -1,0 +1,22 @@
+[package]
+name = "tensor-adapter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Universal protocol-driven external evidence for TensorAST workspaces"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+serde_json = "1.0"
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+tensor-index = { version = "=0.1.0", path = "../tensor-index" }
+
+[dev-dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", features = ["all-languages"] }
+
+[lints]
+workspace = true

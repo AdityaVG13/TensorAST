@@ -1,0 +1,309 @@
+TA-VOCAB/1
+C	274	32
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	;	0	1	0
+S	3	import	0	1	0
+S	4	.	0	1	0
+S	5	from	0	1	0
+S	6	__future__	0	1	0
+S	7	(	0	1	0
+S	8	)	0	1	0
+S	9	,	0	1	0
+S	10	as	0	1	0
+S	11	*	0	1	0
+S	12	print	0	1	0
+S	13	>>	0	1	0
+S	14	assert	0	1	0
+S	15	:=	0	1	0
+S	16	return	0	1	0
+S	17	del	0	1	0
+S	18	raise	0	1	0
+S	19	pass	0	1	0
+S	20	break	0	1	0
+S	21	continue	0	1	0
+S	22	if	0	1	0
+S	23	:	0	1	0
+S	24	elif	0	1	0
+S	25	else	0	1	0
+S	26	match	0	1	0
+S	27	case	0	1	0
+S	28	async	0	1	0
+S	29	for	0	1	0
+S	30	in	0	1	0
+S	31	while	0	1	0
+S	32	try	0	1	0
+S	33	except	0	1	0
+S	34	except*	0	1	0
+S	35	finally	0	1	0
+S	36	with	0	1	0
+S	37	def	0	1	0
+S	38	->	0	1	0
+S	39	**	0	1	0
+S	40	global	0	1	0
+S	41	nonlocal	0	1	0
+S	42	exec	0	1	0
+S	43	type	0	1	0
+S	44	=	0	1	0
+S	45	class	0	1	0
+S	46	[	0	1	0
+S	47	]	0	1	0
+S	48	@	0	1	0
+S	49	-	0	1	0
+S	50	_	0	1	0
+S	51	|	0	1	0
+S	52	{	0	1	0
+S	53	}	0	1	0
+S	54	+	0	1	0
+S	55	not	0	1	0
+S	56	and	0	1	0
+S	57	or	0	1	0
+S	58	/	0	1	0
+S	59	%	0	1	0
+S	60	//	0	1	0
+S	61	&	0	1	0
+S	62	^	0	1	0
+S	63	<<	0	1	0
+S	64	~	0	1	0
+S	65	<	0	1	0
+S	66	<=	0	1	0
+S	67	==	0	1	0
+S	68	!=	0	1	0
+S	69	>=	0	1	0
+S	70	>	0	1	0
+S	71	<>	0	1	0
+S	72	is	0	1	0
+S	73	lambda	0	1	0
+S	74	+=	0	1	0
+S	75	-=	0	1	0
+S	76	*=	0	1	0
+S	77	/=	0	1	0
+S	78	@=	0	1	0
+S	79	//=	0	1	0
+S	80	%=	0	1	0
+S	81	**=	0	1	0
+S	82	>>=	0	1	0
+S	83	<<=	0	1	0
+S	84	&=	0	1	0
+S	85	^=	0	1	0
+S	86	|=	0	1	0
+S	87	yield	0	1	0
+S	88	ellipsis	1	1	0
+S	89	escape_sequence	1	1	0
+S	90	_not_escape_sequence	0	0	0
+S	91	format_specifier_token1	0	0	0
+S	92	type_conversion	1	1	0
+S	93	integer	1	1	0
+S	94	float	1	1	0
+S	95	await	0	1	0
+S	96	true	1	1	0
+S	97	false	1	1	0
+S	98	none	1	1	0
+S	99	comment	1	1	0
+S	100	line_continuation	1	1	0
+S	101	_newline	0	0	0
+S	102	_indent	0	0	0
+S	103	_dedent	0	0	0
+S	104	string_start	1	1	0
+S	105	_string_content	0	0	0
+S	106	escape_interpolation	1	1	0
+S	107	string_end	1	1	0
+S	108	module	1	1	0
+S	109	_statement	0	0	0
+S	110	_simple_statements	0	0	0
+S	111	import_statement	1	1	0
+S	112	import_prefix	1	1	0
+S	113	relative_import	1	1	0
+S	114	future_import_statement	1	1	0
+S	115	import_from_statement	1	1	0
+S	116	_import_list	0	0	0
+S	117	aliased_import	1	1	0
+S	118	wildcard_import	1	1	0
+S	119	print_statement	1	1	0
+S	120	chevron	1	1	0
+S	121	assert_statement	1	1	0
+S	122	expression_statement	1	1	0
+S	123	named_expression	1	1	0
+S	124	_named_expression_lhs	0	0	0
+S	125	return_statement	1	1	0
+S	126	delete_statement	1	1	0
+S	127	raise_statement	1	1	0
+S	128	pass_statement	1	1	0
+S	129	break_statement	1	1	0
+S	130	continue_statement	1	1	0
+S	131	if_statement	1	1	0
+S	132	elif_clause	1	1	0
+S	133	else_clause	1	1	0
+S	134	match_statement	1	1	0
+S	135	block	1	1	0
+S	136	case_clause	1	1	0
+S	137	for_statement	1	1	0
+S	138	while_statement	1	1	0
+S	139	try_statement	1	1	0
+S	140	except_clause	1	1	0
+S	141	except_group_clause	1	1	0
+S	142	finally_clause	1	1	0
+S	143	with_statement	1	1	0
+S	144	with_clause	1	1	0
+S	145	with_item	1	1	0
+S	146	function_definition	1	1	0
+S	147	parameters	1	1	0
+S	148	lambda_parameters	1	1	0
+S	149	list_splat	1	1	0
+S	150	dictionary_splat	1	1	0
+S	151	global_statement	1	1	0
+S	152	nonlocal_statement	1	1	0
+S	153	exec_statement	1	1	0
+S	154	type_alias_statement	1	1	0
+S	155	class_definition	1	1	0
+S	156	type_parameter	1	1	0
+S	157	parenthesized_list_splat	1	1	0
+S	158	argument_list	1	1	0
+S	159	decorated_definition	1	1	0
+S	160	decorator	1	1	0
+S	161	block	1	1	0
+S	162	expression_list	1	1	0
+S	163	dotted_name	1	1	0
+S	164	case_pattern	1	1	0
+S	165	_simple_pattern	0	0	0
+S	166	as_pattern	1	1	0
+S	167	union_pattern	1	1	0
+S	168	list_pattern	1	1	0
+S	169	tuple_pattern	1	1	0
+S	170	dict_pattern	1	1	0
+S	171	_key_value_pattern	0	0	0
+S	172	keyword_pattern	1	1	0
+S	173	splat_pattern	1	1	0
+S	174	class_pattern	1	1	0
+S	175	complex_pattern	1	1	0
+S	176	_parameters	0	0	0
+S	177	_patterns	0	0	0
+S	178	parameter	0	0	1
+S	179	pattern	0	0	1
+S	180	tuple_pattern	1	1	0
+S	181	list_pattern	1	1	0
+S	182	default_parameter	1	1	0
+S	183	typed_default_parameter	1	1	0
+S	184	list_splat_pattern	1	1	0
+S	185	dictionary_splat_pattern	1	1	0
+S	186	as_pattern	1	1	0
+S	187	_expression_within_for_in_clause	0	0	0
+S	188	expression	0	0	1
+S	189	primary_expression	0	0	1
+S	190	not_operator	1	1	0
+S	191	boolean_operator	1	1	0
+S	192	binary_operator	1	1	0
+S	193	unary_operator	1	1	0
+S	194	comparison_operator	1	1	0
+S	195	lambda	1	1	0
+S	196	lambda	1	1	0
+S	197	assignment	1	1	0
+S	198	augmented_assignment	1	1	0
+S	199	pattern_list	1	1	0
+S	200	_right_hand_side	0	0	0
+S	201	yield	1	1	0
+S	202	attribute	1	1	0
+S	203	subscript	1	1	0
+S	204	slice	1	1	0
+S	205	call	1	1	0
+S	206	typed_parameter	1	1	0
+S	207	type	1	1	0
+S	208	splat_type	1	1	0
+S	209	generic_type	1	1	0
+S	210	union_type	1	1	0
+S	211	constrained_type	1	1	0
+S	212	member_type	1	1	0
+S	213	keyword_argument	1	1	0
+S	214	list	1	1	0
+S	215	set	1	1	0
+S	216	tuple	1	1	0
+S	217	dictionary	1	1	0
+S	218	pair	1	1	0
+S	219	list_comprehension	1	1	0
+S	220	dictionary_comprehension	1	1	0
+S	221	set_comprehension	1	1	0
+S	222	generator_expression	1	1	0
+S	223	_comprehension_clauses	0	0	0
+S	224	parenthesized_expression	1	1	0
+S	225	_collection_elements	0	0	0
+S	226	for_in_clause	1	1	0
+S	227	if_clause	1	1	0
+S	228	conditional_expression	1	1	0
+S	229	concatenated_string	1	1	0
+S	230	string	1	1	0
+S	231	string_content	1	1	0
+S	232	interpolation	1	1	0
+S	233	_f_expression	0	0	0
+S	234	format_specifier	1	1	0
+S	235	await	1	1	0
+S	236	positional_separator	1	1	0
+S	237	keyword_separator	1	1	0
+S	238	module_repeat1	0	0	0
+S	239	_simple_statements_repeat1	0	0	0
+S	240	import_prefix_repeat1	0	0	0
+S	241	_import_list_repeat1	0	0	0
+S	242	print_statement_repeat1	0	0	0
+S	243	assert_statement_repeat1	0	0	0
+S	244	if_statement_repeat1	0	0	0
+S	245	match_statement_repeat1	0	0	0
+S	246	_match_block_repeat1	0	0	0
+S	247	case_clause_repeat1	0	0	0
+S	248	try_statement_repeat1	0	0	0
+S	249	try_statement_repeat2	0	0	0
+S	250	with_clause_repeat1	0	0	0
+S	251	global_statement_repeat1	0	0	0
+S	252	type_parameter_repeat1	0	0	0
+S	253	argument_list_repeat1	0	0	0
+S	254	decorated_definition_repeat1	0	0	0
+S	255	dotted_name_repeat1	0	0	0
+S	256	union_pattern_repeat1	0	0	0
+S	257	dict_pattern_repeat1	0	0	0
+S	258	_parameters_repeat1	0	0	0
+S	259	_patterns_repeat1	0	0	0
+S	260	comparison_operator_repeat1	0	0	0
+S	261	subscript_repeat1	0	0	0
+S	262	dictionary_repeat1	0	0	0
+S	263	_comprehension_clauses_repeat1	0	0	0
+S	264	_collection_elements_repeat1	0	0	0
+S	265	for_in_clause_repeat1	0	0	0
+S	266	concatenated_string_repeat1	0	0	0
+S	267	string_repeat1	0	0	0
+S	268	string_content_repeat1	0	0	0
+S	269	format_specifier_repeat1	0	0	0
+S	270	as_pattern_target	1	1	0
+S	271	format_expression	1	1	0
+S	272	is not	0	1	0
+S	273	not in	0	1	0
+F	1	alias
+F	2	alternative
+F	3	argument
+F	4	arguments
+F	5	attribute
+F	6	body
+F	7	cause
+F	8	code
+F	9	condition
+F	10	consequence
+F	11	definition
+F	12	expression
+F	13	format_specifier
+F	14	function
+F	15	guard
+F	16	key
+F	17	left
+F	18	module_name
+F	19	name
+F	20	object
+F	21	operator
+F	22	operators
+F	23	parameters
+F	24	return_type
+F	25	right
+F	26	subject
+F	27	subscript
+F	28	superclasses
+F	29	type
+F	30	type_conversion
+F	31	type_parameters
+F	32	value
+E	65535	ERROR	1	1	0

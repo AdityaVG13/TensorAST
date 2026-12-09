@@ -1,0 +1,21 @@
+[package]
+name = "tensor-receipt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Minimal canonical receipts and fixed-rule verification"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+
+[dev-dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", features = ["all-languages"] }
+
+[dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+
+[lints]
+workspace = true

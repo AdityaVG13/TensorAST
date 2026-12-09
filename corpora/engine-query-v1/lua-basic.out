@@ -1,0 +1,27 @@
+TA-QUERY/1
+N	0	id
+N	1	n
+N	2	left
+N	3	right
+N	4	bin
+P	0	0	17
+Q	0	[One, Zero, Zero, Zero, Zero]
+P	1	17	29
+Q	1	[Zero, One, Zero, Zero, Zero]
+P	2	29	88
+Q	2	[Zero, Zero, One, One, One]
+M	0	0	0	id	identifier	6	7
+M	1	1	1	n	number	10	11
+M	2	0	0	id	identifier	19	20
+M	3	2	4	bin	binary_expression	19	24
+M	3	2	2	left	identifier	19	20
+M	3	2	3	right	number	23	24
+M	4	1	1	n	number	23	24
+C	0	0	0	id	identifier	6	7
+C	1	1	1	n	number	10	11
+C	2	0	0	id	identifier	19	20
+C	3	2	4	bin	binary_expression	19	24
+C	4	2	2	left	identifier	19	20
+C	5	1	1	n	number	23	24
+C	6	2	3	right	number	23	24
+L	false	false

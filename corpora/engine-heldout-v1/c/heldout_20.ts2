@@ -1,0 +1,12 @@
+TSDUMP/2
+0	translation_unit	1	184	1	0	11	0	-	n	-	-	-	-	4
+0.0	comment	1	82	1	0	3	27	-	n	+	-	-	-	0
+0.1	declaration	83	89	4	0	4	6	-	n	-	-	-	-	3
+0.1.0	primitive_type	83	86	4	0	4	3	type	n	-	-	-	-	0
+0.1.1	identifier	87	88	4	4	4	5	declarator	n	-	-	-	-	0
+0.1.2	;	88	89	4	5	4	6	-	a	-	-	-	-	0
+0.2	comment	91	175	6	0	8	28	-	n	+	-	-	-	0
+0.3	declaration	176	182	9	0	9	6	-	n	-	-	-	-	3
+0.3.0	primitive_type	176	179	9	0	9	3	type	n	-	-	-	-	0
+0.3.1	identifier	180	181	9	4	9	5	declarator	n	-	-	-	-	0
+0.3.2	;	181	182	9	5	9	6	-	a	-	-	-	-	0

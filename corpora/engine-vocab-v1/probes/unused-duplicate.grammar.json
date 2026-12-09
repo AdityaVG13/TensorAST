@@ -1,0 +1,7 @@
+{
+"name":"e5_unused","extras":[],
+"rules":{
+"root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"foo"},{"type":"ALIAS","value":"outer","named":true,"content":{"type":"ALIAS","value":"inner","named":true,"content":{"type":"SYMBOL","name":"foo"}}}]},
+"foo":{"type":"STRING","value":"x"},
+"unused":{"type":"STRING","value":"x"}
+}}

@@ -1,0 +1,304 @@
+TA-VOCAB/1
+C	265	36
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	hash_bang_line	1	1	0
+S	3	export	0	1	0
+S	4	*	0	1	0
+S	5	default	0	1	0
+S	6	as	0	1	0
+S	7	{	0	1	0
+S	8	,	0	1	0
+S	9	}	0	1	0
+S	10	import	0	1	0
+S	11	from	0	1	0
+S	12	with	0	1	0
+S	13	var	0	1	0
+S	14	let	0	1	0
+S	15	const	0	1	0
+S	16	using	0	1	0
+S	17	await	0	1	0
+S	18	of	0	1	0
+S	19	else	0	1	0
+S	20	if	0	1	0
+S	21	switch	0	1	0
+S	22	for	0	1	0
+S	23	(	0	1	0
+S	24	;	0	1	0
+S	25	)	0	1	0
+S	26	in	0	1	0
+S	27	while	0	1	0
+S	28	do	0	1	0
+S	29	try	0	1	0
+S	30	break	0	1	0
+S	31	continue	0	1	0
+S	32	debugger	0	1	0
+S	33	return	0	1	0
+S	34	throw	0	1	0
+S	35	:	0	1	0
+S	36	case	0	1	0
+S	37	catch	0	1	0
+S	38	finally	0	1	0
+S	39	yield	0	1	0
+S	40	=	0	1	0
+S	41	[	0	1	0
+S	42	]	0	1	0
+S	43	html_character_reference	1	1	0
+S	44	<	0	1	0
+S	45	>	0	1	0
+S	46	identifier	1	1	0
+S	47	.	0	1	0
+S	48	</	0	1	0
+S	49	/>	0	1	0
+S	50	"	0	1	0
+S	51	'	0	1	0
+S	52	string_fragment	1	1	0
+S	53	string_fragment	1	1	0
+S	54	class	0	1	0
+S	55	extends	0	1	0
+S	56	async	0	1	0
+S	57	function	0	1	0
+S	58	=>	0	1	0
+S	59	optional_chain	1	1	0
+S	60	new	0	1	0
+S	61	+=	0	1	0
+S	62	-=	0	1	0
+S	63	*=	0	1	0
+S	64	/=	0	1	0
+S	65	%=	0	1	0
+S	66	^=	0	1	0
+S	67	&=	0	1	0
+S	68	|=	0	1	0
+S	69	>>=	0	1	0
+S	70	>>>=	0	1	0
+S	71	<<=	0	1	0
+S	72	**=	0	1	0
+S	73	&&=	0	1	0
+S	74	||=	0	1	0
+S	75	??=	0	1	0
+S	76	...	0	1	0
+S	77	&&	0	1	0
+S	78	||	0	1	0
+S	79	>>	0	1	0
+S	80	>>>	0	1	0
+S	81	<<	0	1	0
+S	82	&	0	1	0
+S	83	^	0	1	0
+S	84	|	0	1	0
+S	85	+	0	1	0
+S	86	-	0	1	0
+S	87	/	0	1	0
+S	88	%	0	1	0
+S	89	**	0	1	0
+S	90	<=	0	1	0
+S	91	==	0	1	0
+S	92	===	0	1	0
+S	93	!=	0	1	0
+S	94	!==	0	1	0
+S	95	>=	0	1	0
+S	96	??	0	1	0
+S	97	instanceof	0	1	0
+S	98	!	0	1	0
+S	99	~	0	1	0
+S	100	typeof	0	1	0
+S	101	void	0	1	0
+S	102	delete	0	1	0
+S	103	++	0	1	0
+S	104	--	0	1	0
+S	105	string_fragment	1	1	0
+S	106	string_fragment	1	1	0
+S	107	escape_sequence	1	1	0
+S	108	comment	1	1	0
+S	109	`	0	1	0
+S	110	${	0	1	0
+S	111	/	0	1	0
+S	112	regex_pattern	1	1	0
+S	113	regex_flags	1	1	0
+S	114	number	1	1	0
+S	115	private_property_identifier	1	1	0
+S	116	target	0	1	0
+S	117	meta	0	1	0
+S	118	this	1	1	0
+S	119	super	1	1	0
+S	120	true	1	1	0
+S	121	false	1	1	0
+S	122	null	1	1	0
+S	123	undefined	1	1	0
+S	124	@	0	1	0
+S	125	static	0	1	0
+S	126	static get	0	1	0
+S	127	get	0	1	0
+S	128	set	0	1	0
+S	129	_automatic_semicolon	0	0	0
+S	130	string_fragment	1	1	0
+S	131	?	0	1	0
+S	132	html_comment	1	1	0
+S	133	jsx_text	1	1	0
+S	134	program	1	1	0
+S	135	export_statement	1	1	0
+S	136	namespace_export	1	1	0
+S	137	export_clause	1	1	0
+S	138	export_specifier	1	1	0
+S	139	_module_export_name	0	0	0
+S	140	declaration	0	0	1
+S	141	import	1	1	0
+S	142	import_statement	1	1	0
+S	143	import_clause	1	1	0
+S	144	_from_clause	0	0	0
+S	145	namespace_import	1	1	0
+S	146	named_imports	1	1	0
+S	147	import_specifier	1	1	0
+S	148	import_attribute	1	1	0
+S	149	statement	0	0	1
+S	150	expression_statement	1	1	0
+S	151	variable_declaration	1	1	0
+S	152	lexical_declaration	1	1	0
+S	153	using_declaration	1	1	0
+S	154	variable_declarator	1	1	0
+S	155	statement_block	1	1	0
+S	156	else_clause	1	1	0
+S	157	if_statement	1	1	0
+S	158	switch_statement	1	1	0
+S	159	for_statement	1	1	0
+S	160	for_in_statement	1	1	0
+S	161	_for_header	0	0	0
+S	162	while_statement	1	1	0
+S	163	do_statement	1	1	0
+S	164	try_statement	1	1	0
+S	165	with_statement	1	1	0
+S	166	break_statement	1	1	0
+S	167	continue_statement	1	1	0
+S	168	debugger_statement	1	1	0
+S	169	return_statement	1	1	0
+S	170	throw_statement	1	1	0
+S	171	empty_statement	1	1	0
+S	172	labeled_statement	1	1	0
+S	173	switch_body	1	1	0
+S	174	switch_case	1	1	0
+S	175	switch_default	1	1	0
+S	176	catch_clause	1	1	0
+S	177	finally_clause	1	1	0
+S	178	parenthesized_expression	1	1	0
+S	179	expression	0	0	1
+S	180	primary_expression	0	0	1
+S	181	yield_expression	1	1	0
+S	182	object	1	1	0
+S	183	object_pattern	1	1	0
+S	184	assignment_pattern	1	1	0
+S	185	object_assignment_pattern	1	1	0
+S	186	array	1	1	0
+S	187	array_pattern	1	1	0
+S	188	jsx_element	1	1	0
+S	189	jsx_expression	1	1	0
+S	190	jsx_opening_element	1	1	0
+S	191	member_expression	1	1	0
+S	192	jsx_namespace_name	1	1	0
+S	193	jsx_closing_element	1	1	0
+S	194	jsx_self_closing_element	1	1	0
+S	195	jsx_attribute	1	1	0
+S	196	string	1	1	0
+S	197	class	1	1	0
+S	198	class_declaration	1	1	0
+S	199	class_heritage	1	1	0
+S	200	function_expression	1	1	0
+S	201	function_declaration	1	1	0
+S	202	generator_function	1	1	0
+S	203	generator_function_declaration	1	1	0
+S	204	arrow_function	1	1	0
+S	205	call_expression	1	1	0
+S	206	new_expression	1	1	0
+S	207	await_expression	1	1	0
+S	208	member_expression	1	1	0
+S	209	subscript_expression	1	1	0
+S	210	assignment_expression	1	1	0
+S	211	_augmented_assignment_lhs	0	0	0
+S	212	augmented_assignment_expression	1	1	0
+S	213	_initializer	0	0	0
+S	214	_destructuring_pattern	0	0	0
+S	215	spread_element	1	1	0
+S	216	ternary_expression	1	1	0
+S	217	binary_expression	1	1	0
+S	218	unary_expression	1	1	0
+S	219	update_expression	1	1	0
+S	220	sequence_expression	1	1	0
+S	221	string	1	1	0
+S	222	template_string	1	1	0
+S	223	template_substitution	1	1	0
+S	224	regex	1	1	0
+S	225	meta_property	1	1	0
+S	226	arguments	1	1	0
+S	227	decorator	1	1	0
+S	228	member_expression	1	1	0
+S	229	call_expression	1	1	0
+S	230	class_body	1	1	0
+S	231	field_definition	1	1	0
+S	232	formal_parameters	1	1	0
+S	233	class_static_block	1	1	0
+S	234	pattern	0	0	1
+S	235	rest_pattern	1	1	0
+S	236	method_definition	1	1	0
+S	237	pair	1	1	0
+S	238	pair_pattern	1	1	0
+S	239	_property_name	0	0	0
+S	240	computed_property_name	1	1	0
+S	241	program_repeat1	0	0	0
+S	242	export_statement_repeat1	0	0	0
+S	243	export_clause_repeat1	0	0	0
+S	244	named_imports_repeat1	0	0	0
+S	245	variable_declaration_repeat1	0	0	0
+S	246	switch_body_repeat1	0	0	0
+S	247	object_repeat1	0	0	0
+S	248	object_pattern_repeat1	0	0	0
+S	249	array_repeat1	0	0	0
+S	250	array_pattern_repeat1	0	0	0
+S	251	jsx_element_repeat1	0	0	0
+S	252	jsx_opening_element_repeat1	0	0	0
+S	253	_jsx_string_repeat1	0	0	0
+S	254	_jsx_string_repeat2	0	0	0
+S	255	sequence_expression_repeat1	0	0	0
+S	256	string_repeat1	0	0	0
+S	257	string_repeat2	0	0	0
+S	258	template_string_repeat1	0	0	0
+S	259	class_body_repeat1	0	0	0
+S	260	formal_parameters_repeat1	0	0	0
+S	261	property_identifier	1	1	0
+S	262	shorthand_property_identifier	1	1	0
+S	263	shorthand_property_identifier_pattern	1	1	0
+S	264	statement_identifier	1	1	0
+F	1	alias
+F	2	alternative
+F	3	argument
+F	4	arguments
+F	5	attribute
+F	6	body
+F	7	close_tag
+F	8	condition
+F	9	consequence
+F	10	constructor
+F	11	declaration
+F	12	decorator
+F	13	finalizer
+F	14	flags
+F	15	function
+F	16	handler
+F	17	increment
+F	18	index
+F	19	initializer
+F	20	key
+F	21	kind
+F	22	label
+F	23	left
+F	24	member
+F	25	name
+F	26	object
+F	27	open_tag
+F	28	operator
+F	29	optional_chain
+F	30	parameter
+F	31	parameters
+F	32	pattern
+F	33	property
+F	34	right
+F	35	source
+F	36	value
+E	65535	ERROR	1	1	0

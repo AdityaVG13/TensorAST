@@ -1,0 +1,37 @@
+[package]
+name = "tensor-syntax-package-caller"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax-0.1.0", default-features = false }
+tensor-identity = { path = "../tensor-identity-0.1.0" }
+tensor-index = { path = "../tensor-index-0.1.0" }
+tensor-relation = { path = "../tensor-relation-0.1.0" }
+tensor-digest = { path = "../tensor-digest-0.1.0" }
+tensor-vault = { path = "../tensor-vault-0.1.0" }
+tensor-epoch = { path = "../tensor-epoch-0.1.0" }
+tensor-receipt = { path = "../tensor-receipt-0.1.0" }
+tensor-codemode = { path = "../tensor-codemode-0.1.0" }
+tensor-lens = { path = "../tensor-lens-0.1.0" }
+tensor-cache = { path = "../tensor-cache-0.1.0" }
+
+[patch.crates-io]
+tensor-digest = { path = "../tensor-digest-0.1.0" }
+tensor-vault = { path = "../tensor-vault-0.1.0" }
+tensor-epoch = { path = "../tensor-epoch-0.1.0" }
+tensor-engine = { path = "../tensor-engine-0.1.0" }
+tensor-syntax = { path = "../tensor-syntax-0.1.0" }
+tensor-identity = { path = "../tensor-identity-0.1.0" }
+tensor-index = { path = "../tensor-index-0.1.0" }
+tensor-relation = { path = "../tensor-relation-0.1.0" }
+tensor-receipt = { path = "../tensor-receipt-0.1.0" }
+tensor-lens = { path = "../tensor-lens-0.1.0" }
+tensor-cache = { path = "../tensor-cache-0.1.0" }
+tensor-codemode = { path = "../tensor-codemode-0.1.0" }
+tensor-node = { path = "../tensor-node-0.1.0" }
+tensor-adapter = { path = "../tensor-adapter-0.1.0" }
+
+[lints]

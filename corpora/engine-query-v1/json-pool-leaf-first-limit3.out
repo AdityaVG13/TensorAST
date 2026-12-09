@@ -1,0 +1,29 @@
+TA-QUERY/1
+N	0	n
+N	1	a
+N	2	b
+N	3	r
+N	4	x
+N	5	y
+N	6	s
+P	0	0	12
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	12	47
+Q	1	[Zero, One, One, One, Zero, Zero, Zero]
+P	2	47	82
+Q	2	[Zero, Zero, Zero, Zero, One, One, One]
+M	0	0	0	n	number	1	2
+M	1	2	6	s	array	0	9
+M	1	2	4	x	number	1	2
+M	1	2	5	y	number	3	4
+M	2	0	0	n	number	3	4
+M	3	0	0	n	number	5	6
+M	4	2	6	s	array	0	9
+M	4	2	4	x	number	5	6
+M	4	2	5	y	number	7	8
+M	5	0	0	n	number	7	8
+C	0	0	0	n	number	1	2
+C	1	0	0	n	number	3	4
+C	2	0	0	n	number	5	6
+C	3	0	0	n	number	7	8
+L	true	true

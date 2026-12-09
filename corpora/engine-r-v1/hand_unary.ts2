@@ -1,0 +1,26 @@
+TSDUMP/2
+0	program	0	56	0	0	3	0	-	n	-	-	-	-	3
+0.0	binary_operator	0	21	0	0	0	21	-	n	-	-	-	-	3
+0.0.0	identifier	0	4	0	0	0	4	lhs	n	-	-	-	-	0
+0.0.1	<-	5	7	0	5	0	7	operator	a	-	-	-	-	0
+0.0.2	unary_operator	8	21	0	8	0	21	rhs	n	-	-	-	-	2
+0.0.2.0	!	8	9	0	8	0	9	operator	a	-	-	-	-	0
+0.0.2.1	call	9	21	0	9	0	21	rhs	n	-	-	-	-	2
+0.0.2.1.0	identifier	9	14	0	9	0	14	function	n	-	-	-	-	0
+0.0.2.1.1	arguments	14	21	0	14	0	21	arguments	n	-	-	-	-	3
+0.0.2.1.1.0	(	14	15	0	14	0	15	open	a	-	-	-	-	0
+0.0.2.1.1.1	argument	15	20	0	15	0	20	argument	n	-	-	-	-	1
+0.0.2.1.1.1.0	identifier	15	20	0	15	0	20	value	n	-	-	-	-	0
+0.0.2.1.1.2	)	20	21	0	20	0	21	close	a	-	-	-	-	0
+0.1	binary_operator	22	38	1	0	1	16	-	n	-	-	-	-	3
+0.1.0	identifier	22	28	1	0	1	6	lhs	n	-	-	-	-	0
+0.1.1	<-	29	31	1	7	1	9	operator	a	-	-	-	-	0
+0.1.2	unary_operator	32	38	1	10	1	16	rhs	n	-	-	-	-	2
+0.1.2.0	-	32	33	1	10	1	11	operator	a	-	-	-	-	0
+0.1.2.1	identifier	33	38	1	11	1	16	rhs	n	-	-	-	-	0
+0.2	if_statement	39	55	2	0	2	16	-	n	-	-	-	-	5
+0.2.0	if	39	41	2	0	2	2	-	a	-	-	-	-	0
+0.2.1	(	42	43	2	3	2	4	open	a	-	-	-	-	0
+0.2.2	identifier	43	47	2	4	2	8	condition	n	-	-	-	-	0
+0.2.3	)	47	48	2	8	2	9	close	a	-	-	-	-	0
+0.2.4	identifier	49	55	2	10	2	16	consequence	n	-	-	-	-	0

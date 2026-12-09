@@ -1,0 +1,9 @@
+stem	origin	sha256
+missing_end	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	6b4d0496720d196208199a8c753d29e7ad5db2c4a7db310779155c561b7caaa6
+missing_paren	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	610c1f2819187b692f003c8d3c401a66954890a21566111a1737fc0cc047d57f
+stray_token	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	c55e9f707035afcf3f9ed90995ee4544f1cae0d8bb2e8d69b6bb0491daa4e861
+unterminated_string	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	a9680f56ae91c78aacf8cd9ff17bbe3e2574e119e8d6eded5dcaba1932bab70f
+half_assignment	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	a674a3ea3534f6875aab660343c46960d5569ef4da7f4464efaa70c36e0a046b
+half_hash	handwritten W2-H; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	bb47d4c4dc0b4533ec35262bd24fa9af74a79f137a9b14ef0db00e4cea75c8d0
+half_call	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	e01b30c851786198c2b291cbc667110f7b06ede3cfcb9a573b29fc04c23c3bc7
+unterminated_heredoc	handwritten W3 ruby-admission; tree-sitter-ruby 0.23.1; ta-oracle-new; malformed	f207bfae2100ba98b099fac6965b7cb26d1c26ac4fe7e3bac783bfe777939520

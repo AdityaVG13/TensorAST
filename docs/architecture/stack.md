@@ -1,0 +1,71 @@
+# Storage, Facade, Semantic & Host Stack (`L0`, `L6..L13`, `L99`)
+
+While [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) (`L1`) owns grammar compilation and parsing, the surrounding 14 workspace crates turn parsed syntax trees into distributable artifacts, deterministic multi-file identity graphs, bounded agentic lenses, causal caches, and host bindings without violating layer separation.
+
+## 1. Content-Addressed Storage & Epoch Ordering (`L0`)
+
+- **[`tensor-digest`](../../crates/tensor-digest/CONTRACT.md):** Pure FIPS 180-4 `sha256`, stack-allocated streaming `Hasher`, and lowercase `hex` formatting with zero OS, clock, allocation, or syntax dependencies. Re-exported across storage, engine identity, and receipts so every layer computes identical digests.
+- **[`tensor-vault`](../../crates/tensor-vault/CONTRACT.md):** Immutable content-addressed blob directory (`BlobId` = `[u8; 32]`). `Vault::put` stores bytes atomically under their 64-char hex digest, treats identical re-writes as idempotent, and refuses hash mismatches with `AlreadyExists`. `Vault::get` verifies content digest on read.
+- **[`tensor-epoch`](../../crates/tensor-epoch/CONTRACT.md):** Publishes immutable `EpochRoot` manifests containing two ordered catalogs (`Catalog`) backed by `Vault`. Uses `<dir>/CURRENT`, append-only `<dir>/JOURNAL`, `<dir>/LEASE` advisory locking, and atomic temp-rename publication. Provides explicit `Audit` (fork detection, parent-chain proof) and `Recovery` without background threads.
+
+## 2. Public Syntax Facade & Artifact Store (`L6`: [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md))
+
+`tensor-syntax` is the sole production caller of `tensor-engine` (linked with `default-features = false`; its default `engine-compiler` feature enables `tensor-engine/compiler` solely for `#match?` query regex compilation and on-demand recipe builds).
+
+### Catalog, Recipes & Distribution (`facade/catalog.rs`, `store/`)
+- **Catalog (`facade/catalog.rs`):** Macro table defining 40 shipped selections (`34` primary grammars across 26 programming and 5 data/markup/style families, plus `6` older upstream ABI pins: `yaml_v0_5_0`, `go_v0_20_0`, `javascript_v0_20_1`, `typescript_v0_20_3`, `tsx_v0_20_3`, `python_v0_20_4`). Expands into `Language` constants, `SPECS`, build-script checks, and `lang-<name>` / `all-languages` features.
+- **Offline Machine Store (`store/mod.rs`, `store/recipe.rs`):** Each shipped language has a pinned `recipes/<name>.recipe` recording ABI, version, upstream tarball/git provenance, SHA-256 digests, and `@file` authored inputs (`scanner.json`, `queries/*.scm`). `store::cache_key` hashes `(LANGFILE_VERSION, crate_version, recipe, abi, version, inputs)` to locate `<store>/v11/<key>.tlang` and `<key>.LICENSE`.
+- **Installer & CLI (`store/add.rs`, `bin/tensorast.rs`, `store/fetch.rs`):** `tensorast add <lang|--all>` verifies existing installed images or mirrors, fetches upstream sources if missing and `TENSORAST_NO_FETCH` is unset, invokes the shared compiler (`tensor_engine::recipe::build`), syncs read-only `.tlang` files, and collects upstream notices (`third_party_notices()`). Optional feature `mmap` (`store/map.rs`) maps immutable read-only store files once per process.
+- **Checkout Build Embedding:** In development checkouts, `.cargo/config.toml` sets `TENSORAST_LANG_DIR = "crates/tensor-syntax/src/languages"`, embedding 8-byte-aligned `.tlang.gz` payloads directly with build-time SHA-256 verification and zero network activity. Packaged Cargo archives ship recipes instead of `.tlang.gz` payloads.
+
+### Runtime Services (`facade/`)
+- **Facade API (`facade/language.rs`, `parser.rs`, `tree.rs`, `query.rs`, `projection.rs`):** Exposes `Language`, `Parser` (`Send + Sync`, owning its `LoggerSlot`, `ParseOptions`, timeout, fuel, cancellation `Arc<AtomicUsize>`, and `included_ranges`), `Tree`, `Node`, `TreeCursor`, `InputEdit`, `Query`, `QueryCursor`, and `compile_span` / `construct_at_line` / `format_sexp`.
+- **Pack & Tags Sharing (`facade/langfiles.rs`, `facade/tags.rs`, `facade/strip.rs`):** `static PACKS` caches per-language activated `TagsConfiguration` and builtin query packs in `OnceLock` slots so repeated `Tree::tags()` / `Language::query_pack()` calls pay zero redundant compilation. `tags` implements the `tree-sitter-tags` 0.27.1 surface (`TagsConfiguration`, `TagsContext`, `Tag`, `#strip!`, `#select-adjacent!`, `#is-not? local`) without regex crate coupling in compiler-free builds.
+- **Audited `unsafe` Leaves (`tensor-syntax`):** `tensor-engine` enforces `#![forbid(unsafe_code)]`; `tensor-syntax` isolates exactly 3 audited primitives outside its `#[forbid(unsafe_code)]` facade module: `LoggerSlot` (`Send + 'static` `unsafe impl Sync`), `capture_names` (erased-lifetime immutable array view held alongside `Arc` owners), and `store::map` (`memmap2::Mmap` over read-only unrewritable files).
+
+## 3. Semantic, Evidence & Cache Stack (`L7..L12`)
+
+```
+tensor-syntax (L6: Tree, Tag packs, Language)
+  │
+  ▼
+L7  tensor-identity   Orbits, Worldlines, Ambiguity, Grade/Channel (E0..E5), snapshot v9
+  │
+  ├──► L8  tensor-index     Multi-file Workspace, Branch/Mutation, Foam, Fossil, TAWS v4
+  │          ▲
+  │          │ corroborates E3 external bindings & fields
+  ├──► L8  tensor-adapter   Declarative LspProvider JSON-RPC client (no per-language code)
+  │
+  ▼
+L9  tensor-relation   RelationStore (BIND/INVOKE binary edges, Semiring, Scope absence, TARL v2)
+  │
+  ▼
+L10 tensor-receipt    Receipt, IdentityReceipt, ConstantsLedger, offline Verifier (no re-parse)
+  │
+  ▼
+L11 tensor-lens       8 bounded Lenses (Definitions..Polyglot), Hologram bounds, Capsules
+  │
+  ▼
+L12 tensor-cache      Key + Horizon + Boundary invalidation cache, latency_q99, negative receipts
+```
+
+### Layer Responsibilities
+- **`L7` [`tensor-identity`](../../crates/tensor-identity/CONTRACT.md):** Builds per-file structural `Index` from a parsed `Tree` and `tags` pack with zero language dispatch. Tracks `OrbitId`s, `Worldline` (`Birth`, `Rename`, `Split`, `Merge`, `Retire`), `Ambiguity` sets, and provenance `Evidence` (`Grade` & `Channel`). Structural proximity stops short of external proof until `Index::corroborate` / `corroborate_fields` attaches external `E3` evidence. Persists via canonical snapshot v9.
+- **`L8` [`tensor-index`](../../crates/tensor-index/CONTRACT.md):** Manages multi-file `Workspace` mapping paths to `File` (`language`, `source`, `Index`, external bindings/fields, memoized SHA-256). Computes `Foam` localization cost on mutations, `Differential` and `Forecast` deltas across edits, `Transplant`, and `Fossil`/`rebirth` workspace replay, persisted as `TAWS` v4 snapshots in `Vault`.
+- **`L8` [`tensor-adapter`](../../crates/tensor-adapter/CONTRACT.md):** Drives any configured language server over JSON-RPC using declarative `LspProvider` data (`program`, `languageId`, `arguments`, `initializationOptions`, `readyNotification`). Never imported by `parse` or `query`; never emits unverified facts directly into `Workspace`.
+- **`L9` [`tensor-relation`](../../crates/tensor-relation/CONTRACT.md):** Materializes one `RelationStore` per workspace snapshot containing typed binary edges (`BIND`, `INVOKE`), graded field values, and explicit completeness `Scope` / `Absence` proofs (`missing edge != proof of absence`). Supports configurable `Semiring` contractions and persistent `TARL` v2 snapshots.
+- **`L10` [`tensor-receipt`](../../crates/tensor-receipt/CONTRACT.md):** Defines canonical cryptographic accountability records (`Receipt`, `IdentityReceipt`, `Mediation`, `ConstantsLedger`) linking a result digest to its `Horizon` dependency frontier, active rule packs, evidence grade/channel, and explicit omitted `Residue`. `Verifier` checks integrity offline without re-running parsing or resolution.
+- **`L11` [`tensor-lens`](../../crates/tensor-lens/CONTRACT.md):** Evaluates 8 bounded structural queries (`Definitions`, `Calls`, `Dataflow`, `Fields`, `Effect`, `Security`, `Architecture`, `Polyglot`) under explicit node/token `Budget` (`Mode::Exact` or `Mode::Degrade`), returning a `View` carrying truncated `Hologram` totals, files read, and an integrity-bound `Receipt`. Never invents facts absent from `Workspace` or `RelationStore`.
+- **`L12` [`tensor-cache`](../../crates/tensor-cache/CONTRACT.md):** Caller-owned in-memory view cache keyed by `(Lens, target, Budget)`. Tracks `Boundary` (read file digests + receipt frontier) and `Horizon` invalidation (`invalidate_changed` recomputes only dependent entries), caches negative receipts, scores `Promotion` eviction, and records `latency_q99`.
+
+## 4. Host Adapters (`L13`) & Measurement Harness (`L99`)
+
+- **`L13` [`tensor-codemode`](../../crates/tensor-codemode/CONTRACT.md):** JSON adapter (library API + line-oriented stdio binary in `src/main.rs`) exposing stateless single-file ops (`parse`, `query`, `lens`, `capsule`) and caller-owned stateful `CoreSession` transactions (`core.*`: workspace ingest, file updates, `corroborate`, atomic commits via `tensor-epoch`, `reopen`, bounded `RenameResult`, and cached lens views). Zero daemon or ambient background loops.
+- **`L13` [`tensor-node`](../../crates/tensor-node/CONTRACT.md):** Synchronous N-API `cdylib` exporting `languageNames`, `parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`, and `execute` to Node.js. Validates numeric parameters as `f64` (`0..=4_294_967_295`, finite, integer) before forwarding to `tensor-codemode` so JS `ToUint32` cannot silently coerce negative or fractional budgets.
+- **`L99` [`tensor-measure`](../../crates/tensor-measure/CONTRACT.md):** Development-only benchmark binary featuring a private `Counting` global allocator (`allocs`, `bytes`, `nanos`) and `--complete MODE CASES.tsv REPEATS` runner (`parse`, `walk`, `query`, `edit`, `dump`, `work`). Excluded from product dependencies and SDK bundles.
+
+## 5. SDK Archive Packaging & Verification (`scripts/`)
+
+1. **`scripts/regenerate-language-files.sh`:** Compiles every catalog row sequentially via `examples/dump`, round-trip validates via the runtime loader, compresses deterministically (`gzip -9 -n`), updates `crates/tensor-syntax/src/languages/*.tlang.gz`, and writes `target/langfile/manifest.tsv`.
+2. **`scripts/build-sdk-archive.sh`:** Packages all 14 product crates via `cargo package` (omitting `src/languages/*.tlang.gz` payloads and excluding `tensor-measure`), stages `@file` recipe inputs, builds `mini.tlang` as an uncataloged caller-supplied artifact, freezes `packages/Cargo.lock`, bundles `scripts/verify-sdk.sh`, and verifies zero `/Users/` paths or `tree-sitter` references in the extracted archive.
+3. **`scripts/verify-native.sh` & `scripts/verify-sdk.sh`:** `verify-native.sh --run` exercises workspace `.cargo` aliases (`verify-syntax`, `verify-core`, `build-napi` + `node_core.js`, `verify-example`). `verify-sdk.sh --run` qualifies an isolated archive extraction by installing all 40 recipes into a fresh `TENSORAST_STORE`, proving compiler-free dependency separation (`serde_json` and `regex-syntax` absent from `cargo tree --no-default-features`), running `api`, `query_names`, `roster`, doc-tests, deterministic `consumer` transcripts, `tensor-syntax-package-caller`, `tensor-codemode`, and native host `tensor-node`.

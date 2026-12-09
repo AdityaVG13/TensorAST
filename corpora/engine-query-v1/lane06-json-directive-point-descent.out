@@ -1,0 +1,23 @@
+TA-QUERY/1
+N	0	n
+P	0	0	17
+Q	0	[Zero]
+S	0	"role"	Some("x")	None
+P	1	17	28
+Q	1	[One]
+M	0	0	-
+M	1	0	-
+M	2	0	-
+M	3	0	-
+M	4	0	-
+M	5	0	-
+M	6	0	-
+M	7	0	-
+M	8	0	-
+M	9	0	-
+M	10	1	0	n	number	10	11
+M	11	0	-
+M	12	0	-
+M	13	0	-
+C	0	1	0	n	number	10	11
+L	false	false

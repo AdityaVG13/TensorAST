@@ -1,0 +1,7 @@
+plugins:
+  - name: syntax
+    enabled: true
+    options: {theme: dark}
+  - name: search
+    enabled: false
+    options: {}

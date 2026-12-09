@@ -1,0 +1,15 @@
+TA-QUERY/1
+N	0	a
+N	1	b
+N	2	inner
+P	0	0	42
+Q	0	[ZeroOrMore, ZeroOrMore, OneOrMore]
+M	0	0	0	a	number	2	3
+M	0	0	2	inner	number	2	3
+M	1	0	1	b	string	6	9
+M	1	0	2	inner	string	6	9
+C	0	0	0	a	number	2	3
+C	1	0	2	inner	number	2	3
+C	2	0	1	b	string	6	9
+C	3	0	2	inner	string	6	9
+L	false	false

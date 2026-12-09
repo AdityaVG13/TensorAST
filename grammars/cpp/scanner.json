@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "delimiters": [
+    {"prefixes": [""], "tails": ["\""], "capture": "[^ \\t\\n\\x0c\\r()\\\\]", "capture_max": 16, "pairs": ["()"], "empty_content": true, "bare": true, "peek_tail": true, "eof": true}
+  ],
+  "tokens": [
+    {"external": "raw_string_delimiter", "primitive": "delimiter", "phase": "open"},
+    {"external": "raw_string_delimiter", "primitive": "delimiter", "phase": "close"},
+    {"external": "raw_string_content", "primitive": "delimiter", "phase": "content"}
+  ]
+}

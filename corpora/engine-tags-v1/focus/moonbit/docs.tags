@@ -1,0 +1,6 @@
+TAGS/2
+T	def	function	0	35	43	32	62	32	55	2	3	2	11	3	11	Moon docs.\nSecond line.
+T	ref	class	1	49	53	49	53	32	55	2	17	2	21	17	21	-
+T	def	function	0	82	91	79	110	79	103	7	3	7	12	3	12	Slash docs.
+T	ref	class	1	97	101	97	101	79	103	7	18	7	22	18	22	-
+H	false

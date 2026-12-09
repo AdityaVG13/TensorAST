@@ -1,0 +1,18 @@
+[package]
+name = "tensor-epoch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Immutable epoch manifests and single-root atomic publication"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "examples/**", "!**/._*", "!**/.DS_Store"]
+
+[dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
+
+[lints]
+workspace = true

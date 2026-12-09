@@ -1,0 +1,18 @@
+{
+"name":"e5_alias","extras":[],
+"rules":{
+"root":{"type":"SEQ","members":[
+ {"type":"ALIAS","value":"zulu","named":true,"content":{"type":"SYMBOL","name":"thing"}},
+ {"type":"ALIAS","value":"alpha","named":true,"content":{"type":"SYMBOL","name":"thing"}},
+ {"type":"SYMBOL","name":"thing"},
+ {"type":"ALIAS","value":"zulu","named":false,"content":{"type":"SYMBOL","name":"_hidden"}},
+ {"type":"SYMBOL","name":"_hidden"},
+ {"type":"ALIAS","value":"single","named":true,"content":{"type":"SYMBOL","name":"renamed"}},
+ {"type":"ALIAS","value":"thing","named":true,"content":{"type":"SYMBOL","name":"other"}},
+ {"type":"SYMBOL","name":"other"}
+]},
+"thing":{"type":"STRING","value":"t"},
+"_hidden":{"type":"SEQ","members":[{"type":"STRING","value":"h"},{"type":"STRING","value":"i"}]},
+"renamed":{"type":"SEQ","members":[{"type":"STRING","value":"r"},{"type":"STRING","value":"s"}]},
+"other":{"type":"SEQ","members":[{"type":"STRING","value":"o"},{"type":"STRING","value":"p"}]}
+}}

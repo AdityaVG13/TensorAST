@@ -1,0 +1,16 @@
+stem	origin	sha256
+config_header	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	06a3adfd6fd59d0e5fced57005355f8c650146d2a244dcc38990e344699adda2
+vector_sum	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	ce76f2d33b98ec591a11ea90266ee2d8da4a62121de21b57546332686ee80969
+linked_list	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	cc647b05748fdab29f1e02ed1fa824c48bebd6907cd2ad61f944b5a631c5e49b
+callbacks	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	94e9dde345100629536d2b40ff634727e9ceb33a68b296068a64375be56ad7c9
+control_flow	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	8254e31de8a32a73f96c9664c94bfc5ae8facf3be184214596e4348424c7c556
+designators	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	19e711f6ba599d58ef55c1c6debec9e42e4b095045e76dda75b2868a3087a82c
+conditional_build	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	407c659e79a7251507927b62f6d5b0e08bedc9ab3553f9363d4e71cceb219d3c
+bit_fields	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	737a8ab79ee59105d2eb9257737564146bb51e7f1920492243d50864d291baf8
+strings_comments	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	6ca70d9090eb24888a85e8f115e27b99be86d0cf03fe89e8634038a6deecb7ac
+pointer_arrays	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	0bd45d5ea4b57350f1a4e9f4044154a6abdbd5c212bbff8d0a415aa9d516e9f9
+matrix_vla	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	59012718c7d2dffbb265e39579a9a88f149e608fe4efb2ccd3b46f5b99e9412e
+qualifiers	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	a6e5daa70be049271ea9149fca50f771530afc506fd4856d9eda75b1c9ffc285
+variadic	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	a7accbe1102fbceeace4b592d55cf6fdd0fc8c487c30ae57ba78a49d0b8eb8ed
+cleanup_goto	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	aa5f216b39be65d9bca38fd749d6117c7f0b00a42731b3072a26f3ba2f58c85a
+generic_selection	handwritten W2-H; tree-sitter-c 0.24.2; ta-oracle-new; clean	30762d248dbc65d82c5cf777c61336f8cced9f3641168e947afcaefa0c2fb1ff

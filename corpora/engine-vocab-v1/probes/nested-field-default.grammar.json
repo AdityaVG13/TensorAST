@@ -1,0 +1,42 @@
+{
+  "name": "nested_field_default",
+  "rules": {
+    "source_file": {
+      "type": "FIELD",
+      "name": "outer",
+      "content": {
+        "type": "PREC",
+        "value": 1,
+        "content": {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "left",
+              "content": {
+                "type": "SYMBOL",
+                "name": "a"
+              }
+            },
+            {
+              "type": "FIELD",
+              "name": "right",
+              "content": {
+                "type": "SYMBOL",
+                "name": "b"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "a": {
+      "type": "STRING",
+      "value": "a"
+    },
+    "b": {
+      "type": "STRING",
+      "value": "b"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+
+invalid_fractional = 1 .0
+invalid_exponent = 1 e 2
+invalid_both = 1 .0 e 2
+

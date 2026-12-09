@@ -1,0 +1,10 @@
+name python_v0_20_4
+abi 14
+source crate tree-sitter-python 0.20.4 e6c93b1b1fbd0d399db3445f51fd3058e43d0b4dcff62ddbdb46e66550978aa5
+source npm tree-sitter-python 0.20.4 644cb3faabb8faae1a1c734d1a636f94f40b18e94265f018c4b90dc8cb9b00ba
+source git tree-sitter/tree-sitter-python v0.20.4
+file grammar src/grammar.json be819972686a29af258d7cee2f0028b7e44fc9a6dba7d14dc7940496b6ee97ed
+file scanner @scanner.json 0f93d124fc0696d7100de46e9773adfc81158be0c95b63f7face4a5df58632d8
+file license LICENSE d724405ce238a22c0d35769c5a36b386ad5958192efe8bbb304fb2896254575f
+file query highlights queries/highlights.scm c7fb56611eab34cd2c7cf1e3a46119da2cc2765349ab0064e745c18695a7e6a5
+file query tags queries/tags.scm d0f3e577878167bfabc30e526e497bce58d1699b9bcabf8ab3a50698efb5ca3e

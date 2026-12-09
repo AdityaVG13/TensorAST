@@ -1,0 +1,189 @@
+# tensor-epoch contract
+
+## Purpose and layer
+
+L0. `tensor-epoch` publishes a single immutable manifest and its two ordered catalogs through `CURRENT`. The vault stores the bytes; this layer checks their completeness and guards the transition against an unexpected parent. Recovery of a damaged pointer is explicit.
+
+Dependencies, exactly as declared in `Cargo.toml`:
+
+- `tensor-digest`: the single SHA-256 implementation.
+- `tensor-vault`: `BlobId`, `Vault::put`, `Vault::get`, `Vault::contains`.
+
+No other crate. The crate never parses syntax, never reads a workspace and
+never decides what a root means; it stores bytes the caller already produced.
+
+Callers today: `tensor-codemode` (`src/core.rs`) commits and reopens
+workspaces beneath an epoch root, and `crates/tensor-epoch/tests/epoch.rs`
+plus `examples/storage.rs` drive the API directly. Nothing below L0 uses it,
+because it is the bottom of the semantic stack.
+
+The store is one caller-owned directory:
+
+```
+<dir>/vault/                  member blobs, named by 64-char lowercase hex
+<dir>/CURRENT                 one root id, newline terminated
+<dir>/JOURNAL                 published root ids, newline terminated, append-only
+<dir>/LEASE                   advisory lock target (empty marker)
+<dir>/.tmp-<pid>-<n>          transient pointer temp, renamed onto CURRENT
+```
+
+## Module map
+
+- [`src/lib.rs`](src/lib.rs): complete epoch publisher and recovery engine (`EpochId`, `Catalog`, `EpochRoot`, `EpochStore`, `Recovery`, `Audit`, `RootError`, `TEER` v2 manifest codec, `TCAT` v1 catalog codec, advisory `LEASE` locking, atomic `CURRENT` rename, `JOURNAL` append).
+
+## Public surface
+
+Identity and values:
+
+- `EpochId`: a root manifest's content address (`bytes`, `from_bytes`, `hex`, `Display`, `From<BlobId>` / `From<EpochId>` for `BlobId`).
+- `Catalog`: ordered, duplicate-free `BlobId` list (`new` refusing duplicates, `members`, `len`, `is_empty`, `encode`, `decode`, `digest`).
+- `EpochRoot`: `new(parent, vault_root, segment_catalog, pack_catalog, receipts)`, accessors `parent`, `vault_root`, `segment_catalog`, `pack_catalog`, `receipts`, plus `encode`, `decode`, `digest`.
+- `Recovery { id, root, current, superseded }`: the newest readable root and whether `CURRENT` already names it.
+- `Audit { roots, unreadable, forks, dangling, current, current_journaled }`: includes `is_chain()`, the single-root chain proof over the journal.
+
+Publisher:
+
+- `EpochStore::new(dir)` creates the directory and the vault.
+- `vault()` exposes the backing vault.
+- `current()` reads the pointer (`Ok(None)` when absent).
+- `root(parent, vault_root, segments, packs, receipts)` stores both catalogs and
+  returns the manifest that names them.
+- `verify(&root)` decodes both catalogs and confirms every named blob is
+  present.
+- `load(id)` decodes the manifest and runs `verify`.
+- `stage(&root)` writes the manifest to the vault without moving `CURRENT`.
+- `publish(id, expected)` takes the lease, re-checks the parent, atomically
+  replaces `CURRENT`, then appends to `JOURNAL` best-effort.
+- `commit(&root, expected)` = `stage` + `publish`, returning the root id.
+- `recover()` returns the current root, or the newest journal entry that still
+  loads.
+- `repair()` rewrites `CURRENT` to the recovered root under the lease and the
+  observed pointer value.
+- `audit()` reports distinct journaled roots in order, unreadable entries,
+  forks, dangling parents and whether `CURRENT` is journaled.
+
+Constants: `JOURNAL_FILE` (`"JOURNAL"`), `LEASE_FILE` (`"LEASE"`).
+
+## On-disk formats
+
+Manifest (magic `TEER`, version `2`, flags `u16 = 0`):
+parent flag byte (`0` none, `1` + 32-byte id), `vault_root`, segment catalog
+id, pack catalog id, receipt root, then a SHA-256 trailer over the payload.
+Decode rejects a short buffer, wrong magic, wrong version, nonzero flags, a
+bad parent flag, a trailing payload and an integrity mismatch.
+
+Catalog (magic `TCAT`, version `1`, flags `u16 = 0`): `u32` member count, then
+`count × 32`-byte ids, then a SHA-256 trailer. Decode rejects a short buffer,
+wrong magic/version/flags, a count larger than the remaining bytes allows, a
+trailing payload, an integrity mismatch and duplicate members.
+
+Manifest and catalog encoding is canonical: the same logical contents always
+produce the same bytes, so the digest is a stable name.
+
+## Invariants
+
+- Root and catalog bytes are immutable and content addressed; publishing never
+  rewrites a stored blob.
+- Publication is one atomic rename of `CURRENT` performed while holding an
+  exclusive advisory lock on `LEASE`. The expected-parent check
+  (`current()? == expected && root.parent == expected`) happens inside the
+  lock.
+- A crash before the rename leaves the previous pointer authoritative; a crash
+  after it leaves the new pointer authoritative. There is no intermediate
+  state a reader can observe.
+- `stage` verifies before it writes, so an unverifiable manifest is never
+  stored as a candidate.
+- `load` is all-or-nothing: bad catalogs, missing members and tampered bytes
+  fail the whole load.
+- `JOURNAL` is evidence, not authority. A failed append does not undo a
+  published pointer; `audit().current_journaled` reports the degraded journal.
+- `Audit::is_chain` requires: no unreadable entry, no fork, no dangling parent,
+  `CURRENT` present in the journal, and `CURRENT` equal to the last distinct
+  journaled root.
+- Root ids are the SHA-256 of the encoded manifest; a root never aliases another
+  root's id.
+- `CURRENT` is written as exactly 64 lowercase hex digits plus a newline, or is
+  absent. Readers accept either hex case; anything else is a decode error.
+
+## Error model
+
+`RootError`:
+
+- `Io(io::Error)`: filesystem or vault failure.
+- `Decode(&'static str)`: malformed manifest, catalog, or pointer text.
+- `MissingMember(BlobId)`: a catalog or the manifest names bytes the vault does not hold.
+- `DuplicateMember(BlobId)`: a catalog repeats a member (refused at construction and at decode).
+- `Conflict`: the caller's expected parent no longer matches the pointer, or the manifest's declared parent differs. The caller must reopen and reconcile instead of retrying blind.
+- `Busy`: another process holds the lease; retry policy belongs to the caller.
+
+Journal append failure after publication is intentionally swallowed; the
+published pointer stands and `audit` exposes the gap. `repair` is explicit and
+can itself fail with `Conflict` or `Busy`.
+
+## Determinism class
+
+Deterministic for identical logical inputs: encoding, digests, pointer text and
+catalog order are canonical. Nondeterministic by construction: which concurrent
+publisher reaches the lease first, and directory iteration order in the
+`audit`-adjacent paths. Conflicting publication fails instead of choosing a
+winner by timing. Temporary pointer names use pid and a process-local counter;
+they never influence a stored id.
+
+## Fuel, cancellation and call boundary
+
+Every operation is one synchronous caller-owned filesystem call. There is no
+poller, watcher, timer, background thread, retry loop or continuation. The lease
+has no TTL: it is an OS advisory lock released when the guard drops or the
+process exits, so a killed publisher leaves nothing to steal. Fuel for semantic
+work belongs to the calling layer; storage calls pay their real I/O cost and are
+not cancellable mid-syscall.
+
+## Unsafe boundary
+
+`#![forbid(unsafe_code)]` at the crate root. The only OS interaction is
+`std::fs` plus `std::fs::File::try_lock`; atomic replacement relies on POSIX
+rename semantics.
+
+## Feature flags
+
+None. The default feature set is the whole crate.
+
+## Tests
+
+`crates/tensor-epoch/tests/epoch.rs`:
+
+- `commits_publish_catalogs_and_parent_chain_is_immutable`
+- `catalogs_are_all_or_nothing_and_reject_damage`
+- `kill_between_stage_and_publish_keeps_previous_root` (real SIGKILL child)
+- `exclusive_lease_blocks_until_released`
+- `concurrent_process_spawn_does_not_leak_lease_across_commits`
+- `corruption_falls_back_to_prior_root_and_repair_rewrites_pointer`
+- `missing_pointer_recovers_from_journal_and_repairs`
+- `journal_failure_does_not_fail_a_published_pointer`
+- `audit_rejects_a_journal_that_extends_past_current`
+- `audit_proves_one_chain_and_detects_a_fork`
+
+`crates/tensor-epoch/examples/storage.rs` prints put/get timings, bytes and
+cardinality with a host provenance line. Its output is a diagnostic, not an
+acceptance measurement. `crates/tensor-codemode/tests/core_session.rs` exercises
+commit and reopen of a real workspace through this crate.
+
+## Status and limits
+
+Implemented and tested: single-root manifests, ordered catalogs, atomic
+pointer publication under a lease, expected-parent conflict refusal, journal
+recovery, explicit repair and journal audit.
+
+Not implemented, therefore not claimed:
+
+- Any root DAG, multi-parent history or Temporal Sheaf attachment.
+- Segment-level or per-member partial publication: catalogs are consumed
+  all-or-nothing.
+- Multi-writer merge, distributed consensus, replication, access control,
+  encryption or garbage collection of unreferenced blobs.
+- Reconstruction after arbitrary storage-device failure; `recover`/`repair`
+  only choose among bytes that still decode.
+- Any latency claim. `examples/storage.rs` prints numbers without an acceptance
+  band.
+
+Portability: publication needs an atomic replace and an exclusive advisory lock, so Linux and macOS are the proven platforms. Directory `fsync` is best effort where the platform refuses to open a directory. Architecture context: [`docs/architecture/layers.md`](../../docs/architecture/layers.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md).

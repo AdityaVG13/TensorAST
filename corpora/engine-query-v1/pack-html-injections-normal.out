@@ -1,0 +1,13 @@
+TA-QUERY/1
+N	0	injection.content
+P	0	0	93
+Q	0	[One]
+S	0	"injection.language"	Some("javascript")	None
+P	1	93	177
+Q	1	[One]
+S	1	"injection.language"	Some("css")	None
+M	0	1	0	injection.content	raw_text	30	53
+M	1	0	0	injection.content	raw_text	70	98
+C	0	1	0	injection.content	raw_text	30	53
+C	1	0	0	injection.content	raw_text	70	98
+L	false	false

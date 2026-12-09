@@ -1,0 +1,9 @@
+TA-VOCAB/1
+C	4	2
+S	0	end	0	0	0
+S	1	;	0	1	0
+S	2	foo	1	1	0
+S	3	root	1	1	0
+F	1	alpha
+F	2	outer
+E	65535	ERROR	1	1	0

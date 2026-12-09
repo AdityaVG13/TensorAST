@@ -1,0 +1,12 @@
+TSDUMP/2
+0	program	0	23	0	0	3	0	-	n	-	-	-	+	3
+0.0	assignment	0	9	0	0	0	9	-	n	-	-	-	-	3
+0.0.0	identifier	0	5	0	0	0	5	left	n	-	-	-	-	0
+0.0.1	=	6	7	0	6	0	7	-	a	-	-	-	-	0
+0.0.2	integer	8	9	0	8	0	9	right	n	-	-	-	-	0
+0.1	ERROR	10	11	1	0	1	1	-	n	+	-	+	+	1
+0.1.0	)	10	11	1	0	1	1	-	a	-	-	-	-	0
+0.2	assignment	12	22	2	0	2	10	-	n	-	-	-	-	3
+0.2.0	identifier	12	18	2	0	2	6	left	n	-	-	-	-	0
+0.2.1	=	19	20	2	7	2	8	-	a	-	-	-	-	0
+0.2.2	integer	21	22	2	9	2	10	right	n	-	-	-	-	0

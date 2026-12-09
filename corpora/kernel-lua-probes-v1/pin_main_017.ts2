@@ -1,0 +1,12 @@
+TSDUMP/2
+0	chunk	0	24	0	0	1	0	-	n	-	-	-	-	1
+0.0	while_statement	0	23	0	0	0	23	-	n	-	-	-	-	5
+0.0.0	while	0	5	0	0	0	5	-	a	-	-	-	-	0
+0.0.1	identifier	6	7	0	6	0	7	condition	n	-	-	-	-	0
+0.0.2	do	8	10	0	8	0	10	-	a	-	-	-	-	0
+0.0.3	block	11	19	0	11	0	19	body	n	-	-	-	-	1
+0.0.3.0	return_statement	11	19	0	11	0	19	-	n	-	-	-	-	2
+0.0.3.0.0	return	11	17	0	11	0	17	-	a	-	-	-	-	0
+0.0.3.0.1	expression_list	18	19	0	18	0	19	-	n	-	-	-	-	1
+0.0.3.0.1.0	number	18	19	0	18	0	19	-	n	-	-	-	-	0
+0.0.4	end	20	23	0	20	0	23	-	a	-	-	-	-	0

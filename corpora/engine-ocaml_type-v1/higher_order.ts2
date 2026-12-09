@@ -1,0 +1,21 @@
+TSDUMP/2
+0	type	0	33	0	0	1	0	-	n	-	-	-	-	1
+0.0	function_type	0	32	0	0	0	32	-	n	-	-	-	-	3
+0.0.0	parenthesized_type	0	10	0	0	0	10	domain	n	-	-	-	-	3
+0.0.0.0	(	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.0.1	function_type	1	9	0	1	0	9	-	n	-	-	-	-	3
+0.0.0.1.0	type_variable	1	3	0	1	0	3	domain	n	-	-	-	-	0
+0.0.0.1.1	->	4	6	0	4	0	6	-	a	-	-	-	-	0
+0.0.0.1.2	type_variable	7	9	0	7	0	9	codomain	n	-	-	-	-	0
+0.0.0.2	)	9	10	0	9	0	10	-	a	-	-	-	-	0
+0.0.1	->	11	13	0	11	0	13	-	a	-	-	-	-	0
+0.0.2	function_type	14	32	0	14	0	32	codomain	n	-	-	-	-	3
+0.0.2.0	constructed_type	14	21	0	14	0	21	domain	n	-	-	-	-	2
+0.0.2.0.0	type_variable	14	16	0	14	0	16	-	n	-	-	-	-	0
+0.0.2.0.1	type_constructor_path	17	21	0	17	0	21	-	n	-	-	-	-	1
+0.0.2.0.1.0	type_constructor	17	21	0	17	0	21	-	n	-	-	-	-	0
+0.0.2.1	->	22	24	0	22	0	24	-	a	-	-	-	-	0
+0.0.2.2	constructed_type	25	32	0	25	0	32	codomain	n	-	-	-	-	2
+0.0.2.2.0	type_variable	25	27	0	25	0	27	-	n	-	-	-	-	0
+0.0.2.2.1	type_constructor_path	28	32	0	28	0	32	-	n	-	-	-	-	1
+0.0.2.2.1.0	type_constructor	28	32	0	28	0	32	-	n	-	-	-	-	0

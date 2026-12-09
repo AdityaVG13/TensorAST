@@ -1,0 +1,29 @@
+TA-QUERY/1
+N	0	key
+N	1	int
+N	2	k
+N	3	v
+N	4	p
+P	0	0	16
+Q	0	[One, Zero, Zero, Zero, Zero]
+P	1	16	31
+Q	1	[Zero, One, Zero, Zero, Zero]
+P	2	31	68
+Q	2	[Zero, Zero, One, One, One]
+M	0	0	0	key	bare_key	0	1
+M	1	2	4	p	pair	0	5
+M	1	2	2	k	bare_key	0	1
+M	1	2	3	v	integer	4	5
+M	2	1	1	int	integer	4	5
+M	3	0	0	key	bare_key	6	7
+M	4	1	1	int	integer	11	12
+M	5	1	1	int	integer	14	15
+C	0	0	0	key	bare_key	0	1
+C	1	2	4	p	pair	0	5
+C	2	2	2	k	bare_key	0	1
+C	3	1	1	int	integer	4	5
+C	4	2	3	v	integer	4	5
+C	5	0	0	key	bare_key	6	7
+C	6	1	1	int	integer	11	12
+C	7	1	1	int	integer	14	15
+L	false	false

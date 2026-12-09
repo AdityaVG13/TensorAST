@@ -1,0 +1,16 @@
+[alias]
+verify-syntax = "test -p tensor-syntax --features all-languages --test api --test roster --locked --release"
+verify-core = "test -p tensor-codemode --test codemode --test core_session --locked --release"
+build-napi = "build -p tensor-node --locked --release"
+verify-example = "run -p tensor-syntax --features all-languages --example parse_query --locked --release"
+
+# Development and tests embed the repository's compiled language files and never
+# fetch (crates/tensor-syntax/build.rs); a published build uses the store instead.
+[env]
+TENSORAST_LANG_DIR = { value = "crates/tensor-syntax/src/languages", relative = true }
+
+[profile.dev]
+incremental = true
+
+[net]
+retry = 2

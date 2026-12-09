@@ -1,0 +1,50 @@
+[package]
+name = "tensor-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "TensorAST universal syntax engine: one compiler, one runtime, every grammar as data"
+publish = false
+autotests = false
+include = [
+    "Cargo.toml", "CONTRACT.md", "src/**", "tests/**", "examples/**",
+    "!**/._*", "!**/.DS_Store",
+]
+
+[features]
+default = ["compiler"]
+# Build-time grammar compiler (grammar.json -> Language). The runtime never needs it.
+compiler = ["dep:indexmap", "dep:serde_json", "dep:regex-syntax"]
+# Differential shadow-mode harness (off by default; zero overhead when disabled).
+shadow_audit = []
+
+[dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
+indexmap = { version = "2", features = ["serde"], optional = true }
+serde_json = { version = "1", features = ["raw_value"], optional = true }
+regex-syntax = { version = "0.8", optional = true }
+
+[dev-dependencies]
+# Tests assemble grammar fixtures with json!; their rule order is part of the input.
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[[example]]
+name = "bench"
+required-features = ["compiler"]
+
+[[example]]
+name = "dump"
+required-features = ["compiler"]
+
+[[test]]
+name = "langfile"
+
+[[test]]
+name = "engine"
+required-features = ["compiler"]
+
+[lints]
+workspace = true

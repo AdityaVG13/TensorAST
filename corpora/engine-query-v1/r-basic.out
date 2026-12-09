@@ -1,0 +1,31 @@
+TA-QUERY/1
+N	0	id
+N	1	num
+N	2	lhs
+N	3	rhs
+N	4	bin
+P	0	0	17
+Q	0	[One, Zero, Zero, Zero, Zero]
+P	1	17	30
+Q	1	[Zero, One, Zero, Zero, Zero]
+P	2	30	81
+Q	2	[Zero, Zero, One, One, One]
+M	0	0	0	id	identifier	0	1
+M	1	2	4	bin	binary_operator	0	10
+M	1	2	2	lhs	identifier	0	1
+M	1	2	3	rhs	binary_operator	5	10
+M	2	1	1	num	float	5	6
+M	3	2	4	bin	binary_operator	5	10
+M	3	2	2	lhs	float	5	6
+M	3	2	3	rhs	float	9	10
+M	4	1	1	num	float	9	10
+C	0	0	0	id	identifier	0	1
+C	1	2	4	bin	binary_operator	0	10
+C	2	2	2	lhs	identifier	0	1
+C	3	1	1	num	float	5	6
+C	4	2	3	rhs	binary_operator	5	10
+C	5	2	4	bin	binary_operator	5	10
+C	6	2	2	lhs	float	5	6
+C	7	1	1	num	float	9	10
+C	8	2	3	rhs	float	9	10
+L	false	false

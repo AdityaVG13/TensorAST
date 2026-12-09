@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "tokens": [
+    {
+      "external": "_end_str",
+      "primitive": "literal",
+      "text": "\"\"\"",
+      "guard": {
+        "not_valid": [
+          "_content_str_1",
+          "_content_str_1_raw"
+        ]
+      }
+    },
+    {
+      "external": "_end_str",
+      "primitive": "literal",
+      "text": "\"",
+      "guard": {
+        "not_valid": [
+          "_content_str_3",
+          "_content_str_3_raw"
+        ]
+      }
+    },
+    {
+      "external": "_end_cmd",
+      "primitive": "literal",
+      "text": "```",
+      "guard": {
+        "not_valid": [
+          "_content_cmd_1",
+          "_content_cmd_1_raw"
+        ]
+      }
+    },
+    {
+      "external": "_end_cmd",
+      "primitive": "literal",
+      "text": "`",
+      "guard": {
+        "not_valid": [
+          "_content_cmd_3",
+          "_content_cmd_3_raw"
+        ]
+      }
+    },
+    {
+      "external": "_content_str_1",
+      "primitive": "until",
+      "stops": [
+        "\"",
+        "\\",
+        "$"
+      ],
+      "require_stop": true
+    },
+    {
+      "external": "_content_str_3",
+      "primitive": "pattern",
+      "pattern": "(?:[^\"\\\\$]|\"[^\"]|\"\"[^\"])+",
+      "guard": {
+        "followed_by": [
+          "\"\"\"",
+          "\\",
+          "$"
+        ]
+      }
+    },
+    {
+      "external": "_content_cmd_1",
+      "primitive": "until",
+      "stops": [
+        "`",
+        "\\",
+        "$"
+      ],
+      "require_stop": true
+    },
+    {
+      "external": "_content_cmd_3",
+      "primitive": "pattern",
+      "pattern": "(?:[^`\\\\$]|`[^`]|``[^`])+",
+      "guard": {
+        "followed_by": [
+          "```",
+          "\\",
+          "$"
+        ]
+      }
+    },
+    {
+      "external": "_content_str_1_raw",
+      "primitive": "until",
+      "stops": [
+        "\"",
+        "\\\"",
+        "\\\\"
+      ],
+      "require_stop": true
+    },
+    {
+      "external": "_content_str_3_raw",
+      "primitive": "pattern",
+      "pattern": "(?:[^\"\\\\]|\\\\[^\"\\\\]|\"[^\"]|\"\"[^\"])+",
+      "guard": {
+        "followed_by": [
+          "\"\"\"",
+          "\\\"",
+          "\\\\"
+        ]
+      }
+    },
+    {
+      "external": "_content_cmd_1_raw",
+      "primitive": "until",
+      "stops": [
+        "`",
+        "\\`",
+        "\\\\"
+      ],
+      "require_stop": true
+    },
+    {
+      "external": "_content_cmd_3_raw",
+      "primitive": "pattern",
+      "pattern": "(?:[^`\\\\]|\\\\[^`\\\\]|`[^`]|``[^`])+",
+      "guard": {
+        "followed_by": [
+          "```",
+          "\\`",
+          "\\\\"
+        ]
+      }
+    },
+    {
+      "external": "_immediate_paren",
+      "primitive": "adjacent",
+      "guard": {
+        "followed_by": [
+          "("
+        ]
+      }
+    },
+    {
+      "external": "_immediate_bracket",
+      "primitive": "adjacent",
+      "guard": {
+        "followed_by": [
+          "["
+        ]
+      }
+    },
+    {
+      "external": "_immediate_brace",
+      "primitive": "adjacent",
+      "guard": {
+        "followed_by": [
+          "{"
+        ]
+      }
+    },
+    {
+      "external": "_immediate_string_start",
+      "primitive": "adjacent",
+      "guard": {
+        "followed_by": [
+          "\""
+        ]
+      }
+    },
+    {
+      "external": "_immediate_command_start",
+      "primitive": "adjacent",
+      "guard": {
+        "followed_by": [
+          "`"
+        ]
+      }
+    },
+    {
+      "external": "_block_comment_rest",
+      "primitive": "pattern",
+      "pattern": "(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=]|#+=(?:[^#=]|#+[^#=]|=+[^#=])*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#)*=+#"
+    }
+  ]
+}

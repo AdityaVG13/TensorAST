@@ -1,0 +1,196 @@
+# tensor-adapter contract
+
+## Purpose and layer
+
+L8. `tensor-adapter` calls an explicitly configured language server over LSP JSON-RPC. It turns definition responses and bounded signature evidence into proposals for `tensor-index`; the workspace, not the server transport, decides which records apply to the current source.
+
+There is no Rust-specific, TypeScript-specific or other per-language executable
+path. A language needs provider configuration data (`program`, `languageId`,
+arguments, environment, optional initialization options) and a compatible
+server; it does not need adapter code.
+
+Who calls it: an embedding surface or tool that explicitly wants external
+semantic evidence. It is never reached by an ordinary parse, query, edit or
+lens call.
+
+Cargo dependencies: `serde_json` (configuration and protocol), `tensor-identity`
+(`ExternalField`, `FieldReport`) and `tensor-index` (`Workspace`,
+`ExternalWorkspaceBinding`, `IngestError`, `WorkspaceBindingReport`).
+`tensor-syntax` is a dev-dependency used to build real workspaces in tests.
+
+## Module map
+
+| File | Responsibility |
+|---|---|
+| `src/lib.rs` | `#![forbid(unsafe_code)]`, `LspProvider`, `ReadyNotification`, `AdapterLimits`, `LspAdapter`, `EvidenceBatch`, `EvidenceReport`, `AdapterError`, collection & ingestion pipeline |
+| `src/client.rs` | bounded JSON-RPC 2.0 child-process LSP transport (`Client`) with shared timeout, bounded message size, and `Drop` process termination |
+| `src/protocol.rs` | `Content-Length` wire framing, `file://` URI conversion, `PositionEncoding` (`utf-8`/`utf-16`/`utf-32`), `LineIndex`, `Location`/`LocationLink` and hover decoding |
+
+## Public surface
+
+From [`src/lib.rs`](src/lib.rs):
+
+- `LspProvider`: process and language configuration, with private fields.
+  `LspProvider::{new, from_json, name, with_arguments, with_environment,
+  with_initialization_options, with_capabilities, with_ready_notification}`.
+  `from_json` requires `program` and `languageId`; optional fields are `name`
+  (defaults to `program`), `arguments` (strings), `environment` (string
+  values), `initializationOptions`, `capabilities` and `readyNotification`
+  (`method`, `valuePointer`, `expected`).
+- `ReadyNotification { method, value_pointer, expected }`: provider-declared
+  readiness notification, expressed as data.
+- `AdapterLimits { timeout, max_message_bytes }`: defaults to `30 s` and
+  `1 MiB`.
+- `LspAdapter`: `new(provider)`, `with_limits`, `provider`, `collect`,
+  `ingest`.
+- `EvidenceBatch { provider, frontier, source, bindings, fields, omitted }`:
+  paired with `EvidenceBatch::apply(workspace) -> Result<EvidenceReport,
+  AdapterError>`.
+- `EvidenceReport { omitted, bindings: WorkspaceBindingReport, fields:
+  FieldReport }`.
+- `AdapterError`: opaque reason string; implements `Display`,
+  `std::error::Error` and `From<IngestError>`.
+
+Protocol behavior:
+
+- `collect(workspace, project, path)` takes the source file's reference name
+  spans and definition name spans from the workspace index. With no candidates
+  it returns an empty batch without touching disk and without spawning a
+  server.
+- Otherwise it verifies that every workspace file's bytes equal
+  `project.join(path)` on disk before spawning. Any mismatch is refused.
+- It spawns one child with the configured program, arguments, environment and
+  `current_dir = canonical(project)`, then sends `initialize` (`rootUri`,
+  `workspaceFolders`, `processId: null`, `initializationOptions`, and standard
+  capabilities for UTF-8/16/32 position encodings, definition `linkSupport`
+  and plaintext/markdown hover), sends `initialized`, then `didOpen` with the
+  workspace source and configured `languageId`. If the provider declares a
+  readiness notification, it waits for that notification and JSON-pointer
+  value before requests.
+- Each reference name span becomes one `textDocument/definition` request.
+  A response may be one location or an array. `Location` and `LocationLink`
+  are both accepted; `targetSelectionRange` is preferred over `range`, and
+  `targetUri` over `uri`.
+- A returned target is decoded against the workspace's exact target source
+  (never the disk file), must be a `file://` URI inside the canonical project,
+  and must match exactly one definition orbit named like the source reference
+  whose name span equals the range or whose definition span contains it. A
+  location that does not decode is skipped. A reference with exactly one
+  decoded proposal becomes a binding; zero or several distinct proposals are
+  counted in `omitted`.
+- Each definition name span becomes one `textDocument/hover` request. Hover
+  text is joined, trimmed, bounded to 256 bytes at a character boundary and
+  stored as an `ExternalField` with key `signature`. Empty or absent hover
+  text is counted in `omitted`.
+- Server-to-client requests with an id are answered while waiting:
+  `workspace/configuration` returns nulls for the requested items,
+  `client/registerCapability` and `window/workDoneProgress/create` return
+  null, and any other method returns JSON-RPC error `-32601`.
+- `apply` refuses a changed workspace frontier (`Workspace::fingerprint`), then
+  calls `ingest_cross_bindings` and `ingest_fields`. Acceptance, refusal and
+  E3 capping stay in `tensor-index` / `tensor-identity`; refusals are returned
+  in the report and stored nowhere.
+
+## Invariants
+
+- No code path dispatches on a language name, node kind, grammar path or
+  source spelling. Behavior is provider data plus LSP messages.
+- Candidate spans come from the existing workspace/tree/identity path;
+  definition name spans are stored on orbits.
+- Every accepted record names an exact source path and span; every binding
+  names an exact target workspace path and span.
+- Unsupported, null, malformed, ambiguous, out-of-workspace or incoherent
+  responses never become evidence.
+- Applying a batch requires the unchanged workspace fingerprint; stale
+  evidence is never partially applied.
+- External evidence is capped at E3 and keeps provider provenance. A server
+  answer is a proposal, not ground truth.
+- The adapter does not modify the workspace during `collect`.
+
+## Error model
+
+`AdapterError` is an opaque reason string. It covers: malformed provider JSON,
+missing/empty `program`, `languageId` or `name`, non-string arguments or
+environment values, non-object capabilities,
+malformed ready notification (non-pointer `valuePointer`, missing
+`expected`), zero timeout or zero message bound, absent workspace path,
+canonicalization/IO failure, workspace/disk divergence, spawn failure,
+malformed JSON-RPC, missing/duplicate `Content-Length`, oversized header or
+body, non-UTF-8 protocol text and URI escapes, unsupported position encoding,
+timeout, stream closure, and stale-frontier or ingestion errors on `apply`.
+
+One timeout covers startup, initialization and every request in one collection.
+An oversized message is refused before an unbounded body is allocated. A failed
+collection returns no partial batch and no workspace mutation.
+
+## Determinism
+
+Record construction is deterministic for identical provider data, workspace
+state, external tool version and responses: candidates follow workspace index
+order, protocol requests are sequential, and the frontier is the workspace
+fingerprint. Server behavior, caching and tool versions are external
+dependencies and are not determinism guarantees of TensorAST. The negotiated
+position encoding defaults to UTF-16 when the server does not name one.
+
+## Fuel, cancellation and call boundary
+
+`collect`, `ingest` and `apply` are synchronous caller-owned calls. One child
+is spawned per collection, one bounded reader thread forwards messages, and
+both belong to that call. `Drop` kills and waits for the child; no
+`shutdown`/`exit` handshake is sent, so the server is terminated rather than
+asked to stop. No persistent daemon, watcher, server registry or connection
+pool exists.
+
+The deadline covers protocol waits, not process spawn or filesystem work. Host
+supervision is still required for an absolute hard kill. External semantic
+calls can take seconds and are outside the parser's timing contract.
+
+## Unsafe boundary
+
+`#![forbid(unsafe_code)]`.
+
+## Feature flags
+
+None.
+
+## Tests
+
+`crates/tensor-adapter/tests/universal.rs` drives a scripted Python LSP
+subprocess:
+
+- `one_lsp_adapter_collects_cross_file_python_evidence_with_utf16_coordinates`
+  (standard initialization, provider JSON, UTF-16 offsets with non-ASCII text,
+  cross-file `LocationLink`, signature evidence, ingestion, stale-evidence
+  refusal)
+- `disk_workspace_divergence_is_refused_before_server_startup`
+- `ambiguous_definition_answers_are_not_multiple_bindings`
+- `server_request_with_client_id_is_not_accepted_as_a_response`
+- `response_limits_fail_closed_instead_of_allocating_an_unbounded_message`
+
+Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
+default because they need binaries on `PATH`:
+`rust_analyzer_resolves_references_into_e3_bindings` (needs `rust-analyzer`)
+and `typescript_uses_the_same_lsp_evidence_engine` (needs
+`typescript-language-server`). A live run qualifies only its named server,
+host and fixture.
+
+## Status and limits
+
+- Only `textDocument/definition` and `textDocument/hover` are used. No
+  references, diagnostics, symbols, completion, rename, type hierarchy or code
+  actions are requested.
+- One call collects evidence for one workspace source file. There is no batch
+  mode, incremental sync (`didChange`), or server reuse across calls.
+- Disk verification reads every workspace file on each non-empty collection;
+  it is a correctness guard with a real IO cost.
+- Signature text is stored verbatim; it is not parsed into a type, effect or
+  proof.
+- Unsafe-free, no embedded program or language-specific crate; the caller
+  supplies and trusts the provider program and environment.
+- `apply` inserts accepted cross-file bindings before signature fields; the
+  frontier check prevents stale batches, not a partial batch if field
+  ingestion then fails (it only fails when the source path is absent).
+- A language without a compatible configured semantic server keeps structural
+  evidence and receives no invented E3 facts. Provider trust, server
+  compatibility and semantic correctness remain the caller's responsibility.
+- Architecture context: [`docs/architecture/layers.md`](../../docs/architecture/layers.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md).

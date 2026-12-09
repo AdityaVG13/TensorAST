@@ -1,0 +1,24 @@
+TSDUMP/2
+0	source_file	0	30	0	0	2	0	-	n	-	-	-	+	1
+0.0	function_declaration	0	29	0	0	1	11	-	n	-	-	-	+	3
+0.0.0	annotation	0	17	0	0	0	17	-	n	-	-	-	+	3
+0.0.0.0	@	0	1	0	0	0	1	-	a	-	-	-	-	0
+0.0.0.1	identifier	1	5	0	1	0	5	name	n	-	-	-	-	0
+0.0.0.2	annotation_arguments	5	17	0	5	0	17	-	n	-	-	-	+	4
+0.0.0.2.0	annotation_open_paren	5	6	0	5	0	6	-	n	-	-	-	-	0
+0.0.0.2.1	ERROR	6	13	0	6	0	13	-	n	+	-	+	+	0
+0.0.0.2.2	set_or_map_literal	14	16	0	14	0	16	-	n	-	-	-	-	2
+0.0.0.2.2.0	{	14	15	0	14	0	15	-	a	-	-	-	-	0
+0.0.0.2.2.1	}	15	16	0	15	0	16	-	a	-	-	-	-	0
+0.0.0.2.3	)	16	17	0	16	0	17	-	a	-	-	-	-	0
+0.0.1	function_signature	18	26	1	0	1	8	signature	n	-	-	-	-	3
+0.0.1.0	type	18	22	1	0	1	4	return_type	n	-	-	-	-	1
+0.0.1.0.0	void_type	18	22	1	0	1	4	-	n	-	-	-	-	0
+0.0.1.1	identifier	23	24	1	5	1	6	name	n	-	-	-	-	0
+0.0.1.2	formal_parameter_list	24	26	1	6	1	8	parameters	n	-	-	-	-	2
+0.0.1.2.0	(	24	25	1	6	1	7	-	a	-	-	-	-	0
+0.0.1.2.1	)	25	26	1	7	1	8	-	a	-	-	-	-	0
+0.0.2	function_body	27	29	1	9	1	11	body	n	-	-	-	-	1
+0.0.2.0	block	27	29	1	9	1	11	-	n	-	-	-	-	2
+0.0.2.0.0	{	27	28	1	9	1	10	-	a	-	-	-	-	0
+0.0.2.0.1	}	28	29	1	10	1	11	-	a	-	-	-	-	0

@@ -1,0 +1,21 @@
+TA-QUERY/1
+N	0	k
+P	0	0	24
+Q	0	[One]
+P	1	24	41
+Q	1	[Zero]
+S	1	"role"	Some("x")	None
+M	0	1	-
+M	1	1	-
+M	2	1	-
+M	3	1	-
+M	4	0	0	k	string	1	4
+M	5	1	-
+M	6	1	-
+M	7	1	-
+M	8	1	-
+M	9	1	-
+M	10	1	-
+M	11	1	-
+C	0	0	0	k	string	1	4
+L	false	false

@@ -1,0 +1,9 @@
+{
+"name":"e5_super","extras":[],"supertypes":["expression"],
+"rules":{
+"root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"_hidden"},{"type":"SYMBOL","name":"expression"}]},
+"_hidden":{"type":"SEQ","members":[{"type":"STRING","value":"h"},{"type":"STRING","value":"i"}]},
+"expression":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"num"},{"type":"SYMBOL","name":"word"}]},
+"num":{"type":"PATTERN","value":"[0-9]+"},
+"word":{"type":"PATTERN","value":"[a-z]+"}
+}}

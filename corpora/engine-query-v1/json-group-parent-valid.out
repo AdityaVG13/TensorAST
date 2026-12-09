@@ -1,0 +1,13 @@
+TA-QUERY/1
+N	0	key
+N	1	value
+N	2	pair
+P	0	0	45
+Q	0	[One, One, One]
+M	0	0	2	pair	pair	1	6
+M	0	0	0	key	string	1	4
+M	0	0	1	value	number	5	6
+C	0	0	2	pair	pair	1	6
+C	1	0	0	key	string	1	4
+C	2	0	1	value	number	5	6
+L	false	false

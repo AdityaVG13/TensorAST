@@ -1,0 +1,36 @@
+[package]
+name = "tensor-measure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Dev-only measurement harness: layout sizes, allocation counts, per-layer timings"
+include = [
+    "CONTRACT.md","Cargo.toml", "src/**", "!**/._*", "!**/.DS_Store"]
+
+# Dev-only exception: the counting global allocator is the single unsafe site
+# outside generated N-API glue. This crate is never a product dependency and is
+# not part of the shipped package.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "forbid"
+unwrap_used = "warn"
+expect_used = "warn"
+inline_always = "warn"
+
+[dependencies]
+tensor-cache = { version = "=0.1.0", path = "../tensor-cache" }
+tensor-engine = { version = "=0.1.0", path = "../tensor-engine" }
+tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
+tensor-index = { version = "=0.1.0", path = "../tensor-index" }
+tensor-lens = { version = "=0.1.0", path = "../tensor-lens" }
+tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
+tensor-relation = { version = "=0.1.0", path = "../tensor-relation" }
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", features = ["all-languages"] }

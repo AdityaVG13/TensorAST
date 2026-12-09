@@ -1,0 +1,19 @@
+TSDUMP/2
+0	program	0	38	0	0	3	0	-	n	-	-	-	+	3
+0.0	lexical_declaration	0	16	0	0	0	16	-	n	-	-	-	-	3
+0.0.0	const	0	5	0	0	0	5	kind	a	-	-	-	-	0
+0.0.1	variable_declarator	6	15	0	6	0	15	-	n	-	-	-	-	3
+0.0.1.0	identifier	6	11	0	6	0	11	name	n	-	-	-	-	0
+0.0.1.1	=	12	13	0	12	0	13	-	a	-	-	-	-	0
+0.0.1.2	number	14	15	0	14	0	15	value	n	-	-	-	-	0
+0.0.2	;	15	16	0	15	0	16	-	a	-	-	-	-	0
+0.1	ERROR	17	19	1	0	1	2	-	n	+	-	+	+	2
+0.1.0	@	17	18	1	0	1	1	-	a	-	-	-	-	0
+0.1.1	ERROR	18	19	1	1	1	2	-	n	-	-	+	-	0
+0.2	lexical_declaration	20	37	2	0	2	17	-	n	-	-	-	-	3
+0.2.0	const	20	25	2	0	2	5	kind	a	-	-	-	-	0
+0.2.1	variable_declarator	26	36	2	6	2	16	-	n	-	-	-	-	3
+0.2.1.0	identifier	26	32	2	6	2	12	name	n	-	-	-	-	0
+0.2.1.1	=	33	34	2	13	2	14	-	a	-	-	-	-	0
+0.2.1.2	number	35	36	2	15	2	16	value	n	-	-	-	-	0
+0.2.2	;	36	37	2	16	2	17	-	a	-	-	-	-	0

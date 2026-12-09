@@ -1,0 +1,22 @@
+{
+  "name": "w3g_fields",
+  "extras": [],
+  "supertypes": ["_decl", "_chain"],
+  "rules": {
+    "source": {"type":"SEQ","members":[{"type":"FIELD","name":"outer","content":{"type":"ALIAS","content":{"type":"SYMBOL","name":"_hidden"},"named":true,"value":"box"}},{"type":"SYMBOL","name":"visible"},{"type":"SYMBOL","name":"_plain"},{"type":"REPEAT1","content":{"type":"SYMBOL","name":"_decl"}},{"type":"SYMBOL","name":"_chain"}]},
+    "_hidden": {"type":"SEQ","members":[{"type":"FIELD","name":"inner","content":{"type":"SYMBOL","name":"a"}},{"type":"FIELD","name":"inner","content":{"type":"SYMBOL","name":"b"}}]},
+    "visible": {"type":"SEQ","members":[{"type":"SYMBOL","name":"c"},{"type":"ALIAS","content":{"type":"SYMBOL","name":"_deep"},"named":true,"value":"box"}]},
+    "_deep": {"type":"FIELD","name":"deep","content":{"type":"SYMBOL","name":"d"}},
+    "_plain": {"type":"FIELD","name":"plain","content":{"type":"SYMBOL","name":"e"}},
+    "_decl": {"type":"FIELD","name":"decl","content":{"type":"SYMBOL","name":"named"}},
+    "_chain": {"type":"SYMBOL","name":"_decl2"},
+    "_decl2": {"type":"FIELD","name":"chain","content":{"type":"SYMBOL","name":"named2"}},
+    "named": {"type":"SEQ","members":[{"type":"STRING","value":"f"},{"type":"STRING","value":"g"}]},
+    "named2": {"type":"SEQ","members":[{"type":"STRING","value":"h"},{"type":"STRING","value":"i"}]},
+    "a": {"type":"STRING","value":"a"},
+    "b": {"type":"STRING","value":"b"},
+    "c": {"type":"STRING","value":"c"},
+    "d": {"type":"STRING","value":"d"},
+    "e": {"type":"STRING","value":"e"}
+  }
+}

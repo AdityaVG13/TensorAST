@@ -1,0 +1,861 @@
+//! Immutable epoch manifests over a content-addressed vault.
+//!
+//! A root names its parent, the exact vault root, two independently
+//! checksummed catalogs (segments and packs), and a receipt root. A catalog is
+//! one vault blob holding a member count, ordered member ids and an integrity
+//! trailer, so it is consumed all-or-nothing: loading a root verifies every
+//! catalog and confirms every catalog member is present. Member bytes are
+//! verified by the vault when read.
+//!
+//! Publication is explicit: [`EpochStore::root`] stores the catalogs,
+//! [`EpochStore::stage`] stores the manifest, and [`EpochStore::publish`]
+//! replaces `CURRENT`; [`EpochStore::commit`] runs all three. `publish` takes
+//! an exclusive advisory file lock on `LEASE` (the OS releases it on process
+//! exit, so there is no TTL and no stale-steal window), re-checks the expected
+//! parent, then replaces the pointer with one atomic rename. A crash between
+//! any two steps leaves `CURRENT` at the prior root.
+//!
+//! `JOURNAL` is an append-only list of published root ids written after the
+//! pointer rename on a best-effort basis. It is not authoritative: a failed
+//! journal append does not undo a published pointer, and [`EpochStore::audit`]
+//! reports the degraded journal through `current_journaled`. [`EpochStore::recover`]
+//! reads the current root and falls back to the newest readable journal entry,
+//! and [`EpochStore::repair`] rewrites the pointer under the lease.
+//!
+//! No daemon, watcher or background thread is involved.
+
+#![forbid(unsafe_code)]
+
+use std::fmt;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use tensor_digest::{hex, sha256};
+use tensor_vault::{BlobId, Vault};
+
+const MAGIC: &[u8; 4] = b"TEER";
+const VERSION: u16 = 2;
+const CATALOG_MAGIC: &[u8; 4] = b"TCAT";
+const CATALOG_VERSION: u16 = 1;
+const CURRENT: &str = "CURRENT";
+/// Append-only record of published root ids, written after the pointer rename.
+pub const JOURNAL_FILE: &str = "JOURNAL";
+/// Lease marker file inside the epoch directory. Publication holds an
+/// exclusive advisory lock on it; the OS releases the lock on process exit.
+pub const LEASE_FILE: &str = "LEASE";
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// A root manifest's content address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EpochId([u8; 32]);
+
+impl EpochId {
+    /// Raw digest.
+    #[must_use]
+    pub const fn bytes(self) -> [u8; 32] {
+        self.0
+    }
+
+    /// Rebuild a root id from its raw digest.
+    #[must_use]
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Lowercase hexadecimal spelling of this root address.
+    #[must_use]
+    pub fn hex(self) -> String {
+        hex(&self.0)
+    }
+}
+
+impl fmt::Display for EpochId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.hex())
+    }
+}
+
+/// An ordered, duplicate-free catalog of blob members.
+///
+/// The catalog is itself content-addressed: [`Self::encode`] ends with a
+/// SHA-256 trailer, and [`Self::digest`] names the bytes in the vault. Member
+/// order is the caller's declared order; a duplicate member is refused at
+/// construction and at decode, so a catalog never has a partial meaning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Catalog {
+    members: Vec<BlobId>,
+}
+
+impl Catalog {
+    /// Build a catalog, rejecting duplicate members.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError::DuplicateMember`] if `members` repeats an address.
+    pub fn new(members: Vec<BlobId>) -> Result<Self, RootError> {
+        let mut seen = std::collections::BTreeSet::new();
+        for member in &members {
+            if !seen.insert(*member) {
+                return Err(RootError::DuplicateMember(*member));
+            }
+        }
+        Ok(Self { members })
+    }
+
+    /// Declared members in order.
+    #[must_use]
+    pub fn members(&self) -> &[BlobId] {
+        &self.members
+    }
+
+    /// Number of members.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.members.len()
+    }
+
+    /// Whether the catalog is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
+
+    /// Canonical catalog bytes, including the integrity trailer.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = begin_envelope(*CATALOG_MAGIC, CATALOG_VERSION);
+        put_count(&mut out, self.members.len());
+        for member in &self.members {
+            out.extend_from_slice(&member.bytes());
+        }
+        finish_envelope(out)
+    }
+
+    /// Decode and integrity-check catalog bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if `bytes` are truncated, malformed, or fail integrity verification.
+    pub fn decode(bytes: &[u8]) -> Result<Self, RootError> {
+        let body = decode_envelope(
+            bytes,
+            8 + 4 + 32,
+            *CATALOG_MAGIC,
+            CATALOG_VERSION,
+            &CATALOG_ERRORS,
+        )?;
+        let mut cursor = 0_usize;
+        let count_bytes = body
+            .get(..4)
+            .ok_or(RootError::Decode("truncated member count"))?;
+        cursor += 4;
+        let count =
+            u32::from_le_bytes([count_bytes[0], count_bytes[1], count_bytes[2], count_bytes[3]])
+                as usize;
+        if count > body.len().saturating_sub(cursor) / 32 {
+            return Err(RootError::Decode("member count exceeds bytes"));
+        }
+        let mut members = Vec::with_capacity(count);
+        for _ in 0..count {
+            members.push(blob(body, &mut cursor)?);
+        }
+        if cursor != body.len() {
+            return Err(RootError::Decode("trailing catalog payload"));
+        }
+        Self::new(members)
+    }
+
+    /// Content address of [`Self::encode`].
+    #[must_use]
+    pub fn digest(&self) -> BlobId {
+        BlobId::from_bytes(sha256(&self.encode()))
+    }
+}
+
+/// An immutable epoch root.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EpochRoot {
+    parent: Option<EpochId>,
+    vault_root: BlobId,
+    segment_catalog: BlobId,
+    pack_catalog: BlobId,
+    receipts: BlobId,
+}
+
+impl EpochRoot {
+    /// Build a root from catalog addresses. The publisher validates both
+    /// catalogs and their members before anything becomes current.
+    #[must_use]
+    pub const fn new(
+        parent: Option<EpochId>,
+        vault_root: BlobId,
+        segment_catalog: BlobId,
+        pack_catalog: BlobId,
+        receipts: BlobId,
+    ) -> Self {
+        Self {
+            parent,
+            vault_root,
+            segment_catalog,
+            pack_catalog,
+            receipts,
+        }
+    }
+
+    /// Parent root, when this is not the first epoch.
+    #[must_use]
+    pub const fn parent(&self) -> Option<EpochId> {
+        self.parent
+    }
+
+    /// Vault root this epoch reads.
+    #[must_use]
+    pub const fn vault_root(&self) -> BlobId {
+        self.vault_root
+    }
+
+    /// Content address of the segment catalog.
+    #[must_use]
+    pub const fn segment_catalog(&self) -> BlobId {
+        self.segment_catalog
+    }
+
+    /// Content address of the pack catalog.
+    #[must_use]
+    pub const fn pack_catalog(&self) -> BlobId {
+        self.pack_catalog
+    }
+
+    /// Receipt root.
+    #[must_use]
+    pub const fn receipts(&self) -> BlobId {
+        self.receipts
+    }
+
+    /// Canonical manifest bytes.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        finish_envelope(self.payload())
+    }
+
+    /// Decode and integrity-check canonical manifest bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError::Decode`] if `bytes` are truncated, malformed, or fail integrity verification.
+    pub fn decode(bytes: &[u8]) -> Result<Self, RootError> {
+        let body = decode_envelope(bytes, 8 + 1 + 32 * 4 + 32, *MAGIC, VERSION, &ROOT_ERRORS)?;
+        let mut cursor = 0_usize;
+        let parent = match body.get(cursor).copied() {
+            Some(0) => {
+                cursor += 1;
+                None
+            }
+            Some(1) => {
+                cursor += 1;
+                Some(EpochId(blob(body, &mut cursor)?.bytes()))
+            }
+            _ => return Err(RootError::Decode("bad parent flag")),
+        };
+        let vault_root = blob(body, &mut cursor)?;
+        let segment_catalog = blob(body, &mut cursor)?;
+        let pack_catalog = blob(body, &mut cursor)?;
+        let receipts = blob(body, &mut cursor)?;
+        if cursor != body.len() {
+            return Err(RootError::Decode("trailing epoch payload"));
+        }
+        Ok(Self {
+            parent,
+            vault_root,
+            segment_catalog,
+            pack_catalog,
+            receipts,
+        })
+    }
+
+    /// Content address of [`Self::encode`].
+    #[must_use]
+    pub fn digest(&self) -> EpochId {
+        EpochId(sha256(&self.encode()))
+    }
+
+    fn payload(&self) -> Vec<u8> {
+        let mut out = begin_envelope(*MAGIC, VERSION);
+        match self.parent {
+            Some(parent) => {
+                out.push(1);
+                out.extend_from_slice(&parent.bytes());
+            }
+            None => out.push(0),
+        }
+        out.extend_from_slice(&self.vault_root.bytes());
+        out.extend_from_slice(&self.segment_catalog.bytes());
+        out.extend_from_slice(&self.pack_catalog.bytes());
+        out.extend_from_slice(&self.receipts.bytes());
+        out
+    }
+}
+
+impl From<BlobId> for EpochId {
+    fn from(id: BlobId) -> Self {
+        Self(id.bytes())
+    }
+}
+
+impl From<EpochId> for BlobId {
+    fn from(id: EpochId) -> Self {
+        Self::from_bytes(id.0)
+    }
+}
+
+/// Why an epoch root could not be opened or published.
+#[derive(Debug)]
+pub enum RootError {
+    /// Filesystem or vault failure.
+    Io(io::Error),
+    /// The manifest bytes are malformed.
+    Decode(&'static str),
+    /// A catalog member is not present in the vault.
+    MissingMember(BlobId),
+    /// A catalog repeats a member.
+    DuplicateMember(BlobId),
+    /// The caller's expected parent does not match the pointer.
+    Conflict,
+    /// Another publisher holds the epoch lease.
+    Busy,
+}
+
+impl fmt::Display for RootError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(f, "epoch io: {error}"),
+            Self::Decode(reason) => write!(f, "epoch root is corrupt: {reason}"),
+            Self::MissingMember(id) => write!(f, "epoch member {id} is missing"),
+            Self::DuplicateMember(id) => write!(f, "epoch catalog repeats member {id}"),
+            Self::Conflict => f.write_str("epoch parent does not match the current pointer"),
+            Self::Busy => f.write_str("another publisher holds the epoch lease"),
+        }
+    }
+}
+
+impl std::error::Error for RootError {}
+impl From<io::Error> for RootError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// The newest readable root and where it came from.
+#[derive(Clone, Debug)]
+pub struct Recovery {
+    /// Root id that was chosen.
+    pub id: EpochId,
+    /// Decoded and verified root.
+    pub root: EpochRoot,
+    /// Whether `CURRENT` already names [`Self::id`].
+    pub current: bool,
+    /// Pointer value that was missing or unreadable, when a fallback happened.
+    pub superseded: Option<EpochId>,
+}
+
+/// A proof-oriented view of the root set recorded in `JOURNAL`.
+///
+/// The journal is not authoritative, so the audit reports what it can prove:
+/// which roots still load, whether every parent is present, whether any parent
+/// has more than one child (a forked history that lease-protected publication
+/// cannot produce), and whether `CURRENT` is both journaled and the last
+/// distinct journaled root. [`Audit::is_chain`] requires all of those.
+#[derive(Clone, Debug, Default)]
+pub struct Audit {
+    /// Distinct roots in journal order.
+    pub roots: Vec<EpochId>,
+    /// Journal entries that no longer load.
+    pub unreadable: Vec<EpochId>,
+    /// Parents with more than one child.
+    pub forks: Vec<(EpochId, Vec<EpochId>)>,
+    /// Roots whose parent is not in the recorded set.
+    pub dangling: Vec<EpochId>,
+    /// Pointer value, when one exists.
+    pub current: Option<EpochId>,
+    /// Whether `CURRENT` appears in the recorded set.
+    pub current_journaled: bool,
+}
+
+impl Audit {
+    /// Whether the recorded roots form one unbroken chain ending at `CURRENT`.
+    ///
+    /// The proof requires that `CURRENT` appears in the journal and is the last
+    /// distinct journaled root; a linear journal tail past the pointer is as
+    /// much a divergence as a fork.
+    #[must_use]
+    pub fn is_chain(&self) -> bool {
+        self.unreadable.is_empty()
+            && self.forks.is_empty()
+            && self.dangling.is_empty()
+            && self.current_journaled
+            && self
+                .current
+                .is_some_and(|current| self.roots.last() == Some(&current))
+    }
+}
+
+/// A single-root epoch publisher over a vault.
+#[derive(Clone, Debug)]
+pub struct EpochStore {
+    directory: PathBuf,
+    vault: Vault,
+}
+
+impl EpochStore {
+    /// Open or create an epoch store.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if `directory` or its backing vault cannot be created.
+    pub fn new(directory: impl AsRef<Path>) -> io::Result<Self> {
+        let directory = directory.as_ref().to_path_buf();
+        fs::create_dir_all(&directory)?;
+        let vault = Vault::new(directory.join("vault"))?;
+        Ok(Self { directory, vault })
+    }
+
+    /// Vault backing this store.
+    #[must_use]
+    pub fn vault(&self) -> &Vault {
+        &self.vault
+    }
+
+    /// Current published root pointer, when one exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if `CURRENT` cannot be read or contains invalid hex.
+    pub fn current(&self) -> Result<Option<EpochId>, RootError> {
+        let path = self.directory.join(CURRENT);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        parse_hex(text.trim()).map(|bytes| Some(EpochId(bytes)))
+    }
+
+    /// Store both catalogs and build a root that names them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError::Io`] if writing either catalog to the vault fails.
+    pub fn root(
+        &self,
+        parent: Option<EpochId>,
+        vault_root: BlobId,
+        segments: &Catalog,
+        packs: &Catalog,
+        receipts: BlobId,
+    ) -> Result<EpochRoot, RootError> {
+        let segment_catalog = self.vault.put(&segments.encode())?;
+        let pack_catalog = self.vault.put(&packs.encode())?;
+        Ok(EpochRoot::new(
+            parent,
+            vault_root,
+            segment_catalog,
+            pack_catalog,
+            receipts,
+        ))
+    }
+
+    /// Verify a root's catalogs and confirm its members are present.
+    ///
+    /// Member bytes are checked by the vault when read; this method establishes
+    /// that the catalogs are intact and nothing they name is missing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if any referenced blob or catalog member is missing or corrupt.
+    pub fn verify(&self, root: &EpochRoot) -> Result<(), RootError> {
+        self.member(root.vault_root)?;
+        self.member(root.receipts)?;
+        for catalog in [root.segment_catalog, root.pack_catalog] {
+            let decoded = Catalog::decode(&self.read_blob(catalog)?)?;
+            for member in decoded.members() {
+                self.member(*member)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Load and verify a committed root.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if the manifest or any referenced catalog member is missing or corrupt.
+    pub fn load(&self, id: EpochId) -> Result<EpochRoot, RootError> {
+        let root = EpochRoot::decode(&self.read_blob(BlobId::from(id))?)?;
+        self.verify(&root)?;
+        Ok(root)
+    }
+
+    /// Write the manifest to the vault without advancing `CURRENT`.
+    ///
+    /// This is the crash window between staged bytes and publication: a
+    /// process killed here leaves an unreferenced manifest and the prior
+    /// pointer intact.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if `root` fails verification or cannot be written to the vault.
+    pub fn stage(&self, root: &EpochRoot) -> Result<EpochId, RootError> {
+        self.verify(root)?;
+        let bytes = root.encode();
+        Ok(EpochId::from(self.vault.put(&bytes)?))
+    }
+
+    /// Make a staged manifest current when the parent still matches.
+    ///
+    /// Holds the exclusive lease across the parent check and the pointer
+    /// rename, so concurrent publishers fail with [`RootError::Busy`] instead
+    /// of racing. The pointer replacement is one atomic rename and is the
+    /// publication decision; the journal entry is appended afterwards on a
+    /// best-effort basis. A journal write failure therefore does not turn a
+    /// published pointer into a reported failure: [`Self::audit`] reports the
+    /// degraded journal through `current_journaled`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if the lease is busy, `id` cannot be verified,
+    /// `expected` disagrees with `CURRENT`, or the pointer cannot be updated.
+    pub fn publish(&self, id: EpochId, expected: Option<EpochId>) -> Result<(), RootError> {
+        let _lease = Lease::acquire(&self.directory)?;
+        let root = self.load(id)?;
+        if self.current()? != expected || root.parent != expected {
+            return Err(RootError::Conflict);
+        }
+        self.write_pointer(id)?;
+        let _ = self.append_journal(id);
+        Ok(())
+    }
+
+    /// Stage and publish in one call.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if staging or publishing `root` fails.
+    pub fn commit(
+        &self,
+        root: &EpochRoot,
+        expected: Option<EpochId>,
+    ) -> Result<EpochId, RootError> {
+        let id = self.stage(root)?;
+        self.publish(id, expected)?;
+        Ok(id)
+    }
+
+    /// Newest readable root, falling back through the journal.
+    ///
+    /// Returns `None` when nothing was ever published or the journal holds no
+    /// readable root. When `CURRENT` is missing or its manifest is unreadable,
+    /// the newest journal entry that still loads is returned with
+    /// `current: false`; `CURRENT` itself is not rewritten.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if `CURRENT` is malformed or unreadable and no
+    /// valid fallback exists in `JOURNAL`.
+    pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
+        let Some(current) = self.current()? else {
+            return Ok(self.recover_from_journal(None));
+        };
+        match self.load(current) {
+            Ok(root) => Ok(Some(Recovery {
+                id: current,
+                root,
+                current: true,
+                superseded: None,
+            })),
+            Err(error) => self
+                .recover_from_journal(Some(current))
+                .map(Some)
+                .ok_or(error),
+        }
+    }
+
+    fn recover_from_journal(&self, superseded: Option<EpochId>) -> Option<Recovery> {
+        self.journal()
+            .into_iter()
+            .rev()
+            .filter(|id| Some(*id) != superseded)
+            .find_map(|id| {
+                self.load(id).ok().map(|root| Recovery {
+                    id,
+                    root,
+                    current: false,
+                    superseded,
+                })
+            })
+    }
+
+    /// Rewrite `CURRENT` to the newest readable root when it is missing or
+    /// unreadable.
+    ///
+    /// The repair is guarded by the lease and by the observed pointer value,
+    /// so a concurrent successful publish yields [`RootError::Conflict`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if recovery fails, the lease is busy, a concurrent
+    /// publish changed `CURRENT`, or rewriting the pointer fails.
+    pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
+        let Some(mut recovery) = self.recover()? else {
+            return Ok(None);
+        };
+        if recovery.current {
+            return Ok(Some(recovery));
+        }
+        let _lease = Lease::acquire(&self.directory)?;
+        if self.current()? != recovery.superseded {
+            return Err(RootError::Conflict);
+        }
+        self.write_pointer(recovery.id)?;
+        let _ = self.append_journal(recovery.id);
+        recovery.current = true;
+        recovery.superseded = None;
+        Ok(Some(recovery))
+    }
+
+    /// Audit the recorded root set: chain, forks, dangling parents, damage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if reading `CURRENT` fails.
+    pub fn audit(&self) -> Result<Audit, RootError> {
+        let mut audit = Audit {
+            current: self.current()?,
+            ..Audit::default()
+        };
+        for id in self.journal() {
+            if !audit.roots.contains(&id) {
+                audit.roots.push(id);
+            }
+        }
+        let mut children: Vec<(EpochId, Vec<EpochId>)> = Vec::new();
+        for id in &audit.roots {
+            let Ok(root) = self.load(*id) else {
+                audit.unreadable.push(*id);
+                continue;
+            };
+            let Some(parent) = root.parent else {
+                continue;
+            };
+            if !audit.roots.contains(&parent) {
+                audit.dangling.push(*id);
+            }
+            match children.iter_mut().find(|(known, _)| *known == parent) {
+                Some((_, ids)) => ids.push(*id),
+                None => children.push((parent, vec![*id])),
+            }
+        }
+        audit.forks = children
+            .into_iter()
+            .filter(|(_, ids)| ids.len() > 1)
+            .collect();
+        audit.current_journaled = audit
+            .current
+            .is_some_and(|current| audit.roots.contains(&current));
+        Ok(audit)
+    }
+
+    fn member(&self, id: BlobId) -> Result<(), RootError> {
+        if self.vault.contains(id) {
+            Ok(())
+        } else {
+            Err(RootError::MissingMember(id))
+        }
+    }
+
+    fn read_blob(&self, id: BlobId) -> Result<Vec<u8>, RootError> {
+        match self.vault.get(id) {
+            Ok(bytes) => Ok(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                Err(RootError::MissingMember(id))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn write_pointer(&self, id: EpochId) -> Result<(), RootError> {
+        let temporary = self.directory.join(format!(
+            ".tmp-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        {
+            let mut file = fs::File::create(&temporary)?;
+            file.write_all(id.hex().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.sync_all()?;
+        }
+        fs::rename(&temporary, self.directory.join(CURRENT))?;
+        sync_directory(&self.directory);
+        Ok(())
+    }
+
+    fn append_journal(&self, id: EpochId) -> Result<(), RootError> {
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.directory.join(JOURNAL_FILE))?;
+        file.write_all(id.hex().as_bytes())?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+        Ok(())
+    }
+
+    fn journal(&self) -> Vec<EpochId> {
+        fs::read_to_string(self.directory.join(JOURNAL_FILE)).map_or_default(|text| {
+            text.lines()
+                .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
+                .collect()
+        })
+    }
+}
+
+/// An exclusive publication lease: an OS advisory lock on `LEASE`.
+///
+/// The lock is released when this guard is dropped or the process exits, so a
+/// crashed publisher never leaves a lease that must be stolen after a TTL.
+struct Lease {
+    file: fs::File,
+}
+
+impl Lease {
+    fn acquire(directory: &Path) -> Result<Self, RootError> {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(directory.join(LEASE_FILE))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Self { file }),
+            Err(fs::TryLockError::WouldBlock) => Err(RootError::Busy),
+            Err(fs::TryLockError::Error(error)) => Err(error.into()),
+        }
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // Explicitly unlock the open file description before closing the fd so
+        // a concurrent fork() in another thread cannot keep the flock alive in
+        // a child process between fork() and execve().
+        let _ = self.file.unlock();
+    }
+}
+
+fn sync_directory(directory: &Path) {
+    // Best-effort fsync: some filesystems refuse opening a directory for sync.
+    if let Ok(handle) = fs::File::open(directory) {
+        let _ = handle.sync_all();
+    }
+}
+
+struct EnvelopeErrors {
+    truncated: &'static str,
+    wrong_magic: &'static str,
+    bad_version: &'static str,
+    bad_flags: &'static str,
+    bad_integrity: &'static str,
+}
+
+const CATALOG_ERRORS: EnvelopeErrors = EnvelopeErrors {
+    truncated: "truncated catalog",
+    wrong_magic: "not a catalog",
+    bad_version: "unsupported catalog version",
+    bad_flags: "unsupported catalog flags",
+    bad_integrity: "catalog integrity mismatch",
+};
+
+const ROOT_ERRORS: EnvelopeErrors = EnvelopeErrors {
+    truncated: "truncated epoch root",
+    wrong_magic: "not an epoch root",
+    bad_version: "unsupported epoch version",
+    bad_flags: "unsupported epoch flags",
+    bad_integrity: "epoch integrity mismatch",
+};
+
+fn begin_envelope(magic: [u8; 4], version: u16) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&magic);
+    out.extend_from_slice(&version.to_le_bytes());
+    out.extend_from_slice(&0_u16.to_le_bytes());
+    out
+}
+
+fn finish_envelope(mut out: Vec<u8>) -> Vec<u8> {
+    let integrity = sha256(&out);
+    out.extend_from_slice(&integrity);
+    out
+}
+
+fn decode_envelope<'a>(
+    bytes: &'a [u8],
+    min_len: usize,
+    magic: [u8; 4],
+    version: u16,
+    errors: &EnvelopeErrors,
+) -> Result<&'a [u8], RootError> {
+    if bytes.len() < min_len {
+        return Err(RootError::Decode(errors.truncated));
+    }
+    let Some(payload_len) = bytes.len().checked_sub(32) else {
+        return Err(RootError::Decode(errors.truncated));
+    };
+    let (payload, trailer) = bytes.split_at(payload_len);
+    let Some((header, body)) = payload.split_first_chunk::<8>() else {
+        return Err(RootError::Decode(errors.truncated));
+    };
+    let &[m0, m1, m2, m3, v0, v1, f0, f1] = header;
+    if [m0, m1, m2, m3] != magic {
+        return Err(RootError::Decode(errors.wrong_magic));
+    }
+    if u16::from_le_bytes([v0, v1]) != version {
+        return Err(RootError::Decode(errors.bad_version));
+    }
+    if u16::from_le_bytes([f0, f1]) != 0 {
+        return Err(RootError::Decode(errors.bad_flags));
+    }
+    if sha256(payload) != trailer {
+        return Err(RootError::Decode(errors.bad_integrity));
+    }
+    Ok(body)
+}
+
+fn put_count(out: &mut Vec<u8>, count: usize) {
+    out.extend_from_slice(&u32::try_from(count).unwrap_or(u32::MAX).to_le_bytes());
+}
+
+fn blob(bytes: &[u8], cursor: &mut usize) -> Result<BlobId, RootError> {
+    let end = cursor
+        .checked_add(32)
+        .ok_or(RootError::Decode("length overflow"))?;
+    let slice = bytes
+        .get(*cursor..end)
+        .ok_or(RootError::Decode("truncated blob id"))?;
+    let mut id = [0_u8; 32];
+    id.copy_from_slice(slice);
+    *cursor = end;
+    Ok(BlobId::from_bytes(id))
+}
+
+fn parse_hex(text: &str) -> Result<[u8; 32], RootError> {
+    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(RootError::Decode("pointer is not 64 hex digits"));
+    }
+    let mut out = [0_u8; 32];
+    for (index, slot) in out.iter_mut().enumerate() {
+        let pair = &text[index * 2..index * 2 + 2];
+        *slot = u8::from_str_radix(pair, 16).map_err(|_| RootError::Decode("bad hex"))?;
+    }
+    Ok(out)
+}

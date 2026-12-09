@@ -1,0 +1,8 @@
+stem	origin	sha256
+missing_fi	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	a2b0126dcb1c0b923ae2e2c5f386dfa0bec79ad2efb25a32abe2a796a9e65247
+missing_done	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	631d50b0559253e12fb52275cbee6d9025b9cd36d422bf5d3e365b98a468ad3c
+stray_token	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	8d3a90c77ac857c80a9faa656af4364af13af440645b279a07baecde643fd6ff
+unterminated_string	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	ee3f949da4f240371d0a6179638e5a8083b961fa9c58e706ff52423d35f59d94
+half_pipeline	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	9f251ea318a6a88b0fb6ddf33021a9dfe26d3807cee1a6b19096e56ab72961c9
+missing_substitution	handwritten W2-H; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	7f3b144f995f709efa4db3ff410033a826bcc05f81b85ffb17f18deabc4f7121
+quoted_parameter_prefix	handwritten parameter-word quote boundary; tree-sitter-bash 0.25.1; ta-oracle-new; malformed	e550929e3cc2433c5313394567ba96d484a720be2df9509590a3b50643d98404

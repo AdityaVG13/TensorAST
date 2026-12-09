@@ -1,0 +1,8 @@
+stem	origin	sha256
+half_assignment	copied from corpora/engine-go-malformed-v1/half_assignment.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	0264ae94ce7aa52bb43279b4c183bb620795ed6d425e2865003714981fae2fab
+half_composite	copied from corpora/engine-go-malformed-v1/half_composite.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	bf718d66a04594925fb7a0ca84a4ff0c320c0493a68e0e0b1e30f4ad20e5e2d5
+missing_brace	copied from corpora/engine-go-malformed-v1/missing_brace.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	31fe921ab0e101388ceea47d24cf387624fd002531e226b176aabfe08559c7b9
+missing_paren	copied from corpora/engine-go-malformed-v1/missing_paren.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	b2d8a473c669fddd70ba3f7338ece23e8cbdedff826c0116861bbeacc775f8a0
+stray_token	copied from corpora/engine-go-malformed-v1/stray_token.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	2caae1375b7a4957cb9297538d6ef1c84d3bb6462fc4e6497e0cede25a5a2023
+unterminated_string	copied from corpora/engine-go-malformed-v1/unterminated_string.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	cea3a437897c2c786e8e29cb524bf007b646bc86318f54f5035eca231a680d78
+hex_escape_count	copied from corpora/engine-go-malformed-v1/hex_escape_count.go; tree-sitter-go v0.20.0; ta-oracle-old; malformed	fa05dcf84a2291a31f892ab20c671ae3a377ccccfdcd0709dd89500e8206837d

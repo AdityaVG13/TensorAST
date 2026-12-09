@@ -1,0 +1,12 @@
+TSDUMP/2
+0	chunk	1	28	1	0	4	0	-	n	-	-	-	-	2
+0.0	implicit_variable_declaration	1	9	1	0	1	8	global_declaration	n	-	-	-	-	2
+0.0.0	global	1	7	1	0	1	6	-	a	-	-	-	-	0
+0.0.1	*	8	9	1	7	1	8	-	a	-	-	-	-	0
+0.1	implicit_variable_declaration	10	26	2	0	2	16	global_declaration	n	-	-	-	-	3
+0.1.0	global	10	16	2	0	2	6	-	a	-	-	-	-	0
+0.1.1	attribute	17	24	2	7	2	14	attribute	n	-	-	-	-	3
+0.1.1.0	<	17	18	2	7	2	8	-	a	-	-	-	-	0
+0.1.1.1	identifier	18	23	2	8	2	13	-	n	-	-	-	-	0
+0.1.1.2	>	23	24	2	13	2	14	-	a	-	-	-	-	0
+0.1.2	*	25	26	2	15	2	16	-	a	-	-	-	-	0

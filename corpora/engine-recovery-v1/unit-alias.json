@@ -1,0 +1,42 @@
+{
+  "grammar": {"name":"unit_alias","rules":{"source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"stmt"}},"stmt":{"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"SYMBOL","name":"id"},{"type":"SYMBOL","name":"_eq"},{"type":"SYMBOL","name":"num"},{"type":"STRING","value":";"}]},{"type":"SEQ","members":[{"type":"STRING","value":"let"},{"type":"SYMBOL","name":"id"},{"type":"SYMBOL","name":"_colon"},{"type":"SYMBOL","name":"num"},{"type":"STRING","value":";"}]},{"type":"SEQ","members":[{"type":"STRING","value":"var"},{"type":"SYMBOL","name":"_coltok"},{"type":"SYMBOL","name":"num"},{"type":"STRING","value":";"}]}]},"_eq":{"type":"ALIAS","content":{"type":"SYMBOL","name":"_eqtok"},"named":false,"value":"="},"_colon":{"type":"ALIAS","content":{"type":"SYMBOL","name":"_coltok"},"named":false,"value":":"},"_eqtok":{"type":"PATTERN","value":"="},"_coltok":{"type":"PATTERN","value":":"},"id":{"type":"PATTERN","value":"[a-z]+"},"num":{"type":"PATTERN","value":"[0-9]+"}},"extras":[{"type":"PATTERN","value":"\\s"}],"word":"id"},
+  "probes": [
+    {
+      "id": "simple_alias_unit_is_eliminated",
+      "input": "a = 1;\nb 2;\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t12\t0\t0\t2\t0\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tstmt\t0\t6\t0\t0\t0\t6\t-\tn\t-\t-\t-\t-\t4",
+        "0.0.0\tid\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.2\tnum\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.3\t;\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tERROR\t7\t11\t1\t0\t1\t4\t-\tn\t+\t-\t+\t+\t3",
+        "0.1.0\tid\t7\t8\t1\t0\t1\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.1\tnum\t9\t10\t1\t2\t1\t3\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.2\t;\t10\t11\t1\t3\t1\t4\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "renaming_alias_unit_reduces",
+      "input": "let a : 1;\nlet b 2;\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t20\t0\t0\t2\t0\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tstmt\t0\t10\t0\t0\t0\t10\t-\tn\t-\t-\t-\t-\t5",
+        "0.0.0\tlet\t0\t3\t0\t0\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tid\t4\t5\t0\t4\t0\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\t:\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.3\tnum\t8\t9\t0\t8\t0\t9\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.4\t;\t9\t10\t0\t9\t0\t10\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tstmt\t11\t19\t1\t0\t1\t8\t-\tn\t-\t-\t-\t+\t5",
+        "0.1.0\tlet\t11\t14\t1\t0\t1\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tid\t15\t16\t1\t4\t1\t5\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.2\t:\t16\t16\t1\t5\t1\t5\t-\ta\t-\t+\t-\t+\t0",
+        "0.1.3\tnum\t17\t18\t1\t6\t1\t7\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.4\t;\t18\t19\t1\t7\t1\t8\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

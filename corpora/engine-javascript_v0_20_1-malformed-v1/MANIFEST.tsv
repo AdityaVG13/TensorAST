@@ -1,0 +1,7 @@
+stem	origin	sha256
+half_assignment	copied from corpora/engine-javascript-malformed-v1/half_assignment.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	7a42beb8fef07daa155daa278e324dcb401c290a36c64402d04d10e818732b80
+half_template	copied from corpora/engine-javascript-malformed-v1/half_template.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	54e42076258d66ce9bbe0e4e6a4b311f0df7dcbffe3549ace294a918986e35ba
+missing_brace	copied from corpora/engine-javascript-malformed-v1/missing_brace.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	777b4f672b3a1a4478009cd4fd52e30e08f7088e2cf25e0d7f17dbe4a829ed4d
+missing_paren	copied from corpora/engine-javascript-malformed-v1/missing_paren.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	ecc7e47b2ee760e3a0279949a920064d45ece845f2200164b5730f7fc471cc25
+stray_token	copied from corpora/engine-javascript-malformed-v1/stray_token.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	bc22a49e0e96ae7e907c3b21cf9233510d3702f5835e08b33018f99d45cea60a
+unterminated_string	copied from corpora/engine-javascript-malformed-v1/unterminated_string.js; tree-sitter-javascript v0.20.1; ta-oracle-old; malformed	fe81307d1917e5e4fe687e8ca20f275dbc9ca56c25ffc4551b76dee89b59685a

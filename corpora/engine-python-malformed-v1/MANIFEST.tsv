@@ -1,0 +1,9 @@
+stem	origin	sha256
+missing_paren	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	ca4ddc29f86fb0bf32956ce6f3412aefc5c6852a32aebd3d4b16e8967b391489
+missing_colon	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	2b3de85899d4aa718d96cb7d722c41cbc0b605022df17213862e29546e704c42
+stray_token	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	ccb7c3cde5bbac1afdb6de1c0a880aa5972799b998cacea0941477527743d980
+unterminated_string	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	7be1f5a4ee0c594c6072f86f0cbf35eaedcd754c58e046ef4bc6009e668df38a
+half_assignment	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	e396bc5c4a782a7b5e373c6fdbd8b80ca3c92bb70ddc8cd184864d30979907d6
+half_comprehension	handwritten W2-H; tree-sitter-python 0.25.0; ta-oracle-new; malformed	39f531594fbd8a3e47f418c495307467574d97bf7329470c0389511a02f5d1a6
+quote_eof_in_suite	reduced from retained python-__main__-truncate-84; tree-sitter-python 0.25.0; ta-oracle-new; malformed	4f158a317c936af2b9a8bb98deb02b95cece405cf80c7bbb96c99edc11b83dfc
+skipped_dedent	reduced from retained python-__main__-duplicate-88; tree-sitter-python 0.25.0; ta-oracle-new; malformed	75c74d82204276b895ae841f0ea785e20b28748917d9e3bee569d0377d4d91c6

@@ -1,0 +1,435 @@
+TA-VOCAB/1
+C	388	44
+S	0	end	0	0	0
+S	1	identifier	1	1	0
+S	2	hash_bang_line	1	1	0
+S	3	export	0	1	0
+S	4	*	0	1	0
+S	5	default	0	1	0
+S	6	type	0	1	0
+S	7	=	0	1	0
+S	8	as	0	1	0
+S	9	namespace	0	1	0
+S	10	{	0	1	0
+S	11	,	0	1	0
+S	12	}	0	1	0
+S	13	typeof	0	1	0
+S	14	import	0	1	0
+S	15	from	0	1	0
+S	16	var	0	1	0
+S	17	let	0	1	0
+S	18	const	0	1	0
+S	19	!	0	1	0
+S	20	else	0	1	0
+S	21	if	0	1	0
+S	22	switch	0	1	0
+S	23	for	0	1	0
+S	24	(	0	1	0
+S	25	)	0	1	0
+S	26	await	0	1	0
+S	27	in	0	1	0
+S	28	of	0	1	0
+S	29	while	0	1	0
+S	30	do	0	1	0
+S	31	try	0	1	0
+S	32	with	0	1	0
+S	33	break	0	1	0
+S	34	continue	0	1	0
+S	35	debugger	0	1	0
+S	36	return	0	1	0
+S	37	throw	0	1	0
+S	38	;	0	1	0
+S	39	:	0	1	0
+S	40	case	0	1	0
+S	41	catch	0	1	0
+S	42	finally	0	1	0
+S	43	yield	0	1	0
+S	44	[	0	1	0
+S	45	]	0	1	0
+S	46	_glimmer_template_content	0	0	0
+S	47	<template>	0	1	0
+S	48	</template>	0	1	0
+S	49	jsx_text_token1	0	0	0
+S	50	jsx_text_token2	0	0	0
+S	51	>	0	1	0
+S	52	identifier	1	1	0
+S	53	.	0	1	0
+S	54	</	0	1	0
+S	55	/>	0	1	0
+S	56	class	0	1	0
+S	57	async	0	1	0
+S	58	function	0	1	0
+S	59	=>	0	1	0
+S	60	?.	0	1	0
+S	61	new	0	1	0
+S	62	+=	0	1	0
+S	63	-=	0	1	0
+S	64	*=	0	1	0
+S	65	/=	0	1	0
+S	66	%=	0	1	0
+S	67	^=	0	1	0
+S	68	&=	0	1	0
+S	69	|=	0	1	0
+S	70	>>=	0	1	0
+S	71	>>>=	0	1	0
+S	72	<<=	0	1	0
+S	73	**=	0	1	0
+S	74	&&=	0	1	0
+S	75	||=	0	1	0
+S	76	??=	0	1	0
+S	77	...	0	1	0
+S	78	&&	0	1	0
+S	79	||	0	1	0
+S	80	>>	0	1	0
+S	81	>>>	0	1	0
+S	82	<<	0	1	0
+S	83	&	0	1	0
+S	84	^	0	1	0
+S	85	|	0	1	0
+S	86	+	0	1	0
+S	87	-	0	1	0
+S	88	/	0	1	0
+S	89	%	0	1	0
+S	90	**	0	1	0
+S	91	<	0	1	0
+S	92	<=	0	1	0
+S	93	==	0	1	0
+S	94	===	0	1	0
+S	95	!=	0	1	0
+S	96	!==	0	1	0
+S	97	>=	0	1	0
+S	98	??	0	1	0
+S	99	instanceof	0	1	0
+S	100	~	0	1	0
+S	101	void	0	1	0
+S	102	delete	0	1	0
+S	103	++	0	1	0
+S	104	--	0	1	0
+S	105	"	0	1	0
+S	106	'	0	1	0
+S	107	string_fragment	1	1	0
+S	108	string_fragment	1	1	0
+S	109	escape_sequence	1	1	0
+S	110	comment	1	1	0
+S	111	`	0	1	0
+S	112	${	0	1	0
+S	113	/	0	1	0
+S	114	regex_pattern	1	1	0
+S	115	regex_flags	1	1	0
+S	116	number	1	1	0
+S	117	private_property_identifier	1	1	0
+S	118	target	0	1	0
+S	119	this	1	1	0
+S	120	super	1	1	0
+S	121	true	1	1	0
+S	122	false	1	1	0
+S	123	null	1	1	0
+S	124	undefined	1	1	0
+S	125	@	0	1	0
+S	126	static	0	1	0
+S	127	readonly	0	1	0
+S	128	get	0	1	0
+S	129	set	0	1	0
+S	130	?	0	1	0
+S	131	declare	0	1	0
+S	132	public	0	1	0
+S	133	private	0	1	0
+S	134	protected	0	1	0
+S	135	override	0	1	0
+S	136	module	0	1	0
+S	137	any	0	1	0
+S	138	number	0	1	0
+S	139	boolean	0	1	0
+S	140	string	0	1	0
+S	141	symbol	0	1	0
+S	142	abstract	0	1	0
+S	143	satisfies	0	1	0
+S	144	require	0	1	0
+S	145	extends	0	1	0
+S	146	implements	0	1	0
+S	147	global	0	1	0
+S	148	interface	0	1	0
+S	149	enum	0	1	0
+S	150	-?:	0	1	0
+S	151	?:	0	1	0
+S	152	asserts	0	1	0
+S	153	infer	0	1	0
+S	154	is	0	1	0
+S	155	keyof	0	1	0
+S	156	unique symbol	0	1	0
+S	157	unknown	0	1	0
+S	158	never	0	1	0
+S	159	object	0	1	0
+S	160	{|	0	1	0
+S	161	|}	0	1	0
+S	162	_automatic_semicolon	0	0	0
+S	163	_template_chars	0	0	0
+S	164	?	0	1	0
+S	165	_function_signature_automatic_semicolon	0	0	0
+S	166	program	1	1	0
+S	167	export_statement	1	1	0
+S	168	namespace_export	1	1	0
+S	169	export_clause	1	1	0
+S	170	export_specifier	1	1	0
+S	171	_module_export_name	0	0	0
+S	172	declaration	0	0	1
+S	173	import	1	1	0
+S	174	import_statement	1	1	0
+S	175	import_clause	1	1	0
+S	176	_from_clause	0	0	0
+S	177	namespace_import	1	1	0
+S	178	named_imports	1	1	0
+S	179	import_specifier	1	1	0
+S	180	expression_statement	1	1	0
+S	181	variable_declaration	1	1	0
+S	182	lexical_declaration	1	1	0
+S	183	variable_declarator	1	1	0
+S	184	statement_block	1	1	0
+S	185	else_clause	1	1	0
+S	186	if_statement	1	1	0
+S	187	switch_statement	1	1	0
+S	188	for_statement	1	1	0
+S	189	for_in_statement	1	1	0
+S	190	_for_header	0	0	0
+S	191	while_statement	1	1	0
+S	192	do_statement	1	1	0
+S	193	try_statement	1	1	0
+S	194	with_statement	1	1	0
+S	195	break_statement	1	1	0
+S	196	continue_statement	1	1	0
+S	197	debugger_statement	1	1	0
+S	198	return_statement	1	1	0
+S	199	throw_statement	1	1	0
+S	200	empty_statement	1	1	0
+S	201	labeled_statement	1	1	0
+S	202	switch_body	1	1	0
+S	203	switch_case	1	1	0
+S	204	switch_default	1	1	0
+S	205	catch_clause	1	1	0
+S	206	finally_clause	1	1	0
+S	207	parenthesized_expression	1	1	0
+S	208	expression	0	0	1
+S	209	primary_expression	0	0	1
+S	210	yield_expression	1	1	0
+S	211	object	1	1	0
+S	212	object_pattern	1	1	0
+S	213	assignment_pattern	1	1	0
+S	214	object_assignment_pattern	1	1	0
+S	215	array	1	1	0
+S	216	array_pattern	1	1	0
+S	217	glimmer_template	1	1	0
+S	218	glimmer_opening_tag	1	1	0
+S	219	glimmer_closing_tag	1	1	0
+S	220	jsx_element	1	1	0
+S	221	jsx_text	1	1	0
+S	222	jsx_expression	1	1	0
+S	223	jsx_opening_element	1	1	0
+S	224	nested_identifier	1	1	0
+S	225	jsx_namespace_name	1	1	0
+S	226	jsx_closing_element	1	1	0
+S	227	jsx_self_closing_element	1	1	0
+S	228	jsx_attribute	1	1	0
+S	229	class	1	1	0
+S	230	class_declaration	1	1	0
+S	231	class_heritage	1	1	0
+S	232	function	1	1	0
+S	233	function_declaration	1	1	0
+S	234	generator_function	1	1	0
+S	235	generator_function_declaration	1	1	0
+S	236	arrow_function	1	1	0
+S	237	_call_signature	0	0	0
+S	238	_formal_parameter	0	0	0
+S	239	optional_chain	1	1	0
+S	240	call_expression	1	1	0
+S	241	new_expression	1	1	0
+S	242	await_expression	1	1	0
+S	243	member_expression	1	1	0
+S	244	subscript_expression	1	1	0
+S	245	assignment_expression	1	1	0
+S	246	_augmented_assignment_lhs	0	0	0
+S	247	augmented_assignment_expression	1	1	0
+S	248	_initializer	0	0	0
+S	249	_destructuring_pattern	0	0	0
+S	250	spread_element	1	1	0
+S	251	ternary_expression	1	1	0
+S	252	binary_expression	1	1	0
+S	253	unary_expression	1	1	0
+S	254	update_expression	1	1	0
+S	255	sequence_expression	1	1	0
+S	256	string	1	1	0
+S	257	template_string	1	1	0
+S	258	template_substitution	1	1	0
+S	259	regex	1	1	0
+S	260	meta_property	1	1	0
+S	261	arguments	1	1	0
+S	262	decorator	1	1	0
+S	263	member_expression	1	1	0
+S	264	call_expression	1	1	0
+S	265	class_body	1	1	0
+S	266	formal_parameters	1	1	0
+S	267	class_static_block	1	1	0
+S	268	pattern	0	0	1
+S	269	rest_pattern	1	1	0
+S	270	method_definition	1	1	0
+S	271	pair	1	1	0
+S	272	pair_pattern	1	1	0
+S	273	_property_name	0	0	0
+S	274	computed_property_name	1	1	0
+S	275	public_field_definition	1	1	0
+S	276	_import_identifier	0	0	0
+S	277	non_null_expression	1	1	0
+S	278	method_signature	1	1	0
+S	279	abstract_method_signature	1	1	0
+S	280	function_signature	1	1	0
+S	281	as_expression	1	1	0
+S	282	satisfies_expression	1	1	0
+S	283	instantiation_expression	1	1	0
+S	284	import_require_clause	1	1	0
+S	285	extends_clause	1	1	0
+S	286	_extends_clause_single	0	0	0
+S	287	implements_clause	1	1	0
+S	288	ambient_declaration	1	1	0
+S	289	abstract_class_declaration	1	1	0
+S	290	module	1	1	0
+S	291	internal_module	1	1	0
+S	292	_module	0	0	0
+S	293	import_alias	1	1	0
+S	294	nested_type_identifier	1	1	0
+S	295	interface_declaration	1	1	0
+S	296	extends_type_clause	1	1	0
+S	297	enum_declaration	1	1	0
+S	298	enum_body	1	1	0
+S	299	enum_assignment	1	1	0
+S	300	type_alias_declaration	1	1	0
+S	301	accessibility_modifier	1	1	0
+S	302	override_modifier	1	1	0
+S	303	required_parameter	1	1	0
+S	304	optional_parameter	1	1	0
+S	305	_parameter_name	0	0	0
+S	306	omitting_type_annotation	1	1	0
+S	307	opting_type_annotation	1	1	0
+S	308	type_annotation	1	1	0
+S	309	asserts	1	1	0
+S	310	asserts_annotation	1	1	0
+S	311	_type	0	0	0
+S	312	required_parameter	1	1	0
+S	313	optional_parameter	1	1	0
+S	314	optional_type	1	1	0
+S	315	rest_type	1	1	0
+S	316	_tuple_type_member	0	0	0
+S	317	constructor_type	1	1	0
+S	318	_primary_type	0	0	1
+S	319	template_type	1	1	0
+S	320	template_literal_type	1	1	0
+S	321	infer_type	1	1	0
+S	322	conditional_type	1	1	0
+S	323	generic_type	1	1	0
+S	324	type_predicate	1	1	0
+S	325	type_predicate_annotation	1	1	0
+S	326	member_expression	1	1	0
+S	327	subscript_expression	1	1	0
+S	328	call_expression	1	1	0
+S	329	instantiation_expression	1	1	0
+S	330	type_query	1	1	0
+S	331	index_type_query	1	1	0
+S	332	lookup_type	1	1	0
+S	333	mapped_type_clause	1	1	0
+S	334	literal_type	1	1	0
+S	335	unary_expression	1	1	0
+S	336	existential_type	1	1	0
+S	337	flow_maybe_type	1	1	0
+S	338	parenthesized_type	1	1	0
+S	339	predefined_type	1	1	0
+S	340	type_arguments	1	1	0
+S	341	object_type	1	1	0
+S	342	call_signature	1	1	0
+S	343	property_signature	1	1	0
+S	344	type_parameters	1	1	0
+S	345	type_parameter	1	1	0
+S	346	default_type	1	1	0
+S	347	constraint	1	1	0
+S	348	construct_signature	1	1	0
+S	349	index_signature	1	1	0
+S	350	array_type	1	1	0
+S	351	tuple_type	1	1	0
+S	352	readonly_type	1	1	0
+S	353	union_type	1	1	0
+S	354	intersection_type	1	1	0
+S	355	function_type	1	1	0
+S	356	program_repeat1	0	0	0
+S	357	export_statement_repeat1	0	0	0
+S	358	export_clause_repeat1	0	0	0
+S	359	named_imports_repeat1	0	0	0
+S	360	variable_declaration_repeat1	0	0	0
+S	361	switch_body_repeat1	0	0	0
+S	362	object_repeat1	0	0	0
+S	363	object_pattern_repeat1	0	0	0
+S	364	array_repeat1	0	0	0
+S	365	array_pattern_repeat1	0	0	0
+S	366	glimmer_template_repeat1	0	0	0
+S	367	jsx_element_repeat1	0	0	0
+S	368	string_repeat1	0	0	0
+S	369	string_repeat2	0	0	0
+S	370	template_string_repeat1	0	0	0
+S	371	class_body_repeat1	0	0	0
+S	372	formal_parameters_repeat1	0	0	0
+S	373	_jsx_start_opening_element_repeat1	0	0	0
+S	374	extends_clause_repeat1	0	0	0
+S	375	implements_clause_repeat1	0	0	0
+S	376	extends_type_clause_repeat1	0	0	0
+S	377	enum_body_repeat1	0	0	0
+S	378	template_literal_type_repeat1	0	0	0
+S	379	object_type_repeat1	0	0	0
+S	380	type_parameters_repeat1	0	0	0
+S	381	tuple_type_repeat1	0	0	0
+S	382	property_identifier	1	1	0
+S	383	shorthand_property_identifier	1	1	0
+S	384	shorthand_property_identifier_pattern	1	1	0
+S	385	statement_identifier	1	1	0
+S	386	this_type	1	1	0
+S	387	type_identifier	1	1	0
+F	1	alias
+F	2	alternative
+F	3	argument
+F	4	arguments
+F	5	attribute
+F	6	body
+F	7	close_tag
+F	8	condition
+F	9	consequence
+F	10	constraint
+F	11	constructor
+F	12	content
+F	13	declaration
+F	14	decorator
+F	15	finalizer
+F	16	flags
+F	17	function
+F	18	handler
+F	19	increment
+F	20	index
+F	21	index_type
+F	22	initializer
+F	23	key
+F	24	kind
+F	25	label
+F	26	left
+F	27	module
+F	28	name
+F	29	object
+F	30	open_tag
+F	31	operator
+F	32	optional_chain
+F	33	parameter
+F	34	parameters
+F	35	pattern
+F	36	property
+F	37	return_type
+F	38	right
+F	39	sign
+F	40	source
+F	41	type
+F	42	type_arguments
+F	43	type_parameters
+F	44	value
+E	65535	ERROR	1	1	0

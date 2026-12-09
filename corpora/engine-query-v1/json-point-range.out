@@ -1,0 +1,17 @@
+TA-QUERY/1
+N	0	n
+N	1	a
+P	0	0	12
+Q	0	[One, Zero]
+P	1	12	35
+Q	1	[One, One]
+M	0	1	1	a	array	0	10
+M	0	1	0	n	number	3	4
+M	1	0	0	n	number	3	4
+M	2	1	1	a	array	0	10
+M	2	1	0	n	number	7	8
+C	0	1	1	a	array	0	10
+C	1	1	1	a	array	0	10
+C	2	0	0	n	number	3	4
+C	3	1	0	n	number	3	4
+L	false	false

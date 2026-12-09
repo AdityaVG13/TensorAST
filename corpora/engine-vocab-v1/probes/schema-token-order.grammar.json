@@ -1,0 +1,40 @@
+{
+  "name": "schema_token_order",
+  "rules": {
+    "source_file": {
+      "type": "SYMBOL",
+      "name": "used"
+    },
+    "unused": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": ">"
+        },
+        {
+          "type": "STRING",
+          "value": "dead"
+        }
+      ]
+    },
+    "used": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "item"
+        },
+        {
+          "type": "STRING",
+          "value": ">"
+        }
+      ]
+    },
+    "item": {
+      "type": "PATTERN",
+      "value": "a"
+    }
+  },
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/grammar.schema.json"
+}

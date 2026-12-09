@@ -1,0 +1,7 @@
+TA-QUERY/1
+N	0	_cdef_identifier
+N	1	injection.content
+P	0	0	265
+Q	0	[One, One]
+S	0	"injection.language"	Some("c")	None
+L	false	false

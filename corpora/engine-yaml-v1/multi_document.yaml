@@ -1,0 +1,10 @@
+---
+kind: Config
+metadata:
+  name: editor
+...
+---
+kind: Secret
+data:
+  token: placeholder
+...

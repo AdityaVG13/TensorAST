@@ -1,0 +1,12 @@
+name scala
+abi 15
+version 0.26.2
+source crate tree-sitter-scala 0.26.3 c554730d29306d9c7cdd26912638d2401378c26961e12d161a071df43f49b81b
+source git tree-sitter/tree-sitter-scala v0.26.3
+file grammar src/grammar.json 9bad70143466fe4f25028c382832650c0f5ba68c10ce5a12a2d65364b47a9665
+file scanner @scanner.json c038f98c5db9cfbc5da7bc7687ff71b4990c5eba6b583016112ffcd58ff5491e
+file license LICENSE 1f95ed26e1f4074074c9c7083e61c0a9e4c3b9f435745044995f3beb4ed28575
+file query highlights queries/highlights.scm c6e2d65c4f84b5484af3e1edc3451850fe8d878ce11f79550e426f8ac6e2df4a
+file query indents queries/indents.scm a16437e3f41b4e0fb0f1574c117ce8ed4b627cb671fdf3f3b68e8cb15d6df302
+file query locals queries/locals.scm 809c455e32a921b4f9f7c8e02ddfd14bd7fad700aa0b5ecf7e74cb0d8c8f78a4
+file query tags queries/tags.scm f56794ad2bc9ae5c7ffd332a40fa67a3af65880e18ba4124a0053f0bfff54757

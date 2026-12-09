@@ -1,0 +1,2 @@
+/* lead */
+a:hover { color: red; }

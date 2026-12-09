@@ -1,0 +1,17 @@
+stem	origin	sha256
+heldout_01	copied from corpora/engine-heldout-v1/javascript/heldout_01.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	04d0f34f03828ffdcadffb1a0a72b6e766a84897c74533697135499dbc807d3b
+heldout_03	copied from corpora/engine-heldout-v1/javascript/heldout_03.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	b75631f91d68cb7650f493ed01519858ec8f4c671ed8fd8b9cabe6c7212d269d
+heldout_04	copied from corpora/engine-heldout-v1/javascript/heldout_04.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	8c4d1675f1aab3c47b15d7f1c3733124fce4fff282989a0cce698565cb91b1d9
+heldout_05	copied from corpora/engine-heldout-v1/javascript/heldout_05.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	ea065d88f31c2b775d80f92f174594a8d59d11ba48a800630c5a6a62b601d910
+heldout_07	copied from corpora/engine-heldout-v1/javascript/heldout_07.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	ebafd3323ee797e138e89e339bad0bf865886b84c7ed1e1cc1a97412a1332098
+heldout_08	copied from corpora/engine-heldout-v1/javascript/heldout_08.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	8ac1b772b53623a5063837779e68554e2706e766a5c348bebe9b58e857e72bc2
+heldout_09	copied from corpora/engine-heldout-v1/javascript/heldout_09.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	06972f7b3ab6a925a61865d88bf2a0719104bae7d25f8bc08ef944221105777a
+heldout_10	copied from corpora/engine-heldout-v1/javascript/heldout_10.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	f85bb60d0da0012ca049e333367044ab4667f25a3e31b4c3c54143e465e03476
+heldout_11	copied from corpora/engine-heldout-v1/javascript/heldout_11.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	a7c6dea378ab96770e5dde6468e8f6734c59fb09fee318bf94c03189709464bd
+heldout_12	copied from corpora/engine-heldout-v1/javascript/heldout_12.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	81ffa53bfe428b81ce03287c0885351d9d4fdcce1b969827c63c49ced5cceb65
+heldout_15	copied from corpora/engine-heldout-v1/javascript/heldout_15.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	288e93703efe0281f4bb50f63455c96c905db1b0a59fabf4936671c7dbfc81cc
+heldout_16	copied from corpora/engine-heldout-v1/javascript/heldout_16.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	ac9e7a7b72f8d0b3fab2280b30000358e85cc82a1a1c38d23a4ef11c86462f2c
+heldout_17	copied from corpora/engine-heldout-v1/javascript/heldout_17.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	eed808e12da547358edd491ef1aee80387a65f7593154636701162f068bec514
+heldout_18	copied from corpora/engine-heldout-v1/javascript/heldout_18.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	197c4e202c8b9fb4d2f2c9a349fd1658b17c3c7081ee21e4972507b56dffa5a6
+heldout_19	copied from corpora/engine-heldout-v1/javascript/heldout_19.js; tree-sitter-javascript v0.20.1; ta-oracle-old; clean	16b4ed223ad7d93bb96a21d0f28db2d7a860f3bcbcedd97c6fb6ad37493e00a5
+glimmer_inline	handwritten counted-repetition probe (`.{1,}`); tree-sitter-javascript v0.20.1; ta-oracle-old; clean	b50a956ec280cedad827711fb13d498b09ee1fcad8326e34abc5dc83c5135fc9

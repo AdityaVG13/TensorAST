@@ -1,0 +1,8 @@
+name perl
+abi 15
+version 1.1.2
+source crate tree-sitter-perl 1.1.2 e79d4ae71b42e595c24c354b59905ade8162bd400ebc53ab916ea8aec54da92d
+source git tree-sitter-perl/tree-sitter-perl 883ab51150f32583e4f6877a6bf16e9f83b8935f
+file grammar src/grammar.json 5629a7b8e5d759cdc89752b87696affc7a8f1bc8b5467888103e84f2cfba3f06
+file scanner @scanner.json 4e0ccd39e9da93ef3df2bc08b710e542f1bb7a48916b768fbe232d90fe6f214c
+file query tags @tags.scm b434e35adafaa23e3d70cc0f62e5839fcc74218a5647a38f2b88f867272f2f96

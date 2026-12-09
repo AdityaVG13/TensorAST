@@ -1,0 +1,137 @@
+{
+  "oracle": "ta-oracle-new 0.27.1; CLI 0.25.10 generation, ABI 14",
+  "probes": [
+    {
+      "id": "nested_word_marker_0",
+      "input": "x q w 0\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_0\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_0\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_0_0\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t0\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_1",
+      "input": "x q w 1\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t1\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_2",
+      "input": "x q w 2\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_0\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_0\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_0_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t2\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_3",
+      "input": "x q w 3\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t3\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_4",
+      "input": "x q w 4\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tERROR\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t+\t+\t4",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.2\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.3\t4\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_5",
+      "input": "x q w 5\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_1\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_1\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_1_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t5\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_6",
+      "input": "x q w 6\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_2_0\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t6\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_7",
+      "input": "x q w 7\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_2_1\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t7\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "nested_word_marker_8",
+      "input": "x q w 8\n",
+      "dump": [
+        "TSDUMP/2",
+        "0\tsource\t0\t8\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t2",
+        "0.0\thead_2\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0",
+        "0.1\ttail_2\t2\t7\t0\t2\t0\t7\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\tunit_2_2\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.1.0.0\tq\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tw\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.2\t8\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

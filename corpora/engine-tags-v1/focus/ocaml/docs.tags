@@ -1,0 +1,6 @@
+TAGS/2
+T	def	module	0	44	45	44	132	37	54	2	7	2	8	7	8	Module docs.\n    Second line.
+T	def	function	9	84	85	84	91	80	91	4	6	4	7	6	7	Function docs
+T	def	function	9	121	122	121	128	117	128	7	6	7	7	6	7	plain comment
+T	def	function	9	165	166	165	172	161	172	13	4	13	5	4	5	One\n * Two\n * Three
+H	false

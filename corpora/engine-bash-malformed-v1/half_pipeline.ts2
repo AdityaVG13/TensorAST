@@ -1,0 +1,13 @@
+TSDUMP/2
+0	program	0	17	0	0	1	0	-	n	-	-	-	+	1
+0.0	pipeline	0	16	0	0	0	16	-	n	-	-	-	+	3
+0.0.0	command	0	14	0	0	0	14	-	n	-	-	-	-	4
+0.0.0.0	command_name	0	4	0	0	0	4	name	n	-	-	-	-	1
+0.0.0.0.0	word	0	4	0	0	0	4	-	n	-	-	-	-	0
+0.0.0.1	word	5	6	0	5	0	6	argument	n	-	-	-	-	0
+0.0.0.2	word	7	12	0	7	0	12	argument	n	-	-	-	-	0
+0.0.0.3	word	13	14	0	13	0	14	argument	n	-	-	-	-	0
+0.0.1	|	15	16	0	15	0	16	-	a	-	-	-	-	0
+0.0.2	command	16	16	0	16	0	16	-	n	-	-	-	+	1
+0.0.2.0	command_name	16	16	0	16	0	16	name	n	-	-	-	+	1
+0.0.2.0.0	word	16	16	0	16	0	16	-	n	-	+	-	+	0

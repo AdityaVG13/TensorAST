@@ -1,0 +1,21 @@
+TSDUMP/2
+0	program	0	59	0	0	4	0	-	n	-	-	-	+	1
+0.0	export_statement	0	58	0	0	3	1	-	n	-	-	-	+	2
+0.0.0	export	0	6	0	0	0	6	-	a	-	-	-	-	0
+0.0.1	interface_declaration	7	58	0	7	3	1	declaration	n	-	-	-	+	3
+0.0.1.0	interface	7	16	0	7	0	16	-	a	-	-	-	-	0
+0.0.1.1	type_identifier	17	23	0	17	0	23	name	n	-	-	-	-	0
+0.0.1.2	object_type	24	58	0	24	3	1	body	n	-	-	-	+	6
+0.0.1.2.0	{	24	25	0	24	0	25	-	a	-	-	-	-	0
+0.0.1.2.1	property_signature	30	42	1	4	1	16	-	n	-	-	-	-	2
+0.0.1.2.1.0	property_identifier	30	34	1	4	1	8	name	n	-	-	-	-	0
+0.0.1.2.1.1	type_annotation	34	42	1	8	1	16	type	n	-	-	-	-	2
+0.0.1.2.1.1.0	:	34	35	1	8	1	9	-	a	-	-	-	-	0
+0.0.1.2.1.1.1	predefined_type	36	42	1	10	1	16	-	n	-	-	-	-	1
+0.0.1.2.1.1.1.0	string	36	42	1	10	1	16	-	a	-	-	-	-	0
+0.0.1.2.2	;	42	43	1	16	1	17	-	a	-	-	-	-	0
+0.0.1.2.3	property_signature	48	55	2	4	2	11	-	n	-	-	-	-	1
+0.0.1.2.3.0	property_identifier	48	55	2	4	2	11	name	n	-	-	-	-	0
+0.0.1.2.4	ERROR	55	56	2	11	2	12	-	n	+	-	+	+	1
+0.0.1.2.4.0	:	55	56	2	11	2	12	-	a	-	-	-	-	0
+0.0.1.2.5	}	57	58	3	0	3	1	-	a	-	-	-	-	0

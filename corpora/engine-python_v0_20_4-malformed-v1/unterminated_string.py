@@ -1,0 +1,2 @@
+title = "workspace
+print(title)

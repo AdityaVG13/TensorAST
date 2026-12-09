@@ -1,0 +1,104 @@
+{
+  "grammar": {
+    "name": "w2c_nest",
+    "rules": {
+      "root": {"type":"REPEAT","content":{"type":"SYMBOL","name":"pair"}},
+      "pair": {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"FIELD","name":"value","content":{"type":"SYMBOL","name":"atom"}},{"type":"STRING","value":")"}]},
+      "atom": {"type":"CHOICE","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"pair"}]},
+      "word": {"type":"PATTERN","value":"[a-z]+"},
+      "comment": {"type":"PATTERN","value":"#[^\\n]*"}
+    },
+    "extras": [{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"comment"}]
+  },
+  "probes": [
+    {
+      "id": "missing_closer",
+      "input": "(a",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tpair\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t3",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tatom\t1\t2\t0\t1\t0\t2\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0\tword\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\t)\t2\t2\t0\t2\t0\t2\t-\ta\t-\t+\t-\t+\t0"
+      ]
+    },
+    {
+      "id": "missing_word",
+      "input": "()",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tpair\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t+\t3",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tatom\t1\t1\t0\t1\t0\t1\tvalue\tn\t-\t-\t-\t+\t1",
+        "0.0.1.0\tword\t1\t1\t0\t1\t0\t1\t-\tn\t-\t+\t-\t+\t0",
+        "0.0.2\t)\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "double_missing",
+      "input": "((a",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t3\t0\t0\t0\t3\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tERROR\t0\t3\t0\t0\t0\t3\t-\tn\t+\t-\t+\t+\t3",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\t(\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.2\tatom\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.2.0\tword\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "pop",
+      "input": "(a b) (c)",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tpair\t0\t5\t0\t0\t0\t5\t-\tn\t-\t-\t-\t+\t4",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tERROR\t1\t2\t0\t1\t0\t2\t-\tn\t+\t-\t+\t+\t1",
+        "0.0.1.0\tatom\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0.0\tword\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\tatom\t3\t4\t0\t3\t0\t4\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.0.2.0\tword\t3\t4\t0\t3\t0\t4\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.3\t)\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tpair\t6\t9\t0\t6\t0\t9\t-\tn\t-\t-\t-\t-\t3",
+        "0.1.0\t(\t6\t7\t0\t6\t0\t7\t-\ta\t-\t-\t-\t-\t0",
+        "0.1.1\tatom\t7\t8\t0\t7\t0\t8\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.1.1.0\tword\t7\t8\t0\t7\t0\t8\t-\tn\t-\t-\t-\t-\t0",
+        "0.1.2\t)\t8\t9\t0\t8\t0\t9\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    },
+    {
+      "id": "missing_comment",
+      "input": "(a #tail",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t8\t0\t0\t0\t8\t-\tn\t-\t-\t-\t+\t1",
+        "0.0\tpair\t0\t8\t0\t0\t0\t8\t-\tn\t-\t-\t-\t+\t4",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tatom\t1\t2\t0\t1\t0\t2\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0\tword\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\tcomment\t3\t8\t0\t3\t0\t8\t-\tn\t+\t-\t-\t-\t0",
+        "0.0.3\t)\t8\t8\t0\t8\t0\t8\t-\ta\t-\t+\t-\t+\t0"
+      ]
+    },
+    {
+      "id": "repeat_tail",
+      "input": "(a)(",
+      "dump": [
+        "TSDUMP/2",
+        "0\troot\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t+\t2",
+        "0.0\tpair\t0\t3\t0\t0\t0\t3\t-\tn\t-\t-\t-\t-\t3",
+        "0.0.0\t(\t0\t1\t0\t0\t0\t1\t-\ta\t-\t-\t-\t-\t0",
+        "0.0.1\tatom\t1\t2\t0\t1\t0\t2\tvalue\tn\t-\t-\t-\t-\t1",
+        "0.0.1.0\tword\t1\t2\t0\t1\t0\t2\t-\tn\t-\t-\t-\t-\t0",
+        "0.0.2\t)\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0",
+        "0.1\tERROR\t3\t4\t0\t3\t0\t4\t-\tn\t+\t-\t+\t+\t1",
+        "0.1.0\t(\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0"
+      ]
+    }
+  ]
+}

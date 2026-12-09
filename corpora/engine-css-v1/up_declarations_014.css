@@ -1,0 +1,11 @@
+
+.selector {
+  @apply variable-a meta-variable-b lots-of-combined-properties-c !important;
+}
+
+@layer components {
+  .btn-blue {
+    @apply --mixin sm:space-x-0 left-[11%] border-foreground/20 !important;
+  }
+}
+

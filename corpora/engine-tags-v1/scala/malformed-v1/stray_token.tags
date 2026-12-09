@@ -1,0 +1,7 @@
+TAGS/2
+T	def	object	4	7	12	0	75	0	14	0	7	0	12	7	12	-
+T	def	variable	6	21	22	17	26	17	28	1	6	1	7	6	7	-
+T	def	function	5	35	36	31	52	31	52	2	6	2	7	6	7	-
+T	def	variable	6	59	60	55	67	55	73	3	6	3	7	6	7	-
+T	ref	call	9	63	64	63	67	55	73	3	10	3	11	10	11	-
+H	true

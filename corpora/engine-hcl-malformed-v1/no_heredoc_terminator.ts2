@@ -1,0 +1,14 @@
+TSDUMP/2
+0	config_file	0	29	0	0	3	0	-	n	-	-	-	+	1
+0.0	body	0	29	0	0	3	0	-	n	-	-	-	+	1
+0.0.0	attribute	0	29	0	0	3	0	-	n	-	-	-	+	3
+0.0.0.0	identifier	0	1	0	0	0	1	-	n	-	-	-	-	0
+0.0.0.1	=	2	3	0	2	0	3	-	a	-	-	-	-	0
+0.0.0.2	expression	4	29	0	4	3	0	-	n	-	-	-	+	1
+0.0.0.2.0	template_expr	4	29	0	4	3	0	-	n	-	-	-	+	1
+0.0.0.2.0.0	heredoc_template	4	29	0	4	3	0	-	n	-	-	-	+	4
+0.0.0.2.0.0.0	heredoc_start	4	6	0	4	0	6	-	n	-	-	-	-	1
+0.0.0.2.0.0.0.0	<<	4	6	0	4	0	6	-	a	-	-	-	-	0
+0.0.0.2.0.0.1	heredoc_identifier	6	9	0	6	0	9	-	n	-	-	-	-	0
+0.0.0.2.0.0.2	template_literal	10	28	1	0	2	8	-	n	-	-	-	-	0
+0.0.0.2.0.0.3	heredoc_identifier	29	29	3	0	3	0	-	n	-	+	-	+	0

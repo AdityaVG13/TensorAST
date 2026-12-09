@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "delimiters": [
+    {"prefixes": ["r", "br", "cr"], "tails": ["", "", ""], "marker": "#", "pairs": ["\"\""], "empty_content": true},
+    {"prefixes": ["/"], "tails": ["/"], "pairs": ["**"], "nested": true}
+  ],
+  "tokens": [
+    {"external": "_error_sentinel", "primitive": "never", "sentinel": true},
+    {"external": "_raw_string_literal_start", "primitive": "delimiter", "phase": "open", "skip": "space"},
+    {"external": "raw_string_literal_content", "primitive": "delimiter", "phase": "content", "skip": "space"},
+    {"external": "_raw_string_literal_end", "primitive": "delimiter", "phase": "close"},
+    {"external": "string_content", "primitive": "until", "require_stop": true, "stops": ["\"", "\\"]},
+    {"external": "string_close", "primitive": "literal", "text": "\""},
+    {"external": "float_literal", "primitive": "pattern", "skip": "space", "pattern": "[0-9][0-9_]*\\.[0-9_]+(?:[eE][+-]?[0-9_]+)?(?:[fiu][0-9]+)?"},
+    {"external": "float_literal", "primitive": "pattern", "skip": "space", "pattern": "[0-9][0-9_]*[eE][+-]?[0-9_]+(?:[fiu][0-9]+)?"},
+    {"external": "float_literal", "primitive": "pattern", "skip": "space", "pattern": "[0-9][0-9_]*\\.", "guard": {"not_followed_by": [".", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]}},
+    {"external": "_outer_block_doc_comment_marker", "primitive": "literal", "text": "*", "guard": {"not_followed_by": ["*", "/"]}},
+    {"external": "_inner_block_doc_comment_marker", "primitive": "literal", "text": "!"},
+    {"external": "_block_comment_content", "primitive": "delimiter", "group": 1, "phase": "content"},
+    {"external": "_line_doc_content", "primitive": "pattern", "pattern": "[^\\n]*\\n?", "peek": true}
+  ]
+}
