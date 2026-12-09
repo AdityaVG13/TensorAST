@@ -60,7 +60,7 @@ command -v node >/dev/null
 unset RUSTUP_TOOLCHAIN RUSTC
 toolchain=$(awk -F '"' '
     $1 ~ /^[[:space:]]*channel[[:space:]]*=[[:space:]]*$/ &&
-    $2 ~ /^[0-9]+[.][0-9]+[.][0-9]+$/ { value = $2; count++ }
+    $2 ~ /^(stable|[0-9]+[.][0-9]+[.][0-9]+)$/ { value = $2; count++ }
     END { if (count != 1) exit 2; print value }
 ' rust-toolchain.toml) || {
     printf "rust-toolchain.toml must name one quoted release channel\n" >&2

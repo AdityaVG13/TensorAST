@@ -156,14 +156,14 @@ if [ -n "${TENSORAST_TOOLCHAIN:-}" ]; then
 elif [ -f "$root/rust-toolchain.toml" ]; then
     toolchain=$(awk -F '"' '
         $1 ~ /^[[:space:]]*channel[[:space:]]*=[[:space:]]*$/ &&
-        $2 ~ /^[0-9]+[.][0-9]+[.][0-9]+$/ { value = $2; count++ }
+        $2 ~ /^(stable|[0-9]+[.][0-9]+[.][0-9]+)$/ { value = $2; count++ }
         END { if (count != 1) exit 2; print value }
     ' "$root/rust-toolchain.toml") || {
         printf 'rust-toolchain.toml must name one quoted release channel\n' >&2
         exit 2
     }
 else
-    printf 'no toolchain pin: run beside the checkout or set TENSORAST_TOOLCHAIN=1.100.0\n' >&2
+    printf 'no toolchain pin: run beside the checkout or set TENSORAST_TOOLCHAIN=stable\n' >&2
     exit 2
 fi
 export RUSTUP_TOOLCHAIN="$toolchain" RCH_ENABLED=false

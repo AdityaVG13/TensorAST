@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Clippy (all workspace targets)
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -47,6 +50,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@v2
       - name: Workspace cargo check
         run: cargo check --workspace --all-targets
