@@ -27,6 +27,10 @@ add = ["engine-compiler"]
 cli = ["add"]
 # `Language::load_installed` maps store files zero-copy instead of reading them.
 mmap = ["dep:memmap2"]
+# Embed enabled `lang-<name>` files as gzip instead of raw TALANG bytes. Cuts
+# binary size ~7x in exchange for a one-time lazy inflate on first activation
+# of each language (unused languages pay zero runtime cost).
+embed-compressed = []
 # One feature per catalog row embeds that language's file (see build.rs); no
 # language is embedded by default.
 all-languages = [

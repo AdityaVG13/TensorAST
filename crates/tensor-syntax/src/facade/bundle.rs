@@ -66,14 +66,28 @@ impl LanguageBundleEntry {
                 };
                 let mut payload = None;
                 let (engine, digest) = match artifact {
-                    LanguageArtifact::Embedded(bytes) => (
-                        langfiles::decode_static(bytes).map(Arc::new),
-                        Some(
-                            self.spec
-                                .and_then(|spec| langfiles::builtin_digest(spec.name))
-                                .unwrap_or_else(|| tensor_engine::sha256::sha256(bytes)),
-                        ),
-                    ),
+                    LanguageArtifact::Embedded(bytes) => {
+                        if let Some(digest) = self
+                            .spec
+                            .and_then(|spec| langfiles::builtin_digest(spec.name))
+                        {
+                            (langfiles::decode_static(bytes).map(Arc::new), Some(digest))
+                        } else if crate::gzip::is_gzip(bytes) {
+                            (
+                                langfiles::decode_shared(bytes).map(|(engine, shared)| {
+                                    payload = Some(shared);
+                                    Arc::new(engine)
+                                }),
+                                None,
+                            )
+                        } else {
+                            let decoded = langfiles::decode_static(bytes).map(Arc::new);
+                            let digest = decoded
+                                .is_ok()
+                                .then(|| tensor_engine::sha256::sha256(bytes));
+                            (decoded, digest)
+                        }
+                    }
                     LanguageArtifact::Owned(bytes) => (
                         langfiles::decode_shared(bytes).map(|(engine, shared)| {
                             payload = Some(shared);

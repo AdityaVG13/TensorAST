@@ -253,8 +253,13 @@ the repository writer (`dump` example) and `store::add` share, so the same
 inputs give the same bytes. Shipping a language means a catalog row, a recipe
 and a feature, never parsing code. The same engine runs every language.
 
-The embedded file is aligned to 8 bytes in place (zero-copy views never depend
-on linker placement); its build-time-verified SHA-256 is the artifact digest.
+By default, the embedded file is inflated at build time and aligned to 8 bytes
+in place (zero-copy views never depend on linker placement); its
+build-time-verified SHA-256 is the artifact digest. With feature
+`embed-compressed`, enabled `lang-<name>` files are embedded as `.tlang.gz`
+bytes instead (cutting embedded payload size ~7×) and inflated lazily once on
+first activation of each language, while retaining the same build-time
+uncompressed TALANG `artifact_digest`.
 The build script does not validate language files: a file written before a
 wire-format change is refused at load time, and `tests/roster.rs` names it, the
 loader's reason and the regeneration command. `Language::from_bytes` loads a
@@ -293,7 +298,9 @@ caller's file (gzip or raw) and hashes it on the first `artifact_digest` call.
   online; `TENSORAST_BOOTSTRAP=1` and `DOCS_RS` embed nothing). Every file's
   header and embedded `grammar_digest` are verified on every build, and
   `.cargo/config.toml` points `TENSORAST_LANG_DIR` at `src/languages` so
-  checkout builds never fetch.
+  checkout builds never fetch. Feature `embed-compressed` keeps resolved
+  `.tlang.gz` files compressed in the binary (and deterministically gzips raw
+  store `.tlang` files at build time) instead of inflating them into `OUT_DIR`.
 - **Failure**: one paragraph naming the languages, the store,
   `TENSORAST_LANG_DIR`, `tensorast add` and why the automatic add stopped. A
   roster language whose feature is off refuses with `NotEmbedded` naming
@@ -428,7 +435,9 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
 - `--no-default-features`: compiler-free runtime. Language loading, prepared
   query packs and the bounded-regex subset still work.
 - `lang-<name>` per row and `all-languages` embed languages (none by default);
-  `add` (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
+  `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
+  smaller binaries with lazy one-time inflation on first use; `add`
+  (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `filedescriptor` (Unix DOT output), `tensor-engine`

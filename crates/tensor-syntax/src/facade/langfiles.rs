@@ -1,9 +1,11 @@
-//! Compiler-free builtin language files. Gzip is a smaller repository encoding of the
-//! same TALANG payload: the build script inflates shipped language files, so a
-//! builtin load borrows embedded bytes (no inflate, no copy) and validates,
-//! never compiles grammar.json. Caller-supplied gzip language files still inflate here.
-//! Only languages whose `lang-<name>` feature is on are embedded; the build script
-//! resolves each from `TENSORAST_LANG_DIR` or the machine store.
+//! Compiler-free builtin language files. Gzip is a smaller encoding of the same
+//! TALANG payload: by default the build script inflates shipped files so a
+//! builtin load borrows 8-byte-aligned embedded bytes (no inflate, no copy) and
+//! validates, never compiles `grammar.json`. With feature `embed-compressed`,
+//! the build script embeds `.tlang.gz` bytes directly and each language inflates
+//! lazily once on first activation; caller-supplied gzip language files always
+//! inflate here. Only languages whose `lang-<name>` feature is on are embedded;
+//! the build script resolves each from `TENSORAST_LANG_DIR` or the machine store.
 use super::roster::LanguageSpec;
 use super::tags::{self, TagsConfiguration};
 use super::{Language, LanguageActivationError, Query};
@@ -172,4 +174,40 @@ fn inflate(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
         offset: 0,
         reason: "malformed gzip language file",
     })
+}
+
+#[cfg(all(test, feature = "lang-rust"))]
+mod tests {
+    use super::{builtin, builtin_bytes, builtin_digest};
+    use crate::gzip::{inflate_gzip, is_gzip};
+
+    #[test]
+    fn embedded_builtin_encoding_matches_embed_compressed_feature() {
+        let Some(bytes) = builtin_bytes("rust") else {
+            panic!("lang-rust must embed rust bytes");
+        };
+        let Some(digest) = builtin_digest("rust") else {
+            panic!("lang-rust must precompute rust digest");
+        };
+        if cfg!(feature = "embed-compressed") {
+            assert!(
+                is_gzip(bytes),
+                "embed-compressed must embed gzip bytes instead of raw TALANG"
+            );
+            let Some(inflated) = inflate_gzip(bytes) else {
+                panic!("embedded gzip payload must inflate cleanly");
+            };
+            assert!(inflated.starts_with(b"TALANG\0\0"));
+            assert_eq!(
+                tensor_engine::sha256::sha256(&inflated),
+                digest,
+                "builtin_digest must hash the inflated TALANG payload"
+            );
+        } else {
+            assert!(!is_gzip(bytes));
+            assert!(bytes.starts_with(b"TALANG\0\0"));
+            assert_eq!(tensor_engine::sha256::sha256(bytes), digest);
+        }
+        assert!(builtin("rust").is_ok());
+    }
 }

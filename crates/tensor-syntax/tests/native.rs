@@ -58,4 +58,18 @@ fn native_defs_calls_without_query() {
     assert_eq!(tree.defs()[0].kind, "function_item");
     assert_eq!(tree.defs()[0].name(src), "walk");
     assert_eq!(tree.calls()[0].name(src), "save");
+    let expected = Language::RUST.artifact_digest();
+    assert!(expected.is_some());
+    assert_eq!(
+        Language::RUST.activate().expect("activate").artifact_digest(),
+        expected
+    );
+    assert_eq!(
+        tensor_syntax::LanguageBundle::builtins()
+            .named("rust")
+            .expect("bundle")
+            .expect("rust")
+            .artifact_digest(),
+        expected
+    );
 }
