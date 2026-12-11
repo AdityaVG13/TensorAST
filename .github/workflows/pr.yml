@@ -39,6 +39,8 @@ jobs:
         run: cargo test --workspace --profile test-fast
       - name: Syntax facade API tests (all languages, no default compiler feature)
         run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
+      - name: Syntax facade tests (gzip-embedded language files)
+        run: cargo test -p tensor-syntax --no-default-features --features embed-compressed,all-languages --lib --test api --test native --profile test-fast
 
   cross-platform-check:
     name: Compile Check (${{ matrix.os }})
