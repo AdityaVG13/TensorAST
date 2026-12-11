@@ -21,8 +21,7 @@ fn run_eof_recovery_fixtures(root: &Path, specs: &[(&str, &[&str])]) {
         let path = root.join(grammar_rel);
         let scanner = fs::read_to_string(path.with_file_name("scanner.json")).ok();
         let grammar = fs::read_to_string(&path).unwrap();
-        let compiled = compile_grammar_json(&grammar, scanner.as_deref()).unwrap();
-        let loaded = tensor_engine::Language::from_owned_bytes(compiled.to_bytes()).unwrap();
+        let (compiled, loaded) = lang_cache::compile_pair(&grammar, scanner.as_deref());
         for fixture in fixtures {
             let fixture_path = root.join(fixture);
             let source = fs::read(&fixture_path).unwrap();

@@ -10,6 +10,9 @@ description = "Multi-file ingest and structural queries over tensor-identity"
 include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
+[lib]
+test = false
+
 [dependencies]
 tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
 tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }

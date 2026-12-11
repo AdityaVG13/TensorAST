@@ -162,11 +162,9 @@ pub(crate) fn cached_pair(
             if grammar != Grammar::PythonV0_20_4 {
                 return lang_cache::cached_repo_pair(grammar.dir());
             }
-            let (grammar_json, scanner_json) = lang_cache::load_repo_grammar(grammar.dir());
-            let mut compiled = compile_grammar_json(&grammar_json, scanner_json.as_deref())
-                .expect("grammar compiles");
+            let mut compiled = (*lang_cache::live_repo_compiled(grammar.dir())).clone();
             compiled.grammar_abi = std::num::NonZeroU16::new(14);
-            let loaded = tensor_engine::Language::from_owned_bytes(compiled.to_bytes()).expect("language decodes");
+            let loaded = lang_cache::wire_twin(&compiled, &compiled.to_bytes());
             Arc::new((compiled, loaded))
         })
         .as_ref()

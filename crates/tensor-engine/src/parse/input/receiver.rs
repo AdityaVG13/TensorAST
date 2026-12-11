@@ -1,7 +1,8 @@
 //! The compiled receiver chooses one token and scanner effect before recovery.
 
 use super::{Input, ProbeCursor, ProbeToken, ProjectedControl};
-use crate::control::{Phase, Work};
+use crate::control::{Control, Phase, Refusal, RefusalKind, Work};
+use crate::fasthash::FastMap;
 use crate::language::{END, ERROR, SymbolId, SymbolRole};
 use crate::lexer::{self, Token};
 use crate::parse::actions;
@@ -9,7 +10,103 @@ use crate::parse::facts as search;
 use crate::scan;
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
+use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct DirectLexKey {
+    mode: u16,
+    pos: u32,
+    expected: Token,
+}
+
+#[derive(Clone, Copy)]
+enum DirectLexStep {
+    Charge(Phase, u32, usize),
+    Checkpoint(Phase, u32),
+}
+
+struct DirectLexAnswer {
+    widened: bool,
+    steps: Vec<DirectLexStep>,
+}
+
+impl DirectLexAnswer {
+    fn replay(&self, control: Option<&dyn Control>) -> bool {
+        control.is_none_or(|control| {
+            self.steps.iter().all(|step| match *step {
+                DirectLexStep::Charge(phase, byte, work) => control.charge(phase, byte, work),
+                DirectLexStep::Checkpoint(phase, byte) => control.checkpoint(phase, byte),
+            })
+        }) && self.widened
+    }
+}
+
+struct DirectLexRecorder<'a> {
+    control: &'a dyn Control,
+    steps: RefCell<Vec<DirectLexStep>>,
+    refused: Cell<bool>,
+}
+
+impl DirectLexRecorder<'_> {
+    const MAX_STEPS: usize = 256;
+
+    fn record(&self, step: DirectLexStep) {
+        let mut steps = self.steps.borrow_mut();
+        if steps.len() <= Self::MAX_STEPS {
+            steps.push(step);
+        }
+    }
+}
+
+impl crate::control::sealed::Sealed for DirectLexRecorder<'_> {
+    fn decoded_atoms(&self) -> bool {
+        self.control.decoded_atoms()
+    }
+}
+
+impl Control for DirectLexRecorder<'_> {
+    fn charge(&self, phase: Phase, byte: u32, work: usize) -> bool {
+        self.record(DirectLexStep::Charge(phase, byte, work));
+        self.control.charge(phase, byte, work)
+    }
+
+    fn checkpoint(&self, phase: Phase, byte: u32) -> bool {
+        self.record(DirectLexStep::Checkpoint(phase, byte));
+        self.control.checkpoint(phase, byte)
+    }
+
+    fn failure(&self) -> Option<Refusal> {
+        self.control.failure()
+    }
+
+    fn refuse(&self, kind: RefusalKind, phase: Phase, byte: u32) -> bool {
+        self.refused.set(true);
+        self.control.refuse(kind, phase, byte)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct DirectLexMemo {
+    entries: FastMap<DirectLexKey, DirectLexAnswer>,
+    steps: usize,
+}
+
+impl DirectLexMemo {
+    const MAX_ENTRIES: usize = 4096;
+    const MAX_STEPS: usize = 65_536;
+
+    fn remember(&mut self, key: DirectLexKey, answer: DirectLexAnswer) {
+        if self.entries.len() == Self::MAX_ENTRIES
+            || self.steps + answer.steps.len() > Self::MAX_STEPS
+        {
+            self.entries.clear();
+            self.steps = 0;
+        }
+        self.steps += answer.steps.len();
+        self.entries.insert(key, answer);
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Acquisition {
@@ -596,7 +693,7 @@ impl Input<'_, '_, '_> {
     }
 
     fn entry_is_widened_portable(
-        &self,
+        &mut self,
         entry: &Buffered,
         local_start: u32,
         local_end: u32,
@@ -608,18 +705,41 @@ impl Input<'_, '_, '_> {
             return false;
         }
         let projected = self.projected_control();
-        lexer::unified_direct_is_widened_portable(
-            &self.language.lexer,
-            entry.modes.0,
-            self.bytes(),
-            self.local(entry.from.pos),
-            Token {
+        let control = projected.as_ref().map(ProjectedControl::view);
+        let key = DirectLexKey {
+            mode: entry.modes.0,
+            pos: self.local(entry.from.pos),
+            expected: Token {
                 symbol: entry.token.symbol,
                 start: local_start,
                 end: local_end,
             },
-            projected.as_ref().map(ProjectedControl::view),
-        )
+        };
+        if let Some(cached) = self.direct_lex_memo.entries.get(&key) {
+            return cached.replay(control);
+        }
+        let recorder = control.map(|control| DirectLexRecorder {
+            control,
+            steps: RefCell::default(),
+            refused: Cell::default(),
+        });
+        let widened = lexer::unified_direct_is_widened_portable(
+            &self.language.lexer,
+            key.mode,
+            self.bytes(),
+            key.pos,
+            key.expected,
+            recorder.as_ref().map(|record| record as &dyn Control),
+        );
+        let (steps, refused) = recorder.map_or_else(
+            || (Vec::new(), false),
+            |record| (record.steps.into_inner(), record.refused.get()),
+        );
+        if !refused && steps.len() <= DirectLexRecorder::MAX_STEPS && !self.refused() {
+            self.direct_lex_memo
+                .remember(key, DirectLexAnswer { widened, steps });
+        }
+        widened
     }
 
     pub(super) fn arbitrate_external_recovery(
@@ -633,12 +753,15 @@ impl Input<'_, '_, '_> {
         let end = self.local(entry.token.end);
         let arb = self.recovery_external_arb(entry, start);
         let state_lexer = matches!(entry.acquisition, Acquisition::StateLexer(_));
-        let widened_portable = state_lexer && self.entry_is_widened_portable(&entry, start, end);
+        let can_cover =
+            entry.after.snapshot == from.snapshot && self.terminal_head(Some(entry.token.symbol));
+        let widened_portable = state_lexer
+            && (self.control.is_some()
+                || can_cover && arb != lexer::ExternalArb::PreferInternalDirect)
+            && self.entry_is_widened_portable(&entry, start, end);
         if self.refused() {
             return None;
         }
-        let can_cover = entry.after.snapshot == from.snapshot
-            && self.terminal_head(Some(entry.token.symbol));
         let policy_covers = match arb {
             lexer::ExternalArb::PreferExternalRun => {
                 !self.use_unified_dfa() || !state_lexer || widened_portable

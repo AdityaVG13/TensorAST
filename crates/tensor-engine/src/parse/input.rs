@@ -16,7 +16,7 @@ mod decisions;
 mod receiver;
 mod symbolic;
 use coordinates::ProjectedControl;
-use receiver::Buffered;
+use receiver::{Buffered, DirectLexMemo};
 
 #[derive(Clone)]
 struct Segment {
@@ -320,6 +320,7 @@ pub(super) struct Input<'s, 'l, 'c> {
     pending_receiver: Option<StateId>,
     caching: bool,
     buffers: Buffers,
+    direct_lex_memo: DirectLexMemo,
     control: Option<&'c dyn Control>,
     repairing: Option<(ProbeCursor, usize)>,
     repair_memo: decisions::RepairMemo,
@@ -370,6 +371,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
             pending_receiver: None,
             caching: false,
             buffers,
+            direct_lex_memo: DirectLexMemo::default(),
             control,
             repairing: None,
             repair_memo: decisions::RepairMemo::default(),

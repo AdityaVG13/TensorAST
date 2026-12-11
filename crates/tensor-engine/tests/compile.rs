@@ -13,6 +13,8 @@ mod public_graph;
 mod reductions;
 #[path = "support/compile_cases/caller_states.rs"]
 mod caller_states;
+#[path = "support/compile_cases/repo_wire_twin.rs"]
+mod repo_wire_twin;
 
 fn compile_pair(grammar: &str) -> [Language; 2] {
     let (compiled, loaded) = lang_cache::compile_pair(grammar, None);
