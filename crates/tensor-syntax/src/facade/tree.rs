@@ -151,12 +151,11 @@ impl Tree {
 
     /// Write this tree as a Graphviz DOT graph to an open file descriptor.
     #[cfg(unix)]
-    pub fn print_dot_graph(&self, file: &impl std::os::fd::AsRawFd) {
-        let Ok(output) = filedescriptor::FileDescriptor::dup(file).and_then(|fd| fd.as_file())
-        else {
+    pub fn print_dot_graph(&self, file: &impl std::os::fd::AsFd) {
+        let Ok(fd) = std::os::fd::AsFd::as_fd(file).try_clone_to_owned() else {
             return;
         };
-        let mut output = std::io::BufWriter::new(output);
+        let mut output = std::io::BufWriter::new(std::fs::File::from(fd));
         let _ = Self::write_dot_engine(&self.inner, &mut output);
     }
 

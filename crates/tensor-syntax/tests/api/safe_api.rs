@@ -449,10 +449,10 @@ fn pinned_safe_api_chunked_callbacks_and_parse_options() {
 #[cfg(unix)]
 #[test]
 fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
-    struct RawOnly<'a>(&'a std::fs::File);
-    impl std::os::fd::AsRawFd for RawOnly<'_> {
-        fn as_raw_fd(&self) -> std::os::fd::RawFd {
-            std::os::fd::AsRawFd::as_raw_fd(self.0)
+    struct FdOnly<'a>(&'a std::fs::File);
+    impl std::os::fd::AsFd for FdOnly<'_> {
+        fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+            std::os::fd::AsFd::as_fd(self.0)
         }
     }
     let language = Language::RUST.activate().expect("rust language file");
@@ -460,8 +460,8 @@ fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
     let tree = parser.parse(SOURCE, None).expect("parse");
     let path = std::env::temp_dir().join(format!("tensor-syntax-{}.dot", std::process::id()));
     let file = std::fs::File::create(&path).expect("DOT output");
-    tree.print_dot_graph(&RawOnly(&file));
-    parser.print_dot_graphs(&RawOnly(&file));
+    tree.print_dot_graph(&FdOnly(&file));
+    parser.print_dot_graphs(&FdOnly(&file));
     parser
         .parse("fn graphed() {}", None)
         .expect("graphed parse");
