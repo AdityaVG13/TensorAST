@@ -563,20 +563,21 @@ impl EpochStore {
     /// Returns [`RootError`] if `CURRENT` is malformed or unreadable and no
     /// valid fallback exists in `JOURNAL`.
     pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
-        let Some(current) = self.current()? else {
-            return Ok(self.recover_from_journal(None));
-        };
-        match self.load(current) {
-            Ok(root) => Ok(Some(Recovery {
-                id: current,
-                root,
-                current: true,
-                superseded: None,
-            })),
-            Err(error) => self
-                .recover_from_journal(Some(current))
-                .map(Some)
-                .ok_or(error),
+        let current = self.current();
+        match current {
+            Ok(Some(id)) => match self.load(id) {
+                Ok(root) => Ok(Some(Recovery {
+                    id,
+                    root,
+                    current: true,
+                    superseded: None,
+                })),
+                Err(error) => self
+                    .recover_from_journal(Some(id))
+                    .map(Some)
+                    .ok_or(error),
+            },
+            Ok(None) | Err(_) => Ok(self.recover_from_journal(None)),
         }
     }
 
@@ -612,9 +613,12 @@ impl EpochStore {
         if recovery.current {
             return Ok(Some(recovery));
         }
+        let current = self.current();
         let _lease = Lease::acquire(&self.directory)?;
-        if self.current()? != recovery.superseded {
-            return Err(RootError::Conflict);
+        match (current, recovery.superseded) {
+            (Ok(Some(id)), Some(expected)) if id != expected => return Err(RootError::Conflict),
+            (Ok(Some(_)), Some(_)) | (Ok(None) | Err(_), None) => {}
+            _ => return Err(RootError::Conflict),
         }
         self.write_pointer(recovery.id)?;
         let _ = self.append_journal(recovery.id);

@@ -431,6 +431,34 @@ fn audit_proves_one_chain_and_detects_a_fork() {
     assert!(!audit.is_chain());
 }
 
+#[test]
+fn corrupt_pointer_recovers_from_journal_and_repairs() {
+    let root = directory("corrupt-pointer");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+
+    // Write a corrupt CURRENT file (not 64 hex digits) while keeping JOURNAL valid
+    fs::write(root.join("CURRENT"), "corrupt\n").expect("corrupt pointer");
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+
+    // JOURNAL should still have the first root from the previous commit
+    let recovery = store
+        .recover()
+        .expect("recover")
+        .expect("journal fallback");
+    assert_eq!(recovery.id, first_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+
+    // Repair should rewrite CURRENT to the recovered root
+    let repaired = store.repair().expect("repair").expect("repaired");
+    assert_eq!(repaired.id, first_id);
+    assert!(repaired.current);
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("prior root"), first);
+}
+
 fn parse_hex(text: &str) -> EpochId {
     let text = text.trim();
     assert_eq!(text.len(), 64, "not a digest: {text}");
