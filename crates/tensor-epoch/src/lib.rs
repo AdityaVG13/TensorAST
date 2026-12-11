@@ -559,8 +559,9 @@ impl EpochStore {
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if `CURRENT` is malformed or unreadable and no
-    /// valid fallback exists in `JOURNAL`.
+    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error, or
+    /// if `CURRENT` is malformed or names an unreadable manifest and no valid
+    /// fallback exists in `JOURNAL`.
     pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
         self.recover_observed()
             .map(|found| found.map(|(recovery, _)| recovery))
@@ -590,12 +591,7 @@ impl EpochStore {
                 .recover_from_journal(None)
                 .map(|recovery| Some((recovery, PointerSnapshot::Corrupt(bytes))))
                 .ok_or(error),
-            ReadPointer::IoError(error) => {
-                let kind = error.kind();
-                self.recover_from_journal(None)
-                    .map(|recovery| Some((recovery, PointerSnapshot::IoError(kind))))
-                    .ok_or_else(|| RootError::from(error))
-            }
+            ReadPointer::IoError(error) => Err(error.into()),
         }
     }
 
@@ -615,15 +611,16 @@ impl EpochStore {
     }
 
     /// Rewrite `CURRENT` to the newest readable root when it is missing,
-    /// malformed, or unreadable.
+    /// malformed, or names an unreadable manifest.
     ///
     /// The repair is guarded by the lease and by the observed pointer state,
     /// so a concurrent successful publish yields [`RootError::Conflict`].
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if recovery fails, the lease is busy, a concurrent
-    /// publish changed `CURRENT`, or rewriting the pointer fails.
+    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error,
+    /// recovery fails, the lease is busy, a concurrent publish changed
+    /// `CURRENT`, or rewriting the pointer fails.
     pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
         let Some((mut recovery, observed)) = self.recover_observed()? else {
             return Ok(None);
@@ -632,7 +629,7 @@ impl EpochStore {
             return Ok(Some(recovery));
         }
         let _lease = Lease::acquire(&self.directory)?;
-        if self.read_pointer().into_snapshot() != observed {
+        if self.read_pointer().try_into_snapshot()? != observed {
             return Err(RootError::Conflict);
         }
         self.write_pointer(recovery.id)?;
@@ -765,7 +762,6 @@ enum PointerSnapshot {
     Missing,
     Valid(EpochId),
     Corrupt(Vec<u8>),
-    IoError(io::ErrorKind),
 }
 
 enum ReadPointer {
@@ -776,12 +772,12 @@ enum ReadPointer {
 }
 
 impl ReadPointer {
-    fn into_snapshot(self) -> PointerSnapshot {
+    fn try_into_snapshot(self) -> Result<PointerSnapshot, RootError> {
         match self {
-            Self::Missing => PointerSnapshot::Missing,
-            Self::Valid(id) => PointerSnapshot::Valid(id),
-            Self::Corrupt { bytes, .. } => PointerSnapshot::Corrupt(bytes),
-            Self::IoError(error) => PointerSnapshot::IoError(error.kind()),
+            Self::Missing => Ok(PointerSnapshot::Missing),
+            Self::Valid(id) => Ok(PointerSnapshot::Valid(id)),
+            Self::Corrupt { bytes, .. } => Ok(PointerSnapshot::Corrupt(bytes)),
+            Self::IoError(error) => Err(error.into()),
         }
     }
 }

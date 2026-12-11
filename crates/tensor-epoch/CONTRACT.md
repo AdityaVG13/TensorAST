@@ -161,6 +161,7 @@ None. The default feature set is the whole crate.
 - `missing_pointer_recovers_from_journal_and_repairs`
 - `corrupt_pointer_recovers_from_journal_and_repairs`
 - `corrupt_pointer_without_journal_fallback_returns_error`
+- `unreadable_pointer_fails_closed_without_overwriting`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`
 - `audit_proves_one_chain_and_detects_a_fork`

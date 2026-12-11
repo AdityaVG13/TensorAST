@@ -451,6 +451,48 @@ fn corrupt_pointer_without_journal_fallback_returns_error() {
     ));
 }
 
+#[cfg(unix)]
+#[test]
+fn unreadable_pointer_fails_closed_without_overwriting() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct RestorePermissions<'a>(&'a Path);
+    impl Drop for RestorePermissions<'_> {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o644));
+        }
+    }
+
+    let root = directory("unreadable-pointer");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("second commit");
+
+    // Keep only the older root in JOURNAL so an accidental fallback would roll back CURRENT.
+    fs::write(root.join(JOURNAL_FILE), format!("{}\n", first_id.hex()))
+        .expect("rewrite journal");
+
+    let pointer = root.join("CURRENT");
+    let restore = RestorePermissions(&pointer);
+    fs::set_permissions(&pointer, fs::Permissions::from_mode(0o000)).expect("chmod 000");
+    if fs::read(&pointer).is_ok() {
+        // Effective user bypasses mode 000 (for example, root).
+        return;
+    }
+
+    assert!(matches!(store.current(), Err(RootError::Io(_))));
+    assert!(matches!(store.recover(), Err(RootError::Io(_))));
+    assert!(matches!(store.repair(), Err(RootError::Io(_))));
+
+    drop(restore);
+    assert_eq!(store.current().expect("current intact"), Some(second_id));
+    assert_eq!(store.load(second_id).expect("second root"), second);
+}
+
 #[test]
 fn journal_failure_does_not_fail_a_published_pointer() {
     let root = directory("journal-failure");
