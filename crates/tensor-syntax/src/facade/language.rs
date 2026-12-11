@@ -257,6 +257,11 @@ impl Language {
         self
     }
 
+    pub(super) fn with_lazy_static_digest(mut self, payload: &'static [u8]) -> Self {
+        self.artifact_digest = ArtifactDigest::LazyStatic(payload, Arc::new(OnceLock::new()));
+        self
+    }
+
     /// Load roster language `name` from the machine store
     /// ([`crate::store::root`]) without fetching, compiling or hashing.
     ///
@@ -442,7 +447,6 @@ impl Language {
                     .1
                     .get_or_init(|| tensor_engine::sha256::sha256(&lazy.0)),
             ),
-            #[cfg(feature = "mmap")]
             (_, ArtifactDigest::LazyStatic(bytes, cell)) => {
                 Some(*cell.get_or_init(|| tensor_engine::sha256::sha256(bytes)))
             }

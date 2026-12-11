@@ -263,8 +263,9 @@ uncompressed TALANG `artifact_digest`.
 The build script does not validate language files: a file written before a
 wire-format change is refused at load time, and `tests/roster.rs` names it, the
 loader's reason and the regeneration command. `Language::from_bytes` loads a
-caller's file (gzip or raw) and hashes it on the first `artifact_digest` call.
-A gzip file inflates into exactly its trailer-declared size; one whose stream
+caller's file (gzip or raw) and hashes it on the first `artifact_digest` call,
+as does a caller-supplied `LanguageArtifact::Embedded` or `Owned` entry. A
+gzip file inflates into exactly its trailer-declared size; one whose stream
 disagrees with that trailer is refused as malformed.
 
 ## Distribution: recipes, store and features
