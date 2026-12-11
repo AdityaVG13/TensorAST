@@ -257,13 +257,15 @@ pub(crate) fn capture<R>(f: impl FnOnce() -> R) -> (R, RecoveryTrace) {
     let was_active = ACTIVE.with(|flag| flag.replace(true));
     let prior = EVENTS.with(|buf| {
         buf.try_borrow_mut()
-            .map_or_default(|mut b| std::mem::take(&mut *b))
+            .map(|mut b| std::mem::take(&mut *b))
+            .unwrap_or_default()
     });
     let _guard = TraceGuard { was_active, prior };
     let result = f();
     let events = EVENTS.with(|buf| {
         buf.try_borrow_mut()
-            .map_or_default(|mut b| std::mem::take(&mut *b))
+            .map(|mut b| std::mem::take(&mut *b))
+            .unwrap_or_default()
     });
     (result, RecoveryTrace { events })
 }

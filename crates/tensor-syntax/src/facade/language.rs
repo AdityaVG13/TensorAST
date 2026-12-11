@@ -568,7 +568,8 @@ impl Language {
     #[must_use]
     pub fn query_pack_names(&self) -> Vec<String> {
         self.engine_owner()
-            .map_or_default(|engine| engine.queries.names().map(str::to_owned).collect())
+            .map(|engine| engine.queries.names().map(str::to_owned).collect())
+            .unwrap_or_default()
     }
 
     /// This handle's language file. A roster handle reads its shipped file,
@@ -646,14 +647,16 @@ impl Language {
     #[must_use]
     pub fn items(&self, src: &str) -> Vec<NamedSpan> {
         self.try_parse(src.as_bytes())
-            .map_or_default(|tree| tree.items())
+            .map(|tree| tree.items())
+            .unwrap_or_default()
     }
 
     /// Structural surface projected from the complete CST.
     #[must_use]
     pub fn surface(&self, src: &str) -> Surface {
         self.try_parse(src.as_bytes())
-            .map_or_default(|tree| tree.surface())
+            .map(|tree| tree.surface())
+            .unwrap_or_default()
     }
 
     /// Parse one byte window with included ranges. Invalid bounds error.

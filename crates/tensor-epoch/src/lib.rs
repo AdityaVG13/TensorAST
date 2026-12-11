@@ -712,11 +712,13 @@ impl EpochStore {
     }
 
     fn journal(&self) -> Vec<EpochId> {
-        fs::read_to_string(self.directory.join(JOURNAL_FILE)).map_or_default(|text| {
-            text.lines()
-                .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
-                .collect()
-        })
+        fs::read_to_string(self.directory.join(JOURNAL_FILE))
+            .map(|text| {
+                text.lines()
+                    .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 

@@ -196,7 +196,8 @@ fn score_corpus_row(
     let refusal = compiled
         .as_ref()
         .err()
-        .map_or_default(|error| format!("; refused={error}"));
+        .map(|error| format!("; refused={error}"))
+        .unwrap_or_default();
     score.log.push(format!(
         "ENGINE-PARITY {}: clean {}/{} malformed {}/{}; {matching}/{} matching; floor {floor}; +{}{refusal}",
         corpus.row,

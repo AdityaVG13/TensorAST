@@ -260,7 +260,7 @@ impl Builder<'_> {
                 order.push((slot, origin));
             }
         }
-        let levels = order.len().bit_width() as usize;
+        let levels = (usize::BITS - order.len().leading_zeros()) as usize;
         self.budget
             .work("prepare", order.len().saturating_mul(levels.max(1)))?;
         order.sort_by_key(|&(slot, origin)| (origin, slot));

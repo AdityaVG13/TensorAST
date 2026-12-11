@@ -168,7 +168,7 @@ fn number_variables(
             .filter(|(_, variable)| (variable.visibility == Visibility::Auxiliary) == auxiliary)
             .collect();
         if auxiliary {
-            let levels = variables.len().bit_width() as usize;
+            let levels = (usize::BITS - variables.len().leading_zeros()) as usize;
             budget.work("vocab", variables.len().saturating_mul(levels.max(1)))?;
             variables.sort_by_key(|(slot, variable)| {
                 variable
