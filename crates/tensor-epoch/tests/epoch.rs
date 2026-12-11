@@ -341,6 +341,117 @@ fn missing_pointer_recovers_from_journal_and_repairs() {
 }
 
 #[test]
+fn corrupt_pointer_recovers_from_journal_and_repairs() {
+    let root = directory("corrupt-pointer");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store.commit(&second, Some(first_id)).expect("second commit");
+
+    // Truncated hex pointer recovers from journal without rewriting CURRENT until repair.
+    let truncated = &second_id.hex()[..12];
+    fs::write(root.join("CURRENT"), truncated).expect("write truncated pointer");
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+    let recovery = store
+        .recover()
+        .expect("recover truncated")
+        .expect("journal fallback");
+    assert_eq!(recovery.id, second_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+
+    let repaired = store.repair().expect("repair truncated").expect("repaired");
+    assert_eq!(repaired.id, second_id);
+    assert!(repaired.current);
+    assert_eq!(repaired.superseded, None);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+    assert_eq!(store.load(second_id).expect("root"), second);
+    assert!(store.audit().expect("audit").is_chain());
+
+    // Empty pointer file recovers from journal as well.
+    fs::write(root.join("CURRENT"), b"").expect("write empty pointer");
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+    let recovery = store
+        .recover()
+        .expect("recover empty")
+        .expect("journal fallback");
+    assert_eq!(recovery.id, second_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+
+    // Non-UTF-8 bytes in CURRENT recover and repair cleanly.
+    fs::write(root.join("CURRENT"), [0xff_u8, 0xfe, 0x00]).expect("write non-utf8 pointer");
+    assert!(matches!(store.current(), Err(RootError::Decode(_))));
+    let recovery = store
+        .recover()
+        .expect("recover non-utf8")
+        .expect("journal fallback");
+    assert_eq!(recovery.id, second_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+
+    let repaired = store.repair().expect("repair non-utf8").expect("repaired");
+    assert_eq!(repaired.id, second_id);
+    assert!(repaired.current);
+    assert_eq!(repaired.superseded, None);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+    assert!(store.audit().expect("audit").is_chain());
+
+    // Corrupt CURRENT paired with a corrupt newest journaled manifest falls back to the prior root.
+    fs::write(store.vault().root().join(second_id.hex()), b"garbage").expect("corrupt second root");
+    fs::write(root.join("CURRENT"), "corrupt\n").expect("write corrupt pointer");
+    let recovery = store
+        .recover()
+        .expect("recover fallback")
+        .expect("prior journal entry");
+    assert_eq!(recovery.id, first_id);
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+
+    let repaired = store.repair().expect("repair fallback").expect("repaired");
+    assert_eq!(repaired.id, first_id);
+    assert!(repaired.current);
+    assert_eq!(repaired.superseded, None);
+    assert_eq!(store.current().expect("current"), Some(first_id));
+    assert_eq!(store.load(first_id).expect("prior root"), first);
+}
+
+#[test]
+fn corrupt_pointer_without_journal_fallback_returns_error() {
+    let root = directory("corrupt-pointer-no-journal");
+    let store = EpochStore::new(&root).expect("store");
+    fs::write(root.join("CURRENT"), "not-hex\n").expect("write corrupt pointer");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+
+    fs::write(root.join("CURRENT"), [0xff_u8, 0xfe]).expect("write non-utf8 pointer");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+
+    let with_journal = directory("corrupt-pointer-corrupt-journal-target");
+    let with_journal_store = EpochStore::new(&with_journal).expect("store");
+    let first = root_with(&with_journal_store, None, b"first segment");
+    let first_id = with_journal_store
+        .commit(&first, None)
+        .expect("first commit");
+    fs::write(
+        with_journal_store.vault().root().join(first_id.hex()),
+        b"garbage",
+    )
+    .expect("corrupt first root");
+    fs::write(with_journal.join("CURRENT"), "not-hex\n").expect("write corrupt pointer");
+    assert!(matches!(
+        with_journal_store.recover(),
+        Err(RootError::Decode(_))
+    ));
+    assert!(matches!(
+        with_journal_store.repair(),
+        Err(RootError::Decode(_))
+    ));
+}
+
+#[test]
 fn journal_failure_does_not_fail_a_published_pointer() {
     let root = directory("journal-failure");
     let store = EpochStore::new(&root).expect("store");
