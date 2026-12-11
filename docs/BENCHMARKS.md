@@ -257,7 +257,7 @@ Target-host Linux `x86_64` verification lanes (one Cargo invocation at a time):
 sh scripts/regenerate-language-files.sh
 
 # 2. Clean-file release latency benchmark (21 samples, owned storage)
-cargo run --release -p tensor-engine --no-default-features --example bench -- \
+cargo run --release -p tensor-engine --example bench -- \
   --samples 21 --langfiles /tmp/cat-langfiles --storage owned
 
 # 3. Workspace fast suite and fail-closed latency audit

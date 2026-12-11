@@ -136,14 +136,15 @@
       <div>
         <h1>TensorAST Workspace Architecture</h1>
         <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 15 Rust crates.</p>
+        <p class="subtitle" style="margin-top:0.5rem;"><a href="https://github.com/AdityaVG13/TensorAST" style="color:#a8c8dc;text-decoration:none;">GitHub Repo</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/README.md" style="color:#a8c8dc;text-decoration:none;">README</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/docs/ROADMAP.md" style="color:#a8c8dc;text-decoration:none;">Roadmap</a> · <a href="https://github.com/AdityaVG13/TensorAST/issues" style="color:#a8c8dc;text-decoration:none;">Issues</a> · <a href="https://github.com/AdityaVG13/TensorAST/releases" style="color:#a8c8dc;text-decoration:none;">Releases</a></p>
       </div>
-      <span class="meta">15 Crates · L0–L13 + L99 · Wire v11 · Alpha · 2026-12-08</span>
+      <span class="meta">15 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · v0.1.1 · 2026-12-11</span>
     </div>
 
     <div class="section">
       <div class="section-head">
         <h2>How grammar data, source text, and structural facts move through TensorAST</h2>
-        <p>Compile plane (feature = compiler) separated at the .tlang artifact boundary from the compiler-free runtime and semantic stack (L7–L13).</p>
+        <p>Compile plane (feature = compiler) separated at the .tlang artifact boundary from the compiler-free runtime and semantic stack (L7-L13).</p>
       </div>
       <div class="sheet">
         <div class="canvas">
@@ -377,13 +378,13 @@
             <g class="comp cat-db">
               <rect x="676" y="708" width="232" height="96" rx="8" class="boxrect"/>
               <text x="792" y="738" class="bn" text-anchor="middle">Relations &amp; Receipts</text>
-              <text x="792" y="758" class="bs" text-anchor="middle">L9–10: RelationStore · Verifier</text>
+              <text x="792" y="758" class="bs" text-anchor="middle">L9-10: RelationStore · Verifier</text>
               <text x="792" y="780" class="bm" text-anchor="middle">Semiring · Scope · TARL v2</text>
             </g>
 
             <g class="comp cat-cloud">
               <rect x="992" y="708" width="232" height="96" rx="8" class="boxrect"/>
-              <text x="1108" y="738" class="bn" text-anchor="middle">Lenses &amp; Cache (L11–12)</text>
+              <text x="1108" y="738" class="bn" text-anchor="middle">Lenses &amp; Cache (L11-12)</text>
               <text x="1108" y="758" class="bs" text-anchor="middle">tensor-lens · tensor-cache</text>
               <text x="1108" y="780" class="bm" text-anchor="middle">8 Lenses · Horizon key</text>
             </g>
@@ -423,12 +424,12 @@
           <div>
             <h2>Zero-GLR Runtime &amp; Facade (L1, L6)</h2>
             <ul>
-              <li>One shift/reduce stack (<code>Vec&lt;Entry&gt;</code>), byte-classed fast-path DFA, transactional <code>ScanState</code> snapshots, and <code>OnceLock</code> query structure index.</li>
-              <li><code>tensor-syntax</code> embeds <code>.tlang.gz</code> in checkout builds or verifies offline recipe stores with compiler-free runtime deps.</li>
+              <li>One shift/reduce stack (<code>Vec&lt;Entry&gt;</code>), byte-classed fast-path DFA, <code>DirectLexMemo</code> recovery probe cache, and <code>OnceLock</code> query structure index.</li>
+              <li><code>tensor-syntax</code> supports Rust <code>1.95+</code>, opt-in <code>embed-compressed</code> (~16.2 MiB vs 121.3 MiB raw), and compiler-free offline stores.</li>
             </ul>
           </div>
           <div>
-            <h2>Semantic &amp; Host Stack (L7–L13)</h2>
+            <h2>Semantic &amp; Host Stack (L7-L13)</h2>
             <ul>
               <li>Structural orbits, E3 LSP corroborations, binary relations, offline receipts, 8 budgeted lenses, and causal caches build strictly over <code>L6</code>.</li>
               <li><code>tensor-codemode</code> and synchronous N-API <code>tensor-node</code> expose bounded calls without daemons or watchers.</li>
@@ -485,21 +486,21 @@
 
     <div class="section">
       <div class="section-head">
-        <h2>Current checks (Alpha checkpoint)</h2>
-        <p>Static checks run locally; builds, tests, parity replays, and SDK qualification run serialized on Linux x86_64. Exact figures live in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
+        <h2>Current checks (v0.1.1)</h2>
+        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS compile check). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
       </div>
       <div class="band">
-        <p><strong>PASS: Static invariants &amp; lints</strong> (<a href="../../scripts/check_invariants.py">scripts/check_invariants.py --strict-docs</a>, 0 violations; <code>clippy -D warnings</code> across workspace and <code>--no-default-features</code> runtime targets, 0 warnings).</p>
-        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passed <code>757 / 757</code> active tests with <code>25</code> ignored; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> rebuilt and validated <code>40 / 40</code> v11 images in <code>8m16s</code>, 40/40 SHA-256 verified locally).</p>
+        <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>
+        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 15 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>40 / 40</code> v11 images).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
-        <p><strong>FAIL / PENDING: Test latency audit, Post-Alpha perf, &amp; SDK re-run</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> failed at <code>11,768.32 ms</code> vs <code>6,500 ms</code> limit with <code>tensor-engine::engine</code> at <code>1,488.80 ms</code> vs <code>1,200 ms</code> and <code>tensor-syntax::api</code> at <code>5,446.07 ms</code>; release parse <a href="../../crates/tensor-engine/examples/bench.rs">bench.rs</a> exceeds 1 ms on large inputs as expected Post-Alpha; <a href="../../scripts/verify-native.sh">verify-native.sh</a> and <a href="../../scripts/verify-sdk.sh">verify-sdk.sh</a> await re-run on current <code>v11</code> images after last passing on <code>2026-12-07</code>).</p>
+        <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows support, and <code>tensor-node</code> npm packaging are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
         <h2>Audit: mechanisms, optimizations, and known limits</h2>
-        <p>Core structural advances across v11 and Waves 1–7 alongside measured bottlenecks.</p>
+        <p>Core structural advances across v11, Waves 1-7, and v0.1.1 alongside measured bottlenecks.</p>
       </div>
       <div class="cards3">
         <div class="acard">
@@ -509,10 +510,10 @@
           <p><a href="../../crates/tensor-engine/src/parse/recovery/dag/mod.rs#L7">parse/recovery/dag/</a> keys buckets on exact <code>ProbeCursor.snapshot</code> IDs with 4 packed edges and <code>MAX_PRUNE_SPREAD = 4000</code>.</p>
         </div>
         <div class="acard">
-          <div class="status">Fixed · Waves 1–7</div>
-          <h3>UnifiedDfa &amp; Recovery Arbitration</h3>
-          <p><a href="../../crates/tensor-engine/src/lexgen/unified_dfa.rs#L24">unified_dfa.rs</a> tracks <code>FLAG_WIDENED_PORTABLE</code> alongside closer and pattern loans (<a href="../../crates/tensor-engine/src/lexgen/donors.rs#L16">donors.rs</a>, <a href="../../crates/tensor-engine/src/lexgen/pattern_loans.rs#L7">pattern_loans.rs</a>), yielding to stopped external recovery runs on rejected lookahead.</p>
-          <p><a href="../../crates/tensor-engine/src/parse/recovery/nominate/repair.rs#L39">nominate/repair.rs</a> and <a href="../../crates/tensor-engine/src/parse/recovery/session/observation.rs#L24">observation.rs</a> block sibling returns inside sealed paired enclosures and observe direct-shift rivals.</p>
+          <div class="status">Fixed · Waves 1-7 &amp; v0.1.1</div>
+          <h3>UnifiedDfa, DirectLexMemo &amp; Compression</h3>
+          <p><a href="../../crates/tensor-engine/src/lexgen/unified_dfa.rs#L24">unified_dfa.rs</a> tracks <code>FLAG_WIDENED_PORTABLE</code>, while <a href="../../crates/tensor-engine/src/parse/input/receiver.rs#L710">receiver.rs</a> adds call-local <code>DirectLexMemo</code> with exact <code>Control</code> replay during recovery arbitration.</p>
+          <p><a href="../../crates/tensor-syntax/src/facade/gzip.rs#L6">gzip.rs</a> adds opt-in <code>embed-compressed</code> with exact-size ISIZE inflation and lazy raw payload digests.</p>
         </div>
         <div class="acard">
           <div class="status">Known limit · Post-Alpha</div>
@@ -2021,7 +2022,7 @@
           </li>
           <li id="file-tensor-syntax-facade-gzip">
             <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/gzip.rs#L6">gzip.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>Single-member gzip (RFC 1952) unwrapping around a raw DEFLATE stream.</p>
+            <div class="file-role"><p>Single-member RFC 1952 gzip exact-size ISIZE inflation and deterministic build-time compression.</p>
               <details class="edges"><summary>References <b>2 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
@@ -2457,7 +2458,7 @@
       <div class="section-head"><h2>Who uses the output</h2></div>
       <div class="band">
         <p><strong>tensor-syntax (L6)</strong> - Only production caller of <code>tensor-engine</code> (<code>default-features = false</code>); manages the 40-recipe offline store and exposes the compatibility Rust syntax, tags, and query API.</p>
-        <p><strong>Semantic stack (L7–L12)</strong> - <code>tensor-identity</code>, <code>tensor-index</code>, <code>tensor-adapter</code>, <code>tensor-relation</code>, <code>tensor-receipt</code>, <code>tensor-lens</code>, and <code>tensor-cache</code> consume trees, coordinates, and prepared identities strictly through <code>tensor-syntax</code>.</p>
+        <p><strong>Semantic stack (L7-L12)</strong> - <code>tensor-identity</code>, <code>tensor-index</code>, <code>tensor-adapter</code>, <code>tensor-relation</code>, <code>tensor-receipt</code>, <code>tensor-lens</code>, and <code>tensor-cache</code> consume trees, coordinates, and prepared identities strictly through <code>tensor-syntax</code>.</p>
         <p><strong>Host &amp; harness surfaces (L13, L99)</strong> - <code>tensor-codemode</code> (JSON / stdio), <code>tensor-node</code> (Node N-API), and dev-only <code>tensor-measure</code> consume core workspaces, lenses, and engine entry points without adding parser code.</p>
       </div>
     </div>
@@ -2470,7 +2471,7 @@
       </div>
     </div>
 
-    <p class="footer">TensorAST · 15 Workspace Crates · Wire v11 · 262 source files · 14 families · 3038 indexed references · Alpha checkpoint</p>
+    <p class="footer">TensorAST · 15 Workspace Crates · Wire v11 · Rust 1.95+ · 262 source files · 14 families · 3038 indexed references · v0.1.1</p>
   </div>
 </body>
 </html>

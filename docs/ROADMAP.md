@@ -71,7 +71,7 @@ Adding a language requires zero per-language Rust parser or recovery code: suppl
 ## Drop-in syntax and query API
 
 - [ ] Match upstream `Language::subtypes_for_supertype` declarations across all catalog recipes (`crates/tensor-engine/src/compile/assemble/subtypes.rs`, `language.rs`).
-- [ ] Close `Tree::changed_ranges` discrepancies seen on multi-language edit sweeps in [`crates/tensor-engine/src/tree/ranges.rs`](../crates/tensor-engine/src/tree/ranges.rs).
+- [ ] Close `Tree::changed_ranges` discrepancies seen on multi-language edit sweeps in [`crates/tensor-engine/src/tree/edit.rs`](../crates/tensor-engine/src/tree/edit.rs).
 - [ ] Define and implement windowed `cursor.admits_start` filtering for directive-only query patterns in `emit_directives` ([`crates/tensor-engine/src/query/exec/run.rs`](../crates/tensor-engine/src/query/exec/run.rs)).
 - [ ] Resolve progress/cancellation callback cadence differences on tiny inputs and remaining non-frozen edge probes (`bash` heredoc body/prefix handling, `r`/`go`/`js` edit edge cases).
 
@@ -83,7 +83,7 @@ Bindings are thin language wrappers around the Rust core so tools written in oth
 - [ ] Build first-party bindings for Python, Go, C ABI, and WebAssembly (WASM), with clean FFI patterns so more language bindings can be added later.
 - [x] Qualify macOS `aarch64` native compiles, clippy, `tensor-syntax`/`tensor-adapter`/`tensor-codemode` tests, N-API module (`node_core.js`), live `tensorast add --all` recipe fetches, and downloadable Alpha SDK archive verification (`scripts/verify-native.sh --run`, `scripts/build-sdk-archive.sh`, and `scripts/verify-sdk.sh --run`).
 - [ ] Qualify Windows (`x86_64-pc-windows-msvc`) native compiles, tests, `tensor-node` N-API builds, live `store::add` fetches, `build.rs` auto-bootstrap, Windows store/URI paths, refreshed Linux Alpha SDK archive verification, and `crates.io` publication prep.
-- [x] Enforce workspace invariants, clippy, tests, and cross-OS `cargo check` exclusively on pull requests via [`.github/workflows/pr.yml`](../.github/workflows/pr.yml).
+- [x] Enforce workspace invariants, clippy, workspace tests, 4-way sharded engine tests, syntax feature tests, macOS `cargo check`, and Rust `1.95` floor checks on `main` and pull requests via [`.github/workflows/pr.yml`](../.github/workflows/pr.yml).
 
 ## Semantic workspace and agent token efficiency
 
@@ -110,8 +110,7 @@ TensorAST is designed around finite state machines, explicit fuel limits, conten
 
 ## How this roadmap is tracked on GitHub
 
-This document stays high-level and tracks workstreams rather than individual PRs. Concrete day-to-day execution is tracked with GitHub issues and one project board:
+This document stays high-level and tracks workstreams rather than individual PRs. Concrete execution tasks are tracked in [GitHub Issues](https://github.com/AdityaVG13/TensorAST/issues):
 
-1. Create issues using [Workstream task or improvement](../.github/ISSUE_TEMPLATE/workstream.yml) or [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml), tagged with one matching `area:*` label (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`, `area:formal-verification`).
-2. Group one repository GitHub Project board by those `area:*` labels with four status columns (`Backlog`, `Ready`, `In Progress`, `Shipped`) so contributors can pick up independent tasks without blocking each other.
-3. Update [the known issues guide](KNOWN_ISSUES.md) and [the dead ends log](known-issues/dead-ends.md) alongside any major investigation so disproved ideas stay visible.
+1. Open issues using [Workstream task or improvement](../.github/ISSUE_TEMPLATE/workstream.yml) or [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml), tagged with one matching `area:*` label (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`, `area:formal-verification`) plus `good first issue` or `help wanted` where appropriate.
+2. Update [the known issues guide](KNOWN_ISSUES.md) and [the dead ends log](known-issues/dead-ends.md) alongside any major investigation so disproved ideas stay visible.

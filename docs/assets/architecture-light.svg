@@ -1,0 +1,313 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1648 968" width="1648" height="968" role="img" aria-labelledby="title desc">
+  <title id="title">TensorAST System Architecture</title>
+  <desc id="desc">Universal syntax engine and semantic workspace architecture across Compile Plane, Wire v11 Storage, Runtime and Syntax Plane, Recovery and Work-Fuel Zone, and Semantic Stack L7 to L13.</desc>
+  <defs>
+    <style>
+      svg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Public Sans', system-ui, sans-serif; }
+      .hdr-kicker { font-size: 13px; font-weight: 700; letter-spacing: 0.9px; fill: #57606a; }
+      .hdr-sub { font-size: 13px; fill: #1f2328; font-weight: 500; }
+      .hdr-meta { font-size: 12.5px; fill: #57606a; font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .boxrect { stroke-width: 1.25; }
+      .bn { font-size: 15px; font-weight: 600; }
+      .bs { font-size: 12.5px; }
+      .bm { font-size: 12px; font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .al { font-size: 12px; font-weight: 500; fill: #57606a; paint-order: stroke; stroke: #f6f8fa; stroke-width: 6px; stroke-linejoin: round; }
+      .authlab { fill: #8c233f; }
+      .blab { font-size: 13px; font-weight: 600; fill: #524938; paint-order: stroke; stroke: #f6f8fa; stroke-width: 7px; stroke-linejoin: round; }
+      .blab-sg { font-size: 12px; font-weight: 600; fill: #82233c; paint-order: stroke; stroke: #f6f8fa; stroke-width: 7px; stroke-linejoin: round; }
+      .b-region { fill: none; stroke: #7a6f59; stroke-width: 1.25; stroke-dasharray: 9 5; }
+      .b-sg { fill: none; stroke: #a33b56; stroke-width: 1.25; stroke-dasharray: 4 4; }
+      .arr { fill: none; }
+      .arr.flow { stroke: #24292f; stroke-width: 2.25; }
+      .arr.sec { stroke: #57606a; stroke-width: 1.5; }
+      .arr.auth { stroke: #9e2f4d; stroke-width: 1.75; stroke-dasharray: 5 4; }
+      .leg-text { font-size: 12px; fill: #57606a; }
+      .cta { font-size: 12.5px; font-weight: 600; fill: #0969da; }
+      .cat-front .boxrect { fill: #e6f4f9; stroke: #2b6e82; } .cat-front .bn { fill: #0d3847; } .cat-front .bs, .cat-front .bm { fill: #205061; }
+      .cat-back .boxrect { fill: #e8f5ee; stroke: #2d7a56; } .cat-back .bn { fill: #0f3b27; } .cat-back .bs, .cat-back .bm { fill: #1e543b; }
+      .cat-db .boxrect { fill: #ebf1fa; stroke: #46618a; } .cat-db .bn { fill: #162d4d; } .cat-db .bs, .cat-db .bm { fill: #29446b; }
+      .cat-cloud .boxrect { fill: #fdf5e2; stroke: #9a701e; } .cat-cloud .bn { fill: #4d3507; } .cat-cloud .bs, .cat-cloud .bm { fill: #66480d; }
+      .cat-sec .boxrect { fill: #fbecef; stroke: #a33b56; } .cat-sec .bn { fill: #571326; } .cat-sec .bs, .cat-sec .bm { fill: #752036; }
+      .cat-bus .boxrect { fill: #fbf0e6; stroke: #a66326; } .cat-bus .bn { fill: #542e0c; } .cat-bus .bs, .cat-bus .bm { fill: #6e4016; }
+      .cat-ext .boxrect { fill: #eef1f4; stroke: #656d76; } .cat-ext .bn { fill: #1f2328; } .cat-ext .bs, .cat-ext .bm { fill: #485058; }
+    </style>
+    <marker id="ahFlow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="#24292f"/></marker>
+    <marker id="ahSec" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="#57606a"/></marker>
+    <marker id="ahAuth" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="#9e2f4d"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="1647" height="967" rx="14" fill="#ffffff"/>
+  <rect x="8.5" y="8.5" width="1631" height="951" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="34" y="38"><tspan class="hdr-kicker">TENSORAST · SYSTEM ARCHITECTURE</tspan><tspan class="hdr-sub" dx="18">Languages compile to .tlang data · One std-only single-stack Rust engine (L0-L13)</tspan></text>
+  <text x="1614" y="38" text-anchor="end" class="hdr-meta">Rust 1.95+ · Wire v11 · v0.1.1</text>
+  <line x1="24" y1="54" x2="1624" y2="54" stroke="#d8dee4" stroke-width="1"/>
+  <g transform="translate(8, 52)">
+
+
+            <!-- Z-order 1: Boundaries (5 cols of w=232 with 84px horizontal gaps: 44..276, 360..592, 676..908, 992..1224, 1308..1540) -->
+            <rect x="338" y="24" width="592" height="158" rx="12" class="b-region"/>
+            <text x="356" y="46" class="blab">Compile Plane (L1 · feature = compiler)</text>
+
+            <rect x="970" y="24" width="592" height="158" rx="12" class="b-region"/>
+            <text x="988" y="46" class="blab">Wire &amp; L0 Storage (v11 · Vault / Epoch)</text>
+
+            <rect x="338" y="220" width="1224" height="408" rx="12" class="b-region"/>
+            <text x="356" y="242" class="blab">Runtime &amp; Syntax Plane (L1 std-only · L6 facade)</text>
+
+            <rect x="348" y="438" width="888" height="172" rx="10" class="b-sg"/>
+            <text x="364" y="458" class="blab-sg">Recovery &amp; Work-Fuel Zone</text>
+
+            <rect x="26" y="664" width="1536" height="160" rx="12" class="b-region"/>
+            <text x="44" y="686" class="blab">Semantic Stack (L7..L13)</text>
+
+            <!-- Z-order 2: Arrows -->
+            <!-- Row 1: Compile -> Wire -> L0 -->
+            <line x1="276" y1="114" x2="358" y2="114" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="318" y="102" class="al" text-anchor="middle">Specs</text>
+
+            <line x1="592" y1="114" x2="674" y2="114" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="634" y="102" class="al" text-anchor="middle">LR + Prov</text>
+
+            <line x1="908" y1="114" x2="990" y2="114" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="950" y="102" class="al" text-anchor="middle">to_bytes</text>
+
+            <line x1="1224" y1="114" x2="1306" y2="114" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="1266" y="102" class="al" text-anchor="middle">SHA-256</text>
+
+            <!-- Wire artifact down along y=200 corridor into Driver (792) & Facade (1424) -->
+            <path d="M1088 162 L1088 200 L792 200 L792 262" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="950" y="193" class="al" text-anchor="middle">from_bytes (v6..=v11)</text>
+
+            <path d="M1140 162 L1140 200 L1424 200 L1424 262" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="1282" y="193" class="al" text-anchor="middle">v11 store / embed</text>
+
+            <!-- Row 2: Zero-GLR Fast-Path -->
+            <line x1="276" y1="312" x2="358" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="318" y="300" class="al" text-anchor="middle">Bytes</text>
+
+            <line x1="592" y1="312" x2="674" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="634" y="300" class="al" text-anchor="middle">Tokens</text>
+
+            <line x1="908" y1="312" x2="990" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="950" y="300" class="al" text-anchor="middle">Reduce</text>
+
+            <line x1="1224" y1="312" x2="1306" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="1266" y="300" class="al" text-anchor="middle">Tree / Query</text>
+
+            <!-- Driver <-> Bounded Recovery Zone -->
+            <line x1="572" y1="360" x2="572" y2="480" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="584" y="424" class="al">ProbeCursor</text>
+
+            <line x1="768" y1="360" x2="768" y2="480" class="arr auth" marker-end="url(#ahAuth)"/>
+            <text x="756" y="424" class="al authlab" text-anchor="end">on_error</text>
+
+            <line x1="1108" y1="482" x2="1108" y2="362" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="1120" y="424" class="al">commit replay</text>
+
+            <line x1="1224" y1="536" x2="1306" y2="536" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="1266" y="524" class="al" text-anchor="middle">Events</text>
+
+            <!-- Invocation Gate lines -->
+            <line x1="276" y1="536" x2="358" y2="536" class="arr auth" marker-end="url(#ahAuth)"/>
+            <text x="318" y="524" class="al authlab" text-anchor="middle">Fuel</text>
+
+            <path d="M160 482 L160 392 L646 392 L646 334 L674 334" class="arr auth" marker-end="url(#ahAuth)"/>
+            <text x="318" y="383" class="al authlab" text-anchor="middle">Invocation / Refusal</text>
+
+            <!-- L6 Facade down through x=1266 gap & y=646 corridor into L7 right-edge x=254 -->
+            <path d="M1424 360 L1424 410 L1266 410 L1266 646 L254 646 L254 706" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="792" y="639" class="al" text-anchor="middle">Tree + tags (L6 -> L7)</text>
+
+            <!-- Row 4: Semantic & Host Stack -->
+            <line x1="276" y1="756" x2="358" y2="756" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="318" y="744" class="al" text-anchor="middle">Orbits</text>
+
+            <line x1="592" y1="756" x2="674" y2="756" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="634" y="744" class="al" text-anchor="middle">Edges / E3</text>
+
+            <line x1="908" y1="756" x2="990" y2="756" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="950" y="744" class="al" text-anchor="middle">Receipt</text>
+
+            <line x1="1224" y1="756" x2="1306" y2="756" class="arr flow" marker-end="url(#ahFlow)"/>
+            <text x="1266" y="744" class="al" text-anchor="middle">View / Cache</text>
+
+            <!-- L0 Epoch Store right-gutter feed into L13 CodeMode -->
+            <path d="M1540 114 L1586 114 L1586 756 L1542 756" class="arr sec" marker-end="url(#ahSec)"/>
+            <text x="1586" y="434" class="al" text-anchor="middle">Epoch</text>
+
+            <!-- Z-order 3: Components -->
+            <!-- Row 1 -->
+            <g class="comp cat-ext">
+              <rect x="44" y="66" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="160" y="96" class="bn" text-anchor="middle">Grammar &amp; Recipes</text>
+              <text x="160" y="116" class="bs" text-anchor="middle">grammar.json · scanner.json</text>
+              <text x="160" y="138" class="bm" text-anchor="middle">max_input: 16 MiB</text>
+            </g>
+
+            <g class="comp cat-cloud">
+              <rect x="360" y="66" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="476" y="96" class="bn" text-anchor="middle">Lower, Vocab &amp; LR(1)</text>
+              <text x="476" y="116" class="bs" text-anchor="middle">grammar · vocab · lr</text>
+              <text x="476" y="138" class="bm" text-anchor="middle">RawEndProvenance</text>
+            </g>
+
+            <g class="comp cat-cloud">
+              <rect x="676" y="66" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="792" y="96" class="bn" text-anchor="middle">Resolve, Lexgen &amp; Pack</text>
+              <text x="792" y="116" class="bs" text-anchor="middle">resolve · unified_dfa · end_cells</text>
+              <text x="792" y="138" class="bm" text-anchor="middle">assemble::minimize</text>
+            </g>
+
+            <g class="comp cat-db">
+              <rect x="992" y="66" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1108" y="96" class="bn" text-anchor="middle">.tlang Wire Artifact</text>
+              <text x="1108" y="116" class="bs" text-anchor="middle">7 sections · PackedTable / Dfa</text>
+              <text x="1108" y="138" class="bm" text-anchor="middle">.tlang format · 40 images</text>
+            </g>
+
+            <g class="comp cat-db">
+              <rect x="1308" y="66" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1424" y="96" class="bn" text-anchor="middle">Digest, Vault &amp; Epoch</text>
+              <text x="1424" y="116" class="bs" text-anchor="middle">L0: sha256 · Vault · EpochStore</text>
+              <text x="1424" y="138" class="bm" text-anchor="middle">prepared_identity()</text>
+            </g>
+
+            <!-- Row 2 -->
+            <g class="comp cat-ext">
+              <rect x="44" y="264" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="160" y="294" class="bn" text-anchor="middle">Caller Source &amp; Ranges</text>
+              <text x="160" y="314" class="bs" text-anchor="middle">UTF-8 / UTF-16 / Reader</text>
+              <text x="160" y="336" class="bm" text-anchor="middle">IncludedRanges</text>
+            </g>
+
+            <g class="comp cat-bus">
+              <rect x="360" y="264" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="476" y="294" class="bn" text-anchor="middle">Input &amp; Scanner Bus</text>
+              <text x="476" y="314" class="bs" text-anchor="middle">SourceMap · TokenCache · scan</text>
+              <text x="476" y="336" class="bm" text-anchor="middle">next_token + scan_next</text>
+            </g>
+
+            <g class="comp cat-back">
+              <rect x="676" y="264" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="792" y="294" class="bn" text-anchor="middle">Single-Stack Driver</text>
+              <text x="792" y="314" class="bs" text-anchor="middle">parse_core · frames · deferred</text>
+              <text x="792" y="336" class="bm" text-anchor="middle">1 stack · MAX_VERSIONS=6</text>
+            </g>
+
+            <g class="comp cat-back">
+              <rect x="992" y="264" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1108" y="294" class="bn" text-anchor="middle">Builder, Reuse &amp; Query</text>
+              <text x="1108" y="314" class="bs" text-anchor="middle">Builder::finish · QueryWalk</text>
+              <text x="1108" y="336" class="bm" text-anchor="middle">Tree · NodeStates · Edit</text>
+            </g>
+
+            <g class="comp cat-front">
+              <rect x="1308" y="264" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1424" y="294" class="bn" text-anchor="middle">Syntax Facade &amp; Store</text>
+              <text x="1424" y="314" class="bs" text-anchor="middle">L6: tensor-syntax · tags</text>
+              <text x="1424" y="336" class="bm" text-anchor="middle">PACKS · store::add</text>
+            </g>
+
+            <!-- Row 3 -->
+            <g class="comp cat-sec">
+              <rect x="44" y="482" width="232" height="108" rx="8" class="boxrect"/>
+              <text x="160" y="512" class="bn" text-anchor="middle">Invocation &amp; Fuel Gate</text>
+              <text x="160" y="532" class="bs" text-anchor="middle">Phase · Work fuel · Deadline</text>
+              <text x="160" y="550" class="bs" text-anchor="middle">Sticky Refusal (zero env vars)</text>
+              <text x="160" y="572" class="bm" text-anchor="middle">control::Invocation</text>
+            </g>
+
+            <g class="comp cat-sec">
+              <rect x="360" y="482" width="232" height="108" rx="8" class="boxrect"/>
+              <text x="476" y="512" class="bn" text-anchor="middle">Masked Recovery Lexer</text>
+              <text x="476" y="532" class="bs" text-anchor="middle">UnifiedDfa · ExternalArb</text>
+              <text x="476" y="550" class="bs" text-anchor="middle">layout_fallback bitset (v11)</text>
+              <text x="476" y="572" class="bm" text-anchor="middle">next_token_unified</text>
+            </g>
+
+            <g class="comp cat-sec">
+              <rect x="676" y="482" width="232" height="108" rx="8" class="boxrect"/>
+              <text x="792" y="512" class="bn" text-anchor="middle">RecoveryDag &amp; EndCells</text>
+              <text x="792" y="532" class="bs" text-anchor="middle">ProbeCursor · Pareto 7-metric</text>
+              <text x="792" y="550" class="bs" text-anchor="middle">EndBorrowClass isolate</text>
+              <text x="792" y="572" class="bm" text-anchor="middle">edges:4 · classes:16</text>
+            </g>
+
+            <g class="comp cat-sec">
+              <rect x="992" y="482" width="232" height="108" rx="8" class="boxrect"/>
+              <text x="1108" y="512" class="bn" text-anchor="middle">Session, EOF &amp; Publish</text>
+              <text x="1108" y="532" class="bs" text-anchor="middle">eof -> nominate -> session</text>
+              <text x="1108" y="550" class="bs" text-anchor="middle">Sole Builder replay boundary</text>
+              <text x="1108" y="572" class="bm" text-anchor="middle">parse/recovery/publish.rs</text>
+            </g>
+
+            <g class="comp cat-ext">
+              <rect x="1308" y="482" width="232" height="108" rx="8" class="boxrect"/>
+              <text x="1424" y="512" class="bn" text-anchor="middle">Trace, Shadow &amp; Measure</text>
+              <text x="1424" y="532" class="bs" text-anchor="middle">RecoveryTrace · shadow_audit</text>
+              <text x="1424" y="550" class="bs" text-anchor="middle">L99: tensor-measure bench</text>
+              <text x="1424" y="572" class="bm" text-anchor="middle">--complete MODE CASES</text>
+            </g>
+
+            <!-- Row 4 -->
+            <g class="comp cat-front">
+              <rect x="44" y="708" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="160" y="738" class="bn" text-anchor="middle">Identity Index (L7)</text>
+              <text x="160" y="758" class="bs" text-anchor="middle">tensor-identity · Worldlines</text>
+              <text x="160" y="780" class="bm" text-anchor="middle">Grade E0..E5 · v9 codec</text>
+            </g>
+
+            <g class="comp cat-back">
+              <rect x="360" y="708" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="476" y="738" class="bn" text-anchor="middle">Workspace &amp; LSP (L8)</text>
+              <text x="476" y="758" class="bs" text-anchor="middle">tensor-index · tensor-adapter</text>
+              <text x="476" y="780" class="bm" text-anchor="middle">TAWS v4 · LspProvider</text>
+            </g>
+
+            <g class="comp cat-db">
+              <rect x="676" y="708" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="792" y="738" class="bn" text-anchor="middle">Relations &amp; Receipts</text>
+              <text x="792" y="758" class="bs" text-anchor="middle">L9-10: RelationStore · Verifier</text>
+              <text x="792" y="780" class="bm" text-anchor="middle">Semiring · Scope · TARL v2</text>
+            </g>
+
+            <g class="comp cat-cloud">
+              <rect x="992" y="708" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1108" y="738" class="bn" text-anchor="middle">Lenses &amp; Cache (L11-12)</text>
+              <text x="1108" y="758" class="bs" text-anchor="middle">tensor-lens · tensor-cache</text>
+              <text x="1108" y="780" class="bm" text-anchor="middle">8 Lenses · Horizon key</text>
+            </g>
+
+            <g class="comp cat-bus">
+              <rect x="1308" y="708" width="232" height="96" rx="8" class="boxrect"/>
+              <text x="1424" y="738" class="bn" text-anchor="middle">CodeMode &amp; Node (L13)</text>
+              <text x="1424" y="758" class="bs" text-anchor="middle">tensor-codemode · tensor-node</text>
+              <text x="1424" y="780" class="bm" text-anchor="middle">CoreSession · N-API cdylib</text>
+            </g>
+  </g>
+  <line x1="24" y1="888" x2="1624" y2="888" stroke="#d8dee4" stroke-width="1"/>
+  <rect x="34" y="904" width="16" height="11" rx="2.5" fill="#e6f4f9" stroke="#2b6e82" stroke-width="1.25"/>
+  <text x="56" y="914" class="leg-text">Syntax Facade / Identity</text>
+  <rect x="234.0" y="904" width="16" height="11" rx="2.5" fill="#e8f5ee" stroke="#2d7a56" stroke-width="1.25"/>
+  <text x="256.0" y="914" class="leg-text">Runtime Driver / Workspace</text>
+  <rect x="447.0" y="904" width="16" height="11" rx="2.5" fill="#ebf1fa" stroke="#46618a" stroke-width="1.25"/>
+  <text x="469.0" y="914" class="leg-text">Wire / Storage / Relation Store</text>
+  <rect x="692.5" y="904" width="16" height="11" rx="2.5" fill="#fdf5e2" stroke="#9a701e" stroke-width="1.25"/>
+  <text x="714.5" y="914" class="leg-text">Compiler / Lens / Cache</text>
+  <rect x="886.0" y="904" width="16" height="11" rx="2.5" fill="#fbecef" stroke="#a33b56" stroke-width="1.25"/>
+  <text x="908.0" y="914" class="leg-text">Recovery / Control Gate</text>
+  <rect x="1079.5" y="904" width="16" height="11" rx="2.5" fill="#fbf0e6" stroke="#a66326" stroke-width="1.25"/>
+  <text x="1101.5" y="914" class="leg-text">Input Bus / Host Adapter</text>
+  <rect x="1279.5" y="904" width="16" height="11" rx="2.5" fill="#eef1f4" stroke="#656d76" stroke-width="1.25"/>
+  <text x="1301.5" y="914" class="leg-text">External Specs / L99</text>
+  <line x1="34" y1="936" x2="56" y2="936" stroke="#24292f" stroke-width="2.25"/>
+  <text x="62" y="940" class="leg-text">Primary flow</text>
+  <line x1="162.0" y1="936" x2="184.0" y2="936" stroke="#57606a" stroke-width="1.5"/>
+  <text x="190.0" y="940" class="leg-text">Artifact / Telemetry flow</text>
+  <line x1="374.5" y1="936" x2="396.5" y2="936" stroke="#9e2f4d" stroke-width="1.75" stroke-dasharray="5 4"/>
+  <text x="402.5" y="940" class="leg-text">Fuel / Recovery gate</text>
+  <rect x="554.5" y="930" width="22" height="11" rx="2.5" fill="none" stroke="#7a6f59" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="582.5" y="940" class="leg-text">Plane boundary</text>
+  <rect x="695.5" y="930" width="22" height="11" rx="2.5" fill="none" stroke="#a33b56" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="723.5" y="940" class="leg-text">Bounded invariant zone</text>
+  <text x="1614" y="940" text-anchor="end" class="cta">Open live interactive 262-file explorer -&gt;</text>
+</svg>

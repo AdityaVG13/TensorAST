@@ -1,0 +1,48 @@
+name: Deploy Architecture Page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/architecture/tensorast-architecture.html"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Build Pages site with GitHub source links
+        run: |
+          mkdir -p _site
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path("docs/architecture/tensorast-architecture.html").read_text(encoding="utf-8")
+          base = "https://github.com/AdityaVG13/TensorAST/blob/main/"
+          html = html.replace('href="../../', f'href="{base}')
+          html = html.replace('href="../', f'href="{base}docs/')
+          html = html.replace('href="README.md"', f'href="{base}docs/architecture/README.md"')
+          html = html.replace('href="layers.md"', f'href="{base}docs/architecture/layers.md"')
+          Path("_site/index.html").write_text(html, encoding="utf-8")
+          Path("_site/.nojekyll").write_text("", encoding="utf-8")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
