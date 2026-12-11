@@ -100,6 +100,87 @@ fn public_names_route_to_shipped_language_files() {
 }
 
 #[test]
+fn embedded_gzip_artifact_digest_matches_raw_and_owned_loads() {
+    let shipped = shipped_file_bytes("json", None);
+    let (gz, raw) = if shipped.starts_with(&[0x1f, 0x8b]) {
+        let raw = miniz_oxide::inflate::decompress_to_vec(&shipped[10..shipped.len() - 8])
+            .expect("inflate shipped json.tlang.gz");
+        (shipped, raw)
+    } else {
+        let deflated = miniz_oxide::deflate::compress_to_vec(&shipped, 6);
+        let mut gz = Vec::with_capacity(10 + deflated.len() + 8);
+        gz.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0x03]);
+        gz.extend_from_slice(&deflated);
+        gz.extend_from_slice(&[0u8; 4]);
+        gz.extend_from_slice(&u32::try_from(shipped.len()).unwrap().to_le_bytes());
+        (gz, shipped)
+    };
+    let expected_digest = Some(tensor_engine::sha256::sha256(&raw));
+    assert_eq!(Language::JSON.artifact_digest(), expected_digest);
+    assert_eq!(
+        LanguageBundle::builtins()
+            .named("json")
+            .unwrap()
+            .unwrap()
+            .artifact_digest(),
+        expected_digest
+    );
+
+    let static_gz: &'static [u8] = Box::leak(gz.clone().into_boxed_slice());
+    let static_raw: &'static [u8] = Box::leak(raw.clone().into_boxed_slice());
+
+    let bundle_load = |artifact: LanguageArtifact| {
+        let bundle = LanguageBundle::new(vec![LanguageBundleEntry::new(
+            LanguageDescriptor::new("json-copy"),
+            artifact,
+        )])
+        .unwrap();
+        bundle.named("json-copy").unwrap().unwrap()
+    };
+
+    let embedded_gz = bundle_load(LanguageArtifact::Embedded(static_gz));
+    let embedded_raw = bundle_load(LanguageArtifact::Embedded(static_raw));
+    let owned_gz = bundle_load(LanguageArtifact::Owned(gz.clone().into()));
+    let owned_raw = bundle_load(LanguageArtifact::Owned(raw.clone().into()));
+    let from_gz = Language::from_bytes(&gz).unwrap();
+    let from_raw = Language::from_bytes(&raw).unwrap();
+
+    let expected_identity = Language::JSON.prepared_identity();
+    for loaded in [
+        embedded_gz,
+        embedded_raw,
+        owned_gz,
+        owned_raw,
+        from_gz,
+        from_raw,
+    ] {
+        assert_eq!(
+            loaded.artifact_digest(),
+            expected_digest,
+            "artifact_digest must hash the inflated TALANG payload regardless of gzip wrapping"
+        );
+        assert_eq!(loaded.prepared_identity(), expected_identity);
+        assert_eq!(
+            loaded.parse("[1, true]").root_node().to_sexp(),
+            "(document (array (number) (true)))"
+        );
+    }
+
+    let corrupt = LanguageBundle::new(vec![LanguageBundleEntry::new(
+        LanguageDescriptor::new("corrupt-gz"),
+        LanguageArtifact::Embedded(b"\x1f\x8b\x08bad"),
+    )])
+    .unwrap();
+    assert!(matches!(
+        corrupt.named("corrupt-gz"),
+        Err(LanguageBundleError::Load {
+            error: LanguageLoadError::Artifact(_),
+            ..
+        })
+    ));
+}
+
+#[test]
 fn cpp_consumer_suffixes_select_and_parse_with_the_cpp_grammar() {
     for path in ["include/detail.ipp", "kernel.cu", "kernel.cuh"] {
         let cpp = Language::from_path(path).expect("C++ consumer file mode");

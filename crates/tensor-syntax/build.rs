@@ -97,12 +97,13 @@ fn main() {
         .filter(|name| env::var_os(format!("CARGO_FEATURE_LANG_{}", name.to_uppercase())).is_some())
         .collect();
     let embed = var("DOCS_RS").is_none() && var("TENSORAST_BOOTSTRAP").is_none();
+    let embed_compressed = env::var_os("CARGO_FEATURE_EMBED_COMPRESSED").is_some();
     let found = if embed && !enabled.is_empty() {
-        resolve(&manifest, &out_dir, &enabled, &recipes)
+        resolve(&manifest, &out_dir, &enabled, &recipes, embed_compressed)
     } else {
         Vec::new()
     };
-    write_languages(&out_dir, &found);
+    write_languages(&out_dir, &found, embed_compressed);
     write_recipes(&out_dir, &recipes, env::var_os("CARGO_FEATURE_ADD").is_some());
 }
 
@@ -265,6 +266,7 @@ fn resolve(
     out_dir: &Path,
     enabled: &[&'static str],
     recipes: &BTreeMap<&'static str, LoadedRecipe>,
+    embed_compressed: bool,
 ) -> Vec<Found> {
     let lang_dir = var("TENSORAST_LANG_DIR").map(PathBuf::from);
     if let Some(dir) = &lang_dir {
@@ -278,6 +280,7 @@ fn resolve(
             lang_dir.as_deref(),
             store.as_deref(),
             out_dir,
+            embed_compressed,
         )
     };
     let mut found = Vec::new();
@@ -320,6 +323,7 @@ fn locate(
     lang_dir: Option<&Path>,
     store: Option<&Path>,
     out_dir: &Path,
+    embed_compressed: bool,
 ) -> Option<Found> {
     let hex = recipe::hex(&loaded.key);
     let mut candidates = Vec::new();
@@ -339,12 +343,12 @@ fn locate(
     println!("cargo:rerun-if-changed={}", path.display());
     let bytes =
         fs::read(&path).unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
-    let (payload, embedded) = if gzip::is_gzip(&bytes) {
-        let payload = gzip::inflate_gzip(&bytes)
-            .unwrap_or_else(|| fail(&format!("{}: malformed gzip language file", path.display())));
-        (payload, out_dir.join(format!("{name}.tlang")))
+    let was_gzip = gzip::is_gzip(&bytes);
+    let payload = if was_gzip {
+        gzip::inflate_gzip(&bytes)
+            .unwrap_or_else(|| fail(&format!("{}: malformed gzip language file", path.display())))
     } else {
-        (bytes, path.clone())
+        bytes
     };
     let grammar = loaded
         .parsed
@@ -365,10 +369,22 @@ fn locate(
         ));
     }
     let actual = tensor_digest::sha256(&payload);
-    if embedded != path {
-        fs::write(&embedded, &payload)
-            .unwrap_or_else(|error| fail(&format!("{}: {error}", embedded.display())));
-    }
+    let embedded = if embed_compressed {
+        if was_gzip {
+            path
+        } else {
+            let compressed = gzip::compress_gzip(&payload);
+            let out_path = out_dir.join(format!("{name}.tlang.gz"));
+            write_bytes_if_changed(&out_path, &compressed);
+            out_path
+        }
+    } else if was_gzip {
+        let out_path = out_dir.join(format!("{name}.tlang"));
+        write_bytes_if_changed(&out_path, &payload);
+        out_path
+    } else {
+        path
+    };
     Some(Found {
         name,
         path: embedded,
@@ -475,7 +491,7 @@ fn failure(names: &[&str], store: Option<&Path>, reason: &str) -> String {
     )
 }
 
-fn write_languages(out_dir: &Path, found: &[Found]) {
+fn write_languages(out_dir: &Path, found: &[Found], embed_compressed: bool) {
     let mut out = String::from(concat!(
         "#[allow(unused_macros)]\n",
         "macro_rules! aligned_bytes {\n",
@@ -490,7 +506,11 @@ fn write_languages(out_dir: &Path, found: &[Found]) {
     ));
     for file in found {
         let path = file.path.to_string_lossy();
-        writeln!(out, "    ({:?}, aligned_bytes!({path:?})),", file.name).ok();
+        if embed_compressed {
+            writeln!(out, "    ({:?}, include_bytes!({path:?})),", file.name).ok();
+        } else {
+            writeln!(out, "    ({:?}, aligned_bytes!({path:?})),", file.name).ok();
+        }
     }
     out.push_str("];\npub(super) static BUILTIN_DIGESTS: [[u8; 32]; BUILTIN_COUNT] = [\n");
     for file in found {
@@ -553,4 +573,11 @@ fn write_if_changed(path: &Path, text: &str) {
         return;
     }
     fs::write(path, text).unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
+}
+
+fn write_bytes_if_changed(path: &Path, bytes: &[u8]) {
+    if fs::read(path).is_ok_and(|old| old == bytes) {
+        return;
+    }
+    fs::write(path, bytes).unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
 }

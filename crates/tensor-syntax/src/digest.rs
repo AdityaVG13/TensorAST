@@ -8,6 +8,5 @@ pub(crate) enum ArtifactDigest {
     Absent,
     Known([u8; 32]),
     LazyShared(Arc<LazyDigest>),
-    #[cfg(feature = "mmap")]
     LazyStatic(&'static [u8], Arc<OnceLock<[u8; 32]>>),
 }

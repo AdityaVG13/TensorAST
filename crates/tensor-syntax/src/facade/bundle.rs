@@ -65,15 +65,27 @@ impl LanguageBundleEntry {
                     return Err(LanguageLoadError::NotEmbedded(name));
                 };
                 let mut payload = None;
+                let mut borrowed = None;
                 let (engine, digest) = match artifact {
-                    LanguageArtifact::Embedded(bytes) => (
-                        langfiles::decode_static(bytes).map(Arc::new),
-                        Some(
-                            self.spec
-                                .and_then(|spec| langfiles::builtin_digest(spec.name))
-                                .unwrap_or_else(|| tensor_engine::sha256::sha256(bytes)),
-                        ),
-                    ),
+                    LanguageArtifact::Embedded(bytes) => {
+                        if let Some(digest) = self
+                            .spec
+                            .and_then(|spec| langfiles::builtin_digest(spec.name))
+                        {
+                            (langfiles::decode_static(bytes).map(Arc::new), Some(digest))
+                        } else if crate::gzip::is_gzip(bytes) {
+                            (
+                                langfiles::decode_shared(bytes).map(|(engine, shared)| {
+                                    payload = Some(shared);
+                                    Arc::new(engine)
+                                }),
+                                None,
+                            )
+                        } else {
+                            borrowed = Some(*bytes);
+                            (langfiles::decode_static(bytes).map(Arc::new), None)
+                        }
+                    }
                     LanguageArtifact::Owned(bytes) => (
                         langfiles::decode_shared(bytes).map(|(engine, shared)| {
                             payload = Some(shared);
@@ -85,9 +97,10 @@ impl LanguageBundleEntry {
                 };
                 let engine = engine.map_err(LanguageLoadError::Artifact)?;
                 let language = bind_descriptor(&self.descriptor, self.spec, engine, digest)?;
-                Ok(match payload {
-                    Some(payload) => language.with_lazy_digest(payload),
-                    None => language,
+                Ok(match (payload, borrowed) {
+                    (Some(payload), _) => language.with_lazy_digest(payload),
+                    (None, Some(bytes)) => language.with_lazy_static_digest(bytes),
+                    (None, None) => language,
                 })
             })
             .as_ref()
@@ -167,7 +180,8 @@ impl LanguageBundle {
                 .enumerate()
                 .map(|(index, spec)| {
                     names.insert(spec.name.to_owned(), index);
-                    let artifact = langfiles::builtin_bytes(spec.name).map(LanguageArtifact::Embedded);
+                    let artifact =
+                        langfiles::builtin_bytes(spec.name).map(LanguageArtifact::Embedded);
                     let mut descriptor = LanguageDescriptor::new(spec.name);
                     descriptor.extensions = keys(spec.extensions);
                     descriptor.filenames = keys(spec.filenames);
