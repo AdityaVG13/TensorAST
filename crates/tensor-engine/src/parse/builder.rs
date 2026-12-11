@@ -352,7 +352,7 @@ impl Builder {
             if let [unit] = group {
                 record(*unit, enters + unit_visits);
             } else {
-                let right_size = 1 << ((group.len() - 1).bit_width() - 1);
+                let right_size = 1 << (usize::BITS - (group.len() - 1).leading_zeros() - 1);
                 let (left, right) = group.split_at(group.len() - right_size);
                 groups.extend([(right, 0), (left, enters + 1)]);
             }
@@ -1416,7 +1416,8 @@ impl PublishState {
         tree.retain_node_ids(std::mem::take(&mut self.identities), control)?;
         // The metadata setters sort synchronously. Reserve comparison-scale
         // work before entering them; allocator/sort internals are not preemptible.
-        let sort_work = |len: usize| len.saturating_mul(len.bit_width() as usize + 1);
+        let sort_work =
+            |len: usize| len.saturating_mul((usize::BITS - len.leading_zeros()) as usize + 1);
         let supertypes = std::mem::take(&mut self.supertypes);
         let inherited_fields = std::mem::take(&mut self.inherited_fields);
         let lookup_fields = std::mem::take(&mut self.lookup_fields);

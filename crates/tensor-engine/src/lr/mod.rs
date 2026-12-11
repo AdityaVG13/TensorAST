@@ -305,6 +305,6 @@ fn enqueue<T>(
 
 fn sort_work(budget: &Budget, count: usize) -> Result<(), CompileError> {
     budget.check("lr")?;
-    let depth = count.bit_width() as usize;
+    let depth = (usize::BITS - count.leading_zeros()) as usize;
     budget.work("lr", count.saturating_mul(depth))
 }

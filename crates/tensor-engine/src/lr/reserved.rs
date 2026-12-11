@@ -44,7 +44,7 @@ pub(super) fn reduction_words(
         let mut queue = Vec::new();
         let locate = |s: usize, id: u32| -> Result<usize, CompileError> {
             let row = &states[s].items;
-            budget.work("lr", 1 + row.len().bit_width() as usize)?;
+            budget.work("lr", 1 + (usize::BITS - row.len().leading_zeros()) as usize)?;
             row.binary_search_by_key(&id, |item| item.id)
                 .map_err(|_| CompileError::new("lr", "word lookahead lost its dotted item"))
         };
@@ -107,7 +107,10 @@ pub(super) fn reduction_words(
                 open(s, v, &mut seen, &mut queue)?;
             }
             for symbol in model.equivalents(next).into_iter().flatten() {
-                budget.work("lr", 1 + state.transitions.len().bit_width() as usize)?;
+                budget.work(
+                    "lr",
+                    1 + (usize::BITS - state.transitions.len().leading_zeros()) as usize,
+                )?;
                 let edge = state
                     .transitions
                     .binary_search_by_key(&symbol, |e| e.0)

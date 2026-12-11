@@ -4,7 +4,7 @@ Parse source text into a concrete syntax tree, walk it, query it, and reparse
 after edits, over 40 roster languages from one Rust crate: no C, no grammar
 crates, no per-language code. The crate ships one pinned recipe per language and
 embeds the compiled language file of every enabled `lang-<name>` feature (see
-[Distribution](#distribution-recipes-store-and-features)). Requires Rust 1.100+
+[Distribution](#distribution-recipes-store-and-features)). Requires Rust 1.95+
 (edition 2024). Alpha.
 
 This file is the crate's documentation (`#![doc = include_str!("../CONTRACT.md")]`),
