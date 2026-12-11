@@ -111,7 +111,8 @@ fn embedded_gzip_artifact_digest_matches_raw_and_owned_loads() {
         let mut gz = Vec::with_capacity(10 + deflated.len() + 8);
         gz.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0x03]);
         gz.extend_from_slice(&deflated);
-        gz.extend_from_slice(&[0u8; 8]);
+        gz.extend_from_slice(&[0u8; 4]);
+        gz.extend_from_slice(&u32::try_from(shipped.len()).unwrap().to_le_bytes());
         (gz, shipped)
     };
     let expected_digest = Some(tensor_engine::sha256::sha256(&raw));

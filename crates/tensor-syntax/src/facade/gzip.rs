@@ -7,7 +7,12 @@ pub(crate) fn is_gzip(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0x1f, 0x8b])
 }
 
-/// Inflate a gzip member; `None` for anything malformed.
+/// DEFLATE cannot expand beyond this ratio, so a larger declared size is malformed.
+const MAX_DEFLATE_RATIO: usize = 1032;
+
+/// Inflate a gzip member into exactly its trailer-declared size (one
+/// allocation, no growth slack); `None` for anything malformed, including a
+/// stream that disagrees with its `ISIZE` trailer.
 pub(crate) fn inflate_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
     if bytes.len() < 18 || !is_gzip(bytes) || bytes[2] != 8 {
         return None;
@@ -37,7 +42,21 @@ pub(crate) fn inflate_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
     if i > end {
         return None;
     }
-    miniz_oxide::inflate::decompress_to_vec(&bytes[i..end]).ok()
+    let body = &bytes[i..end];
+    let declared = u32::from_le_bytes(bytes[end + 4..].try_into().ok()?);
+    let size = usize::try_from(declared).ok()?;
+    if size > body.len().saturating_mul(MAX_DEFLATE_RATIO) {
+        return None;
+    }
+    let mut payload = vec![0u8; size];
+    let written = miniz_oxide::inflate::decompress_slice_iter_to_slice(
+        &mut payload,
+        std::iter::once(body),
+        false,
+        true,
+    )
+    .ok()?;
+    (written == size).then_some(payload)
 }
 
 /// Standard ISO 3309 / IEEE 802.3 CRC-32 lookup table (reflected polynomial `0xedb8_8320`).
@@ -116,5 +135,25 @@ mod tests {
             assert_eq!(inflate_gzip(&first).as_deref(), Some(sample));
         }
         assert!(inflate_gzip(&[0x1f, 0x8b, 0x08]).is_none());
+    }
+
+    #[test]
+    fn inflate_gzip_allocates_the_declared_size_and_refuses_a_lying_trailer() {
+        let sample = b"TALANG\0\0".repeat(4096);
+        let gz = compress_gzip(&sample);
+        let Some(inflated) = inflate_gzip(&gz) else {
+            panic!("own gzip output must inflate");
+        };
+        assert_eq!(inflated, sample);
+        assert_eq!(inflated.capacity(), sample.len());
+        let size_at = gz.len() - 4;
+        for declared in [0u32, 1, 32767, 32769, u32::MAX] {
+            let mut lying = gz.clone();
+            lying[size_at..].copy_from_slice(&declared.to_le_bytes());
+            assert!(inflate_gzip(&lying).is_none(), "ISIZE {declared}");
+        }
+        let mut truncated = gz.clone();
+        truncated.remove(size_at - 6);
+        assert!(inflate_gzip(&truncated).is_none());
     }
 }
