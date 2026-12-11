@@ -466,10 +466,20 @@ fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
         .parse("fn graphed() {}", None)
         .expect("graphed parse");
     parser.stop_printing_dot_graphs();
+    parser
+        .parse("fn ungraphed() {}", None)
+        .expect("parse after stop");
     drop(file);
     let dot = std::fs::read_to_string(&path).expect("read DOT output");
     assert_eq!(dot.matches("digraph tree {").count(), 2);
     assert!(dot.contains("function_item"));
     assert!(dot.contains("tree_0 -> tree_"));
     assert!(dot.contains("range: 0 - 15"));
+
+    // Read-only fd duplicates cleanly via AsFd and fails writing as a Resource refusal without panicking.
+    let readonly = std::fs::File::open(&path).expect("open DOT readonly");
+    parser.print_dot_graphs(&FdOnly(&readonly));
+    assert!(parser.parse("fn ro() {}", None).is_none());
+    parser.stop_printing_dot_graphs();
+    let _ = std::fs::remove_file(&path);
 }

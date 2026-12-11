@@ -489,12 +489,7 @@ impl Parser {
         self.dot_graph = std::os::fd::AsFd::as_fd(file)
             .try_clone_to_owned()
             .ok()
-            .and_then(|fd| {
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(format!("/dev/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&fd)))
-                    .ok()
-            });
+            .map(std::fs::File::from);
     }
 
     /// Stop printing DOT graphs.

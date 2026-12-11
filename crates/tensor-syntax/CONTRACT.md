@@ -444,7 +444,10 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
 
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `tensor-engine` (the only syntax authority), optional
-`memmap2` (`mmap`). Unix DOT output uses only `std::os::fd`. Downloads run the
+`memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
+accepts `&impl std::os::fd::AsFd` and duplicates the descriptor safely via
+`BorrowedFd::try_clone_to_owned` and `std::fs::File::from`, keeping
+`#[forbid(unsafe_code)]` on `facade`. Downloads run the
 `curl` program; no HTTP or TLS crate is linked. This crate never depends on a
 tree-sitter runtime.
 
