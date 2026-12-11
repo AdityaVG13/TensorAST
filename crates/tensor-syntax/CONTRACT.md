@@ -443,8 +443,11 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
-(public iterator traits), `filedescriptor` (Unix DOT output), `tensor-engine`
-(the only syntax authority), optional `memmap2` (`mmap`). Downloads run the
+(public iterator traits), `tensor-engine` (the only syntax authority), optional
+`memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
+accepts `&impl std::os::fd::AsFd` and duplicates the descriptor safely via
+`BorrowedFd::try_clone_to_owned` and `std::fs::File::from`, keeping
+`#[forbid(unsafe_code)]` on `facade`. Downloads run the
 `curl` program; no HTTP or TLS crate is linked. This crate never depends on a
 tree-sitter runtime.
 
