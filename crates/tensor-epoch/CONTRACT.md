@@ -58,7 +58,7 @@ Publisher:
 - `recover()` returns the current root, or the newest journal entry that still
   loads.
 - `repair()` rewrites `CURRENT` to the recovered root under the lease and the
-  observed pointer value.
+  observed pointer state.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
   forks, dangling parents and whether `CURRENT` is journaled.
 
@@ -159,6 +159,9 @@ None. The default feature set is the whole crate.
 - `concurrent_process_spawn_does_not_leak_lease_across_commits`
 - `corruption_falls_back_to_prior_root_and_repair_rewrites_pointer`
 - `missing_pointer_recovers_from_journal_and_repairs`
+- `corrupt_pointer_recovers_from_journal_and_repairs`
+- `corrupt_pointer_without_journal_fallback_returns_error`
+- `unreadable_pointer_fails_closed_without_overwriting`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`
 - `audit_proves_one_chain_and_detects_a_fork`

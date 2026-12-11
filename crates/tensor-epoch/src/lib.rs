@@ -432,13 +432,12 @@ impl EpochStore {
     ///
     /// Returns [`RootError`] if `CURRENT` cannot be read or contains invalid hex.
     pub fn current(&self) -> Result<Option<EpochId>, RootError> {
-        let path = self.directory.join(CURRENT);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        parse_hex(text.trim()).map(|bytes| Some(EpochId(bytes)))
+        match self.read_pointer() {
+            ReadPointer::Missing => Ok(None),
+            ReadPointer::Valid(id) => Ok(Some(id)),
+            ReadPointer::Corrupt { error, .. } => Err(error),
+            ReadPointer::IoError(error) => Err(error.into()),
+        }
     }
 
     /// Store both catalogs and build a root that names them.
@@ -554,29 +553,45 @@ impl EpochStore {
     /// Newest readable root, falling back through the journal.
     ///
     /// Returns `None` when nothing was ever published or the journal holds no
-    /// readable root. When `CURRENT` is missing or its manifest is unreadable,
-    /// the newest journal entry that still loads is returned with
+    /// readable root. When `CURRENT` is missing, malformed, or its manifest is
+    /// unreadable, the newest journal entry that still loads is returned with
     /// `current: false`; `CURRENT` itself is not rewritten.
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if `CURRENT` is malformed or unreadable and no
-    /// valid fallback exists in `JOURNAL`.
+    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error, or
+    /// if `CURRENT` is malformed or names an unreadable manifest and no valid
+    /// fallback exists in `JOURNAL`.
     pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
-        let Some(current) = self.current()? else {
-            return Ok(self.recover_from_journal(None));
-        };
-        match self.load(current) {
-            Ok(root) => Ok(Some(Recovery {
-                id: current,
-                root,
-                current: true,
-                superseded: None,
-            })),
-            Err(error) => self
-                .recover_from_journal(Some(current))
-                .map(Some)
+        self.recover_observed()
+            .map(|found| found.map(|(recovery, _)| recovery))
+    }
+
+    fn recover_observed(&self) -> Result<Option<(Recovery, PointerSnapshot)>, RootError> {
+        match self.read_pointer() {
+            ReadPointer::Missing => Ok(self
+                .recover_from_journal(None)
+                .map(|recovery| (recovery, PointerSnapshot::Missing))),
+            ReadPointer::Valid(current) => match self.load(current) {
+                Ok(root) => Ok(Some((
+                    Recovery {
+                        id: current,
+                        root,
+                        current: true,
+                        superseded: None,
+                    },
+                    PointerSnapshot::Valid(current),
+                ))),
+                Err(error) => self
+                    .recover_from_journal(Some(current))
+                    .map(|recovery| Some((recovery, PointerSnapshot::Valid(current))))
+                    .ok_or(error),
+            },
+            ReadPointer::Corrupt { bytes, error } => self
+                .recover_from_journal(None)
+                .map(|recovery| Some((recovery, PointerSnapshot::Corrupt(bytes))))
                 .ok_or(error),
+            ReadPointer::IoError(error) => Err(error.into()),
         }
     }
 
@@ -595,25 +610,26 @@ impl EpochStore {
             })
     }
 
-    /// Rewrite `CURRENT` to the newest readable root when it is missing or
-    /// unreadable.
+    /// Rewrite `CURRENT` to the newest readable root when it is missing,
+    /// malformed, or names an unreadable manifest.
     ///
-    /// The repair is guarded by the lease and by the observed pointer value,
+    /// The repair is guarded by the lease and by the observed pointer state,
     /// so a concurrent successful publish yields [`RootError::Conflict`].
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if recovery fails, the lease is busy, a concurrent
-    /// publish changed `CURRENT`, or rewriting the pointer fails.
+    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error,
+    /// recovery fails, the lease is busy, a concurrent publish changed
+    /// `CURRENT`, or rewriting the pointer fails.
     pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
-        let Some(mut recovery) = self.recover()? else {
+        let Some((mut recovery, observed)) = self.recover_observed()? else {
             return Ok(None);
         };
         if recovery.current {
             return Ok(Some(recovery));
         }
         let _lease = Lease::acquire(&self.directory)?;
-        if self.current()? != recovery.superseded {
+        if self.read_pointer().try_into_snapshot()? != observed {
             return Err(RootError::Conflict);
         }
         self.write_pointer(recovery.id)?;
@@ -683,6 +699,25 @@ impl EpochStore {
         }
     }
 
+    fn read_pointer(&self) -> ReadPointer {
+        let path = self.directory.join(CURRENT);
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return ReadPointer::Missing,
+            Err(error) => return ReadPointer::IoError(error),
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return ReadPointer::Corrupt {
+                bytes,
+                error: RootError::Decode("pointer is not valid UTF-8"),
+            };
+        };
+        match parse_hex(text.trim()) {
+            Ok(id) => ReadPointer::Valid(EpochId(id)),
+            Err(error) => ReadPointer::Corrupt { bytes, error },
+        }
+    }
+
     fn write_pointer(&self, id: EpochId) -> Result<(), RootError> {
         let temporary = self.directory.join(format!(
             ".tmp-{}-{}",
@@ -719,6 +754,31 @@ impl EpochStore {
                     .collect()
             })
             .unwrap_or_default()
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum PointerSnapshot {
+    Missing,
+    Valid(EpochId),
+    Corrupt(Vec<u8>),
+}
+
+enum ReadPointer {
+    Missing,
+    Valid(EpochId),
+    Corrupt { bytes: Vec<u8>, error: RootError },
+    IoError(io::Error),
+}
+
+impl ReadPointer {
+    fn try_into_snapshot(self) -> Result<PointerSnapshot, RootError> {
+        match self {
+            Self::Missing => Ok(PointerSnapshot::Missing),
+            Self::Valid(id) => Ok(PointerSnapshot::Valid(id)),
+            Self::Corrupt { bytes, .. } => Ok(PointerSnapshot::Corrupt(bytes)),
+            Self::IoError(error) => Err(error.into()),
+        }
     }
 }
 
