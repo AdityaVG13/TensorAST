@@ -1,7 +1,13 @@
-name: PR Checks
+name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   invariants:
@@ -21,8 +27,8 @@ jobs:
           python3 scripts/update_readme_graphics.py
           git diff --exit-code docs/assets/roadmap-dark.svg docs/assets/roadmap-light.svg docs/assets/dropin-dark.svg docs/assets/dropin-light.svg
 
-  rust-linux:
-    name: Rust Clippy & Tests (Linux)
+  clippy:
+    name: Rust Clippy (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +37,144 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
       - name: Clippy (all workspace targets)
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Clippy (compiler-free engine runtime)
         run: cargo clippy -p tensor-engine --no-default-features -- -D warnings
-      - name: Workspace test suite
-        run: cargo test --workspace --profile test-fast
+      - name: Clippy (gzip-embedded syntax facade)
+        run: cargo clippy -p tensor-syntax --no-default-features --features embed-compressed,all-languages --all-targets -- -D warnings
+
+  workspace-tests:
+    name: Workspace Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - name: Workspace tests (excluding engine integration suite)
+        run: |
+          cargo test --workspace --exclude tensor-engine --profile test-fast
+          python3 - <<'PY'
+          import json, subprocess
+          meta = json.loads(
+              subprocess.check_output(
+                  ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+                  text=True,
+              )
+          )
+          pkg = next(p for p in meta["packages"] if p["name"] == "tensor-engine")
+          extra_tests = sorted(
+              t["name"]
+              for t in pkg["targets"]
+              if "test" in t["kind"] and t["name"] != "engine"
+          )
+          cmd = ["cargo", "test", "-p", "tensor-engine", "--lib", "--profile", "test-fast"]
+          for name in extra_tests:
+              cmd += ["--test", name]
+          subprocess.check_call(cmd)
+          subprocess.check_call(
+              ["cargo", "test", "-p", "tensor-engine", "--doc", "--profile", "test-fast"]
+          )
+          PY
+
+  engine-tests:
+    name: Engine Tests (Linux, shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+          save-if: ${{ matrix.shard == 1 }}
+      - name: Compute engine compiler and grammar fingerprint
+        id: lang-fp
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib
+          from pathlib import Path
+          src = Path("crates/tensor-engine/src")
+          roots = [
+              "compile", "compile.rs", "grammar", "grammar.rs",
+              "langfile", "langfile.rs", "language.rs", "lexer", "lexer.rs",
+              "lexgen", "lexgen.rs", "lib.rs", "lr", "lr.rs",
+              "parse/deferred", "resolve", "resolve.rs", "scan", "scan.rs",
+              "states.rs", "table.rs", "vocab", "vocab.rs",
+          ]
+          files = []
+          for name in roots:
+              p = src / name
+              if p.is_file():
+                  files.append(p)
+              elif p.is_dir():
+                  files.extend(q for q in p.rglob("*.rs") if q.is_file())
+          grammars = Path("grammars")
+          if grammars.is_dir():
+              for fname in ("grammar.json", "scanner.json"):
+                  files.extend(q for q in grammars.rglob(fname) if q.is_file())
+          h = hashlib.sha256()
+          for p in sorted(set(files)):
+              h.update(p.as_posix().encode())
+              h.update(b"\0")
+              h.update(p.read_bytes())
+          print(f"key={h.hexdigest()[:24]}")
+          PY
+      - name: Cache compiled engine test languages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/tensor-test-lang-cache
+          key: tensor-lang-cache-${{ runner.os }}-s${{ matrix.shard }}-${{ steps.lang-fp.outputs.key }}
+      - name: Run engine integration tests (shard ${{ matrix.shard }}/4)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 4
+          TENSOR_TEST_LANG_CACHE: ${{ runner.temp }}/tensor-test-lang-cache
+        run: |
+          cargo test -p tensor-engine --test engine --profile test-fast --no-run
+          python3 - <<'PY'
+          import hashlib, os, subprocess, sys
+          shard = int(os.environ["SHARD"]) - 1
+          shards = int(os.environ["SHARDS"])
+          out = subprocess.check_output(
+              ["cargo", "test", "-p", "tensor-engine", "--test", "engine", "--profile", "test-fast", "--", "--list", "--format=terse"],
+              text=True,
+          )
+          tests = [line[:-len(": test")] for line in out.splitlines() if line.endswith(": test")]
+          mine = [
+              name for name in tests
+              if int.from_bytes(hashlib.sha256(name.encode()).digest()[:4], "little") % shards == shard
+          ]
+          print(f"Shard {shard + 1}/{shards}: running {len(mine)} of {len(tests)} engine tests", flush=True)
+          if not mine:
+              sys.exit(0)
+          subprocess.check_call(
+              ["cargo", "test", "-p", "tensor-engine", "--test", "engine", "--profile", "test-fast", "--", "--exact", *mine]
+          )
+          PY
+
+  syntax-features:
+    name: Syntax Feature Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
       - name: Syntax facade API tests (all languages, no default compiler feature)
         run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
       - name: Syntax facade tests (gzip-embedded language files)
@@ -55,6 +193,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
       - name: Workspace cargo check
         run: cargo check --workspace --all-targets
 
@@ -75,6 +215,8 @@ jobs:
       - name: Override rust-toolchain.toml for cache and check
         run: echo "RUSTUP_TOOLCHAIN=${{ steps.floor.outputs.version }}" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
       - name: Workspace check on the floor
         run: |
           rustc --version
