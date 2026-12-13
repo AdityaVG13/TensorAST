@@ -1,10 +1,9 @@
 //! Rule bodies to the interned expression arena, with inline rules expanded
 //! at their references, then flattened into each variable's productions.
 
-use super::lexical;
-use super::{Annotation, Builder, Context, Expr, ExprId, Result, error, flatten};
+use super::{error, flatten, Annotation, Builder, Context, Expr, ExprId, Result};
 use crate::compile::CompileError;
-use crate::grammar::{Alias, Rule, SymKind, Visibility, accounting};
+use crate::grammar::{accounting, Alias, Rule, SymKind, Visibility};
 
 impl Builder<'_> {
     /// Reachable bodies claim token/helper names first. Still validate dead
@@ -69,7 +68,7 @@ impl Builder<'_> {
                 .map(|id| self.arena_depth[*id])
                 .max()
                 .unwrap_or(0),
-            Expr::Repeat(id, _) | Expr::Annotate(_, id) => self.arena_depth[*id],
+            Expr::Repeat(id, _) | Expr::Annotate(_, id) | Expr::Inline(id) => self.arena_depth[*id],
             Expr::Empty | Expr::Atom(_) => 0,
         };
         let depth = nested
@@ -102,17 +101,18 @@ impl Builder<'_> {
         self.inline_stack.push(i);
         let expression = self.lower(body, name)?;
         self.inline_stack.pop();
+        let expression = match self.arena[expression] {
+            Expr::Annotate(..) | Expr::Choice(_) | Expr::Seq(_) => {
+                self.intern(Expr::Inline(expression))?
+            }
+            _ => expression,
+        };
         self.inline_cache.insert(i, expression);
         Ok(expression)
     }
 
     fn token_atom(&mut self, rule: &Rule, owner: &str) -> Result<Expr> {
-        let key = lexical::key(rule, owner, self.budget)?;
-        let symbol = if let Some(symbol) = self.anonymous.get(&key).copied() {
-            symbol
-        } else {
-            self.add_token(rule, None, owner)?
-        };
+        let symbol = self.add_token(rule, None, owner)?;
         Ok(Expr::Atom(
             self.external_for.get(&symbol).copied().unwrap_or(symbol),
         ))

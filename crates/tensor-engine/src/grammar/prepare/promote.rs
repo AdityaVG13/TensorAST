@@ -1,7 +1,7 @@
 //! Token owners and promotion, token extraction in declaration order, external
 //! bindings and reserved-set declarations.
 
-use super::lexical::{self, TokenKey};
+use super::lexical;
 use super::{Builder, Result, error, index};
 use crate::compile::{CompileError, control::Budget};
 use crate::grammar::{External, Rule, Sym, TokenRule, Visibility, accounting};
@@ -17,7 +17,7 @@ impl Builder<'_> {
     /// token. If a token is also used anonymously or owned by several rules,
     /// those rules remain wrappers.
     pub(super) fn promoted(&self, reachable: &[bool]) -> Result<HashSet<Box<str>>> {
-        let mut owners = HashMap::<TokenKey, usize>::new();
+        let mut owners = HashMap::<Rule, usize>::new();
         let mut anonymous = HashSet::new();
         for (i, (name, body)) in self.input.rules.iter().enumerate() {
             self.budget.work("prepare", 1)?;
@@ -27,17 +27,17 @@ impl Builder<'_> {
             if self.promotable(i, name, body) {
                 self.budget.alloc("prepare", 1, 128)?;
                 *owners
-                    .entry(lexical::key(body, name, self.budget)?)
+                    .entry(lexical::key(body, self.budget)?)
                     .or_default() += 1;
             } else {
-                anonymous_keys(body, name, &mut anonymous, self.budget)?;
+                anonymous_keys(body, &mut anonymous, self.budget)?;
             }
         }
         for external in &self.input.externals {
             self.budget.work("prepare", 1)?;
             if matches!(external, Rule::String(_)) {
                 self.budget.alloc("prepare", 1, 128)?;
-                anonymous.insert(lexical::key(external, "externals", self.budget)?);
+                anonymous.insert(lexical::key(external, self.budget)?);
             }
         }
         let mut promoted = HashSet::new();
@@ -46,7 +46,7 @@ impl Builder<'_> {
             if !reachable[i] || !self.promotable(i, name, body) {
                 continue;
             }
-            let key = lexical::key(body, name, self.budget)?;
+            let key = lexical::key(body, self.budget)?;
             // CLI e1lex1/e1lex2: a hidden rule whose token is a literal string
             // stays a wrapper around the anonymous string token; hidden
             // pattern tokens and visible rules are promoted. A pre-`$schema`
@@ -93,12 +93,11 @@ pub(super) fn extract_tokens(
         named: Option<&str>,
         owner: &str,
     ) -> Result<Sym> {
+        let key = lexical::key(body, self.budget)?;
+        if named.is_none() && let Some(&symbol) = self.declarations.get(&key) {
+            return Ok(symbol);
+        }
         let token = lexical::parts(body, owner, self.budget)?;
-        let key = token.key(self.budget)?;
-        if named.is_none()
-            && let Some(symbol) = self.anonymous.get(&key) {
-                return Ok(*symbol);
-            }
         let (name, visibility) = if let Some(name) = named {
             self.name_entry(name)?;
             (Box::<str>::from(name), self.rule_visibility(name)?)
@@ -132,10 +131,8 @@ pub(super) fn extract_tokens(
             immediate: token.immediate,
             from_string: token.from_string,
         });
-        if named.is_none() {
-            self.budget.alloc("prepare", 1, 128)?;
-            self.anonymous.insert(key, symbol);
-        }
+        self.budget.alloc("prepare", 1, 128)?;
+        self.declarations.insert(key, symbol);
         Ok(symbol)
     }
 
@@ -164,16 +161,16 @@ pub(super) fn extract_tokens(
                 Rule::String(name) => (
                     name.clone(),
                     Visibility::Anonymous,
-                    self.anonymous
-                        .get(&lexical::key(declaration, "externals", self.budget)?)
+                    self.declarations
+                        .get(&lexical::key(declaration, self.budget)?)
                         .copied(),
                 ),
                 // Oracle (bash 0.25.1 --symbols): a PATTERN external gets no
                 // symbol of its own; it binds the identical rule-level pattern
                 // token (`/\n/` -> `heredoc_redirect_token1`).
                 Rule::Pattern { .. } => {
-                    let key = lexical::key(declaration, "externals", self.budget)?;
-                    let internal = match self.anonymous.get(&key).copied() {
+                    let key = lexical::key(declaration, self.budget)?;
+                    let internal = match self.declarations.get(&key).copied() {
                         Some(internal) => internal,
                         None if self.input.extras.iter().any(|extra| extra == declaration) => {
                             self.add_token(declaration, None, ORPHAN_EXTRA_PATTERN)?
@@ -250,18 +247,17 @@ pub(super) fn extract_tokens(
 
 fn anonymous_keys(
     rule: &Rule,
-    owner: &str,
-    keys: &mut HashSet<TokenKey>,
+    keys: &mut HashSet<Rule>,
     budget: &Budget,
 ) -> Result<()> {
     budget.work("prepare", 1)?;
     if lexical::whole_token(rule) {
         budget.alloc("prepare", 1, 128)?;
-        keys.insert(lexical::key(rule, owner, budget)?);
+        keys.insert(lexical::key(rule, budget)?);
         return Ok(());
     }
     for child in rule.children() {
-        anonymous_keys(child, owner, keys, budget)?;
+        anonymous_keys(child, keys, budget)?;
     }
     Ok(())
 }

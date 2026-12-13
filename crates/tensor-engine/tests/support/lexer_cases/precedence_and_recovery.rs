@@ -1,6 +1,70 @@
-use super::{after_prefix, assert_token, choice, compile, immediate, initial, pattern, precedence, seq, string, symbol};
+use super::{
+    after_prefix, assert_token, choice, compile, immediate, initial, pattern, precedence, seq,
+    string, symbol,
+};
 use serde_json::{json, Value};
-use tensor_engine::{Language, lexer::next_token};
+use tensor_engine::{lexer::next_token, Language};
+
+#[test]
+fn a_keyword_context_keeps_its_own_word_before_recovery() {
+    for (word, expected) in [(None, "path"), (Some("id"), "id")] {
+        let statement = choice(vec![
+            seq(vec![string("take"), symbol("id"), string(";")]),
+            seq(vec![string("put"), symbol("path"), string(";")]),
+        ]);
+        let language = compile(
+            vec![
+                ("root", json!({"type":"REPEAT", "content":statement})),
+                ("id", pattern("[a-z]+")),
+                ("path", precedence(1, pattern("[a-z][a-z./]*"))),
+            ],
+            word,
+            vec![pattern("\\s")],
+        );
+        let loaded = Language::from_bytes(&language.to_bytes()).unwrap();
+        for lang in [&language, &loaded] {
+            let tree = tensor_engine::parse::parse(lang, b"take a; x");
+            let error = tree.root().child(3).unwrap();
+            assert!(error.is_error());
+            assert_eq!((error.start_byte(), error.end_byte()), (8, 9));
+            assert_eq!(error.child(0).unwrap().kind(), expected);
+        }
+    }
+}
+
+#[test]
+fn recovery_preserves_the_winner_at_a_shared_token_boundary() {
+    let repeat = |content: Value| json!({"type":"REPEAT", "content":content});
+    for (run, rival, rival_first, end) in [
+        (pattern("~+"), pattern("[~!]"), false, 4),
+        (pattern("~+"), pattern("[~!]"), true, 6),
+        (pattern("~+"), string("~"), false, 6),
+        (precedence(1, pattern("~+")), string("~"), true, 4),
+        (pattern("~~+"), pattern("~"), false, 6),
+    ] {
+        let mut rules = vec![
+            ("root", repeat(symbol("_item"))),
+            (
+                "_item",
+                choice(vec![run, symbol("group"), symbol("id"), symbol("box")]),
+            ),
+            ("group", seq(vec![string("("), repeat(symbol("_item")), string(")")])),
+            ("id", pattern("[a-z]+")),
+            ("box", seq(vec![string("<"), repeat(rival), string(">")])),
+        ];
+        if rival_first {
+            rules[1..].rotate_right(1);
+        }
+        let compiled = compile(rules, None, vec![]);
+        let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
+        for language in [&compiled, &loaded] {
+            let tree = tensor_engine::parse::parse(language, b"(a))~~(b)");
+            let error = tree.root().child(1).unwrap();
+            assert_eq!((error.kind(), error.start_byte(), error.end_byte()), ("ERROR", 3, end));
+            assert_eq!(tree.root().child(2).unwrap().start_byte(), 6);
+        }
+    }
+}
 
 #[test]
 fn lexical_precedence_outranks_length_but_equal_precedence_uses_longest_match() {
@@ -69,6 +133,45 @@ fn lexical_precedence_is_outermost_and_does_not_leak_from_combinator_members() {
         );
         assert_token(&language, initial(&language), b"ab", 0, expected, (0, 2));
         assert_token(&language, initial(&language), b"cd", 0, "baseline", (0, 2));
+    }
+}
+
+#[test]
+fn sharing_a_matcher_does_not_move_a_distinct_declaration_ahead_of_its_rival() {
+    let name = pattern("[a-z0-9]+");
+    let token = |content: Value| json!({"type":"TOKEN", "content":content});
+    for (early, later, expected) in [
+        (name.clone(), token(name.clone()), "name"),
+        (token(name.clone()), token(token(name.clone())), "amount"),
+        (token(token(name.clone())), token(name.clone()), "amount"),
+        (
+            token(token(name.clone())),
+            token(token(name.clone())),
+            "name",
+        ),
+        (name.clone(), precedence(0, name), "amount"),
+    ] {
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    choice(vec![
+                        seq(vec![string("@"), early]),
+                        symbol("amount"),
+                        symbol("name"),
+                    ]),
+                ),
+                ("amount", pattern("[0-9]+")),
+                ("name", later),
+            ],
+            None,
+            vec![],
+        );
+        for (text, kind) in [("5", expected), ("4b", "name"), ("@5", "@")] {
+            let tree = tensor_engine::parse::parse(&language, text.as_bytes());
+            assert!(!tree.root().has_error());
+            assert_eq!(tree.root().child(0).unwrap().kind(), kind, "{text:?}");
+        }
     }
 }
 

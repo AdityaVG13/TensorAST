@@ -232,7 +232,12 @@ pub(crate) trait PackedRows: DfaRows + std::fmt::Debug + Send + Sync {
     fn unified_partition_meta(&self, partition: usize) -> Option<(u32, u32, u32, u32)>;
     fn unified_cell(&self, partition: usize, state: u32, class: usize) -> (u32, bool);
     fn unified_accept_len(&self, partition: usize, state: u32) -> usize;
-    fn unified_accept_get(&self, partition: usize, state: u32, index: usize) -> Option<UnifiedAccept>;
+    fn unified_accept_get(
+        &self,
+        partition: usize,
+        state: u32,
+        index: usize,
+    ) -> Option<UnifiedAccept>;
     fn unified_accept_total(&self, partition: usize) -> usize;
     fn unified_accept_at(&self, partition: usize, index: usize) -> Option<UnifiedAccept>;
     fn unified_accept_index_at(&self, partition: usize, state: usize) -> Option<u32>;
@@ -428,7 +433,9 @@ impl LexTables {
     pub(crate) fn unified_partition_count(&self) -> usize {
         self.packed
             .as_ref()
-            .map_or(self.unified.partitions.len(), |p| p.unified_partition_count())
+            .map_or(self.unified.partitions.len(), |p| {
+                p.unified_partition_count()
+            })
     }
 
     /// Number of unified masked DFA partitions (used by compiler/lexer tests).
@@ -442,10 +449,14 @@ impl LexTables {
         if let Some(p) = &self.packed {
             return p.unified_partition_meta(partition);
         }
-        self.unified
-            .partitions
-            .get(partition)
-            .map(|part| (part.start, part.after_separator, part.mode_bitset_id, part.state_count))
+        self.unified.partitions.get(partition).map(|part| {
+            (
+                part.start,
+                part.after_separator,
+                part.mode_bitset_id,
+                part.state_count,
+            )
+        })
     }
 
     fn unified_cell(&self, partition: usize, state: u32, class: usize) -> (u32, bool) {
@@ -475,13 +486,19 @@ impl LexTables {
             return 0;
         };
         let s = state as usize;
-        let (Some(&start), Some(&end)) = (part.accept_index.get(s), part.accept_index.get(s + 1)) else {
+        let (Some(&start), Some(&end)) = (part.accept_index.get(s), part.accept_index.get(s + 1))
+        else {
             return 0;
         };
         (end as usize).saturating_sub(start as usize)
     }
 
-    fn unified_accept_get(&self, partition: usize, state: u32, index: usize) -> Option<UnifiedAccept> {
+    fn unified_accept_get(
+        &self,
+        partition: usize,
+        state: u32,
+        index: usize,
+    ) -> Option<UnifiedAccept> {
         if let Some(p) = &self.packed {
             return p.unified_accept_get(partition, state, index);
         }
@@ -490,7 +507,9 @@ impl LexTables {
         let start = *part.accept_index.get(s)? as usize;
         let end = *part.accept_index.get(s + 1)? as usize;
         let pos = start.checked_add(index)?;
-        (pos < end).then(|| part.accepts.get(pos).copied()).flatten()
+        (pos < end)
+            .then(|| part.accepts.get(pos).copied())
+            .flatten()
     }
 
     pub(crate) fn unified_accept_total(&self, partition: usize) -> usize {
@@ -503,7 +522,11 @@ impl LexTables {
             .map_or(0, |part| part.accepts.len())
     }
 
-    pub(crate) fn unified_accept_at(&self, partition: usize, index: usize) -> Option<UnifiedAccept> {
+    pub(crate) fn unified_accept_at(
+        &self,
+        partition: usize,
+        index: usize,
+    ) -> Option<UnifiedAccept> {
         if let Some(p) = &self.packed {
             return p.unified_accept_at(partition, index);
         }
@@ -565,7 +588,9 @@ impl LexTables {
     pub(crate) fn unified_direct_masks_len(&self) -> usize {
         self.packed
             .as_ref()
-            .map_or(self.unified.direct_masks.len(), |p| p.unified_direct_masks_len())
+            .map_or(self.unified.direct_masks.len(), |p| {
+                p.unified_direct_masks_len()
+            })
     }
 
     pub(crate) fn unified_direct_mask(&self, mode: u16) -> Option<u32> {
@@ -579,7 +604,9 @@ impl LexTables {
     pub(crate) fn unified_recovery_masks_len(&self) -> usize {
         self.packed
             .as_ref()
-            .map_or(self.unified.recovery_mode_masks.len(), |p| p.unified_recovery_masks_len())
+            .map_or(self.unified.recovery_mode_masks.len(), |p| {
+                p.unified_recovery_masks_len()
+            })
     }
 
     pub(crate) fn unified_recovery_mask(&self, mode: u16) -> Option<u32> {
@@ -593,7 +620,9 @@ impl LexTables {
     pub(crate) fn unified_external_arb_len(&self) -> usize {
         self.packed
             .as_ref()
-            .map_or(self.unified.external_arb.len(), |p| p.unified_external_arb_len())
+            .map_or(self.unified.external_arb.len(), |p| {
+                p.unified_external_arb_len()
+            })
     }
 
     pub(crate) fn unified_external_arb(&self, mode: u16) -> ExternalArb {
@@ -601,7 +630,11 @@ impl LexTables {
         if let Some(p) = &self.packed {
             return p.unified_external_arb(m).unwrap_or_default();
         }
-        self.unified.external_arb.get(m).copied().unwrap_or_default()
+        self.unified
+            .external_arb
+            .get(m)
+            .copied()
+            .unwrap_or_default()
     }
 
     #[inline]
@@ -684,7 +717,14 @@ fn unified_external_arb_allowed(
 ) -> bool {
     !accept.external_arb()
         || tables.unified_bitsets_intersect(accept.mode_bitset_id, allow_mask)
-        || unified_state_allows_symbol(tables, partition, state, ctx_flag, accept.symbol, allow_mask)
+        || unified_state_allows_symbol(
+            tables,
+            partition,
+            state,
+            ctx_flag,
+            accept.symbol,
+            allow_mask,
+        )
 }
 
 fn unified_state_best_non_kw(
@@ -846,15 +886,6 @@ fn resolve_unified_keyword(
     }
 }
 
-#[cfg_attr(not(feature = "compiler"), allow(dead_code))]
-fn mode_start_prefers_empty(tables: &LexTables, mode_id: u16) -> Option<u32> {
-    let mode = tables.modes.get(usize::from(mode_id))?;
-    if mode.start == DEAD || tables.accept(mode.start).is_none() || tables.packed.is_some() {
-        return None;
-    }
-    (!tables.transitions.contains(&mode.start)).then_some(mode.start)
-}
-
 #[allow(clippy::too_many_arguments)]
 fn walk_unified_mask_outliving(
     tables: &LexTables,
@@ -863,7 +894,6 @@ fn walk_unified_mask_outliving(
     ctx_flag: u8,
     mask_bitset: u32,
     allow_empty_direct: bool,
-    prefer_empty_start: Option<u32>,
     filter_isolated_mask: Option<u32>,
     outlive: Option<(SymbolId, i32)>,
     work: Work<'_>,
@@ -909,13 +939,6 @@ fn walk_unified_mask_outliving(
 
         for (end, byte) in work.atoms(&src[token_start..], token_start) {
             let class = tables.byte_class(byte);
-            if end == token_start + 1
-                && let Some(ms) = prefer_empty_start
-                && part_best.is_some()
-                && tables.transition(ms, class).0 == DEAD
-            {
-                break;
-            }
             state = tables.unified_cell(pi, state, class).0;
             if state == DEAD {
                 break;
@@ -970,7 +993,6 @@ fn walk_unified_mask(
         ctx_flag,
         mask_bitset,
         allow_empty_direct,
-        None,
         filter_isolated_mask,
         None,
         work,
@@ -1013,34 +1035,35 @@ impl ReachMemo {
         let classes = tables.class_count;
         let mut seen = vec![false; n_states.max(1)];
         let mut visited_list = Vec::with_capacity(16);
-        let mut queue = std::collections::VecDeque::new();
         if (st as usize) < seen.len() {
             seen[st as usize] = true;
             visited_list.push(st);
-            queue.push_back(st);
         }
-        while let Some(cur) = queue.pop_front() {
+        let mut index = 0;
+        while let Some(&cur) = visited_list.get(index) {
+            index += 1;
             for c in 0..classes {
                 let (nxt, skip) = tables.unified_cell(pi, cur, c);
-                if nxt == DEAD || skip {
+                let ni = nxt as usize;
+                if skip || ni >= seen.len() || seen[ni] {
                     continue;
                 }
+                seen[ni] = true;
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
-                    let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
+                    let map = self
+                        .cache
+                        .get_or_insert_with(std::collections::HashMap::new);
                     map.insert((pi, st, ctx_flag, mask), true);
                     map.insert((pi, nxt, ctx_flag, mask), true);
                     return true;
                 }
-                let ni = nxt as usize;
-                if ni < seen.len() && !seen[ni] {
-                    seen[ni] = true;
-                    visited_list.push(nxt);
-                    queue.push_back(nxt);
-                }
+                visited_list.push(nxt);
             }
         }
-        let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
+        let map = self
+            .cache
+            .get_or_insert_with(std::collections::HashMap::new);
         for v in visited_list {
             map.insert((pi, v, ctx_flag, mask), false);
         }
@@ -1133,22 +1156,18 @@ fn eval_cursors(
             }) {
                 best_accept = Some((a, continues));
             }
-        } else if !consumes
-            && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask)
+        } else if !consumes && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask)
         {
             consumes = true;
         }
     }
-    let outlive = best_accept.and_then(|(a, continues)| (!continues).then_some((a.symbol, a.precedence)));
+    let outlive =
+        best_accept.and_then(|(a, continues)| (!continues).then_some((a.symbol, a.precedence)));
     (consumes, outlive)
 }
 
 #[inline]
-fn after_ctx_has_start_edge(
-    tables: &LexTables,
-    mask_bitset: u32,
-    byte: u8,
-) -> bool {
+fn after_ctx_has_start_edge(tables: &LexTables, mask_bitset: u32, byte: u8) -> bool {
     let class = tables.byte_class(byte);
     let part_count = tables.unified_partition_count();
     for pi in 0..part_count {
@@ -1165,27 +1184,35 @@ fn after_ctx_has_start_edge(
     false
 }
 
+#[derive(Clone, Copy)]
+enum SeparatorSearch {
+    Direct { allow_empty: bool, skip: bool },
+    Recovery { isolated: Option<u32> },
+}
+
 /// Walk `tables.separator_start` across consecutive separator segments in O(L) time
 /// and query `FLAG_AFTER_SEP_CTX` at accepting separator boundaries where an `after`
 /// transition can begin (matching `dfa.rs::separated_start` + `run::<true>`).
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn walk_after_separators(
+    reach: &mut ReachMemo,
     tables: &LexTables,
     src: &[u8],
     original: usize,
     mask_bitset: u32,
-    allow_empty_direct: bool,
-    allow_skip_advance: bool,
-    filter_isolated_mask: Option<u32>,
+    search: SeparatorSearch,
     work: Work<'_>,
 ) -> (Option<UnifiedCandidate>, usize) {
     if tables.separator_start == DEAD || !in_bounds(src, original) {
         return (None, original);
     }
     let mut best: Option<UnifiedCandidate> = None;
+    let (allow_empty_direct, allow_skip_advance, filter_isolated_mask) = match search {
+        SeparatorSearch::Direct { allow_empty, skip } => (allow_empty, skip, None),
+        SeparatorSearch::Recovery { isolated } => (false, true, isolated),
+    };
     let mut seg_start = original;
     let mut sep_end = original;
-    let mut reach = ReachMemo::default();
     let mut cursors = Vec::with_capacity(4);
     seed_cursors(tables, mask_bitset, true, &mut cursors);
     let mut snap_sep_end = sep_end;
@@ -1211,9 +1238,24 @@ fn walk_after_separators(
             }
             if tables.accept(sep_state).is_some() {
                 let token_start = sep_end;
-                let next_class = src.get(end).map(|&b| tables.byte_class(b));
-                let (prefix_consumes, outlive) =
-                    eval_cursors(tables, &cursors, mask_bitset, next_class, &mut reach);
+                let (prefix_consumes, outlive) = match search {
+                    SeparatorSearch::Direct { .. } => (
+                        cursors.iter().any(|c| {
+                            reach.reaches_accept(
+                                tables,
+                                c.partition,
+                                c.state,
+                                c.ctx_flag,
+                                mask_bitset,
+                            )
+                        }),
+                        None,
+                    ),
+                    SeparatorSearch::Recovery { .. } => {
+                        let next = src.get(end).map(|&b| tables.byte_class(b));
+                        eval_cursors(tables, &cursors, mask_bitset, next, reach)
+                    }
+                };
                 if !allow_skip_advance && !prefix_consumes {
                     break;
                 }
@@ -1234,7 +1276,6 @@ fn walk_after_separators(
                         UnifiedAccept::FLAG_AFTER_SEP_CTX,
                         mask_bitset,
                         allow_empty_direct,
-                        None,
                         filter_isolated_mask,
                         outlive,
                         work,
@@ -1259,7 +1300,7 @@ fn walk_after_separators(
         }
         if allow_skip_advance
             && reached_eof_live
-            && !eval_cursors(tables, &cursors, mask_bitset, None, &mut reach).0
+            && !eval_cursors(tables, &cursors, mask_bitset, None, reach).0
         {
             sep_end = src.len();
             break;
@@ -1301,8 +1342,7 @@ fn update_best_ranked(best: &mut Option<UnifiedCandidate>, cand: Option<UnifiedC
         && best.is_none_or(|prev| {
             c.accept.precedence > prev.accept.precedence
                 || (c.accept.precedence == prev.accept.precedence
-                    && (c.end > prev.end
-                        || (c.end == prev.end && c.rank_key() > prev.rank_key())))
+                    && (c.end > prev.end || (c.end == prev.end && c.rank_key() > prev.rank_key())))
         })
     {
         *best = Some(c);
@@ -1362,12 +1402,19 @@ fn start_beats_after(start: UnifiedCandidate, after: UnifiedCandidate, sep_end: 
     }
 }
 
-/// Direct masked lookup over [`UnifiedDfa`] (used by compile-time fast-path
-/// equivalence checks against `LexTables`).
-#[cfg_attr(
-    not(feature = "compiler"),
-    expect(dead_code, reason = "Used by compile-time UnifiedDfa equivalence verification.")
-)]
+#[cfg(feature = "compiler")]
+pub(crate) fn direct_probes(
+    tables: &LexTables,
+    mode_id: u16,
+) -> impl FnMut(&[u8], &mut Option<Token>) -> Option<(Token, bool)> + '_ {
+    let mut reach = ReachMemo::default();
+    move |src, boundary| {
+        next_token_unified_direct_detail(tables, mode_id, src, 0, None, Some(boundary), &mut reach)
+            .map(|(token, from_string, _)| (token, from_string))
+    }
+}
+
+#[cfg(all(test, feature = "compiler"))]
 pub(crate) fn next_token_unified_direct(
     tables: &LexTables,
     mode_id: u16,
@@ -1376,8 +1423,16 @@ pub(crate) fn next_token_unified_direct(
     control: Option<&dyn Control>,
     word_boundary: Option<&mut Option<Token>>,
 ) -> Option<(Token, bool)> {
-    next_token_unified_direct_detail(tables, mode_id, src, pos, control, word_boundary)
-        .map(|(token, from_string, _)| (token, from_string))
+    next_token_unified_direct_detail(
+        tables,
+        mode_id,
+        src,
+        pos,
+        control,
+        word_boundary,
+        &mut ReachMemo::default(),
+    )
+    .map(|(token, from_string, _)| (token, from_string))
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -1389,8 +1444,53 @@ pub(crate) fn unified_direct_is_widened_portable(
     expected: Token,
     control: Option<&dyn Control>,
 ) -> bool {
-    next_token_unified_direct_detail(tables, mode_id, src, pos, control, None)
-        .is_some_and(|(token, _, widened)| widened && token == expected)
+    next_token_unified_direct_detail(
+        tables,
+        mode_id,
+        src,
+        pos,
+        control,
+        None,
+        &mut ReachMemo::default(),
+    )
+    .is_some_and(|(token, _, widened)| widened && token == expected)
+}
+
+fn direct_window<'s>(
+    tables: &LexTables,
+    mode: &Mode,
+    src: &'s [u8],
+    start: usize,
+    work: Work<'_>,
+) -> &'s [u8] {
+    let mut state = mode.start;
+    let mut separator = tables.separator_start;
+    if state == DEAD || (separator == DEAD && tables.accept(state).is_none()) {
+        return src;
+    }
+    for (end, byte) in work.atoms(&src[start..], start) {
+        let next = step(tables, state, byte);
+        if next == DEAD {
+            if tables.accept(state).is_some() {
+                return &src[..end - 1];
+            }
+            break;
+        }
+        if separator == DEAD {
+            break;
+        }
+        let advanced = step(tables, separator, byte);
+        separator = if advanced == DEAD && tables.accept(separator).is_some() {
+            step(tables, tables.separator_start, byte)
+        } else {
+            advanced
+        };
+        if separator == DEAD {
+            break;
+        }
+        state = next;
+    }
+    src
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1401,6 +1501,7 @@ fn next_token_unified_direct_detail(
     pos: u32,
     control: Option<&dyn Control>,
     word_boundary: Option<&mut Option<Token>>,
+    reach: &mut ReachMemo,
 ) -> Option<(Token, bool, bool)> {
     let work = Work::new(control, Phase::Lex);
     if !work.finish(pos as usize) {
@@ -1413,15 +1514,14 @@ fn next_token_unified_direct_detail(
         return None;
     }
     let allow_empty_direct = mode_id != tables.error_mode;
-    let prefer_empty_start = mode_start_prefers_empty(tables, mode_id);
+    let window = direct_window(tables, mode, src, original, work);
     let start_cand = walk_unified_mask_outliving(
         tables,
-        src,
+        window,
         original,
         UnifiedAccept::FLAG_START_CTX,
         direct_mask,
         allow_empty_direct,
-        prefer_empty_start,
         None,
         None,
         work,
@@ -1434,13 +1534,15 @@ fn next_token_unified_direct_detail(
     let allow_after_sep = tables.word_mode != Some(mode_id) && tables.separator_start != DEAD;
     let (after_cand, sep_end) = if allow_after_sep && !nullable_blocks_skip {
         let (a, sep_end) = walk_after_separators(
+            reach,
             tables,
-            src,
+            window,
             original,
             direct_mask,
-            allow_empty_direct,
-            mode.separators,
-            None,
+            SeparatorSearch::Direct {
+                allow_empty: allow_empty_direct,
+                skip: mode.separators,
+            },
             work,
         );
         if work.denied() {
@@ -1607,7 +1709,10 @@ pub(crate) fn next_token_unified_recovery_detailed(
         return None;
     }
     let is_error_mode = mode_id == tables.error_mode;
-    let err_mode = tables.modes.get(usize::from(tables.error_mode)).unwrap_or(mode);
+    let err_mode = tables
+        .modes
+        .get(usize::from(tables.error_mode))
+        .unwrap_or(mode);
     let has_fast_err = err_mode.start != DEAD || err_mode.after_separator != DEAD;
     let has_fast_mode = is_error_mode || mode.start != DEAD || mode.after_separator != DEAD;
 
@@ -1711,13 +1816,14 @@ pub(crate) fn next_token_unified_recovery_detailed(
 
     let (r_after, r_sep_end) = if err_mode.separators && tables.separator_start != DEAD {
         walk_after_separators(
+            &mut ReachMemo::default(),
             tables,
             src,
             original,
             rec_mask,
-            false,
-            true,
-            filter_mask,
+            SeparatorSearch::Recovery {
+                isolated: filter_mask,
+            },
             work,
         )
     } else {

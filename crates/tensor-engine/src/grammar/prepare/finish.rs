@@ -2,10 +2,9 @@
 //! reserved sets) once every rule is lowered, then pruning of unused symbols.
 
 use super::lexical;
-use super::{Builder, Expr, ExprId, Result, error, index};
+use super::{Builder, Expr, ExprId, Result, error};
 use crate::compile::{CompileError, control::Budget};
 use crate::grammar::{PrecOrderEntry, PreparedGrammar, Rule, Sym, SymKind, accounting};
-use std::collections::HashMap;
 
 impl Builder<'_> {
     fn named(&self, name: &str, property: &str) -> Result<Sym> {
@@ -20,17 +19,11 @@ impl Builder<'_> {
     pub(super) fn metadata(&mut self) -> Result<()> {
         for extra in &self.input.extras {
             self.budget.work("prepare", 1)?;
-            if let Rule::Symbol(name) = extra {
-                let symbol = self.named(name, "extras")?;
-                self.budget.work("prepare", self.out.extra_symbols.len())?;
-                if !self.out.extra_symbols.contains(&symbol) {
-                    accounting::storage::<Sym>(self.budget, "prepare", 1)?;
-                    self.out.extra_symbols.push(symbol);
-                }
-            } else if let Some(&symbol) =
-                self.anonymous
-                    .get(&lexical::key(extra, "extras", self.budget)?)
-            {
+            let symbol = match extra {
+                Rule::Symbol(name) => Some(self.named(name, "extras")?),
+                _ => self.declarations.get(extra).copied(),
+            };
+            if let Some(symbol) = symbol {
                 // An extra spelled exactly like a grammar (or external) token
                 // is that token, shifted as an extra where the state has no
                 // ordinary action, never separator padding (haskell `/\n/`).
@@ -114,18 +107,6 @@ impl Builder<'_> {
                 }
             }
         }
-        let mut token_identities = HashMap::new();
-        for (i, token) in self.out.tokens.iter().enumerate() {
-            self.budget.alloc("prepare", 1, 128)?;
-            token_identities
-                .entry(lexical::identity(
-                    &token.rule,
-                    token.precedence,
-                    token.immediate,
-                    self.budget,
-                )?)
-                .or_insert(Sym::terminal(index(i, "tokens")?));
-        }
         for (name, rules) in &self.input.reserved {
             self.budget.work("prepare", 1)?;
             let mut symbols = Vec::new();
@@ -134,8 +115,8 @@ impl Builder<'_> {
                 let symbol = if let Rule::Symbol(name) = rule {
                     self.named(name, "reserved")?
                 } else {
-                    token_identities
-                        .get(&lexical::key(rule, name, self.budget)?)
+                    self.declarations
+                        .get(&lexical::key(rule, self.budget)?)
                         .copied()
                         .ok_or_else(|| {
                             error(format!("reserved set {name:?}: unused token {rule:?}"))
@@ -174,7 +155,9 @@ impl Builder<'_> {
                     self.atoms(*id, symbols)?;
                 }
             }
-            Expr::Repeat(id, _) | Expr::Annotate(_, id) => self.atoms(*id, symbols)?,
+            Expr::Repeat(id, _) | Expr::Annotate(_, id) | Expr::Inline(id) => {
+                self.atoms(*id, symbols)?;
+            }
             Expr::Empty => {}
         }
         Ok(())

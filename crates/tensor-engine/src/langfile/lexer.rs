@@ -170,7 +170,10 @@ pub(crate) fn validate(t: &LexTables, symbols: usize) -> Result<()> {
     )?;
     if let Some(packed) = &t.packed {
         super::require(
-            packed.pool().iter().all(|a| usize::from(a.symbol) < symbols),
+            packed
+                .pool()
+                .iter()
+                .all(|a| usize::from(a.symbol) < symbols),
             "DFA accept symbol out of range",
         )?;
         if let Some((offset, reason)) = packed.validate_unified_symbols(symbols) {
@@ -665,17 +668,27 @@ impl PackedRows for PackedDfa {
         let Some((start, end)) = p.accept_span(self.bytes.as_slice(), state) else {
             return 0;
         };
-        end.saturating_sub(start).min(p.accepts_len.saturating_sub(start))
+        end.saturating_sub(start)
+            .min(p.accepts_len.saturating_sub(start))
     }
-    fn unified_accept_get(&self, partition: usize, state: u32, index: usize) -> Option<UnifiedAccept> {
+    fn unified_accept_get(
+        &self,
+        partition: usize,
+        state: u32,
+        index: usize,
+    ) -> Option<UnifiedAccept> {
         let p = self.unified.partitions.get(partition)?;
         let raw = self.bytes.as_slice();
         let (start, end) = p.accept_span(raw, state)?;
         let pos = start.checked_add(index)?;
-        (pos < end && pos < p.accepts_len).then(|| read_unified_accept(raw, p.accepts_base + pos * 16))
+        (pos < end && pos < p.accepts_len)
+            .then(|| read_unified_accept(raw, p.accepts_base + pos * 16))
     }
     fn unified_accept_total(&self, partition: usize) -> usize {
-        self.unified.partitions.get(partition).map_or(0, |p| p.accepts_len)
+        self.unified
+            .partitions
+            .get(partition)
+            .map_or(0, |p| p.accepts_len)
     }
     fn unified_accept_at(&self, partition: usize, index: usize) -> Option<UnifiedAccept> {
         let p = self.unified.partitions.get(partition)?;
@@ -756,7 +769,10 @@ impl PackedRows for PackedDfa {
             let slice = &raw[p.accepts_base..p.accepts_base + p.accepts_len * 16];
             for (i, rec) in slice.as_chunks::<16>().0.iter().enumerate() {
                 if usize::from(u16_at(rec, 0)) >= symbols {
-                    return Some((p.accepts_base + i * 16, "unified DFA accept symbol out of range"));
+                    return Some((
+                        p.accepts_base + i * 16,
+                        "unified DFA accept symbol out of range",
+                    ));
                 }
             }
         }
@@ -1062,10 +1078,7 @@ fn decode_unified_partition(
                 reason: "unified accept mode bitset out of range",
             });
         }
-        if flags & !UnifiedAccept::KNOWN_FLAGS != 0
-            || rec[13] != 0
-            || rec[14] != 0
-            || rec[15] != 0
+        if flags & !UnifiedAccept::KNOWN_FLAGS != 0 || rec[13] != 0 || rec[14] != 0 || rec[15] != 0
         {
             return Err(LangFileError {
                 offset: accepts_rec.base() + i * 16 + 12,
@@ -1091,11 +1104,7 @@ fn decode_unified_partition(
 }
 
 #[allow(clippy::too_many_lines)]
-fn decode_packed_inner(
-    mut r: Reader<'_>,
-    bytes: Bytes,
-    version: Option<u32>,
-) -> Result<LexTables> {
+fn decode_packed_inner(mut r: Reader<'_>, bytes: Bytes, version: Option<u32>) -> Result<LexTables> {
     let start = r.offset();
     let class_count = r.u32()? as usize;
     r.check((1..=256).contains(&class_count), "invalid DFA class count")?;
