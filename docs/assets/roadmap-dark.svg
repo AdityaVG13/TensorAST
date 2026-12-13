@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST Live Roadmap and Known Issues Tracker</title>
-  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 10/15 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 40 shipped recipes, and 7 settled / 34 open known issues.</desc>
+  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 10/15 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 40 shipped recipes, and 15 settled / 21 open known issues.</desc>
   <defs>
     <style>
     svg {
@@ -101,7 +101,7 @@
       animation: barL_5 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.75s both;
     }
     @keyframes barR_0 {
-      from { stroke-dashoffset: 53.4; }
+      from { stroke-dashoffset: 261.1; }
       to { stroke-dashoffset: 0; }
     }
     .barR-0 {
@@ -255,12 +255,12 @@
   <circle class="bar-tip" cx="52.0" cy="386" r="3.4" fill="#f778ba" />
   <rect x="484" y="182" width="392" height="224" rx="10" fill="#161b22" stroke="#30363d" />
   <text x="502" y="208" fill="#e6edf3" font-size="12" font-weight="700" letter-spacing="0.6">KNOWN ISSUES TRACKER</text>
-  <text class="mono" x="858" y="208" text-anchor="end" fill="#3fb950" font-size="11" font-weight="600">7 settled · 34 open</text>
+  <text class="mono" x="858" y="208" text-anchor="end" fill="#3fb950" font-size="11" font-weight="600">15 settled · 21 open</text>
   <text x="502" y="244" fill="#e6edf3" font-size="12" font-weight="600">Recovery &amp; Parity</text>
-  <text class="mono" x="858" y="244" text-anchor="end" fill="#8d96a0" font-size="11">3/20 settled · 45 diffs</text>
+  <text class="mono" x="858" y="244" text-anchor="end" fill="#8d96a0" font-size="11">11/15 settled · 45 diffs</text>
   <line x1="502" y1="255" x2="858" y2="255" stroke="#21262d" stroke-width="6" stroke-linecap="round" />
-  <line class="barR-0" x1="502" y1="255" x2="555.4" y2="255" stroke="#3fb950" stroke-width="6" stroke-linecap="round" stroke-dasharray="53.4" />
-  <circle class="bar-tip" cx="555.4" cy="255" r="3.5" fill="#3fb950" />
+  <line class="barR-0" x1="502" y1="255" x2="763.1" y2="255" stroke="#3fb950" stroke-width="6" stroke-linecap="round" stroke-dasharray="261.1" />
+  <circle class="bar-tip" cx="763.1" cy="255" r="3.5" fill="#3fb950" />
   <text x="502" y="288" fill="#e6edf3" font-size="12" font-weight="600">Perf &amp; Compiler</text>
   <text class="mono" x="858" y="288" text-anchor="end" fill="#8d96a0" font-size="11">3/10 settled · 7 open</text>
   <line x1="502" y1="299" x2="858" y2="299" stroke="#21262d" stroke-width="6" stroke-linecap="round" />

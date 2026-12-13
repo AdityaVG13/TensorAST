@@ -20,8 +20,7 @@ Invocation + SourceMap + projected Ranges
   │
   ▼
 parse_core (ParseDriver::run_step)
-  ├─► try_eager_reduction: single non-extra Reduce in current state (no lex/scan needed;
-  │     skipped if unconditional scanner rows require consultation or stack has pending state)
+  ├─► try_eager_reduction: one non-extra Reduce, scanner-free rows and a checked lookahead
   ├─► acquire_or_recover -> Input::acquire / receiver::observation
   │     ├─► lexer::next_token_with_control (per-mode fast-path DFA)
   │     └─► scan::scan_next (transactional ScanState snapshot interned in Input)
@@ -39,6 +38,8 @@ parse_core (ParseDriver::run_step)
   ▼
 Builder::finish -> single linear public-view pass -> Tree<'l>
 ```
+
+A shared LR row can reduce on a token that the actual caller rejects. For a multi-child reduction with a real token, `ReductionFollow` in `parse/actions.rs` keeps that observation instead of eagerly re-lexing after the reduction. The driver and symbolic machine can leave the handle open for recovery when an inner caller can shift that token and the same handle, read from that caller, completes the same node but rejects the token. This check walks the live child symbols through the table, not the source or a representative production's RHS. A valid outer continuation or keyword fallback takes precedence.
 
 ### Nonterminal-Extra Frames (`parse/frames.rs`, `parse/mod.rs`)
 
@@ -67,5 +68,5 @@ Declared LR conflicts never fork the main parser stack:
 ## External Scanner & Queries (`scan/`, `query/`)
 
 - **External scanner (`scan/`):** Evaluates declarative `ScannerConfig` primitives against immutable `ScanState` snapshots (stack depth bounded by `DEPTH = 64`), returning `(Token, ScanState, row, offside)` transactionally without heap allocation on hot scans. When a non-interpolating quote reaches EOF without emitting content (`after_exhausted_quote`), a declared unconditional `peek` `Dedent` (`< EXPLICIT`) can still fire at the unskipped cursor, whereas an active interpolated quote (`inside_interpolated_quote` or `frame.interpolate`) suppresses non-EOF dedents. Recovery-mode `pattern` rows with `guard: { if_valid: ["__error_recovery"], followed_by: [...] }` allow error-mode external word runs directly before closing delimiters without custom driver code.
-- **Queries (`query/`):** `Query::new` (feature `compiler`) or `Query::from_bytes` (compiler-free, including precompiled query packs via `Language::query_pack`) builds structural pattern automata and byte regex DFAs. `QueryStructureIndex` (`query/structure.rs`) is lazily derived once per `Language` inside `Language.derived` (`OnceLock`, indexing nonterminals, productions by LHS, extras, canonical symbols, and visible/alias source groups in `O(|P| + |S|)` time), and `compile_with` shares one `Graph` across all patterns in a query; `tensor-syntax` caches builtin prepared query packs (`PACKS`) alongside builtin `TagsConfiguration` in `facade/langfiles.rs`. `QueryCursor` and resumable `QueryWalk` execute ordered matches/captures with text predicates (`QueryText` / `TextMode`) under the shared `Invocation`.
+- **Queries (`query/`):** `Query::new` (bounded source predicates in both builds, richer regexes with `compiler`) or `Query::from_bytes` (compiler-free, including precompiled query packs via `Language::query_pack`) builds structural pattern automata and byte regex DFAs. `QueryStructureIndex` (`query/structure.rs`) is lazily derived once per `Language` inside `Language.derived` (`OnceLock`, indexing nonterminals, productions by LHS, extras, canonical symbols, and visible/alias source groups in `O(|P| + |S|)` time), and `compile_with` shares one `Graph` across all patterns in a query; `tensor-syntax` caches builtin prepared query packs (`PACKS`) alongside builtin `TagsConfiguration` in `facade/langfiles.rs`. `QueryCursor` and resumable `QueryWalk` execute ordered matches/captures with text predicates (`QueryText` / `TextMode`) under the shared `Invocation`.
 - **Clean-row runtime measurements:** Per-language cold load and warm parse percentiles are tracked in [BENCHMARKS.md](../BENCHMARKS.md).

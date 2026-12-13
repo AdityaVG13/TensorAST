@@ -11,6 +11,44 @@ The separate `eof-completion.json`, `.txt` and `.ts2` files instead hold one
 grammar, its input with a final LF, and its complete oracle output.
 `json-cost.json` and `real-pins.json` instead reference existing pinned data.
 
+## Single insertions
+
+The `single_insertions` section of [real-pins.json](real-pins.json) records one ASCII insertion at a zero-based byte offset in each original file. The [test](../../crates/tensor-engine/tests/parse/recovery_gates.rs) rejects duplicate grammar/input pairs, checks the full dump on compiled and reloaded grammars, verifies the exact and one-short work limits, then replays the edit and its undo.
+
+- `stock`: unmodified Go reference (`ta-oracle-new go --dump2`). A second copy of the same input has a stale expectation in the historical replay.
+- `nonempty opener control`: independent HCL 1.1.0 comparison, **not** the published reference. Build the original parser with the scanner declining the opening-name branch at `src/scanner.c:312` if its identifier loop would consume nothing. Use `ta-oracle-new --library LIB hcl --dump2`. The same dumps result from disabling opening names when both quote boundaries are valid. [Original results and control limits](../../docs/known-issues/recovery-and-parity.md#one-extra-brace).
+
+## Return admission transfer panel
+
+[transfer.json](transfer.json) and [transfer.tsv](transfer.tsv) are a separate panel from the original families above. The [generator and replay](../../crates/tensor-engine/tests/parse/recovery_transfer.rs) are part of the regular engine suite:
+
+```sh
+cargo test -p tensor-engine --test engine --profile test-fast recovery_transfer -- --nocapture
+```
+
+In file order, cross shell, item and body. Add their rules in that order, then the common name rule. The item surrounds the sample; the shell supplies the prefix, two gaps and suffix around three copies. Edit five sites: each `x` operand and the first two item terminators in source order. Delete the token, duplicate it (separate adjacent words by a space), add `}` after it, or truncate immediately before it. Retain all whitespace, including trailing spaces. There is no implicit final newline.
+
+The SHA-256 of the ordered `shape<TAB>case<TAB>input<LF>` rows followed by all compact ordered grammar JSONs, without separators, was fixed before reference scoring. For each grammar, outside the workspace, use the [black-box commands](#provenance-and-reproduction) with CLI 0.25.10, `generate --abi 14 src/grammar.json`, symbol `probe` and `ta-oracle-new` (SHA-256 prefix `a29d1592`). Hash the complete `--dump2` output including its final LF. No reference binary or generated parser is needed for tests.
+
+- `baseline_multi` records multiple live frontiers after condensation at least once, before the pilot. It never affects the parser.
+- `pass` and `gain` require an exact reference digest. A gain failed in the pre-pilot engine. `open` retains the reference digest for scoring without requiring the current disagreement. The 63 original pilot misses, including the 36 promoted to `gain` by the shared repair comparison, also pin the ordered leaf rows, omitting the path, parent field and child count (one-based columns 2–8 and 10–14, tab-separated, LF after each row). The limited alphabet here contains no literal tab or newline tokens.
+- The separate compound diagnostic adds a pair of strings just after the first and second item, before the gaps. With `t` the item terminator, pairs were `(t,t+"}")`, `("?","))")`, `("]",")")`, `("}","}")`, `("x;","];")` and `("?",t+"]")`. These 600 checks are not part of the 2,000-edit gate. See [results and limits](../../docs/architecture/recovery-plan.md#first-transfer-measurement).
+
+## External grammar transfer
+
+[external-10.tsv](external-10.tsv) and [external-90.tsv](external-90.tsv) contain hand-written inputs, edit sites, grammar SHA-256s and reference SHA-256s. Neither includes grammar implementations. The original ten scanner-free specifications come from locally cached packages outside the shipped roster. The [90 additional sources](external-90.sources.tsv) pin raw specification data by repository revision and content hash, in groups of 30 and 60. These are test inputs, not new shipped languages.
+
+Set `TA_GRAMMAR_CACHE` to a directory containing `<package>/src/grammar.json` for each first-column package in the sample table. For the first ten this can be a Cargo registry source directory. For the extension, copy the JSON at each source URL into that layout using the manifest's package name. Only the JSON is needed. The opt-in tests verify the hashes and compile locally with TensorAST. They do not download anything or link any external language crate.
+
+```sh
+TA_GRAMMAR_CACHE=/path/to/packages cargo test --offline --locked -p tensor-syntax --profile test-fast --test roster external_grammar_transfer -- --ignored --nocapture
+TA_GRAMMAR_CACHE=/path/to/extension cargo test --offline --locked -p tensor-syntax --profile test-fast --test roster extended_grammar_transfer -- --ignored --nocapture
+```
+
+The [public parser replay](../../crates/tensor-syntax/tests/roster/recovery_pins/external.rs) compiles each unmodified description twice. The default build infers the original generator. The second build selects `Generator::Current` for every description, matching the generation step below. Both paths load serialized bytes. Each row has prefix, token and suffix bytes. Decode `↵` in the prefix and suffix as LF, join the three pieces without separators and append a single LF. Preserve spaces. Cases in order: original, delete the marked token, duplicate it (separate with a space for an alphanumeric or `#` start), insert `)` after it (`]` after `)`), truncate to the prefix without a final LF. Each five-bit mask follows that order. `required` is a shared mask or `inferred/current` when the builds differ. It protects 232/237 matches in the first ten and 2,130/2,146 in the other 90. `has_error` records the reference root, not an inference from the edit. Every edited input, including current misses, must match a fresh parse after the edit and again after undo.
+
+Reference: copy only the pinned `grammar.json` to `src/grammar.json` outside the workspace. Use CLI 0.25.10 with ABI 14 and the same black-box commands as the synthetic panel, passing the grammar's declared name as the library symbol. SHA-256 covers the entire TSDUMP/2 stream including the last LF. [Results and limitations](../../docs/architecture/recovery-plan.md#one-hundred-external-specifications).
+
 ## Provenance and reproduction
 
 `sub-owner-partial.pl` and `.ts2` pin a **0.27.1** Perl observation:
