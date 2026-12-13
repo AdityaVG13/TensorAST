@@ -4,7 +4,7 @@
 use crate::parse::compile_grammar_json;
 use tensor_engine::control::Invocation;
 use tensor_engine::dump::dump2;
-use tensor_engine::parse::{Decode, Parser, parse};
+use tensor_engine::parse::{parse, Decode, Parser};
 use tensor_engine::tree::Range;
 
 /// Answers `(SCALAR, WIDTH)` for the 0xfe byte and Latin-1 otherwise.
@@ -186,7 +186,7 @@ fn assert_string_child_span(
 #[allow(clippy::too_many_lines)]
 fn included_windows_project_original_encoding_bytes_across_decoders() {
     use tensor_engine::control::RefusalKind;
-    use tensor_engine::parse::{Endian, parse_utf16_with_control};
+    use tensor_engine::parse::{parse_utf16_with_control, Endian};
 
     let language = crate::parse::cached_language(crate::parse::Grammar::Json);
     let text = "zz[\r\n  \"μ🙂\", 7\r\n]zz";
@@ -399,7 +399,7 @@ fn ill_formed_utf8_parses_as_error_leaves_and_valid_damage_still_recovers() {
     // prints the dumps pinned below. Mutants: refuse the decode; report
     // canonical instead of original coordinates; widen the leaf past its run.
     use tensor_engine::control::{Invocation, RefusalKind};
-    use tensor_engine::parse::{Parser, parse_with_control};
+    use tensor_engine::parse::{parse_with_control, Parser};
     let language = crate::parse::cached_language(crate::parse::Grammar::Json);
     let parser = Parser::new(language);
     let old = parser.parse(b"[1,true]", None).unwrap();
@@ -601,6 +601,46 @@ fn explicit_whole_input_matches_default_across_utf16_widths() {
 }
 
 #[test]
+fn recovery_word_uses_the_included_bytes_and_reports_original_positions() {
+    let grammar = r#"{
+        "name":"probe", "word":"word",
+        "rules":{
+            "root":{"type":"SEQ","members":[
+                {"type":"STRING","value":"!"},
+                {"type":"SYMBOL","name":"word"},
+                {"type":"STRING","value":";"}]},
+            "word":{"type":"PATTERN","value":"[a-z]+"}
+        },
+        "extras":[{"type":"PATTERN","value":" +"}]
+    }"#;
+    let (compiled, loaded) = crate::parse::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        let mut parser = Parser::new(language);
+        for prefix in [0, 1, 2] {
+            let window = Range {
+                start_byte: prefix,
+                end_byte: prefix + 2,
+                start_point: (0, 0),
+                end_point: (0, 2),
+            };
+            parser.set_included_ranges(&[window]).unwrap();
+            let source = &b"~~?a"[2 - prefix as usize..];
+            for tree in utf8_entries(&parser, source).map(Result::unwrap) {
+                let root = tree.root();
+                assert_eq!((root.kind(), root.child_count()), ("ERROR", 2));
+                let bad = root.child(0).unwrap();
+                let word = root.child(1).unwrap();
+                assert_eq!(bad.kind(), "ERROR");
+                assert_eq!(bad.byte_range(), prefix..prefix + 1);
+                assert_eq!(word.kind(), "word");
+                assert_eq!(word.byte_range(), prefix + 1..prefix + 2);
+                assert_eq!((bad.start_point(), word.start_point()), ((0, 0), (0, 1)));
+            }
+        }
+    }
+}
+
+#[test]
 fn an_open_ended_window_preserves_its_declared_origin_after_an_invalid_byte() {
     let mut parser = Parser::new(crate::parse::cached_language(crate::parse::Grammar::Json));
     let window = Range {
@@ -664,6 +704,81 @@ fn decoded_windows_keep_declared_origins_across_excluded_bytes() {
             for endian in [Endian::Little, Endian::Big] {
                 for tree in utf16_entries(&parser, "1x2", endian) {
                     check(tree);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unknown_run_distinguishes_an_excluded_gap_from_consumed_padding() {
+    let grammar = r#"{"name":"probe","rules":{
+        "root":{"type":"SEQ","members":[
+            {"type":"STRING","value":"!"},{"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}]},
+        "word":{"type":"PATTERN","value":"[a-z]+"}},
+        "extras":[{"type":"PATTERN","value":" +"}]}"#;
+    let (compiled, loaded) = crate::parse::compile_pair(grammar, None);
+    let window = |start_byte, end_byte| Range {
+        start_byte,
+        end_byte,
+        start_point: (0, start_byte),
+        end_point: (0, end_byte),
+    };
+    for language in [&compiled, &loaded] {
+        let mut parser = Parser::new(language);
+        for (source, expected) in [(b"!~+".as_slice(), 1..3), (b"!~ +".as_slice(), 3..4)] {
+            parser
+                .set_included_ranges(&[window(0, 1), window(2, expected.end)])
+                .unwrap();
+            for tree in utf8_entries(&parser, source).map(Result::unwrap) {
+                let bad = tree.root().child(1).unwrap();
+                assert_eq!(bad.kind(), "ERROR");
+                assert_eq!(bad.range(), window(expected.start, expected.end));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_marker_inside_a_token_or_its_padding_does_not_end_the_token() {
+    use tensor_engine::parse::Endian;
+
+    let mut parser = Parser::new(crate::parse::cached_language(crate::parse::Grammar::Json));
+    for (source, split) in [("[123]", 2), ("[ 12]", 2), ("[12 ]", 4)] {
+        for width in [1, 2] {
+            let boundary = split * width;
+            let end = 5 * width;
+            let marker = Range {
+                start_byte: boundary,
+                end_byte: boundary,
+                start_point: (4, 1),
+                end_point: (4, 1),
+            };
+            let first = Range {
+                start_byte: 0,
+                start_point: (0, 0),
+                ..marker
+            };
+            let last = Range {
+                start_byte: boundary,
+                start_point: (0, boundary),
+                end_byte: end,
+                end_point: (0, end),
+            };
+            for ranges in [&[first, marker, last][..], &[first, last][..]] {
+                parser.set_included_ranges(ranges).unwrap();
+                let check = |tree: tensor_engine::tree::Tree<'_>| {
+                    assert_eq!(tree.included_ranges(), ranges);
+                    assert_eq!(tree.root().end_point(), (0, end), "{source}");
+                };
+                if width == 1 {
+                    for tree in utf8_entries(&parser, source.as_bytes()).map(Result::unwrap) {
+                        check(tree);
+                    }
+                } else {
+                    for tree in utf16_entries(&parser, source, Endian::Little) {
+                        check(tree);
+                    }
                 }
             }
         }

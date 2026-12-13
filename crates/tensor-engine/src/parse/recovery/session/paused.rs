@@ -313,7 +313,9 @@ fn prepare_midstream_insertions(
             }
             let summary = machine.summary(state)?;
             let only_extra = summary.has_extra && summary.single_reduction == Some(reductions[0]);
-            if only_extra && crate::parse::actions::transparent_unit(language, reductions[0]) {
+            if only_extra && (projected != 0 || prefix.len() == folded)
+                && crate::parse::actions::transparent_unit(language, reductions[0])
+            {
                 folded += 1;
             }
             if prefix.len() == projected

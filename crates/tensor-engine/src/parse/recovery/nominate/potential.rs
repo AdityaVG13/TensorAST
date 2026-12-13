@@ -338,6 +338,7 @@ fn should_preserve_raw_leaf(
                 && base.head.look.is_some_and(|look| {
                     let token = look.token;
                     token.start < token.end
+                        && token.symbol != v.symbol
                         && input.observes_required_token(state, base.head.cursor, token)
                         && !machine.is_word_symbol(token.symbol)
                         && !machine.is_visible_symbol(token.symbol)

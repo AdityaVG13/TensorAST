@@ -398,15 +398,7 @@ impl Input<'_, '_, '_> {
     ) -> Result<Option<(Token, ProbeCursor, ObsOrigin)>, Refusal> {
         let skipped = self.separator_end(from.pos);
         work.require_checkpoint(from.pos as usize)?;
-        let after_sep = if skipped > from.pos {
-            ProbeCursor {
-                pos: skipped,
-                snapshot: from.snapshot,
-            }
-        } else {
-            from
-        };
-        if let Some(probe) = self.restart_candidate(state, after_sep) {
+        if let Some(probe) = self.restart_candidate(state, from) {
             let token = probe.token;
             let extra = matches!(
                 self.language.table.actions(state, token.symbol),
@@ -441,12 +433,12 @@ impl Input<'_, '_, '_> {
                 && !fragment;
             let resume =
                 extra || (external && !fragment) || is_word || named_skip || (literal && !is_quote);
-            if token.end > after_sep.pos
+            if token.end > skipped
                 && !fragment
                 && resume
                 && (extra || external || act_some || (allow_named_skip && named_skip))
             {
-                let provenance = if external || probe.after.snapshot != after_sep.snapshot {
+                let provenance = if external || probe.after.snapshot != from.snapshot {
                     ObsOrigin::ExternalScanner {
                         row: None,
                         mask_id: None,
@@ -544,7 +536,92 @@ impl Input<'_, '_, '_> {
         Ok(false)
     }
 
-    #[allow(clippy::too_many_lines)]
+    fn can_end_unknown_run(
+        &mut self,
+        state: StateId,
+        cursor: ProbeCursor,
+        quote_content: bool,
+        work: Work<'_>,
+    ) -> Result<bool, Refusal> {
+        let has_error_tok = match self.error_observation_with_mode(
+            cursor,
+            quote_content,
+            None,
+            Some(state),
+            Phase::Recover,
+        ) {
+            Some(e) if e.token.symbol != END => self.keep_error_token(state, e.token, work)?,
+            _ => false,
+        };
+        let has_word = !has_error_tok
+            && self
+                .recovery_word(cursor)
+                .is_some_and(|p| p.token.end > cursor.pos);
+        let has_rec_tok = !has_error_tok
+            && !has_word
+            && self.restart_candidate(state, cursor).is_some_and(|p| {
+                let sym = p.token.symbol;
+                sym != END
+                    && p.token.end > cursor.pos
+                    && !self.language.scanner.recovery_fragment(sym, None, 0)
+                    && match crate::parse::actions::action(self.language, state, sym) {
+                        Some(Action::Shift { extra: true, .. }) => true,
+                        Some(_) => {
+                            Some(sym) == self.language.lexer.word
+                                || (self.language.is_visible(sym)
+                                    && self.language.symbol(sym).is_some_and(|s| !s.named))
+                                || self
+                                    .language
+                                    .symbol(sym)
+                                    .is_some_and(|s| s.role == SymbolRole::External)
+                        }
+                        None => self
+                            .language
+                            .symbol(sym)
+                            .is_some_and(|s| s.role == SymbolRole::External),
+                    }
+            });
+        Ok(has_error_tok || has_word || has_rec_tok)
+    }
+
+    fn unknown_run_end(
+        &mut self,
+        state: StateId,
+        from: ProbeCursor,
+        mut end: u32,
+        work: Work<'_>,
+    ) -> Result<u32, Refusal> {
+        // Coalesce consecutive unrecognized bytes into one ERROR leaf, stopping only at a
+        // genuine recognized token or physical EOF (matching `recover_tokens::read_from`).
+        let end_byte = self.end_byte();
+        let quote_content = !self.state_shifts_quote(state, from.pos)?;
+        loop {
+            work.require(end as usize, 1)?;
+            let next = self.separator_end(end);
+            work.require_checkpoint(end as usize)?;
+            if next >= end_byte {
+                break;
+            }
+            let cursor = ProbeCursor { pos: next, ..from };
+            if self.can_end_unknown_run(state, cursor, quote_content, work)? {
+                let before_padding = ProbeCursor { pos: end, ..from };
+                if next > end && !self.can_end_unknown_run(state, before_padding, quote_content, work)?
+                {
+                    end = next;
+                }
+                break;
+            }
+            work.require_checkpoint(next as usize)?;
+            let advanced = self.advance_unknown(next);
+            if advanced <= next {
+                break;
+            }
+            end = advanced;
+        }
+        work.require_checkpoint(end as usize)?;
+        Ok(end)
+    }
+
     fn symbolic_eof_or_unknown(
         &mut self,
         state: StateId,
@@ -608,7 +685,7 @@ impl Input<'_, '_, '_> {
                 },
             ));
         }
-        let mut end = self.advance_unknown(skipped);
+        let end = self.advance_unknown(skipped);
         work.require_checkpoint(skipped as usize)?;
         if end <= skipped {
             return Ok((
@@ -621,67 +698,10 @@ impl Input<'_, '_, '_> {
                 ObsOrigin::UnrecognizedRun,
             ));
         }
-        // Coalesce consecutive unrecognized bytes into one ERROR leaf, stopping only at a
-        // genuine recognized token or physical EOF (matching `recover_tokens::read_from`).
-        let quote_content = !self.state_shifts_quote(state, from.pos)?;
-        loop {
-            work.require(end as usize, 1)?;
-            let next = self.separator_end(end);
-            work.require_checkpoint(end as usize)?;
-            if next >= end_byte {
-                break;
-            }
-            let cursor = ProbeCursor { pos: next, ..from };
-            let has_error_tok = match self.error_observation_with_mode(
-                cursor,
-                quote_content,
-                None,
-                Some(state),
-                Phase::Recover,
-            ) {
-                Some(e) if e.token.symbol != END => self.keep_error_token(state, e.token, work)?,
-                _ => false,
-            };
-            let has_word = !has_error_tok
-                && self
-                    .recovery_word(cursor)
-                    .is_some_and(|p| p.token.end > cursor.pos);
-            let has_rec_tok = !has_error_tok
-                && !has_word
-                && self.restart_candidate(state, cursor).is_some_and(|p| {
-                    let sym = p.token.symbol;
-                    sym != END
-                        && p.token.end > cursor.pos
-                        && !self.language.scanner.recovery_fragment(sym, None, 0)
-                        && match crate::parse::actions::action(self.language, state, sym) {
-                            Some(Action::Shift { extra: true, .. }) => true,
-                            Some(_) => {
-                                Some(sym) == self.language.lexer.word
-                                    || (self.language.is_visible(sym)
-                                        && self.language.symbol(sym).is_some_and(|s| !s.named))
-                                    || self
-                                        .language
-                                        .symbol(sym)
-                                        .is_some_and(|s| s.role == SymbolRole::External)
-                            }
-                            None => self
-                                .language
-                                .symbol(sym)
-                                .is_some_and(|s| s.role == SymbolRole::External),
-                        }
-                });
-            if has_error_tok || has_word || has_rec_tok {
-                break;
-            }
-            work.require_checkpoint(next as usize)?;
-            let advanced = self.advance_unknown(next);
-            if advanced <= next {
-                break;
-            }
-            end = advanced;
-        }
-        work.require_checkpoint(end as usize)?;
-        let provenance = if self.bytes().get(self.local(skipped) as usize) == Some(&0) {
+        let end = self.unknown_run_end(state, from, end, work)?;
+        let local = self.local(skipped);
+        let start = if local == self.local(from.pos) { from.pos } else { skipped };
+        let provenance = if self.bytes().get(local as usize) == Some(&0) {
             ObsOrigin::SourceNul
         } else {
             ObsOrigin::UnrecognizedRun
@@ -689,7 +709,7 @@ impl Input<'_, '_, '_> {
         Ok((
             Token {
                 symbol: ERROR,
-                start: skipped,
+                start,
                 end,
             },
             ProbeCursor { pos: end, ..from },

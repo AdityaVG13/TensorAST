@@ -48,6 +48,105 @@ fn hidden_fields_override_inheritance_and_include_anonymous_children() {
     );
 }
 
+fn check_syntax(grammar: &str, cases: &[(&str, &str)]) {
+    let (compiled, loaded) = compile_pair(grammar, None);
+    super::assert_pair_dumps(&compiled, &loaded, cases);
+    for language in [&compiled, &loaded] {
+        for &(input, _) in cases {
+            let source = input.as_bytes();
+            let expected = dump2(&parse(language, source));
+            super::recovery_gates::assert_fuel_edges(language, source, &expected);
+        }
+    }
+}
+
+#[test]
+fn an_inlined_choice_keeps_the_callers_field() {
+    let grammar = r#"{
+        "name":"probe",
+        "rules":{
+            "root":{"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"FIELD","content":{"type":"SYMBOL","name":"_mark"},"name":"outer"},{"type":"STRING","value":")"}]},
+            "_mark":{"type":"CHOICE","members":[{"type":"FIELD","content":{"type":"SYMBOL","name":"id"},"name":"inner"},{"type":"STRING","value":"y"}]},
+            "id":{"type":"STRING","value":"x"}
+        },
+        "inline":["_mark"], "extras":[]
+    }"#;
+    check_syntax(grammar, &[("(x)", "0050e9ea183b48f85f502d2ad42d9d5a707c5f8c711498699d5851ca8f3b2003")]);
+}
+
+#[test]
+fn inline_rule_ends_before_an_empty_caller_suffix() {
+    let choices = [
+        ("PREC_LEFT", [
+            ("i;", "fd8e0b5759570dfee2302808c02ddcd10860dcb6b707e5fbdd1bc0b7d275539b"),
+            ("i;x;", "10a00e5f2d7cb221317dc772e8d9af5296a4861fe0b6e17d2de3ee57773e1435"),
+            ("i?;", "6c0cf1413aaf2fc52d5046be5867c5e30743518cf1d1fb09a54d043eb59daabc"),
+        ]),
+        ("PREC_RIGHT", [
+            ("i;", "7c4b76082f382ed1a7fa4bd679d4bce5c78c97e4418b7f77f4d7da543330f7b3"),
+            ("i;x;", "7742e86158f4a67d2b432b1f6d1b6ac28c3792633fd462a2e2d6b44e9b066575"),
+            ("i?;", "6c0cf1413aaf2fc52d5046be5867c5e30743518cf1d1fb09a54d043eb59daabc"),
+        ]),
+    ];
+    for (assoc, cases) in choices {
+        let mut grammar = serde_json::json!({
+            "name":"probe",
+            "rules":{
+                "root":{"type":"SEQ","members":[
+                    {"type":"REPEAT1","content":{"type":"SEQ","members":[
+                        {"type":"SYMBOL","name":"_head"},
+                        {"type":"CHOICE","members":[{"type":"STRING","value":"?"},{"type":"BLANK"}]}
+                    ]}},
+                    {"type":"STRING","value":";"}
+                ]},
+                "_head":{"type":assoc,"value":0,"content":{"type":"CHOICE","members":[
+                    {"type":"SYMBOL","name":"id"},{"type":"SYMBOL","name":"path"}
+                ]}},
+                "path":{"type":"SEQ","members":[
+                    {"type":"SYMBOL","name":"id"},{"type":"STRING","value":";"},{"type":"STRING","value":"x"}
+                ]},
+                "id":{"type":"STRING","value":"i"}
+            },
+            "inline":["_head"], "extras":[]
+        });
+        check_syntax(&grammar.to_string(), &cases);
+        let mut annotated = grammar.clone();
+        let caller = &mut annotated["rules"]["root"]["members"][0]["content"]["members"][0];
+        *caller = serde_json::json!({"type":"PREC_RIGHT", "value":0, "content":caller});
+        check_syntax(&annotated.to_string(), &cases);
+        let head = grammar["rules"].as_object_mut().unwrap().shift_remove("_head").unwrap();
+        grammar["inline"] = serde_json::json!([]);
+        grammar["rules"]["root"]["members"][0]["content"]["members"][0] = head;
+        let Err(error) = compile_grammar_json(&grammar.to_string(), None) else {
+            panic!("direct syntax must not retain a closed {assoc} scope");
+        };
+        assert_eq!(error.stage, "lr");
+        assert!(error.detail.contains("undeclared conflict"));
+    }
+}
+
+#[test]
+fn only_annotations_outside_a_token_own_syntax() {
+    let grammar = r#"{
+      "name":"probe",
+      "rules":{
+        "root":{"type":"SEQ","members":[{"type":"STRING","value":"["},{"type":"FIELD","name":"part","content":{"type":"ALIAS","named":true,"value":"outside","content":{"type":"SYMBOL","name":"piece"}}},{"type":"STRING","value":"]"}]},
+        "piece":{"type":"TOKEN","content":{"type":"SEQ","members":[
+          {"type":"FIELD","name":"hidden","content":{"type":"ALIAS","named":false,"value":"first","content":{"type":"IMMEDIATE_TOKEN","content":{"type":"PATTERN","value":"[a-z]+"}}}},
+          {"type":"PREC_DYNAMIC","value":3,"content":{"type":"STRING","value":":"}},
+          {"type":"REPEAT1","content":{"type":"CHOICE","members":[{"type":"ALIAS","named":true,"value":"inside","content":{"type":"TOKEN","content":{"type":"PREC","value":2,"content":{"type":"PATTERN","value":"[0-9]+"}}}},{"type":"STRING","value":"_"}]}}
+        ]}}
+      },
+      "extras":[{"type":"PATTERN","value":"[ ]+"}]
+    }"#;
+    let cases = [
+        ("[ ab:34_]", "790709247077a31eff461257da2d4dc4a61672a058afa908e9b5fb307e681812"),
+        ("[ab:9", "5bef221dc29351e2e259024bb75ac6c005fe02009e999c6685da92fe231f27e6"),
+        ("[ab :1]", "bcb3e7eef69d2165112c6bed0c1625c783ac4b3e8681359dd16f559d2854d6a5"),
+    ];
+    check_syntax(grammar, &cases);
+}
+
 #[test]
 fn alias_makes_hidden_rule_visible_and_can_make_named_token_anonymous() {
     // Mutants: splice an aliased hidden rule; retain atom's kind/named flag;

@@ -1313,12 +1313,14 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         if !self.charge(Phase::Recover, from.pos, 1) {
             return None;
         }
+        let projected = self.projected_control();
         let token = lexer::word_at_with_control(
             &self.language.lexer,
             self.bytes(),
-            from.pos,
-            self.control,
+            self.local(from.pos),
+            projected.as_ref().map(ProjectedControl::view),
         )?;
+        let token = self.map_token(token);
         if token.end <= from.pos {
             return None;
         }

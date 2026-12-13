@@ -20,6 +20,16 @@
     "up_custom_004", "up_custom_005", "up_custom_007", "up_custom_008",
     "up_custom_009", "up_spec_003", "up_spec_004", "up_spec_007"
   ],
+  "single_insertions": [
+    {"language":"go","source":"corpora/kernel-go-heldout-v1/gh_go_parser_example_test.go","byte":403,"insert":"`",
+     "reference":"stock","dump_sha256":"f689dc1b51f3028258ca66110e3db1332a14efb8bd1e56f019784516bd820607"},
+    {"language":"hcl","source":"corpora/engine-hcl-v1/blocks_nested.hcl","byte":194,"insert":"}",
+     "reference":"nonempty opener control","dump_sha256":"1dafeb3a2fc0e020609668c88b358d163bf360dfcf4474629bac55326afba420"},
+    {"language":"hcl","source":"corpora/engine-hcl-v1/heredocs.hcl","byte":17,"insert":"}",
+     "reference":"nonempty opener control","dump_sha256":"272aff0f20b88a7ffc09de95b93d214d18977ae9e06a88f721d69e7581100045"},
+    {"language":"hcl","source":"corpora/engine-hcl-v1/providers_and_data.hcl","byte":151,"insert":"}",
+     "reference":"nonempty opener control","dump_sha256":"5705efeb9a39a2017f4f9c9a98dfc9e3b89cb39e83a7eea7ccb54f57ac105264"}
+  ],
   "scanner_missing": {
     "language": "r", "source": "corpora/engine-r-malformed-v1/missing_paren.r",
     "oracle": "corpora/engine-r-malformed-v1/missing_paren.ts2",

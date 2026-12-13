@@ -133,7 +133,7 @@ impl EquivalenceClass {
         }
     }
 
-    fn group_sort_key(&self, pack_group: u16, count: usize) -> (u32, Reverse<i32>, u32, u16) {
+    fn group_sort_key(&self, pack_group: usize, count: usize) -> (u32, Reverse<i32>, u32, usize) {
         let mut best: Option<&RepairEdge> = None;
         for slot in &self.edges[..count] {
             if let Some(edge) = slot.as_ref()
@@ -159,7 +159,7 @@ impl EquivalenceClass {
         if count <= 1 {
             return;
         }
-        let mut keys = [(u32::MAX, Reverse(i32::MIN), u32::MAX, u16::MAX); MAX_PACKED_EDGES];
+        let mut keys = [(u32::MAX, Reverse(i32::MIN), u32::MAX, usize::MAX); MAX_PACKED_EDGES];
         for (i, slot) in self.edges[..count].iter().enumerate() {
             if let Some(edge) = slot.as_ref() {
                 keys[i] = self.group_sort_key(edge.pack_group, count);
@@ -314,7 +314,7 @@ impl EquivalenceClass {
         self.len -= 1;
     }
 
-    pub(crate) fn remove_group(&mut self, pack_group: u16) {
+    pub(crate) fn remove_group(&mut self, pack_group: usize) {
         let mut i = 0;
         while i < self.len() {
             if self.edges[i].is_some_and(|e| e.pack_group == pack_group) {
@@ -325,7 +325,7 @@ impl EquivalenceClass {
         }
     }
 
-    pub(crate) fn retain_group(&mut self, pack_group: u16) {
+    pub(crate) fn retain_group(&mut self, pack_group: usize) {
         let mut i = 0;
         while i < self.len() {
             if self.edges[i].is_some_and(|e| e.pack_group != pack_group) {
@@ -338,7 +338,7 @@ impl EquivalenceClass {
 }
 
 #[must_use]
-fn edge_order_key(edge: &RepairEdge) -> (u32, Reverse<i32>, u32, u8, u16) {
+fn edge_order_key(edge: &RepairEdge) -> (u32, Reverse<i32>, u32, usize, usize) {
     (
         edge.effective_cost(),
         Reverse(edge.dynamic),
@@ -631,7 +631,7 @@ fn needs_caller_confirmation(
     {
         if !boundary.kept_reduced {
             let peer_state = machine.arena.stack(peer.head.stack).value.state;
-            if !boundary.popped_caller()
+            if (!boundary.coalesced && boundary.preserves_enclosure) || !boundary.popped_caller()
                 || (machine
                     .summary_at(tip.state, cheaper.head.cursor.pos)?
                     .single_reduction

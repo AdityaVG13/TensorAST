@@ -9,36 +9,45 @@
 //! Repeated/UTF-8 root observations use `repeat.txt`/`unicode.txt` in `ta-e4-empty`.
 
 #![cfg(feature = "compiler")]
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::assert_is_empty
+)]
 
 use crate::support::lang_cache;
-use tensor_engine::{control::RefusalKind, dump::dump2, parse::parse};
 pub(crate) use lang_cache::compile_grammar_json;
+use tensor_engine::{control::RefusalKind, dump::dump2, parse::parse};
 
 #[path = "parse/encoding.rs"]
 mod encoding;
+#[path = "parse/header_observation.rs"]
+mod header_observation;
+#[path = "parse/invocation.rs"]
+mod invocation;
+#[path = "parse/layout_recovery.rs"]
+mod layout_recovery;
 #[path = "parse/line_end.rs"]
 mod line_end;
+#[path = "parse/malformed_corpus.rs"]
+mod malformed_corpus;
+#[path = "parse/recovery_cases.rs"]
+mod recovery_cases;
 #[path = "parse/recovery_gates.rs"]
 mod recovery_gates;
 #[path = "parse/recovery_literals.rs"]
 mod recovery_literals;
-#[path = "parse/recovery_work.rs"]
-mod recovery_work;
-#[path = "parse/returns.rs"]
-mod returns;
-#[path = "parse/invocation.rs"]
-mod invocation;
-#[path = "parse/tree_shape.rs"]
-mod tree_shape;
-#[path = "parse/recovery_cases.rs"]
-mod recovery_cases;
-#[path = "parse/malformed_corpus.rs"]
-mod malformed_corpus;
 #[path = "parse/recovery_selection.rs"]
 mod recovery_selection;
-#[path = "parse/layout_recovery.rs"]
-mod layout_recovery;
+#[path = "parse/recovery_work.rs"]
+mod recovery_work;
+#[path = "parse/repeated_owner.rs"]
+mod repeated_owner;
+#[path = "parse/returns.rs"]
+mod returns;
+#[path = "parse/tree_shape.rs"]
+mod tree_shape;
 
 pub(crate) fn sha256_hex(text: &str) -> String {
     lang_cache::sha256_hex(text.as_bytes())

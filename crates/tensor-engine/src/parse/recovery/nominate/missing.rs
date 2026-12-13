@@ -3,6 +3,7 @@
 
 use crate::control::{Phase, Refusal, Work};
 use crate::language::{END, ERROR, SymbolId, SymbolRole};
+use crate::parse::deferred::version_law::MAX_VERSIONS;
 use crate::parse::input::Input;
 use crate::parse::recovery::eof::{
     EofMissingOutcome, EofReduceMode, completes_accepting_document, eof_missing_reaches_goal,
@@ -239,6 +240,32 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
         Ok(Some(cand))
     }
 
+    fn insertion_prefix_fits(&self, head: Head) -> Result<bool, Refusal> {
+        let mut cursor = head.journal;
+        let mut occupied = self.stored.saturating_add(1);
+        let mut forked = false;
+        let mut reductions = 0;
+        while let Some(id) = cursor {
+            self.work.require(head.cursor.pos as usize, 1)?;
+            let entry = self.machine.arena.journal(id);
+            let Step::Reduce { before, provisional: true, at, .. } = entry.step else { break };
+            if at != head.cursor.pos {
+                break;
+            }
+            reductions += 1;
+            let state = self.machine.arena.stack(before).value.state;
+            let choices = self.machine.potential_reductions(state)?.len();
+            forked |= choices > 1;
+            let retained = usize::from(self.machine.summary(state)?.has_shift);
+            occupied = occupied.saturating_add(choices.saturating_sub(1) + retained);
+            if reductions >= MAX_VERSIONS && forked && occupied >= MAX_VERSIONS {
+                return Ok(false);
+            }
+            cursor = entry.parent;
+        }
+        Ok(true)
+    }
+
     fn evaluate_viability(
         &mut self,
         past: Head,
@@ -271,6 +298,7 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                 passes_held_gate(self.machine, self.work, inserted)?
             };
             if !viable
+                || !self.insertion_prefix_fits(past)?
                 || !run_midstream_trial(
                     self.machine,
                     self.input,

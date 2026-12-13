@@ -69,8 +69,8 @@ fn frontier_to_edge(
     machine: &Machine<'_>,
     f: &Frontier,
     payload_idx: usize,
-    pack_group: u16,
-    pack_pos: u8,
+    pack_group: usize,
+    pack_pos: usize,
     work: Work<'_>,
 ) -> Result<RepairEdge, Refusal> {
     let (clean_shifts, missing_count, j_skips) = journal_repair_metrics(machine, f.head, work)?;
@@ -94,7 +94,6 @@ fn frontier_to_edge(
     } else {
         (false, false)
     };
-    let payload_idx = u32::try_from(payload_idx).unwrap_or(u32::MAX);
     let saved_errors_head =
         (!f.saved_errors.is_empty()).then_some(dominance::SavedErrorListId(payload_idx));
     let mut joined_mask = JoinedSeedMask::from_owner(f.owner);
@@ -174,11 +173,11 @@ fn flatten_to_frontiers(
     if cls.len() == 1
         && let Some(edge) = cls.best_edge()
     {
-        return Ok(payloads[edge.payload_idx as usize].take());
+        return Ok(payloads[edge.payload_idx].take());
     }
     let mut reconstructed: Vec<Frontier> = cls
         .edges()
-        .map(|edge| payloads[edge.payload_idx as usize].take())
+        .map(|edge| payloads[edge.payload_idx].take())
         .collect();
 
     if let Some(primary_edge) = cls.best_edge()
@@ -222,7 +221,7 @@ fn flatten_to_frontiers(
             reconstructed.insert(0, winner);
             reconstructed[0].swapped_at_merge = true;
             reconstructed.insert(1, old_primary);
-        } else if had_new_peer && !payloads[primary_edge.payload_idx as usize].had_alt {
+        } else if had_new_peer && !payloads[primary_edge.payload_idx].had_alt {
             reconstructed[0].swapped_at_merge = false;
             for twin in reconstructed.iter_mut().skip(1) {
                 twin.swapped_at_merge = false;
@@ -415,8 +414,8 @@ fn prune_closed_peer_skips(
         if primary_edge.in_error() || primary_edge.cost == 0 || primary_edge.head.in_extra() {
             continue;
         }
-        let p_front = &payloads[primary_edge.payload_idx as usize].frontier;
-        let mut drop_groups: Vec<u16> = Vec::new();
+        let p_front = &payloads[primary_edge.payload_idx].frontier;
+        let mut drop_groups = Vec::new();
         let mut primary_lost = false;
         for cand_edge in cls.edges().skip(1) {
             if cand_edge.pack_pos != 0
@@ -426,7 +425,7 @@ fn prune_closed_peer_skips(
             {
                 continue;
             }
-            let c_front = &payloads[cand_edge.payload_idx as usize].frontier;
+            let c_front = &payloads[cand_edge.payload_idx].frontier;
             match super::frontier::compare_closed_peer_skip(machine, input, p_front, c_front, work)?
             {
                 Ordering::Greater => drop_groups.push(cand_edge.pack_group),
@@ -493,13 +492,12 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
     let mut dag = RecoveryDag::new();
     let mut payloads = Vec::with_capacity(live.len());
     for (group_idx, mut frontier) in live.drain(..).enumerate() {
-        let group = u16::try_from(group_idx).unwrap_or(u16::MAX);
         let phase = frontier.head.phase;
         let had_alt = frontier.alt.is_some();
         let mut pos = 0;
         loop {
             let next = frontier.alt.take();
-            let edge = frontier_to_edge(machine, &frontier, payloads.len(), group, pos, work)?;
+            let edge = frontier_to_edge(machine, &frontier, payloads.len(), group_idx, pos, work)?;
             let key = build_bucket_key(
                 machine,
                 frontier.head,
@@ -524,7 +522,7 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
             let Some(twin) = next else { break };
             frontier = *twin;
             frontier.head.phase = phase;
-            pos = pos.saturating_add(1);
+            pos += 1;
         }
     }
 
