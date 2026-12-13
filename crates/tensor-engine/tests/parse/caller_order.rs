@@ -1,6 +1,331 @@
 use super::assert_recovery_dumps;
 use crate::parse::{Grammar, assert_cached_dumps, compile_grammar_json};
 
+fn assert_caller_recovery(grammar: &str, cases: &[(&str, &str)]) {
+    assert_scanner_recovery(grammar, None, cases);
+}
+
+fn assert_scanner_recovery(grammar: &str, scanner: Option<&str>, cases: &[(&str, &str)]) {
+    let (compiled, loaded) = crate::parse::compile_pair(grammar, scanner);
+    for language in [&compiled, &loaded] {
+        for &(source, expected) in cases {
+            let bytes = source.as_bytes();
+            let dump = tensor_engine::dump::dump2(&tensor_engine::parse::parse(language, bytes));
+            assert_eq!(
+                crate::parse::sha256_hex(&dump),
+                expected,
+                "{source:?}\n{dump}"
+            );
+            crate::parse::recovery_gates::assert_fuel_edges(language, bytes, &dump);
+        }
+    }
+}
+
+#[path = "contained_words.rs"]
+mod contained_words;
+#[path = "eof_choice.rs"]
+mod eof_choice;
+#[path = "quote_tail.rs"]
+mod quote_tail;
+#[path = "recovery_boundaries.rs"]
+mod recovery_boundaries;
+#[path = "repair_order.rs"]
+mod repair_order;
+#[path = "word_overlap.rs"]
+mod word_overlap;
+
+#[test]
+fn a_direct_literal_outweighs_an_empty_error_only_opener() {
+    let grammar = r##"{
+        "name":"groups",
+        "rules":{
+            "document":{"type":"CHOICE","members":[
+                {"type":"SEQ","members":[
+                    {"type":"STRING","value":"["},
+                    {"type":"SYMBOL","name":"key"},
+                    {"type":"STRING","value":"="},
+                    {"type":"CHOICE","members":[{"type":"SYMBOL","name":"value"},{"type":"SYMBOL","name":"key"}]},
+                    {"type":"STRING","value":"]"}
+                ]},
+                {"type":"SEQ","members":[
+                    {"type":"STRING","value":"("},
+                    {"type":"SYMBOL","name":"key"},
+                    {"type":"STRING","value":")"}
+                ]},
+                {"type":"SEQ","members":[
+                    {"type":"STRING","value":"@"},
+                    {"type":"SYMBOL","name":"tag"},
+                    {"type":"STRING","value":";"}
+                ]},
+                {"type":"SEQ","members":[
+                    {"type":"STRING","value":"!"},
+                    {"type":"SYMBOL","name":"_text"},
+                    {"type":"STRING","value":"#"}
+                ]}
+            ]},
+            "key":{"type":"PATTERN","value":"[a-z]+"}
+        },
+        "externals":[{"type":"SYMBOL","name":"tag"},{"type":"SYMBOL","name":"_text"},{"type":"SYMBOL","name":"value"}],
+        "extras":[{"type":"PATTERN","value":"\\s"}]
+    }"##;
+    let scanner = r#"{
+        "version":1,
+        "heredocs":[{"prefixes":[""],"empty_name":true,"name_class":"[A-Z]"}],
+        "tokens":[
+            {"external":"value","primitive":"literal","text":"~","skip":"space"},
+            {"external":"tag","primitive":"heredoc","phase":"open","skip":"space","recovery":true,"context":{"pending_heredoc":false}},
+            {"external":"_text","primitive":"pattern","pattern":".","skip":"space","recovery":true,"context":{"pending_heredoc":true}}
+        ]
+    }"#;
+    assert_scanner_recovery(
+        grammar,
+        Some(scanner),
+        &[
+            (
+                "[p)=v]",
+                "2a371d545443e303d21177d3ef9ed21ab2b8a99ccdd575e20221c1f6d4e5d2a3",
+            ),
+            (
+                "[p ) =v]",
+                "2d4fbc12fd64c0fc1faf41153e71758fcb4cc1747310df787fa4bb53e84c2023",
+            ),
+            (
+                "(p])",
+                "92690fd04f094193acff1e2f23cd83c70bc32ed81ea0cc9dc8dde674895d8252",
+            ),
+            (
+                "(p=)",
+                "4580f4c9cb868367f96298ff781814bda6d17616454d6db9aeb53e92410d9f5e",
+            ),
+            (
+                "[p)=~]",
+                "75985aa6e5b7e12edf54b12f55b0ff113e88a3f522094c32f6edaa17ad1d988a",
+            ),
+            (
+                "[p ) = ~]",
+                "5b76a493f1de382b04f220a600567f723a325ec3b68e74dc7aa9864b706d6e07",
+            ),
+            (
+                "[p) = @]",
+                "df60301b6e372117816f8487776d594b4d176401f6557a5621a699d9d0c71036",
+            ),
+            (
+                "[p=~]",
+                "aa5b77e5146ac820c7c87ad1098cac08ee164fde76a086c9c0ba0740456fd3f1",
+            ),
+            (
+                "[pZ=v]",
+                "23ada14d496cd243e78be9a965d5b6e574ca45f310d1b61e3ed0dd0cce3c3426",
+            ),
+            (
+                "[p=v]",
+                "a549c96d17b5128b9f5a5c8bb013b1777f5f047976b0e855727edfced6c3b3f5",
+            ),
+            (
+                "@;",
+                "acbbfdfc74c0b493b51d59f8793a2ecf6581089cebca34faa0607833fe2e31f6",
+            ),
+            (
+                "@A;",
+                "0e266d72e42312e0814977a173b5bde142fad8e5a3e4f87cfde9ff5c0c572544",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn midstream_return_preserves_the_right_caller() {
+    let grammar = r#"{
+        "name":"probe",
+        "extras":[{"type":"PATTERN","value":"[ \t\n]+"}],
+        "rules":{
+            "prog":{"type":"REPEAT","content":{"type":"SYMBOL","name":"item"}},
+            "item":{"type":"CHOICE","members":[
+                {"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"SYMBOL","name":"core"},{"type":"STRING","value":";"}]},
+                {"type":"SEQ","members":[{"type":"STRING","value":"b"},{"type":"SYMBOL","name":"core"},{"type":"STRING","value":"."}]}
+            ]},
+            "core":{"type":"STRING","value":"x"}
+        }
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "a x; b x.",
+                "77b0abebcdd3d285be1de3a0d5e20fd61ebb630aa20547be3e401a48e48d1018",
+            ),
+            (
+                "a x. b x.",
+                "315d01f022d74d302edb3f9e54bf97e85ade1f5b2dddf08a2786f0cee1dc86aa",
+            ),
+            (
+                "a x b x.",
+                "e424035a83eb678c1c20980e3415f3278813a6f0d0263ccca364914f74beceaf",
+            ),
+            (
+                "a x;; b x.",
+                "53ac866f0195bf86fedea4b1216a5030b7e57c30f176aae48312ad3e7552c4b8",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn completed_returns_do_not_reorder_a_previously_damaged_group() {
+    let grammar = r#"{
+        "name":"probe",
+        "rules":{
+            "root":{"type":"REPEAT","content":{"type":"SYMBOL","name":"stmt"}},
+            "stmt":{"type":"CHOICE","members":[
+                {"type":"SEQ","members":[{"type":"SYMBOL","name":"expr"},{"type":"STRING","value":";"}]},
+                {"type":"SEQ","members":[{"type":"STRING","value":"{"},{"type":"SYMBOL","name":"expr"},{"type":"STRING","value":"}"}]}
+            ]},
+            "expr":{"type":"CHOICE","members":[
+                {"type":"SYMBOL","name":"id"},
+                {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"expr"},{"type":"STRING","value":")"}]},
+                {"type":"SEQ","members":[{"type":"STRING","value":"@"},{"type":"SYMBOL","name":"expr"}]}
+            ]},
+            "id":{"type":"PATTERN","value":"[a-z]+"}
+        },
+        "extras":[{"type":"PATTERN","value":"\\s+"}]
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "{a@?(b)}}c;",
+                "d5b8859e430ba1eebaecd444380028260d4b9a73336f73cb0aac613b8b522079",
+            ),
+            (
+                "{a@;(b)}}c;",
+                "30167ed5acda3a2340daaf7b26b99440159358eb9397d5c0e25a6fe2f10adad1",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn rejected_follower_keeps_the_observed_token_across_a_shared_reduction() {
+    let mut grammar = serde_json::json!({
+        "name":"probe", "word":"word",
+        "rules":{
+            "root":{"type":"REPEAT","content":{"type":"CHOICE","members":[
+                {"type":"SEQ","members":[{"type":"STRING","value":"c"},{"type":"SYMBOL","name":"group"},{"type":"SYMBOL","name":"other"}]},
+                {"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"SYMBOL","name":"group"},{"type":"SEQ","members":[{"type":"STRING","value":"{"},{"type":"STRING","value":"}"}]}]},
+                {"type":"SEQ","members":[{"type":"STRING","value":"b"},{"type":"SYMBOL","name":"group"},{"type":"SYMBOL","name":"word"}]},
+                {"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}]}
+            ]}},
+            "group":{"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"SYMBOL","name":"value"},{"type":"STRING","value":")"}]},
+            "word":{"type":"PATTERN","value":"[xyz]+"},
+            "comment":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"STRING","value":"%"}]},
+            "value":{"type":"CHOICE","members":[{"type":"STRING","value":"0"},
+                {"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}]},
+                {"type":"SYMBOL","name":"group"}]},
+            "other":{"type":"PATTERN","value":"[wxyz]+"}
+        },
+        "extras":[{"type":"PATTERN","value":"\\s+"},{"type":"SYMBOL","name":"comment"}]
+    });
+    for (swap, expected) in [
+        (
+            false,
+            "d54faafc330077376bcffe0e21611a875fcd7a2e619b506e4bf75e4160366d04",
+        ),
+        (
+            true,
+            "4d2e31c3e2fff8ebab3067bd1d1760b96df77db2c10f1f44826c996af8737c9a",
+        ),
+    ] {
+        if swap {
+            grammar["rules"]["root"]["content"]["members"]
+                .as_array_mut()
+                .unwrap()
+                .swap(0, 2);
+        }
+        assert_caller_recovery(
+            &grammar.to_string(),
+            &[
+                ("a(0)y;){}", expected),
+                (
+                    "a(0){}",
+                    "0aefe7e6e4a686b5c0ede57fa0e4bade2f281a9be6c50cd9d5a28f416f3ee9ea",
+                ),
+                (
+                    "b(0)y",
+                    "56dbdd3b1399c311b0c69167e9e7963cf410c9adf8fa283a730316b5d535879e",
+                ),
+            ],
+        );
+    }
+}
+
+#[test]
+fn rejected_follower_does_not_fold_across_a_recursive_error_boundary() {
+    let grammar = r##"{
+        "name":"probe",
+        "rules":{
+            "root":{"type":"SEQ","members":[
+                {"type":"STRING","value":"("},{"type":"SYMBOL","name":"expr"},
+                {"type":"STRING","value":")"},{"type":"STRING","value":";"}]},
+            "expr":{"type":"CHOICE","members":[
+                {"type":"SYMBOL","name":"head"},
+                {"type":"SEQ","members":[{"type":"SYMBOL","name":"head"},{"type":"SYMBOL","name":"args"}]},
+                {"type":"SEQ","members":[{"type":"SYMBOL","name":"head"},{"type":"SYMBOL","name":"expr"}]}]},
+            "args":{"type":"SEQ","members":[
+                {"type":"STRING","value":"("},{"type":"SYMBOL","name":"expr"},{"type":"STRING","value":")"}]},
+            "head":{"type":"SYMBOL","name":"id"},
+            "id":{"type":"PATTERN","value":"[a-z]+"},
+            "comment":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"STRING","value":"%"}]}
+        },
+        "extras":[{"type":"PATTERN","value":"\\s+"},{"type":"SYMBOL","name":"comment"}]
+    }"##;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "(a b; c(d); e f);",
+                "cd2248b16ca02c0058fbf17c8816f9375dcf4cda4ee1d7656757e83f74d523c7",
+            ),
+            (
+                "(a b; c(d) e f);",
+                "dcd55953681c79639f3bf6cce682b2c20f571cea797f862f3452847d9a0daac7",
+            ),
+            (
+                "(a b c(d));",
+                "8c9190b40cad024fd94141956da8f4d9880a3511c6f2b7e74f599dc0eeff306f",
+            ),
+            (
+                "(a b; c(d));",
+                "b67bdc32598145b1b76089afc204cb1a29275dd2eede9e4ca4f03df7d9a51b3a",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn rejected_follower_preserves_a_distinct_nested_receiver() {
+    assert_cached_dumps(
+        Grammar::Perl,
+        &[
+            (
+                "if (1) foo();",
+                "080e4240c4c2722000b42ffd226e48b906fbab0d701ebf85d99ff7c26a7b7833",
+            ),
+            (
+                "if (1) foo ) {}",
+                "6d3e1d5ced6766bb4c346d3b8a4eb5d2a7e7edcb82407da57bcd89fb4d11e30a",
+            ),
+            (
+                "if (a b; c(d); e f",
+                "2d35d08074c5d62f9b45779df52ece47edcd0483e0853551a47e967e8ce4ec22",
+            ),
+            (
+                "if (1) {}",
+                "948b58c20be7af31663c4b0f67ab24c32dc9560e2e0b1796694f1ed7dcc9c3a0",
+            ),
+        ],
+    );
+}
+
 #[test]
 fn equivalent_eof_reductions_follow_grammar_precedence() {
     // Full trees from the pinned Haskell oracle. The final word can start

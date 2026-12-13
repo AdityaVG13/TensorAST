@@ -7,27 +7,28 @@
 pub(crate) mod budget;
 pub(crate) mod dominance;
 pub(crate) mod merge;
+mod returns;
+
+pub(super) use returns::{ReturnAdmission, ReturnProgress, return_offers};
 
 #[cfg(feature = "shadow_audit")]
 use budget::recovery_dag_active;
-use budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD};
+use budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD, charge_work};
 use dominance::{
     EDGE_COMPLETE_SUFFIX, EDGE_CONTAINED_REPAIR, EDGE_CONTEXTUAL_END, EDGE_EOF_SUB_SKIP,
     EDGE_HALTED_RAW, EDGE_IN_ERROR, EDGE_LAYOUT_CROSSED, EDGE_NORMAL_PATH, EDGE_PAUSED,
     EDGE_PUBLIC_LEAF, EDGE_RECOVERY_RUN, EDGE_SWAPPED_AT_MERGE, JoinedSeedMask, RepairEdge,
 };
 use merge::{
-    EdgeInsertOutcome, EquivalenceClass, RecoveryDag, SavedErrorArena, build_bucket_key,
+    EdgeInsertOutcome, EquivalenceClass, RecoveryDag, build_bucket_key,
     compute_line_and_error_metrics, estimate_remaining_non_extra_tokens, journal_repair_metrics,
 };
 
 use super::frontier::{
-    Frontier, FrontierSeed, IslandCrossings, Policy, SessionStats, completed_suffix,
-    prefers_twin_over_primary, same_enclosure,
+    Frontier, Policy, SessionStats, completed_suffix, prefers_twin_over_primary, same_enclosure,
 };
-use super::machine::{Head, HeadPhase, Machine};
+use super::machine::{HeadPhase, Machine};
 use crate::control::{Refusal, Work};
-use crate::parse::deferred::{ProbeCursor, normal};
 use crate::parse::input::Input;
 use std::cmp::Ordering;
 
@@ -44,34 +45,34 @@ pub(in crate::parse::recovery) fn packed_handle_count(frontier: &Frontier) -> us
     count
 }
 
-#[derive(Clone)]
 struct EdgePayload {
-    normal_path: normal::Path,
-    pops: u32,
-    error_start: u32,
-    stalls: u8,
-    island_span: Option<(u32, u32)>,
-    island_cost: u32,
-    island_trees: u32,
-    island_skips: u32,
-    island_origin: ProbeCursor,
-    pasts: Vec<Head>,
-    past_tags: Vec<super::frontier::PastTag>,
-    joined_seeds: Vec<FrontierSeed>,
+    frontier: Frontier,
     had_alt: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
+impl EdgePayload {
+    fn take(&mut self) -> Frontier {
+        let f = &mut self.frontier;
+        Frontier {
+            alt: None,
+            pasts: std::mem::take(&mut f.pasts),
+            past_tags: std::mem::take(&mut f.past_tags),
+            joined_seeds: std::mem::take(&mut f.joined_seeds),
+            normal_path: std::mem::take(&mut f.normal_path),
+            saved_errors: std::mem::take(&mut f.saved_errors),
+            ..*f
+        }
+    }
+}
+
 fn frontier_to_edge(
     machine: &Machine<'_>,
-    dag: &mut RecoveryDag,
     f: &Frontier,
     payload_idx: usize,
     pack_group: u16,
     pack_pos: u8,
-    had_alt: bool,
     work: Work<'_>,
-) -> Result<(RepairEdge, EdgePayload), Refusal> {
+) -> Result<RepairEdge, Refusal> {
     let (clean_shifts, missing_count, j_skips) = journal_repair_metrics(machine, f.head, work)?;
     let skipped_count = j_skips.max(u16::try_from(f.island_skips).unwrap_or(u16::MAX));
     let stack_node = machine.arena.stack(f.head.stack);
@@ -93,11 +94,9 @@ fn frontier_to_edge(
     } else {
         (false, false)
     };
-    let saved_errors_head = if f.saved_errors.is_empty() {
-        None
-    } else {
-        dag.saved_errors.intern_slice(&f.saved_errors)
-    };
+    let payload_idx = u32::try_from(payload_idx).unwrap_or(u32::MAX);
+    let saved_errors_head =
+        (!f.saved_errors.is_empty()).then_some(dominance::SavedErrorListId(payload_idx));
     let mut joined_mask = JoinedSeedMask::from_owner(f.owner);
     for seed in &f.joined_seeds {
         joined_mask.insert_owner(seed.owner);
@@ -139,7 +138,7 @@ fn frontier_to_edge(
     if complete {
         flags |= EDGE_COMPLETE_SUFFIX;
     }
-    let edge = RepairEdge {
+    Ok(RepairEdge {
         head: f.head,
         cost: f.cost,
         dynamic: f.head.dynamic,
@@ -153,7 +152,7 @@ fn frontier_to_edge(
         owner: u16::try_from(f.owner).unwrap_or(u16::MAX),
         nodes: f.nodes,
         birth: f.birth,
-        payload_idx: u32::try_from(payload_idx).unwrap_or(u32::MAX),
+        payload_idx,
         pack_group,
         pack_pos,
         saved_errors_head,
@@ -163,92 +162,23 @@ fn frontier_to_edge(
         halted_raw: f.halted_raw,
         public_leaf: f.public_leaf,
         contextual_end: f.contextual_end,
-    };
-    let payload = EdgePayload {
-        normal_path: f.normal_path.clone(),
-        pops: f.pops,
-        error_start: f.error_start,
-        stalls: f.stalls,
-        island_span: f.island_span,
-        island_cost: f.island_cost,
-        island_trees: f.island_trees,
-        island_skips: f.island_skips,
-        island_origin: f.island_origin,
-        pasts: f.pasts.clone(),
-        past_tags: f.past_tags.clone(),
-        joined_seeds: f.joined_seeds.clone(),
-        had_alt,
-    };
-    Ok((edge, payload))
-}
-
-fn edge_to_frontier(
-    edge: &RepairEdge,
-    saved_errors: &SavedErrorArena,
-    payloads: &[EdgePayload],
-) -> Frontier {
-    let p = &payloads[edge.payload_idx as usize];
-    Frontier {
-        head: edge.head,
-        owner: usize::from(edge.owner),
-        origin: edge.origin,
-        cost: edge.cost,
-        nodes: edge.nodes,
-        pops: p.pops,
-        error_start: p.error_start,
-        stalls: p.stalls,
-        island_span: p.island_span,
-        island_cost: p.island_cost,
-        island_trees: p.island_trees,
-        island_skips: p.island_skips,
-        island_origin: p.island_origin,
-        island_crossings: IslandCrossings {
-            layout: (edge.flags & EDGE_LAYOUT_CROSSED) != 0,
-            recovery_run: (edge.flags & EDGE_RECOVERY_RUN) != 0,
-        },
-        alt: None,
-        birth: edge.birth,
-        pasts: p.pasts.clone(),
-        past_tags: p.past_tags.clone(),
-        joined_seeds: p.joined_seeds.clone(),
-        normal_path: p.normal_path.clone(),
-        halted_raw: edge.halted_raw,
-        public_leaf: edge.public_leaf,
-        contextual_end: edge.contextual_end,
-        saved_errors: saved_errors.to_vec(edge.saved_errors_head),
-        swapped_at_merge: (edge.flags & EDGE_SWAPPED_AT_MERGE) != 0,
-        eof_substituted_skip: (edge.flags & EDGE_EOF_SUB_SKIP) != 0,
-    }
-}
-
-fn unpack_chain(
-    mut frontier: Frontier,
-    pack_group: u16,
-    out: &mut Vec<(Frontier, u16, u8, bool)>,
-) {
-    let parent_phase = frontier.head.phase;
-    let had_alt = frontier.alt.is_some();
-    let mut next_alt = frontier.alt.take();
-    out.push((frontier, pack_group, 0, had_alt));
-    let mut pos = 1_u8;
-    while let Some(mut child) = next_alt {
-        next_alt = child.alt.take();
-        child.head.phase = parent_phase;
-        out.push((*child, pack_group, pos, true));
-        pos = pos.saturating_add(1);
-    }
+    })
 }
 
 fn flatten_to_frontiers(
     machine: &mut Machine<'_>,
     cls: &EquivalenceClass,
-    saved_errors: &SavedErrorArena,
-    payloads: &[EdgePayload],
+    payloads: &mut [EdgePayload],
     work: Work<'_>,
 ) -> Result<Frontier, Refusal> {
+    if cls.len() == 1
+        && let Some(edge) = cls.best_edge()
+    {
+        return Ok(payloads[edge.payload_idx as usize].take());
+    }
     let mut reconstructed: Vec<Frontier> = cls
         .edges()
-        .map(|edge| edge_to_frontier(edge, saved_errors, payloads))
+        .map(|edge| payloads[edge.payload_idx as usize].take())
         .collect();
 
     if let Some(primary_edge) = cls.best_edge()
@@ -475,7 +405,6 @@ fn prune_closed_peer_skips(
     payloads: &[EdgePayload],
     work: Work<'_>,
 ) -> Result<(), Refusal> {
-    let saved_errors = &dag.saved_errors;
     for cls in &mut dag.classes {
         if cls.len() < 2 {
             continue;
@@ -486,7 +415,7 @@ fn prune_closed_peer_skips(
         if primary_edge.in_error() || primary_edge.cost == 0 || primary_edge.head.in_extra() {
             continue;
         }
-        let p_front = edge_to_frontier(&primary_edge, saved_errors, payloads);
+        let p_front = &payloads[primary_edge.payload_idx as usize].frontier;
         let mut drop_groups: Vec<u16> = Vec::new();
         let mut primary_lost = false;
         for cand_edge in cls.edges().skip(1) {
@@ -497,10 +426,9 @@ fn prune_closed_peer_skips(
             {
                 continue;
             }
-            let c_front = edge_to_frontier(cand_edge, saved_errors, payloads);
-            match super::frontier::compare_closed_peer_skip(
-                machine, input, &p_front, &c_front, work,
-            )? {
+            let c_front = &payloads[cand_edge.payload_idx as usize].frontier;
+            match super::frontier::compare_closed_peer_skip(machine, input, p_front, c_front, work)?
+            {
                 Ordering::Greater => drop_groups.push(cand_edge.pack_group),
                 Ordering::Less => {
                     primary_lost = true;
@@ -538,14 +466,16 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
     settled_out: &mut Option<usize>,
     stats: &mut SessionStats,
 ) -> Result<u32, Refusal> {
-    live.retain(|f| {
-        !matches!(
-            f.head.phase,
-            HeadPhase::Halted | HeadPhase::Finished { .. }
-        )
-    });
+    live.retain(|f| !matches!(f.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. }));
     if live.is_empty() {
         return Ok(u32::MAX);
+    }
+
+    if let [only] = live.as_slice()
+        && only.alt.is_none()
+    {
+        charge_work(work, only.head.cursor.pos, 1)?;
+        return Ok(if only.in_error() { u32::MAX } else { only.cost });
     }
 
     for i in 0..live.len() {
@@ -560,39 +490,42 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
     // spawning extra `alt` twin seeds) before packing into `RecoveryDag`.
     merge_paused_enclosures(machine, live, separate_owners, stats, work)?;
 
-    let mut unpacked = Vec::with_capacity(live.len() * 2);
-    for (group_idx, f) in live.drain(..).enumerate() {
-        unpack_chain(f, u16::try_from(group_idx).unwrap_or(u16::MAX), &mut unpacked);
-    }
-
     let mut dag = RecoveryDag::new();
-    let mut payloads = Vec::with_capacity(unpacked.len());
-    let mut rejected_group: Option<u16> = None;
-
-    for (f, pack_group, pack_pos, had_alt) in unpacked {
-        if pack_pos > 0 && rejected_group == Some(pack_group) {
-            continue;
+    let mut payloads = Vec::with_capacity(live.len());
+    for (group_idx, mut frontier) in live.drain(..).enumerate() {
+        let group = u16::try_from(group_idx).unwrap_or(u16::MAX);
+        let phase = frontier.head.phase;
+        let had_alt = frontier.alt.is_some();
+        let mut pos = 0;
+        loop {
+            let next = frontier.alt.take();
+            let edge = frontier_to_edge(machine, &frontier, payloads.len(), group, pos, work)?;
+            let key = build_bucket_key(
+                machine,
+                frontier.head,
+                frontier.owner,
+                separate_owners,
+                work,
+            )?;
+            let (outcome, merges) =
+                dag.insert_edge_outcome(machine, key, &edge, separate_owners, work)?;
+            stats.merges += merges;
+            if pos == 0
+                && matches!(
+                    outcome,
+                    EdgeInsertOutcome::Rejected | EdgeInsertOutcome::AtCapacity
+                )
+            {
+                break;
+            }
+            if outcome == EdgeInsertOutcome::Inserted {
+                payloads.push(EdgePayload { frontier, had_alt });
+            }
+            let Some(twin) = next else { break };
+            frontier = *twin;
+            frontier.head.phase = phase;
+            pos = pos.saturating_add(1);
         }
-        let payload_idx = payloads.len();
-        let (edge, payload) = frontier_to_edge(
-            machine,
-            &mut dag,
-            &f,
-            payload_idx,
-            pack_group,
-            pack_pos,
-            had_alt,
-            work,
-        )?;
-        let key = build_bucket_key(machine, f.head, f.owner, separate_owners, work)?;
-
-        let (outcome, merges) =
-            dag.insert_edge_outcome(machine, key, &edge, separate_owners, work)?;
-        if pack_pos == 0 && outcome == EdgeInsertOutcome::Rejected {
-            rejected_group = Some(pack_group);
-        }
-        stats.merges += merges;
-        payloads.push(payload);
     }
 
     if separate_owners {
@@ -602,11 +535,11 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
     }
 
     if dag.classes.len() >= 2 {
-        stats.evictions += dag.prune_dominated(input, source, input.end_byte(), work)?;
+        stats.evictions += dag.prune_dominated(machine, input, source, input.end_byte(), work)?;
     }
     stats.evictions += dag.evict_to_bound(work)?;
     for cls in &dag.classes {
-        let front = flatten_to_frontiers(machine, cls, &dag.saved_errors, &payloads, work)?;
+        let front = flatten_to_frontiers(machine, cls, &mut payloads, work)?;
         live.push(front);
     }
     live.sort_by_key(Frontier::transitive_key);
@@ -649,14 +582,12 @@ pub(in crate::parse::recovery) fn better_exists_dag(
     {
         return Ok(true);
     }
-    let spread_limit = if is_skip_check
-        || self_missing > 0
-        || remaining_tokens < u32::from(LOOKAHEAD_CONFIRM)
-    {
-        super::facts::MAX_COST_DIFFERENCE
-    } else {
-        MAX_PRUNE_SPREAD
-    };
+    let spread_limit =
+        if is_skip_check || self_missing > 0 || remaining_tokens < u32::from(LOOKAHEAD_CONFIRM) {
+            super::facts::MAX_COST_DIFFERENCE
+        } else {
+            MAX_PRUNE_SPREAD
+        };
 
     for (k, other) in live.iter().enumerate() {
         if k == self_idx
@@ -674,6 +605,31 @@ pub(in crate::parse::recovery) fn better_exists_dag(
             && other.cost < self_cost
             && other.head.cursor == self_cursor
         {
+            if self_missing > 0
+                && other.owner == self_f.owner
+                && other.head.frame == self_f.head.frame
+                && other.head.phase == HeadPhase::Normal
+                && self_f
+                    .head
+                    .look
+                    .is_some_and(|look| look.substituted_tail(input.end_byte()))
+                && super::frontier::progress_dominates(other.cost, self_f.island_trees, estimate)
+                && let Some(id) = other.head.journal
+            {
+                work.require(pos as usize, 1)?;
+                if let super::machine::Step::Return {
+                    popped: 0,
+                    keep,
+                    span,
+                    ..
+                } = machine.arena.journal(id).step
+                {
+                    let top = machine.arena.stack(other.head.stack);
+                    return Ok(top.height <= keep
+                        && top.value.is_error_node
+                        && top.value.span == span);
+                }
+            }
             return Ok(false);
         }
         let oc = other.effective_cost();

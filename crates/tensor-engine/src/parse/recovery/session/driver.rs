@@ -116,6 +116,7 @@ pub(in crate::parse::recovery) fn run_seeds(
             return Ok(None);
         }
 
+        super::observation::retire_replayed_activation(env.machine, &mut state.live, env.work)?;
         let _ = dag::condense(
             env.machine,
             env.input,
@@ -127,6 +128,8 @@ pub(in crate::parse::recovery) fn run_seeds(
             &mut env.stats,
         )?;
 
+        #[cfg(all(test, feature = "compiler"))]
+        super::super::experiment::record_round(state.live.len());
         if expand_first_paused(&mut env, &mut state)? {
             env.input.invalidate_cohort();
             return Ok(None);
@@ -224,7 +227,9 @@ fn step_round_frontier(
     last: &mut u32,
 ) -> Result<Option<bool>, Refusal> {
     match state.live[i].head.phase {
-        HeadPhase::PausedAtError | HeadPhase::Halted | HeadPhase::Finished { .. } => Ok(Some(false)),
+        HeadPhase::PausedAtError | HeadPhase::Halted | HeadPhase::Finished { .. } => {
+            Ok(Some(false))
+        }
         HeadPhase::ErrorMode(_) => {
             step_error(
                 env,

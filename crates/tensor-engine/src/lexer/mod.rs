@@ -255,6 +255,12 @@ pub(crate) trait PackedRows: DfaRows + std::fmt::Debug + Send + Sync {
     fn validate_unified_symbols(&self, symbols: usize) -> Option<(usize, &'static str)>;
 }
 
+pub(crate) struct ContainedWord {
+    pattern: SymbolId,
+    pattern_modes: u32,
+    word_modes: u32,
+}
+
 /// Immutable lexer tables. Modes are indexed directly, not searched at runtime.
 #[derive(Clone, Debug)]
 pub struct LexTables {
@@ -266,6 +272,7 @@ pub struct LexTables {
     pub(crate) accepts: Vec<Option<Accept>>,
     pub(crate) packed: Option<Arc<dyn PackedRows>>,
     pub(crate) unified: UnifiedDfa,
+    pub(crate) contained_words: crate::derived::Derived<Box<[ContainedWord]>>,
     pub(crate) separator_start: u32,
     pub(crate) word: Option<SymbolId>,
     /// Standalone grammar-word mode; independent of competing token priorities.
@@ -286,6 +293,7 @@ impl Default for LexTables {
             accepts: Vec::new(),
             packed: None,
             unified: UnifiedDfa::default(),
+            contained_words: crate::derived::Derived::default(),
             separator_start: DEAD,
             word: None,
             word_mode: None,
@@ -635,6 +643,111 @@ impl LexTables {
             .get(m)
             .copied()
             .unwrap_or_default()
+    }
+
+    pub(crate) fn word_contains_pattern(
+        &self,
+        mode: u16,
+        pattern: SymbolId,
+        pos: u32,
+        work: Work<'_>,
+    ) -> Result<bool, crate::control::Refusal> {
+        let Some(mask) = self.unified_direct_mask(mode) else {
+            return Ok(false);
+        };
+        let entries = self
+            .contained_words
+            .get_or_try_init(|| self.index_contained_words(pos, work))?;
+        work.require(
+            pos as usize,
+            1 + entries.len().checked_ilog2().unwrap_or(0) as usize,
+        )?;
+        let first = entries.partition_point(|entry| entry.pattern < pattern);
+        for entry in entries[first..]
+            .iter()
+            .take_while(|entry| entry.pattern == pattern)
+        {
+            work.require(pos as usize, 1 + self.unified_mode_words() * 2)?;
+            if self.unified_bitsets_intersect(mask, entry.pattern_modes)
+                && self.unified_bitsets_intersect(mask, entry.word_modes)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Unified states retain all accepts, including lower-ranked matches. For
+    /// two widened groups present at both starts, strict containment means no
+    /// pattern-only state and at least one word-only state in their partition.
+    fn index_contained_words(
+        &self,
+        pos: u32,
+        work: Work<'_>,
+    ) -> Result<Box<[ContainedWord]>, crate::control::Refusal> {
+        const WIDENED_PATTERN: u8 = UnifiedAccept::FLAG_WIDENED_PORTABLE
+            | UnifiedAccept::FLAG_START_CTX
+            | UnifiedAccept::FLAG_AFTER_SEP_CTX;
+        let mut entries = Vec::new();
+        'partitions: for part in 0..self.unified_partition_count() {
+            work.require(pos as usize, 1)?;
+            let Some((_, _, _, states)) = self.unified_partition_meta(part) else {
+                continue;
+            };
+            let mut word_modes = None;
+            let mut word_states = 0;
+            let mut coverage = crate::fasthash::FastMap::default();
+            let mut patterns = Vec::new();
+            for state in 0..states {
+                work.require(pos as usize, 1)?;
+                let mut has_word = false;
+                for i in 0..self.unified_accept_len(part, state) {
+                    work.require(pos as usize, 1)?;
+                    let Some(a) = self.unified_accept_get(part, state, i) else {
+                        continue 'partitions;
+                    };
+                    if a.flags != WIDENED_PATTERN {
+                        continue;
+                    }
+                    if Some(a.symbol) == self.word {
+                        if word_modes
+                            .replace(a.mode_bitset_id)
+                            .is_some_and(|m| m != a.mode_bitset_id)
+                        {
+                            continue 'partitions;
+                        }
+                        has_word = true;
+                    } else {
+                        patterns.push((a.symbol, a.mode_bitset_id));
+                    }
+                }
+                word_states += usize::from(has_word);
+                for key in patterns.drain(..) {
+                    let (hits, escapes) = coverage.entry(key).or_insert((0, false));
+                    *hits += 1;
+                    *escapes |= !has_word;
+                }
+            }
+            let Some(word_modes) = word_modes else {
+                continue;
+            };
+            for ((pattern, pattern_modes), (hits, escapes)) in coverage {
+                work.require(pos as usize, 1)?;
+                if !escapes && hits < word_states {
+                    entries.push(ContainedWord {
+                        pattern,
+                        pattern_modes,
+                        word_modes,
+                    });
+                }
+            }
+        }
+        let levels = entries.len().checked_ilog2().map_or(0, |n| 1 + n as usize);
+        work.require(pos as usize, levels.saturating_mul(entries.len()))?;
+        work.require_checkpoint(pos as usize)?;
+        entries.sort_unstable_by_key(|entry| entry.pattern);
+        work.require_checkpoint(pos as usize)?;
+        Ok(entries.into_boxed_slice())
     }
 
     #[inline]

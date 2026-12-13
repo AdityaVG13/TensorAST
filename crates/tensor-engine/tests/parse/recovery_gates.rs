@@ -131,12 +131,98 @@ fn point_at(src: &[u8], offset: usize) -> Point {
     (row, col)
 }
 
+fn source_edit(
+    old_src: &[u8],
+    new_src: &[u8],
+    start: usize,
+    old_end: usize,
+    new_end: usize,
+) -> InputEdit {
+    InputEdit {
+        start_byte: u32::try_from(start).expect("start fits u32"),
+        old_end_byte: u32::try_from(old_end).expect("old_end fits u32"),
+        new_end_byte: u32::try_from(new_end).expect("new_end fits u32"),
+        start_position: point_at(old_src, start),
+        old_end_position: point_at(old_src, old_end),
+        new_end_position: point_at(new_src, new_end),
+    }
+}
+
+#[test]
+fn single_insertions_keep_their_tree_across_edit_and_undo() {
+    let pins: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../corpora/engine-recovery-v1/real-pins.json"
+    ))
+    .unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for row in pins["single_insertions"].as_array().unwrap() {
+        let name = row["language"].as_str().unwrap();
+        let path = row["source"].as_str().unwrap();
+        let clean = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(path),
+        )
+        .unwrap();
+        let at = usize::try_from(row["byte"].as_u64().unwrap()).unwrap();
+        let insert = row["insert"].as_str().unwrap();
+        assert_eq!(insert.len(), 1, "{row}");
+        let mut changed = clean.clone();
+        changed.insert_str(at, insert);
+        assert!(
+            seen.insert((name, super::sha256_hex(&changed))),
+            "duplicate input: {row}"
+        );
+        let pair = crate::support::lang_cache::cached_repo_pair(name);
+        let original = clean.as_bytes();
+        let edited = changed.as_bytes();
+        for lang in [&pair.0, &pair.1] {
+            let fresh = dump2(&parse(lang, edited));
+            assert_eq!(
+                super::sha256_hex(&fresh),
+                row["dump_sha256"].as_str().unwrap(),
+                "{row}"
+            );
+            assert_fuel_edges(lang, edited, &fresh);
+            let mut tree = parse(lang, original);
+            let initial = dump2(&tree);
+            tree.edit(&source_edit(original, edited, at, at, at + 1));
+            let mut actual = parse_with_old_tree(lang, edited, Some(&tree));
+            assert_eq!(dump2(&actual), fresh, "edit {row}");
+            actual.edit(&source_edit(edited, original, at, at + 1, at));
+            assert_eq!(
+                dump2(&parse_with_old_tree(lang, original, Some(&actual))),
+                initial,
+                "undo {row}"
+            );
+        }
+    }
+    assert_eq!(seen.len(), 4);
+}
+
+pub(super) fn assert_fuel_edges(lang: &Language, source: &[u8], expected: &str) {
+    let run = |control: &Invocation<'_>| parse_with_control(lang, source, &[], None, control);
+    let probe = Invocation::unlimited();
+    assert_eq!(dump2(&run(&probe).unwrap()), expected);
+    let work = probe.work();
+    assert!(work > 0);
+    assert_eq!(dump2(&run(&Invocation::new(work)).unwrap()), expected);
+    assert_eq!(
+        run(&Invocation::new(work - 1)).unwrap_err().kind,
+        RefusalKind::Fuel
+    );
+}
+
 fn assert_fuel_monotone(lang: &Language, source: &[u8], label: &str) {
     let baseline = dump2(&parse(lang, source));
     let probe = Invocation::new(u64::MAX);
     let unlimited =
         parse_with_control(lang, source, &[], None, &probe).expect("unlimited must succeed");
-    assert_eq!(dump2(&unlimited), baseline, "{label}: unlimited control mismatch");
+    assert_eq!(
+        dump2(&unlimited),
+        baseline,
+        "{label}: unlimited control mismatch"
+    );
     let needed = probe.work();
     assert!(needed > 0, "{label}: expected non-zero work");
 
@@ -251,7 +337,10 @@ fn four_path_matrix_compiled_vs_loaded_tlang_x_control() {
                         .expect("loaded owned controlled"),
                     ),
                 ),
-                ("loaded borrowed .tlang", dump2(&parse(&loaded_borrowed, src))),
+                (
+                    "loaded borrowed .tlang",
+                    dump2(&parse(&loaded_borrowed, src)),
+                ),
             ];
             for (path, actual) in paths {
                 assert_eq!(compiled_dump, actual, "{name}[{i}]: compiled != {path}");
@@ -274,20 +363,29 @@ fn incremental_edit_and_included_ranges_match_fresh_parse() {
     let mut tree = parse(language, initial_clean);
     let transitions: &[EditCase<'_>] = &[
         (initial_clean, missing_closer, 23, 24, 23), // delete `)` (clean -> damaged)
-        (missing_closer, double_error, 24, 24, 33), // insert ` let d = ` (damaged -> damaged)
-        (double_error, repaired, 23, 33, 39), // repair `); let d = 4; ` (damaged -> clean)
+        (missing_closer, double_error, 24, 24, 32),  // insert ` let d =` (damaged -> damaged)
+        (double_error, repaired, 23, 33, 37),        // repair `); let d = 4; ` (damaged -> clean)
     ];
     for (step, &(old_src, new_src, start, old_end, new_end)) in transitions.iter().enumerate() {
-        let edit = InputEdit {
-            start_byte: u32::try_from(start).expect("start fits u32"),
-            old_end_byte: u32::try_from(old_end).expect("old_end fits u32"),
-            new_end_byte: u32::try_from(new_end).expect("new_end fits u32"),
-            start_position: point_at(old_src, start),
-            old_end_position: point_at(old_src, old_end),
-            new_end_position: point_at(new_src, new_end),
-        };
-        tree.edit(&edit);
+        assert_eq!(&old_src[..start], &new_src[..start], "step {step} prefix");
+        assert_eq!(
+            &old_src[old_end..],
+            &new_src[new_end..],
+            "step {step} suffix"
+        );
+        tree.edit(&source_edit(old_src, new_src, start, old_end, new_end));
         let inc = parse_with_old_tree(language, new_src, Some(&tree));
+        let tail = inc.root().child(2).unwrap();
+        assert_eq!(tail.kind(), "stmt");
+        assert_eq!(tail.range(), tree.root().child(2).unwrap().range());
+        let closer = [1, 1, 3, 2]
+            .into_iter()
+            .fold(inc.root(), |node, i| node.child(i).unwrap());
+        let end = if new_src == repaired { 24 } else { 23 };
+        assert_eq!(
+            (closer.kind(), closer.byte_range(), closer.is_missing()),
+            (")", 23..end, end == 23)
+        );
         let fresh = parse(language, new_src);
         assert_eq!(
             dump2(&inc),

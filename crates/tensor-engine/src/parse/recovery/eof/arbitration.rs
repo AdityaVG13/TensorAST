@@ -5,7 +5,9 @@ use super::super::facts::{LINE, MISSING, RECOVERY_COST, TREE, count_lines};
 use super::super::frontier::{Frontier, progress_dominates};
 use super::super::machine::{Head, Machine, StackId, StackValue, Step, kept_bare_terminal};
 use super::super::trace::{self, LawId, RecoveryEvent};
-use super::gates::{keeps_unfinished_inner_group, stack_states_accept_end};
+use super::gates::{
+    keeps_unfinished_inner_group, materialized_end_cell_for, stack_states_accept_end,
+};
 use super::primitives::{
     EofComparison, can_close_inner_eof_group, clean_shifted_opener, insertion_versions,
     is_hidden_end_projection, unmatched_closer_at_slots,
@@ -130,12 +132,50 @@ fn discards_stalled_eof_insertion(machine: &Machine<'_>, cmp: &EofComparison) ->
     };
     let (between, after_ret) = rest.split_at(ret_idx);
     let ancestors = &after_ret[1..];
+    if let Step::Missing { symbol, from, .. } = cmp.accepted_steps[miss_idx]
+        && machine.is_word_symbol(symbol)
+        && from == cmp.cursor
+        && matches!(after_ret[0], Step::Return { keep: 2.., span: (start, end), .. } if start < pos && end == pos)
+        && between.iter().all(|s| {
+            matches!(
+                s,
+                Step::Reduce {
+                    action: Action::Reduce { child_count: 1, .. },
+                    ..
+                }
+            )
+        })
+        && between.iter().any(|step| {
+            let Step::Reduce {
+                before,
+                action: Action::Reduce { production, .. },
+                ..
+            } = *step
+            else {
+                return false;
+            };
+            let value = machine.arena.stack(before).value;
+            value.span == (pos, pos)
+                && value.contained_err
+                && !machine.is_visible_symbol(value.symbol)
+                && machine
+                    .language()
+                    .grammar_is_visible(machine.language().productions[production as usize].lhs)
+                && materialized_end_cell_for(machine.language(), value.state, value.public)
+                    .is_some_and(|cell| cell.arity == 1 && cell.prod_id != production)
+        })
+    {
+        return false;
+    }
     !ancestors.is_empty()
         && between.iter().all(|s| {
             matches!(
                 s,
                 Step::Reduce {
-                    action: Action::Reduce { child_count: 1.., .. },
+                    action: Action::Reduce {
+                        child_count: 1..,
+                        ..
+                    },
                     ..
                 }
             )
@@ -234,7 +274,10 @@ fn keeps_unfinished_insertion_suffix(
         .unwrap_or(cmp.slots.len());
     for keep in (2..cmp.slots.len().min(clean.saturating_add(1))).rev() {
         if cmp.slots[keep].flags & FLAG_EXTRA != 0
-            || language.table.actions(cmp.slots[keep - 1].state, END).is_empty()
+            || language
+                .table
+                .actions(cmp.slots[keep - 1].state, END)
+                .is_empty()
         {
             continue;
         }
@@ -557,20 +600,153 @@ fn eof_halt_arbitration(
     })
 }
 
+fn discarded_repeat_prefix(
+    machine: &Machine<'_>,
+    cmp: &EofComparison,
+    halted: &Frontier,
+    accepted: &Frontier,
+) -> Option<Head> {
+    let (_, popped, keep, _, document) = cmp.return_split()?;
+    let [prefix @ .., open, first, repeat] = cmp.slots.as_slice() else {
+        return None;
+    };
+    if popped == 0
+        || halted.head.dynamic != accepted.head.dynamic
+        || document.is_empty()
+        || !document.iter().all(|s| matches!(s, Step::Reduce { .. }))
+        || [first, repeat]
+            .iter()
+            .any(|s| s.flags != 0 || s.contained_err || s.span.0 >= s.span.1)
+    {
+        return None;
+    }
+    let fold = machine.arena.journal(halted.head.journal?);
+    let wrap = machine.arena.journal(fold.parent?);
+    let Step::Reduce {
+        action: Action::Reduce {
+            production: pair,
+            child_count: 2,
+        },
+        before: member,
+        provisional: true,
+        ..
+    } = fold.step
+    else {
+        return None;
+    };
+    let Step::Reduce {
+        action: Action::Reduce {
+            production: unit,
+            child_count: 1,
+        },
+        before: operand,
+        provisional: true,
+        ..
+    } = wrap.step
+    else {
+        return None;
+    };
+    let language = machine.language();
+    let pair = language.productions.get(pair as usize)?;
+    let unit = language.productions.get(unit as usize)?;
+    let raw = machine.arena.stack(halted.halted_raw?);
+    let projected = machine.arena.stack(operand);
+    let separator = machine.arena.stack(raw.parent?).value;
+    let wrapped = machine.arena.stack(member);
+    if projected.parent != raw.parent
+        || wrapped.parent != raw.parent
+        || raw.value.span.1 != cmp.pos
+        || raw.value.span.0 >= cmp.pos
+        || raw.value.span != projected.value.span
+        || projected.value.visible_weight != 1
+        || wrapped.value.visible_weight != 1
+        || repeat.visible_weight != separator.visible_weight.saturating_add(1)
+        || machine.is_nonterminal_or_aux(raw.value.symbol)
+        || machine.is_nonterminal_or_aux(separator.symbol)
+        || language.is_named(separator.symbol)
+        || !language
+            .lexer
+            .string_token_at(separator.symbol, cmp.pos as usize, machine.work())
+        || !language.grammar_is_visible(first.symbol)
+        || pair.lhs != repeat.symbol
+        || unit.lhs != first.symbol
+        || unit.rhs.as_ref() != [projected.value.symbol]
+        || !unit.plain_step(0)
+        || unit.dynamic_precedence != 0
+        || pair.dynamic_precedence != 0
+        || language.is_visible(repeat.symbol)
+        || pair.rhs.as_ref() != [separator.symbol, first.symbol]
+        || !pair.plain_step(0)
+        || !pair.plain_step(1)
+    {
+        return None;
+    }
+    let caller = prefix.last()?;
+    let close = clean_shifted_opener(machine, caller.state, *open, true, true)?;
+    let table = &language.table;
+    let [
+        Action::Shift {
+            state,
+            extra: false,
+        },
+    ] = table.actions(repeat.state, close)
+    else {
+        return None;
+    };
+    let public = language.public_states.transition(repeat.public, close);
+    let cell = materialized_end_cell_for(language, *state, public)?;
+    let group = language.productions.get(cell.prod_id as usize)?;
+    if table.actions(separator.state, close) != table.actions(repeat.state, close)
+        || !table.actions(*state, END).is_empty()
+        || group.rhs.as_ref() != [open.symbol, first.symbol, repeat.symbol, close]
+        || table.goto(caller.state, group.lhs).is_none()
+        || !has_unmatched_paired_opener(machine, prefix.get(keep..)?)
+    {
+        return None;
+    }
+    Some(Head {
+        stack: operand,
+        journal: wrap.parent,
+        ..halted.head
+    })
+}
+
 fn arbitrate_eof_halt_vs_accept(
     machine: &Machine<'_>,
     source: &[u8],
-    cand: &Frontier,
-    prev: &Frontier,
+    cand: &mut Frontier,
+    prev: &mut Frontier,
     eof_halt: bool,
     separate_owners: bool,
 ) -> Result<bool, Refusal> {
     let (halted, accepted) = if eof_halt {
-        (cand, prev)
+        (&*cand, &*prev)
     } else {
-        (prev, cand)
+        (&*prev, &*cand)
     };
     let cmp = EofComparison::new(machine, halted, accepted)?;
+    let prefix = cmp
+        .as_ref()
+        .and_then(|c| discarded_repeat_prefix(machine, c, halted, accepted));
+    machine
+        .work()
+        .require_checkpoint(halted.head.cursor.pos as usize)?;
+    if let Some(prefix) = prefix {
+        trace::emit(|| RecoveryEvent::EofArbitration {
+            pos: halted.head.cursor.pos,
+            halted_cost: halted.cost,
+            accepted_cost: accepted.cost,
+            equal_price: halted.cost == accepted.cost,
+            winner_halt: true,
+            law: LawId::KeepsEofCompletion,
+        });
+        if eof_halt {
+            cand.head = prefix;
+        } else {
+            prev.head = prefix;
+        }
+        return Ok(eof_halt);
+    }
     if cmp
         .as_ref()
         .is_some_and(|c| discards_stalled_eof_insertion(machine, c))
@@ -640,7 +816,7 @@ pub(in crate::parse::recovery) fn record_finished(
     machine: &Machine<'_>,
     source: &[u8],
     finished: &mut Option<(Frontier, bool)>,
-    cand: Frontier,
+    mut cand: Frontier,
     eof_halt: bool,
     separate_owners: bool,
 ) -> Result<(), Refusal> {
@@ -655,9 +831,14 @@ pub(in crate::parse::recovery) fn record_finished(
                 cand.cost > 0 && (!separate_owners || cand.owner <= prev.owner)
             }
         }
-        Some((prev, _)) => {
-            arbitrate_eof_halt_vs_accept(machine, source, &cand, prev, eof_halt, separate_owners)?
-        }
+        Some((prev, _)) => arbitrate_eof_halt_vs_accept(
+            machine,
+            source,
+            &mut cand,
+            prev,
+            eof_halt,
+            separate_owners,
+        )?,
     };
     if replace {
         *finished = Some((cand, eof_halt));

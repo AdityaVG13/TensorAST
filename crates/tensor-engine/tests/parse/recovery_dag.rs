@@ -11,7 +11,7 @@ use super::dag::dominance::{
     strictly_dominates,
 };
 use super::dag::merge::{
-    EquivalenceClass, RecoveryBucketKey, RecoveryDag, SavedErrorArena, build_bucket_key,
+    EquivalenceClass, RecoveryBucketKey, RecoveryDag, build_bucket_key,
     estimate_remaining_non_extra_tokens,
 };
 use super::dag::{better_exists_dag, condense_frontiers_dag, packed_handle_count};
@@ -90,6 +90,137 @@ fn make_frontier(head: Head, owner: usize, cost: u32, nodes: u32, birth: u32) ->
         saved_errors: Vec::new(),
         swapped_at_merge: false,
         eof_substituted_skip: false,
+    }
+}
+
+#[test]
+fn journal_scoring_expires_repairs_and_keeps_branch_history() {
+    let language = super::tests::fixture();
+    let mut input = Input::with_ranges_and_control(&language, b"a", &[], None).unwrap();
+    let (mut machine, seed) = Machine::start(&language, None, input.recovery_start(0)).unwrap();
+    let super::machine::RecoveryOutcome::Continue(observed) = machine
+        .apply(&mut input, seed, super::machine::Operator::Observe).unwrap()
+    else { panic!("expected lookahead") };
+    let look = observed.look.unwrap();
+    let island = machine.arena.push_island(None, 0).unwrap();
+    let skip = Step::Skip { look, island, extra: false };
+    let shift = Step::Shift { look, target: 0, extra: false };
+    let missing = Step::Missing {
+        symbol: look.token.symbol, at: 0, source: 0, target: 0,
+        from: observed.cursor, after: observed.cursor, leaf_body: false,
+    };
+    let mut head = seed;
+    for step in [missing, shift, skip] {
+        head.journal = Some(machine.arena.push_journal(head.journal, 0, step).unwrap());
+    }
+    let fork = head;
+    let work = Work::new(None, Phase::Recover);
+    for i in 1..=66 {
+        head.journal = Some(machine.arena.push_journal(head.journal, 0, shift).unwrap());
+        assert_eq!(
+            super::dag::merge::journal_repair_metrics(&machine, head, work).unwrap(),
+            (i.min(64), u16::from(i < 62), u16::from(i < 64)),
+        );
+    }
+    head.journal = Some(machine.arena.push_journal(fork.journal, 0, Step::LeaveExtra).unwrap());
+    assert_eq!(super::dag::merge::journal_repair_metrics(&machine, head, work).unwrap(), (0, 1, 1));
+}
+
+#[test]
+fn admission_is_visible_only_within_the_current_parse() {
+    use super::experiment::parse_with_stats;
+    let language = super::tests::compile_fixture(
+        r#"{"name":"sequence","rules":{
+            "prog":{"type":"REPEAT","content":{"type":"SYMBOL","name":"item"}},
+            "item":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":";"}]}
+        }}"#,
+        None,
+    );
+    let (damaged, observed) = parse_with_stats(&language, b"a;;a;");
+    assert!(damaged.root().has_error());
+    assert!(observed.last_admission.is_some());
+    assert!(observed.multiple_live_rounds <= observed.rounds);
+    let (clean, after) = parse_with_stats(&language, b"a;a;");
+    assert!(!clean.root().has_error());
+    assert_eq!(after.last_admission, None);
+    assert_eq!(after.rounds, 0);
+}
+
+#[test]
+fn packed_nominee_is_not_a_capacity_rejection() {
+    use super::dag::budget::overflow_room;
+    use super::dag::{ReturnAdmission, ReturnProgress};
+    use super::frontier::NomineePlacement;
+
+    let language = super::tests::fixture();
+    let input = Input::with_ranges_and_control(&language, b"a", &[], None).unwrap();
+    let (machine, head) = Machine::start(&language, None, input.recovery_start(0)).unwrap();
+    let work = Work::new(None, Phase::Recover);
+    let mut live = vec![make_frontier(head, 0, 500, 1, 0); overflow_room()];
+    let first_new = live.len() - 1;
+    let mut admission = ReturnAdmission::new(first_new, true);
+    let first = make_frontier(head, 1, 500, 1, 1);
+    assert_eq!(
+        admission.offer_return(&machine, &mut live, first, false, work).unwrap(),
+        NomineePlacement::Packed(first_new),
+    );
+    assert!(admission.represents(1));
+    let second = make_frontier(head, 2, 500, 1, 2);
+    assert_eq!(
+        admission.offer_return(&machine, &mut live, second, true, work).unwrap(),
+        NomineePlacement::AtCapacity,
+    );
+    assert!(!admission.represents(2));
+    assert!(admission.progress() == ReturnProgress::Resumed);
+    assert_eq!(live.len(), overflow_room());
+    assert_eq!(live[first_new].alt.as_deref().unwrap().owner, 1);
+}
+
+#[test]
+fn admission_preserves_distinct_histories() {
+    use super::machine::{Operator, RecoveryOutcome};
+    let language = super::tests::compile_fixture(
+        r#"{"name":"observe","rules":{"prog":{"type":"STRING","value":"a"}}}"#,
+        None,
+    );
+    let mut input = Input::with_ranges_and_control(&language, b"a", &[], None).unwrap();
+    let (mut machine, seed) = Machine::start(&language, None, input.recovery_start(0)).unwrap();
+    let RecoveryOutcome::Continue(observed) =
+        machine.apply(&mut input, seed, Operator::Observe).unwrap()
+    else {
+        panic!("observation must progress");
+    };
+    let work = Work::new(None, Phase::Recover);
+    let mut changed = observed;
+    changed.look.as_mut().unwrap().after.snapshot += 1;
+    let key = build_bucket_key(&machine, observed, 0, false, work).unwrap();
+    for order in [[0, 1, 2], [2, 1, 0]] {
+        let mut dag = RecoveryDag::new();
+        for i in order {
+            let head = if i == 1 { changed } else { observed };
+            dag.insert_edge(
+                &machine,
+                key,
+                &make_edge(head, 500, 0, 0, 1, i, 0),
+                false,
+                work,
+            )
+            .unwrap();
+        }
+        let mut snapshots = dag
+            .classes
+            .iter()
+            .flat_map(EquivalenceClass::edges)
+            .map(|edge| edge.head.look.unwrap().after.snapshot)
+            .collect::<Vec<_>>();
+        snapshots.sort_unstable();
+        assert_eq!(
+            snapshots,
+            [
+                observed.look.unwrap().after.snapshot,
+                changed.look.unwrap().after.snapshot
+            ]
+        );
     }
 }
 
@@ -341,8 +472,8 @@ fn dag_eviction_reserves_min_pure_structural_slots_and_preserves_saved_errors() 
         MIN_PURE_STRUCTURAL_SLOTS
     );
 
-    let mut arena = SavedErrorArena::default();
-    let id = arena.intern_slice(&[SavedErrorFrame {
+    let mut saved = make_frontier(seed, 0, 700, 1, 1);
+    saved.saved_errors.push(SavedErrorFrame {
         pasts: vec![seed],
         past_tags: Vec::new(),
         island_span: Some((1, 3)),
@@ -353,13 +484,20 @@ fn dag_eviction_reserves_min_pure_structural_slots_and_preserves_saved_errors() 
         island_crossings: IslandCrossings::default(),
         public_leaf: Some((1, 0)),
         outer_cost: 700,
-    }]);
-    let roundtrip = arena.to_vec(id);
+    });
+    let mut live = vec![saved, make_frontier(seed, 0, 700, 1, 2)];
+    let mut machine = machine;
+    condense_frontiers_dag(
+        &mut machine, &input, None, work, &mut live, Policy::TransitiveProgress,
+        false, &mut None, &mut SessionStats::default(),
+    ).unwrap();
+    assert_eq!(live.len(), 2);
+    let roundtrip = &live[0].saved_errors;
     assert_eq!(roundtrip.len(), 1);
     assert_eq!((roundtrip[0].outer_cost, roundtrip[0].island_span, roundtrip[0].public_leaf), (700, Some((1, 3)), Some((1, 0))));
 
     let mut edge_with_saved = make_edge(seed, 700, 0, 0, 1, 99, 0);
-    edge_with_saved.saved_errors_head = id;
+    edge_with_saved.saved_errors_head = Some(SavedErrorListId(0));
     let mut cls = EquivalenceClass::new(
         RecoveryBucketKey {
             pos: 0,

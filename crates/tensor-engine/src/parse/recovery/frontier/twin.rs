@@ -1,26 +1,53 @@
 //! Equal-cost twin arbitration across diverged reductions, enclosure checks,
-//! nominee pairing, and closed-peer skip resolution. Imports only `super::dominance`.
+//! nominee pairing, and closed-peer skip resolution.
 
+use super::NomineePlacement;
+use super::dispute::{Dispute, Exchange};
 use super::dominance::Frontier;
 use crate::control::{Phase, Refusal, Work};
 use crate::language::ERROR;
 use crate::lexer::Token;
 use crate::parse::input::Input;
 use crate::parse::recovery::dag::budget::overflow_room;
-use crate::parse::recovery::facts::state_has_any_extra;
 use crate::parse::recovery::machine::{
-    Head, HeadPhase, JournalId, Machine, Observation, Operator, RecoveryOutcome, StackId,
-    StackValue, Step, extract_steps,
+    Head, HeadPhase, Machine, Operator, RecoveryOutcome, StackId, StackValue, Step,
 };
 use crate::table::{Action, StateId};
 use crate::tree::FLAG_EXTRA;
 use std::cmp::Ordering;
 
 struct ReduceSide {
+    head: Head,
     caller: StackId,
     err: u32,
     slice: Vec<StackValue>,
     keeps_orig: bool,
+}
+
+fn resolved_operand(
+    machine: &Machine<'_>,
+    pair: &Dispute,
+    kept: &ReduceSide,
+    other: &ReduceSide,
+) -> Option<bool> {
+    let (common, retained, replaced, suffix) = trim_common_prefix_suffix(&kept.slice, &other.slice);
+    if common == 0 {
+        return None;
+    }
+    let outside = if suffix.is_empty()
+        && kept.err == 0
+        && retained
+            .first()
+            .is_some_and(|v| machine.is_nonterminal_or_aux(v.symbol))
+    {
+        Some(&machine.arena.stack(kept.head.stack).value)
+    } else if clean_suffix(suffix) {
+        None
+    } else {
+        return None;
+    };
+    let retain = Exchange::between(retained, replaced, outside)?.retains_original(machine, pair)?;
+    (retain || (kept.err == other.err && !suffix.is_empty())).then_some(retain)
 }
 
 fn twin_wins_diverged_reduce(
@@ -43,16 +70,22 @@ fn twin_wins_diverged_reduce(
     if different_extent && encloses_peer_region(machine, frontier, twin, work)? {
         return Ok(false);
     }
-    if right.err == left.err {
-        let shifts_skip = |a: &ReduceSide, ah: Head, b: &ReduceSide, bh: Head| -> Result<bool, Refusal> {
-            Ok(padded_operand_shift(machine, &a.slice, &b.slice, ah, bh, work)?
-                || shifts_peer_skipped_token(machine, ah, bh, work)?)
-        };
-        if shifts_skip(left, frontier.head, right, twin.head)? {
-            return Ok(right.keeps_orig || slice_prefers_first(machine, &right.slice, &left.slice));
+    let same_caller = left.caller == right.caller && twin_headers_match(frontier, twin);
+    if (same_caller || right.err == left.err)
+        && let Some(pair) = Dispute::between(machine, left.head, right.head, work)?
+    {
+        let (kept, other, order) = pair.in_repair_order(left, right);
+        if same_caller && let Some(retain) = resolved_operand(machine, &pair, kept, other) {
+            return Ok((order == Ordering::Less) == retain);
         }
-        if shifts_skip(right, twin.head, left, frontier.head)? {
-            return Ok(!(left.keeps_orig || slice_prefers_first(machine, &left.slice, &right.slice)));
+        if !pair.extended()
+            && right.err == left.err
+            && (pair.span.1 == pair.skipped.token.start
+                || padded_operand_shift(&pair, &other.slice, &kept.slice, other.head, work)?)
+        {
+            let keep = kept.keeps_orig || slice_prefers_first(machine, &kept.slice, &other.slice);
+            let winner = if keep { order } else { order.reverse() };
+            return Ok(winner == Ordering::Less);
         }
     }
     if right.err > left.err {
@@ -101,10 +134,11 @@ pub(in crate::parse::recovery) fn arbitrate_twin_on_reduce(
     };
     let same_handle = left_slice == right_slice;
     let pre_work = Work::new(input.control(), Phase::Recover);
-    let right_keeps_orig =
-        !same_handle && prefers_twin_over_primary(machine, frontier, &twin, pre_work)?;
-    let left_keeps_orig =
-        !same_handle && prefers_twin_over_primary(machine, &twin, frontier, pre_work)?;
+    let preferred = if same_handle {
+        Ordering::Equal
+    } else {
+        history_order(machine, frontier, &twin, pre_work)?.preference()
+    };
     // Advance twin on the same reduction while preserving its own `look` (`None` after shift,
     // matching `recover_versions_cohort::reduce_predecessors`): if the twin wins, its `None`
     // lookahead forces re-observation in the reduced state so `keyword_as_word` sees
@@ -146,16 +180,18 @@ pub(in crate::parse::recovery) fn arbitrate_twin_on_reduce(
     }
     let work = Work::new(input.control(), Phase::Recover);
     let left = ReduceSide {
+        head: frontier.head,
         caller: left_caller,
         err: left_err,
         slice: left_slice,
-        keeps_orig: left_keeps_orig,
+        keeps_orig: preferred == Ordering::Greater,
     };
     let right = ReduceSide {
+        head: twin.head,
         caller: right_caller,
         err: right_err,
         slice: right_slice,
-        keeps_orig: right_keeps_orig,
+        keeps_orig: preferred == Ordering::Less,
     };
     let different_parent = left_caller != right_caller;
     let won = twin_wins_diverged_reduce(machine, frontier, &twin, &left, &right, work)?;
@@ -362,57 +398,18 @@ fn unit_error_beats_enclosed(mid_p: &[StackValue], mid_o: &[StackValue]) -> bool
         && enclosed.is_error_node
         && enclosed.err_cost > 0
         && unit.err_cost == 0
-        && !unit.contained_err
+        && !unit.is_error_node
         && error.err_cost == enclosed.err_cost
 }
 
-fn original_error_beats_replacement(
-    machine: &Machine<'_>,
-    mid_p: &[StackValue],
-    mid_o: &[StackValue],
-) -> bool {
-    let ([original, skipped_err], [popped_err, replacement]) = (mid_p, mid_o) else {
-        return false;
-    };
-    popped_err.flags & FLAG_EXTRA != 0
-        && popped_err.symbol == ERROR
-        && popped_err.is_error_node
-        && skipped_err.flags & FLAG_EXTRA != 0
-        && skipped_err.symbol == ERROR
-        && skipped_err.is_error_node
-        && original.flags & FLAG_EXTRA == 0
-        && replacement.flags & FLAG_EXTRA == 0
-        && !original.contained_err
-        && !replacement.contained_err
-        && !machine.is_nonterminal_or_aux(original.symbol)
-        && original.symbol == replacement.symbol
-        && original.state == replacement.state
-        && original.span.0 < original.span.1
-        && replacement.span.0 < replacement.span.1
-        && original.span.1 == replacement.span.0
-        && original.span == popped_err.span
-        && replacement.span == skipped_err.span
+fn clean_suffix(suffix: &[StackValue]) -> bool {
+    suffix
+        .iter()
+        .any(|v| v.flags & FLAG_EXTRA == 0 && !v.contained_err && v.span.0 < v.span.1)
 }
 
-fn slices_prefer_first(
-    machine: &Machine<'_>,
-    preferred: &[StackValue],
-    other: &[StackValue],
-    require_clean_suffix: bool,
-    require_common_gt_one: bool,
-) -> bool {
-    let (common, mid_p, mid_o, suffix) = trim_common_prefix_suffix(preferred, other);
-    if require_clean_suffix
-        && (suffix.is_empty()
-            || !suffix
-                .iter()
-                .any(|v| v.flags & FLAG_EXTRA == 0 && !v.contained_err && v.span.0 < v.span.1))
-    {
-        return false;
-    }
-    unit_error_beats_enclosed(mid_p, mid_o)
-        || ((!require_common_gt_one || common > 1)
-            && original_error_beats_replacement(machine, mid_p, mid_o))
+fn keeps_unit(kept: &[StackValue], other: &[StackValue]) -> bool {
+    kept.first().is_some_and(|v| !v.contained_err) && unit_error_beats_enclosed(kept, other)
 }
 
 fn twin_headers_match(a: &Frontier, b: &Frontier) -> bool {
@@ -423,199 +420,113 @@ fn twin_headers_match(a: &Frontier, b: &Frontier) -> bool {
         && a.head.cursor == b.head.cursor
 }
 
-/// Strictly anti-symmetric (permutation-invariant) twin arbitration when two equal-cost,
-/// equal-dynamic histories at the same `(state, cursor)` have shifted a shared clean suffix:
-/// 1. `completed_before_disjoint_error` (`recover_versions_owner.rs:863-929`):
-///    `[unit, ERROR]` beats `[enclosed]` when `unit` is clean and `ERROR` accounts for the
-///    exact trailing discarded bytes.
-/// 2. `keeps_original_terminal` (`recover_versions_owner.rs:719-770`):
-///    `[original, ERROR]` beats `[ERROR, replacement]` when both preserve the same symbol
-///    over the exact same `[lo, hi]` extent and share a clean following suffix.
+#[derive(Clone, Copy)]
+enum HistoryOrder {
+    Settled(Ordering),
+    Reopenable(Ordering),
+}
+
+impl HistoryOrder {
+    fn preference(self) -> Ordering {
+        match self {
+            Self::Settled(order) | Self::Reopenable(order) => order,
+        }
+    }
+}
+
+fn history_order(
+    machine: &Machine<'_>,
+    primary: &Frontier,
+    peer: &Frontier,
+    work: Work<'_>,
+) -> Result<HistoryOrder, Refusal> {
+    if !twin_headers_match(primary, peer)
+        || matches!(primary.head.phase, HeadPhase::ErrorMode(_))
+        || matches!(peer.head.phase, HeadPhase::ErrorMode(_))
+    {
+        return Ok(HistoryOrder::Settled(Ordering::Equal));
+    }
+    let paused = primary.owner == peer.owner
+        && matches!(primary.head.phase, HeadPhase::PausedAtError)
+        && primary
+            .head
+            .look
+            .is_some_and(|l| l.token.start < l.token.end);
+    compare_stacks(machine, primary.head, peer.head, paused, work)
+}
+
+fn compare_stacks(
+    machine: &Machine<'_>,
+    primary: Head,
+    peer: Head,
+    paused: bool,
+    work: Work<'_>,
+) -> Result<HistoryOrder, Refusal> {
+    let left = collect_stack_values(machine, primary, work)?;
+    let right = collect_stack_values(machine, peer, work)?;
+    let (common, a, b, suffix) = trim_common_prefix_suffix(&left, &right);
+    if !clean_suffix(suffix) {
+        return Ok(HistoryOrder::Settled(Ordering::Equal));
+    }
+    for (kept, other, order) in [(a, b, Ordering::Greater), (b, a, Ordering::Less)] {
+        if keeps_unit(kept, other) {
+            return Ok(HistoryOrder::Settled(order));
+        }
+        if common <= 1 {
+            continue;
+        }
+        let Some(exchange) = Exchange::between(kept, other, None) else {
+            continue;
+        };
+        if (paused || exchange.overlaps())
+            && exchange.shared_suffix(machine, suffix)?
+            && let Some(pair) = Dispute::between(machine, primary, peer, work)?
+            && pair.skipped.after.snapshot == primary.cursor.snapshot
+            && let Some(retain) = exchange.retains_original(machine, &pair)
+        {
+            let preference = if retain { order } else { order.reverse() };
+            return Ok(if paused {
+                HistoryOrder::Reopenable(preference)
+            } else {
+                HistoryOrder::Settled(preference)
+            });
+        }
+        if exchange.direct(machine) {
+            return Ok(HistoryOrder::Settled(order));
+        }
+    }
+    Ok(HistoryOrder::Settled(Ordering::Equal))
+}
+
+pub(in crate::parse::recovery) fn same_repair(
+    machine: &Machine<'_>,
+    prior: Head,
+    next: Head,
+    work: Work<'_>,
+) -> Result<bool, Refusal> {
+    Ok(matches!(
+        compare_stacks(machine, prior, next, true, work)?,
+        HistoryOrder::Reopenable(_)
+    ))
+}
+
 pub(in crate::parse::recovery) fn prefers_twin_over_primary(
     machine: &Machine<'_>,
     primary: &Frontier,
     peer: &Frontier,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
-    if !twin_headers_match(primary, peer)
-        || matches!(primary.head.phase, HeadPhase::ErrorMode(_))
-        || matches!(peer.head.phase, HeadPhase::ErrorMode(_))
-    {
-        return Ok(false);
-    }
-    let left = collect_stack_values(machine, primary.head, work)?;
-    let right = collect_stack_values(machine, peer.head, work)?;
-    Ok(slices_prefer_first(machine, &right, &left, true, true))
+    Ok(history_order(machine, primary, peer, work)?.preference() == Ordering::Less)
 }
 
-/// Strictly anti-symmetric handle-slice comparison: returns `true` when `preferred` preserves
-/// `[original, ERROR]` or `[unit, ERROR]` over `other`'s `[ERROR, replacement]` or `[enclosed]`.
 fn slice_prefers_first(
     machine: &Machine<'_>,
     preferred: &[StackValue],
     other: &[StackValue],
 ) -> bool {
-    slices_prefer_first(machine, preferred, other, false, false)
-}
-
-struct DivergentReturnShift {
-    shifted: Option<Token>,
-    pspan: (u32, u32),
-    ppop: usize,
-    qpop: usize,
-    p_has_skip: bool,
-    peer_before_return: Option<JournalId>,
-}
-
-fn has_preceding_skip(
-    machine: &Machine<'_>,
-    mut scan: Option<JournalId>,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<bool, Refusal> {
-    for _ in 0..64 {
-        let Some(sid) = scan else {
-            break;
-        };
-        work.require(pos, 1)?;
-        let sn = machine.arena.journal(sid);
-        match sn.step {
-            Step::Skip { .. } => return Ok(true),
-            Step::Return { .. } | Step::Shift { .. } | Step::Missing { .. } => break,
-            _ => {}
-        }
-        scan = sn.parent;
-    }
-    Ok(false)
-}
-
-type PeerReturn = ((u32, u32), usize);
-
-fn find_peer_return(
-    machine: &Machine<'_>,
-    cur_q: &mut Option<JournalId>,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<Option<PeerReturn>, Refusal> {
-    while let Some(qid) = *cur_q {
-        work.require(pos, 1)?;
-        let qnode = machine.arena.journal(qid);
-        *cur_q = qnode.parent;
-        if let Step::Return { span, popped, .. } = qnode.step {
-            return Ok(Some((span, popped)));
-        }
-    }
-    Ok(None)
-}
-
-fn scan_single_preceding_skip(
-    machine: &Machine<'_>,
-    mut scan_q: Option<JournalId>,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<Option<(Observation, bool)>, Refusal> {
-    let mut found: Option<(Observation, bool)> = None;
-    for _ in 0..64 {
-        let Some(sid) = scan_q else {
-            break;
-        };
-        work.require(pos, 1)?;
-        let sn = machine.arena.journal(sid);
-        match sn.step {
-            Step::Skip { look, extra, .. } => {
-                if found.is_some() {
-                    return Ok(None);
-                }
-                found = Some((look, extra));
-            }
-            Step::Return { .. } | Step::Shift { .. } | Step::Missing { .. } => break,
-            _ => {}
-        }
-        scan_q = sn.parent;
-    }
-    Ok(found)
-}
-
-fn find_divergent_return_shift(
-    machine: &Machine<'_>,
-    primary: Head,
-    peer: Head,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<Option<DivergentReturnShift>, Refusal> {
-    let mut shifted: Option<Token> = None;
-    let mut cur_p = primary.journal;
-    let mut cur_q = peer.journal;
-    for _ in 0..256 {
-        let Some(pid) = cur_p else {
-            break;
-        };
-        work.require(pos, 1)?;
-        let pnode = machine.arena.journal(pid);
-        cur_p = pnode.parent;
-        match pnode.step {
-            Step::Shift {
-                look,
-                extra: false,
-                ..
-            } if look.token.start < look.token.end => {
-                shifted = Some(look.token);
-            }
-            Step::Return {
-                span: pspan,
-                popped: ppop,
-                ..
-            } => {
-                let p_has_skip = has_preceding_skip(machine, cur_p, pos, work)?;
-                let Some((qspan, qpop)) = find_peer_return(machine, &mut cur_q, pos, work)?
-                else {
-                    return Ok(None);
-                };
-                if (qspan, qpop) == (pspan, ppop) {
-                    shifted = None;
-                    continue;
-                }
-                return Ok(Some(DivergentReturnShift {
-                    shifted,
-                    pspan,
-                    ppop,
-                    qpop,
-                    p_has_skip,
-                    peer_before_return: cur_q,
-                }));
-            }
-            _ => {}
-        }
-    }
-    Ok(None)
-}
-
-/// True when `primary` popped syntax BEFORE a shifted token (with zero skipped units in that
-/// island) while `peer` did NOT pop and skipped ONLY that exact token
-/// (`recover_versions_owner::shifts_peer_skipped_token` + `recover_attach::disputes_skip`).
-fn shifts_peer_skipped_token(
-    machine: &Machine<'_>,
-    primary: Head,
-    peer: Head,
-    work: Work<'_>,
-) -> Result<bool, Refusal> {
-    let pos = primary.cursor.pos as usize;
-    let Some(div) = find_divergent_return_shift(machine, primary, peer, pos, work)? else {
-        return Ok(false);
-    };
-    let Some(tok) = div.shifted else {
-        return Ok(false);
-    };
-    // `primary` must pop at exact `lo` with zero skipped units (`pops_before`: `self.at == token.start`).
-    if div.ppop == 0 || div.p_has_skip || div.pspan.1 != tok.start || div.qpop != 0 {
-        return Ok(false);
-    }
-    let Some((q_look, _)) =
-        scan_single_preceding_skip(machine, div.peer_before_return, pos, work)?
-    else {
-        return Ok(false);
-    };
-    Ok(q_look.token == tok)
+    let (_, kept, replaced, _) = trim_common_prefix_suffix(preferred, other);
+    keeps_unit(kept, replaced)
+        || Exchange::between(kept, replaced, None).is_some_and(|e| e.direct(machine))
 }
 
 /// True when `wide_f`'s top reduced node encloses `narrow_f`'s `[ERROR, narrow]` pair at equal
@@ -693,7 +604,7 @@ pub(in crate::parse::recovery) fn same_enclosure(
         return Ok(false);
     }
     let st = primary.state(machine);
-    if machine.state_has_shift(st)? || state_has_any_extra(machine.language(), st) {
+    if machine.summary(st)?.can_shift() {
         return Ok(false);
     }
     let &[action @ Action::Reduce { child_count, .. }] = machine.potential_reductions(st)? else {
@@ -733,38 +644,35 @@ pub(in crate::parse::recovery) fn resolve_pausing_twin(
     frontier: &mut Frontier,
     work: Work<'_>,
 ) -> Result<(), Refusal> {
-    if frontier.alt.is_none() || frontier.head.in_extra() {
+    let Some(peer) = frontier.alt.as_deref() else {
         return Ok(());
-    }
-    let (take_twin, drop_twin) = match frontier.alt.as_deref() {
-        Some(peer) => {
-            let take = prefers_twin_over_primary(machine, frontier, peer, work)?
-                || (!frontier.swapped_at_merge && same_enclosure(machine, frontier, peer, work)?);
-            let drop = !take
-                && peer.owner == frontier.owner
-                && prefers_twin_over_primary(machine, peer, frontier, work)?;
-            (take, drop)
-        }
-        None => (false, false),
     };
-    if take_twin {
-        let look = frontier.head.look;
-        let phase = frontier.head.phase;
-        if let Some(mut chosen) = frontier.alt.take() {
-            chosen.head.look = look;
-            chosen.head.phase = phase;
-            chosen.alt = None;
-            *frontier = *chosen;
+    let choice = history_order(machine, frontier, peer, work)?;
+    let keep_both = matches!(choice, HistoryOrder::Reopenable(_));
+    let take = match choice.preference() {
+        Ordering::Greater if peer.owner == frontier.owner => {
+            if !keep_both {
+                frontier.alt = None;
+            }
+            return Ok(());
         }
-    } else if drop_twin {
-        frontier.alt = None;
+        Ordering::Less => true,
+        _ => !frontier.swapped_at_merge && same_enclosure(machine, frontier, peer, work)?,
+    };
+    if take && let Some(mut chosen) = frontier.alt.take() {
+        std::mem::swap(&mut chosen.head.look, &mut frontier.head.look);
+        std::mem::swap(&mut chosen.head.phase, &mut frontier.head.phase);
+        std::mem::swap(frontier, &mut *chosen);
+        if keep_both {
+            chosen.alt = frontier.alt.take();
+            frontier.alt = Some(chosen);
+        } else {
+            frontier.alt = None;
+        }
     }
     Ok(())
 }
 
-/// Resuming one LR head from two ordinary callers occupies one slot (`recover_versions_owner::push_nominee`).
-/// Merges same-head different-owner nominees into `peer.alt` when `separate_owners == true`, and
-/// caps `live.len()` at `MAX_VERSIONS + 2` (`VERSION_ROOM`) to prevent unbounded multi-owner blowup.
 pub(in crate::parse::recovery) fn push_nominee(
     machine: &Machine<'_>,
     live: &mut Vec<Frontier>,
@@ -772,7 +680,7 @@ pub(in crate::parse::recovery) fn push_nominee(
     cand: Frontier,
     separate_owners: bool,
     work: Work<'_>,
-) -> Result<(), Refusal> {
+) -> Result<NomineePlacement, Refusal> {
     if separate_owners {
         let pos = cand.head.cursor.pos;
         let cand_state = cand.state(machine);
@@ -780,7 +688,7 @@ pub(in crate::parse::recovery) fn push_nominee(
         let cand_cost = cand.effective_cost();
         let peers = &mut live[first_new..];
         work.require(pos as usize, peers.len() + 1)?;
-        for peer in peers {
+        for (offset, peer) in peers.iter_mut().enumerate() {
             if peer.owner == cand.owner
                 || peer.alt.is_some()
                 || cand.alt.is_some()
@@ -806,14 +714,15 @@ pub(in crate::parse::recovery) fn push_nominee(
                 }
             }
             peer.alt = Some(Box::new(cand));
-            return Ok(());
+            return Ok(NomineePlacement::Packed(first_new + offset));
         }
         if live.len() >= overflow_room() {
-            return Ok(());
+            return Ok(NomineePlacement::AtCapacity);
         }
     }
+    let index = live.len();
     live.push(cand);
-    Ok(())
+    Ok(NomineePlacement::Added(index))
 }
 
 fn has_unpriced_damage_outside(
@@ -970,138 +879,42 @@ pub(in crate::parse::recovery) fn compare_closed_peer_skip(
     right: &Frontier,
     work: Work<'_>,
 ) -> Result<Ordering, Refusal> {
-    let pref = compare_closed_peer_skip_one(machine, input, left, right, work)?;
-    if pref != Ordering::Equal {
-        return Ok(pref);
-    }
-    Ok(compare_closed_peer_skip_one(machine, input, right, left, work)?.reverse())
-}
-
-fn compare_closed_peer_skip_one(
-    machine: &Machine<'_>,
-    input: &Input<'_, '_, '_>,
-    pop_side: &Frontier,
-    skip_side: &Frontier,
-    work: Work<'_>,
-) -> Result<Ordering, Refusal> {
-    if pop_side.owner != skip_side.owner
-        || pop_side.in_error()
-        || skip_side.in_error()
-        || pop_side.alt.is_some()
-        || skip_side.alt.is_some()
-        || pop_side.head.look.is_some()
-        || skip_side.head.look.is_some()
-        || pop_side.head.in_extra()
-        || skip_side.head.in_extra()
+    if left.owner != right.owner
+        || !twin_headers_match(left, right)
+        || [left, right]
+            .iter()
+            .any(|side| side.in_error() || side.alt.is_some() || side.head.look.is_some())
     {
         return Ok(Ordering::Equal);
     }
+    let Some(pair) = Dispute::between(machine, left.head, right.head, work)? else {
+        return Ok(Ordering::Equal);
+    };
+    let (skip_side, pop_side, retain) = pair.in_repair_order(left, right);
     let pos = pop_side.head.cursor.pos;
-    let pop_steps = extract_steps(machine, pop_side.head, work)?;
-    let skip_steps = extract_steps(machine, skip_side.head, work)?;
-    let [
-        Step::Return {
-            popped: 1,
-            span: pop_span,
-            ..
-        },
-        Step::Shift {
-            look: shift_look,
-            extra: false,
-            ..
-        },
-        later @ ..,
-    ] = pop_steps.as_slice()
-    else {
-        return Ok(Ordering::Equal);
-    };
-    let [
-        Step::Skip {
-            look: skip_look,
-            extra: false,
-            ..
-        },
-        Step::Return { popped: 0, .. },
-        peer_later @ ..,
-    ] = skip_steps.as_slice()
-    else {
-        return Ok(Ordering::Equal);
-    };
-    let token = shift_look.token;
-    if skip_look.token != token
-        || token.start >= token.end
-        || skip_look.after.pos != token.end
-        || skip_look.after.snapshot != pop_side.head.cursor.snapshot
-        || pop_span.1 > token.start
-    {
-        return Ok(Ordering::Equal);
-    }
-    if !later
-        .iter()
-        .chain(peer_later)
-        .all(|step| matches!(step, Step::Reduce { .. } | Step::Shift { extra: false, .. }))
+    let pop_span = pair.span;
+    let token = pair.skipped.token;
+    if !pair.isolated
+        || pair.popped != 1
+        || pair.skipped.after.pos != token.end
+        || pair.skipped.after.snapshot != pop_side.head.cursor.snapshot
     {
         return Ok(Ordering::Equal);
     }
     let left_slots = collect_stack_values(machine, pop_side.head, work)?;
     let right_slots = collect_stack_values(machine, skip_side.head, work)?;
-    if left_slots.len().checked_add(1) != Some(right_slots.len()) {
-        return Ok(Ordering::Equal);
-    }
-    let same_slot = |a: &StackValue, b: &StackValue| {
-        (
-            a.state,
-            a.symbol,
-            a.span,
-            a.flags,
-            a.visible_weight,
-            a.contained_err,
-            a.err_cost,
-            a.is_error_node,
-        ) == (
-            b.state,
-            b.symbol,
-            b.span,
-            b.flags,
-            b.visible_weight,
-            b.contained_err,
-            b.err_cost,
-            b.is_error_node,
-        )
-    };
-    let before = left_slots
-        .iter()
-        .zip(&right_slots)
-        .take_while(|(a, b)| same_slot(a, b))
-        .count();
-    let ([closed, suffix @ ..], [short, dropped, other_suffix @ ..]) =
-        (&left_slots[before..], &right_slots[before..])
-    else {
+    let (before, enclosed, retained, suffix) = trim_common_prefix_suffix(&left_slots, &right_slots);
+    let ([closed], [short, dropped]) = (enclosed, retained) else {
         return Ok(Ordering::Equal);
     };
-    let suffix_matches = suffix.len() == other_suffix.len()
-        && suffix.iter().zip(other_suffix).all(|(a, b)| same_slot(a, b));
     let anchor = short.span.1;
-    let same_region = before > 0
-        && suffix_matches
-        && !suffix.is_empty()
-        && closed.flags & FLAG_EXTRA == 0
-        && short.flags & FLAG_EXTRA == 0
-        && (closed.symbol, closed.state, dropped.state, closed.span.0)
-            == (short.symbol, short.state, short.state, short.span.0)
-        && pop_span.1 <= anchor
-        && anchor <= token.start
-        && closed.span.1 == token.end
-        && closed.visible_weight == short.visible_weight
-        && closed.is_error_node
-        && !short.is_error_node
-        && short.err_cost == 0
-        && dropped.err_cost > 0
-        && closed.err_cost == dropped.err_cost
-        && dropped.flags & FLAG_EXTRA != 0
-        && dropped.symbol == ERROR
-        && dropped.span == (token.start, token.end);
-    if !same_region {
+    if before == 0
+        || suffix.is_empty()
+        || !unit_error_beats_enclosed(retained, enclosed)
+        || closed.visible_weight != short.visible_weight
+        || pop_span.1 > anchor
+        || dropped.span != (token.start, token.end)
+    {
         return Ok(Ordering::Equal);
     }
     let content = |next: &StackValue| {
@@ -1119,13 +932,15 @@ fn compare_closed_peer_skip_one(
         && pop_span.1 == anchor
         && pop_span.0 < pop_span.1
         && pop_span.1 - pop_span.0 == 1;
-    let pref = if rewound_closer
-        && (first.is_some_and(content)
-            || (!continued && input.separator_end(pos) >= input.end_byte()))
+    let retained_close = first.is_some_and(|slot| {
+        content(slot) && (rewound_closer || !input.can_restart_as_visible(slot.state, token))
+    });
+    let pref = if retained_close
+        || (rewound_closer && !continued && input.separator_end(pos) >= input.end_byte())
     {
-        Ordering::Less
+        retain
     } else if continued {
-        Ordering::Greater
+        retain.reverse()
     } else {
         Ordering::Equal
     };
@@ -1137,11 +952,10 @@ fn compare_closed_peer_skip_one(
 /// same repair into a single `[damaged]` nonterminal (`recover_versions_cohort::completed_operand_return`
 /// + `recover_attach::confirms_operand`, e.g. JS `for (var foo = bar in baz)`).
 fn padded_operand_shift(
-    machine: &Machine<'_>,
+    pair: &Dispute,
     left_slice: &[StackValue],
     right_slice: &[StackValue],
     primary: Head,
-    peer: Head,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
     let Some(trailing_extras) = left_slice.len().checked_sub(right_slice.len() + 1) else {
@@ -1184,28 +998,11 @@ fn padded_operand_shift(
     if !shape_ok {
         return Ok(false);
     }
-    let Some(div) = find_divergent_return_shift(machine, primary, peer, pos, work)? else {
-        return Ok(false);
-    };
-    let Some(tok) = div.shifted else {
-        return Ok(false);
-    };
-    if div.p_has_skip
-        || div.ppop != 1 + trailing_extras
-        || div.qpop != 0
-        || div.pspan.1 >= tok.start
-        || tok.start != clean.span.0
-        || tok.end >= clean.span.1
-    {
-        return Ok(false);
-    }
-    let Some((look, extra)) =
-        scan_single_preceding_skip(machine, div.peer_before_return, pos, work)?
-    else {
-        return Ok(false);
-    };
-    Ok(!extra
-        && look.token == tok
-        && look.after.pos == tok.end
-        && look.after.snapshot == primary.cursor.snapshot)
+    let tok = pair.skipped.token;
+    Ok(pair.popped == 1 + trailing_extras
+        && pair.span.1 < tok.start
+        && tok.start == clean.span.0
+        && tok.end < clean.span.1
+        && pair.skipped.after.pos == tok.end
+        && pair.skipped.after.snapshot == primary.cursor.snapshot)
 }

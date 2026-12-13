@@ -35,12 +35,10 @@ impl Candidate {
         {
             return false;
         }
-        if let (Some((_, a)), Some((_, b))) = (cache.shapes.get(self.shape), cache.shapes.get(peer.shape)) {
-            a == b
-                && a.symbol == symbol
-                && !a.extra
-                && a.start < a.end
-                && a.end == self.cursor.pos
+        if let (Some((_, a)), Some((_, b))) =
+            (cache.shapes.get(self.shape), cache.shapes.get(peer.shape))
+        {
+            a == b && a.symbol == symbol && !a.extra && a.start < a.end && a.end == self.cursor.pos
         } else {
             let start = |candidate: &Self| candidate.marks.get(candidate.mark?)?.start;
             start(self)
@@ -185,6 +183,136 @@ impl Candidate {
             + self.covers.len()
     }
 
+    fn direct_shift(
+        language: &Language,
+        cache: &mut Cache,
+        probe: &mut impl Probe,
+        state: StateId,
+        cursor: ProbeCursor,
+    ) -> Option<(ProbeToken, StateId)> {
+        let next = probe.token(state, cursor)?;
+        if next.extras != 0 || next.token.end <= next.token.start {
+            return None;
+        }
+        match cache.single(language, state, next.token.symbol)? {
+            Action::Shift {
+                state,
+                extra: false,
+            } => Some((next, state)),
+            _ => None,
+        }
+    }
+
+    // At the first shift after the common pop, its second return is appended
+    // behind the parked alternative. Only failure order inherits the old slot.
+    pub(super) fn certify_split_return(
+        left: &mut Self,
+        right: &mut Self,
+        language: &Language,
+        cache: &mut Cache,
+        probe: &mut impl Probe,
+    ) {
+        let (Some((fork, lhs_state, first)), Some((peer, rhs_state, second))) =
+            (left.nested_shift, right.nested_shift)
+        else {
+            return;
+        };
+        if fork != peer
+            || lhs_state == rhs_state
+            || left.look.is_some()
+            || right.look.is_some()
+            || left.score != right.score
+            || left.cursor != right.cursor
+        {
+            return;
+        }
+        let (early, late, born) = match (first, second) {
+            (Some(born), None) => (left, right, born),
+            (None, Some(born)) => (right, left, born),
+            _ => return,
+        };
+        let Some((symbol, 0)) = early.node else {
+            return;
+        };
+        let before = |c: &Self| {
+            let mark = c.marks.get(c.mark?)?;
+            mark.start.filter(|_| mark.extras == 0)
+        };
+        if early.slot.first() != Some(&born)
+            || early.slot.len() != early.returned_spawns + 3
+            || late.slot.len() != 2
+            || early.slot[early.returned_spawns + 1..] >= late.slot[..]
+            || early.kept
+            || early.node != late.node
+            || early.empty_shift
+            || late.empty_shift
+            || before(early).is_none_or(|start| start.pos <= fork.after.pos)
+        {
+            return;
+        }
+        early.nested_shift = None;
+        late.nested_shift = None;
+        let Some((next, target)) =
+            Self::direct_shift(language, cache, probe, lhs_state, fork.after)
+        else {
+            return;
+        };
+        if before(early) != Some(next.after)
+            || before(late) != Some(next.after)
+            || Self::direct_shift(language, cache, probe, rhs_state, fork.after)
+                != Some((next, target))
+            || !probe.token(target, next.after).is_some_and(|last| {
+                last.extras == 0 && last.token.symbol == symbol && last.after == early.cursor
+            })
+        {
+            return;
+        }
+        let Some(Action::Reduce {
+            production,
+            child_count: 1,
+        }) = cache.single(language, target, symbol)
+        else {
+            return;
+        };
+        let lhs = language.productions[production as usize].lhs;
+        if let (Some(u), Some(v)) = (
+            cache.goto(language, lhs_state, lhs),
+            cache.goto(language, rhs_state, lhs),
+        ) && u != v
+        {
+            early.returned_spawns += 1;
+        }
+    }
+
+    fn order_split_end(left: &mut Self, right: &mut Self) {
+        let (early, late) = match (left.returned_spawns, right.returned_spawns) {
+            (1.., 0) => (left, right),
+            (0, 1..) => (right, left),
+            _ => return,
+        };
+        if early.slot.len() != early.returned_spawns + 2
+            || late.slot.len() != 2
+            || early.score != late.score
+            || early.cursor != late.cursor
+            || !matches!(early.node, Some((_, 0)))
+            || early.node != late.node
+            || early.empty_shift
+            || late.empty_shift
+            || !early.look.zip(late.look).is_some_and(|(l, r)| {
+                l.symbol == crate::language::END
+                    && r.symbol == l.symbol
+                    && l.after == r.after
+                    && l.extras == 0
+                    && r.extras == 0
+            })
+        {
+            return;
+        }
+        early.slot.drain(..early.returned_spawns);
+        early.returned_spawns = 0;
+        early.kept = true;
+    }
+
     pub(super) fn capacity_head(
         &self,
         language: &Language,
@@ -197,16 +325,7 @@ impl Candidate {
         if self.accepted || self.look.is_some() || self.forced.is_some() {
             return Some(fallback);
         }
-        let Some(next) = probe.token(state, self.cursor) else {
-            return Some(fallback);
-        };
-        if next.extras != 0 || next.token.end <= next.token.start {
-            return Some(fallback);
-        }
-        let Some(Action::Shift {
-            state: target,
-            extra: false,
-        }) = cache.single(language, state, next.token.symbol)
+        let Some((next, target)) = Self::direct_shift(language, cache, probe, state, self.cursor)
         else {
             return Some(fallback);
         };
@@ -948,9 +1067,7 @@ impl Work {
         let Some(previous) = self.failed.as_ref() else {
             return true;
         };
-        if !compatible
-            && let Some(before) = self.precedes_paused_family(dead, cache, control)
-        {
+        if !compatible && let Some(before) = self.precedes_paused_family(dead, cache, control) {
             return before;
         }
         let shared_eof_shift = joined
@@ -1028,7 +1145,10 @@ impl Work {
                     })
                 })
                 .is_some_and(|look| probe.repair_joined_available(dead.cursor, look))
-            && self.failed.as_ref().is_some_and(|p| p.joined == dead.joined);
+            && self
+                .failed
+                .as_ref()
+                .is_some_and(|p| p.joined == dead.joined);
         let joined_prefix = joined
             && self
                 .failed
@@ -1041,11 +1161,16 @@ impl Work {
         };
         let compatible =
             self.is_compatible_failure(cache, probe, control, &dead, joined, checkpoint);
+        if !joined
+            && !compatible
+            && let Some(previous) = &mut self.failed
+        {
+            Candidate::order_split_end(&mut dead, previous);
+        }
         // A partial group is not a proof. Refusal stays sticky until a new
         // frontier replaces the preferred failure or ordinary parsing advances.
-        let shared = compatible
-            && !self.pasts_refused
-            && self.pasts.len() + 2 <= crate::parse::facts::BASES;
+        let shared =
+            compatible && !self.pasts_refused && self.pasts.len() + 2 <= crate::parse::facts::BASES;
         if compatible && !shared {
             self.pasts_refused = true;
             for past in self.pasts.drain(..) {

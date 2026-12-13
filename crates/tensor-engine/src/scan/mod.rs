@@ -158,6 +158,14 @@ impl ScannerConfig {
             .then_some(self.tags.open.as_ref())
     }
 
+    pub(crate) fn permits_error_restart(&self, row: u32) -> bool {
+        self.sentinel.is_none()
+            || self.entries.get(row as usize).is_some_and(|entry| {
+                entry.recovery
+                    || !matches!(entry.primitive, Primitive::Literal { stack, .. } if stack != StackOp::None)
+            })
+    }
+
     /// An explicit EOF pop unwinds a frame through the recovery scanner.
     /// A layout dedent can independently observe a boundary at the same byte.
     pub(crate) fn is_recovery_eof_pop(&self, row: u32, symbol: SymbolId) -> bool {

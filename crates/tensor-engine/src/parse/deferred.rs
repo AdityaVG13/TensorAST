@@ -127,9 +127,7 @@ impl FailedFrontier {
 
     fn dominated(&self, debt: u32, seeds: &[CohortSeed<'_>]) -> bool {
         self.heads.iter().any(|&((origin, _), count)| {
-            count.is_some_and(|n| {
-                super::recovery::progress_dominates(seeds[origin].2, n, debt)
-            })
+            count.is_some_and(|n| super::recovery::progress_dominates(seeds[origin].2, n, debt))
         })
     }
 }
@@ -741,7 +739,11 @@ impl DecisionCache {
 
     // Some(None) is either a cached error or a repeat of an unresolved exact
     // configuration. Both terminate; collisions always compare the full key.
-    #[allow(clippy::large_types_passed_by_value, clippy::option_option, clippy::cast_possible_truncation)]
+    #[allow(
+        clippy::large_types_passed_by_value,
+        clippy::option_option,
+        clippy::cast_possible_truncation
+    )]
     fn visit(
         &mut self,
         key: MemoKey,
@@ -967,6 +969,9 @@ pub(super) trait Probe {
     fn context(&self) -> Option<&[super::facts::State]> {
         None
     }
+    fn failed_context(&self) -> Option<&[super::facts::State]> {
+        None
+    }
     fn initial(&self) -> Option<Token> {
         None
     }
@@ -1015,7 +1020,7 @@ pub(super) fn choose_with_probe(
         // itself was damaged. Only a real caller may follow its cached input
         // to the later failed boundary with the same tree-free recognizer.
         if ordinary.is_some()
-            || probe.context().is_none()
+            || (probe.context().is_none() && probe.failed_context().is_none())
             || !probe.repair_available()
             || probe.initial().is_none_or(|token| token.end == token.start)
             || !probe.unrecognized_after(start)

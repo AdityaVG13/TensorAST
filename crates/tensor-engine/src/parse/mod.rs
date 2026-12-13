@@ -672,9 +672,13 @@ impl ParseDriver<'_, '_, '_, '_> {
         state: StateId,
     ) -> StepLoopOutcome {
         let origin = *lookahead.origin.get_or_insert(
-            self.stack.last().map_or(self.language.public_states.origin(state), |e| e.public_state),
+            self.stack
+                .last()
+                .map_or(self.language.public_states.origin(state), |e| {
+                    e.public_state
+                }),
         );
-    if lookahead.token.is_none() {
+        if lookahead.token.is_none() {
             match self.try_eager_reduction(*pos, origin) {
                 EagerStep::Reduced => return StepLoopOutcome::Continue,
                 EagerStep::Stuck => return StepLoopOutcome::Break,
@@ -693,7 +697,10 @@ impl ParseDriver<'_, '_, '_, '_> {
                 return StepLoopOutcome::Refused;
             };
             if reused {
-                if self.control.is_some_and(|control| !control.advance_parse(*pos)) {
+                if self
+                    .control
+                    .is_some_and(|control| !control.advance_parse(*pos))
+                {
                     return StepLoopOutcome::Refused;
                 }
                 return StepLoopOutcome::Continue;
@@ -703,9 +710,19 @@ impl ParseDriver<'_, '_, '_, '_> {
             SelectedAction::Chosen(action, contextual_end) => (action, contextual_end),
             SelectedAction::Refused => return StepLoopOutcome::Refused,
             SelectedAction::None => {
+                let base = self.frames.last().copied().unwrap_or(0);
+                let mut entries = self.stack[base..]
+                    .iter()
+                    .rev()
+                    .map(|entry| (!entry.extra).then_some((entry.state, entry.public_state)));
+                let live = input::KeywordStack {
+                    origin,
+                    pos: *pos,
+                    entries: &mut entries,
+                };
                 if let Some(word) = self
                     .input
-                    .keyword_as_word(lexed_in, state, token, Some(origin))
+                    .keyword_as_word(lexed_in, state, token, Some(live))
                 {
                     lookahead.token = Some((word, lexed_in));
                     return StepLoopOutcome::Continue;
@@ -731,11 +748,7 @@ impl ParseDriver<'_, '_, '_, '_> {
 
     /// After a failed action: recover, or else skip a real lookahead into the
     /// adjacent ERROR. False halts the driver.
-    fn on_error(
-        &mut self,
-        pos: &mut u32,
-        lookahead: Option<provenance::ObservedToken>,
-    ) -> bool {
+    fn on_error(&mut self, pos: &mut u32, lookahead: Option<provenance::ObservedToken>) -> bool {
         self.input.normal_path = deferred::normal::Path::default();
         if self.control.is_some_and(|c| !c.advance_parse(*pos)) {
             return false;
@@ -901,7 +914,12 @@ impl ParseDriver<'_, '_, '_, '_> {
         let Some(target) = self.language.table.goto(self.stack[base].state, lhs) else {
             return EagerStep::NotReady;
         };
-        if !self.language.table.actions(target, END).contains(&Action::Accept) {
+        if !self
+            .language
+            .table
+            .actions(target, END)
+            .contains(&Action::Accept)
+        {
             return EagerStep::NotReady;
         }
         if !reduce(
@@ -937,11 +955,7 @@ impl ParseDriver<'_, '_, '_, '_> {
         }
     }
 
-    fn try_eager_reduction(
-        &mut self,
-        pos: u32,
-        origin: crate::states::PublicState,
-    ) -> EagerStep {
+    fn try_eager_reduction(&mut self, pos: u32, origin: crate::states::PublicState) -> EagerStep {
         let Some(&top) = self.stack.last() else {
             return EagerStep::NotReady;
         };
@@ -1122,6 +1136,24 @@ impl ParseDriver<'_, '_, '_, '_> {
                 contextual_end = Some((self.input.recovery_start(pos), next, symbol));
             }
         }
+        if let Some(follow) = chosen.and_then(|action| {
+            actions::ReductionFollow::direct(self.language, state, action, token)
+        }) && let Some((first, end)) =
+            reduction_span(self.stack, self.frames, follow.count, &|n| {
+                permit(self.control, Phase::Recognize, pos, n)
+            })
+            && follow.loses_nested_receiver(
+                self.input,
+                self.stack[first - 1].state,
+                self.stack[first..end]
+                    .iter()
+                    .filter(|e| !e.extra)
+                    .map(|e| (e.state, self.builder.node(e.node).symbol)),
+                Phase::Recognize,
+            )
+        {
+            return SelectedAction::None;
+        }
         let chosen = self.filter_unit_or_error_unit(state, base, pos, token, chosen);
         if self.input.refused() {
             return SelectedAction::Refused;
@@ -1130,9 +1162,10 @@ impl ParseDriver<'_, '_, '_, '_> {
             None => SelectedAction::None,
             Some(Action::Deferred { decision }) => {
                 match self.resolve_deferred_action(decision, pos, token.end) {
-                    Ok(Some(action)) => {
-                        SelectedAction::Chosen(action, contextual_end.filter(|_| chosen == Some(action)))
-                    }
+                    Ok(Some(action)) => SelectedAction::Chosen(
+                        action,
+                        contextual_end.filter(|_| chosen == Some(action)),
+                    ),
                     Ok(None) => SelectedAction::None,
                     Err(()) => SelectedAction::Refused,
                 }
@@ -1151,24 +1184,22 @@ impl ParseDriver<'_, '_, '_, '_> {
         token: crate::lexer::Token,
         mut chosen: Option<Action>,
     ) -> Option<Action> {
+        let mut prefix = self.stack[base..]
+            .iter()
+            .rev()
+            .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
+            .filter(|entry| !entry.extra);
         if let Some(action @ Action::Reduce { child_count: 1, .. }) = chosen
-            && let Some(below) = self.stack[base..]
-                .iter()
-                .rev()
-                .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .filter(|entry| !entry.extra)
-                .nth(1)
-            && let Some(subject) = self.stack[base..]
-                .iter()
-                .rev()
-                .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .find(|entry| !entry.extra && entry.node != NONE)
+            && let Some(subject) = prefix
+                .next()
+                .filter(|entry| entry.node != NONE)
                 .map(|entry| self.builder.node(entry.node))
-            && !actions::unit_continues(
+            && let Some(below) = prefix.next()
+            && !actions::caller_unit_continues(
                 self.language,
                 self.input,
                 state,
-                below.state,
+                (below.state, below.public_state),
                 action,
                 crate::lexer::Token {
                     symbol: subject.symbol,
@@ -1176,7 +1207,7 @@ impl ParseDriver<'_, '_, '_, '_> {
                     end: subject.end,
                 },
                 token,
-                self.control,
+                prefix.map(|entry| (entry.state, entry.public_state)),
                 Phase::Recognize,
             )
         {
@@ -1257,12 +1288,9 @@ impl ParseDriver<'_, '_, '_, '_> {
         } else {
             None
         };
-        let selected = self.input.decide_with_stack(
-            decision,
-            token_end,
-            self.callers,
-            geometry.as_deref(),
-        );
+        let selected =
+            self.input
+                .decide_with_stack(decision, token_end, self.callers, geometry.as_deref());
         Ok(selected.or_else(|| {
             if self.input.refused()
                 || !self.frames.is_empty()

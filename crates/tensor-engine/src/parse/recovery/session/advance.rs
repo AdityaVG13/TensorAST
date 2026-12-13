@@ -1,6 +1,6 @@
 //! Normal and extra-frame frontier stepping within a recovery round.
 //!
-//! Layer 1 inside `session/` (depends only on `context`).
+//! Layer 2 inside `session/` (depends on `context` and `pressure`).
 //! Handles lookahead preparation, deferred cohort resolution, eager/contextual/EOF
 //! pre-operator reductions, twin reduction arbitration, extra-frame entry/exit
 //! propagation onto saved pasts, and lockstep shift advancement.
@@ -55,13 +55,145 @@ struct NormalOutcomeStep {
     contextual_end: Option<(ProbeCursor, StateId, SymbolId)>,
 }
 
-/// Advance a single `Normal` or `InExtraFrame` frontier through up to `MAX_STEP_LOOP`
-/// steps for the current round, appending any split twins to `splits_out`.
+fn retained_run(
+    env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
+    frontier: &Frontier,
+    finished: &(Frontier, bool),
+) -> Result<Option<Observation>, Refusal> {
+    let head = frontier.head;
+    let (peer, halted) = finished;
+    if *halted
+        || env.machine.language().scanner.is_empty()
+        || frontier.owner != peer.owner
+        || head.in_extra()
+        || head.look.is_some()
+        || frontier.alt.is_some()
+        || !matches!(head.phase, HeadPhase::Normal)
+    {
+        return Ok(None);
+    }
+    let Some(last) = head.journal else {
+        return Ok(None);
+    };
+    let machine = &*env.machine;
+    let top = machine.arena.stack(head.stack);
+    let marker = machine.arena.journal(last);
+    let Step::Return {
+        popped: 0,
+        keep,
+        span,
+        caller_state,
+        ..
+    } = marker.step
+    else {
+        return Ok(None);
+    };
+    if !top.value.is_error_node
+        || top.value.state != caller_state
+        || top.height > keep
+        || top.value.err_cost == 0
+        || top.value.span != span
+        || head.cursor.pos != span.1
+    {
+        return Ok(None);
+    }
+    let Some(skip) = marker.parent else {
+        return Ok(None);
+    };
+    let Step::Skip {
+        look: skipped,
+        extra: false,
+        ..
+    } = machine.arena.journal(skip).step
+    else {
+        return Ok(None);
+    };
+    if skipped.after != head.cursor
+        || skipped.token.end != head.cursor.pos
+        || skipped.token.start <= span.0
+    {
+        return Ok(None);
+    }
+    let mut journal = peer.head.journal;
+    let mut direct = None;
+    for _ in 0..super::super::facts::MAX_STEP_LOOP {
+        let Some(id) = journal else { break };
+        env.work.require(head.cursor.pos as usize, 1)?;
+        let entry = machine.arena.journal(id);
+        journal = entry.parent;
+        match entry.step {
+            Step::Shift {
+                look, extra: false, ..
+            } if look.token == skipped.token && look.after == skipped.after => {
+                if let Some(direct) = direct {
+                    let run = env.input.completed_peer_run(
+                        caller_state,
+                        top.value.public,
+                        head.cursor,
+                        direct,
+                    );
+                    env.work.require_checkpoint(head.cursor.pos as usize)?;
+                    return Ok(run);
+                }
+                break;
+            }
+            Step::Shift {
+                look, extra: false, ..
+            } if look.token.start >= span.1 => direct = Some(look),
+            Step::Shift { extra: true, .. } | Step::Reduce { .. } => direct = None,
+            _ => break,
+        }
+    }
+    Ok(None)
+}
+
 pub(super) fn advance_normal(
     env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
     state: &mut RoundState,
     index: usize,
     last: &mut u32,
+) -> Result<(bool, Vec<Frontier>), Refusal> {
+    if let Some(finished) = &state.finished
+        && let Some(run) = retained_run(env, &state.live[index], finished)?
+    {
+        state.live[index].head.look = Some(run);
+    }
+    if let Some(expected) = super::pressure::crowded_returns(env, state, index, *last)? {
+        let mut replay = RoundState {
+            live: state.live[index..].to_vec(),
+            finished: None,
+            session_closed: None,
+            eof_reach: None,
+            cohort: Vec::new(),
+        };
+        let mut horizon = *last;
+        for (i, missed) in expected.into_iter().enumerate() {
+            let (stopped, splits) = advance_one(env, &mut replay, i, &mut horizon, true)?;
+            let actual = replay.live[i].head;
+            if stopped
+                || !splits.is_empty()
+                || actual.phase != HeadPhase::PausedAtError
+                || actual.cursor != missed.cursor
+                || actual.look != missed.look
+                || actual.dynamic != missed.dynamic
+                || env.machine.arena.stack(actual.stack).value
+                    != env.machine.arena.stack(missed.stack).value
+            {
+                return advance_one(env, state, index, last, false);
+            }
+        }
+        state.live[index..].swap_with_slice(&mut replay.live);
+        return Ok((false, Vec::new()));
+    }
+    advance_one(env, state, index, last, false)
+}
+
+fn advance_one(
+    env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
+    state: &mut RoundState,
+    index: usize,
+    last: &mut u32,
+    primary_only: bool,
 ) -> Result<(bool, Vec<Frontier>), Refusal> {
     let mut pass = NormalPassCtx {
         index,
@@ -80,7 +212,7 @@ pub(super) fn advance_normal(
             LookPrep::Stop => return Ok((false, pass.splits)),
         };
         let state_id = state.live[index].state(env.machine);
-        let action = resolve_normal_action(env, state, index, look, state_id)?;
+        let action = resolve_normal_action(env, state, index, look, state_id, primary_only)?;
         env.work
             .require_checkpoint(state.live[index].head.cursor.pos as usize)?;
         let contextual_end =
@@ -122,14 +254,8 @@ pub(super) fn advance_normal(
                 look_visible,
             )?;
         }
-        let refresh = should_refresh_after_eager_reduce(
-            env,
-            &state.live,
-            index,
-            op,
-            had_pending,
-            state_id,
-        )?;
+        let refresh =
+            should_refresh_after_eager_reduce(env, &state.live, index, op, had_pending, state_id)?;
         let leave_info = if matches!(op, Operator::Extra(Extra::Leave)) {
             env.machine.extra_leave_info(state.live[index].head)?
         } else {
@@ -224,6 +350,7 @@ fn resolve_normal_action(
     index: usize,
     look: Observation,
     state_id: StateId,
+    primary_only: bool,
 ) -> Result<Option<Action>, Refusal> {
     let top_public = env
         .machine
@@ -231,9 +358,9 @@ fn resolve_normal_action(
         .stack(state.live[index].head.stack)
         .value
         .public;
-    let raw_table_action =
-        env.input
-            .action_for(state_id, top_public, look.token, Some(look.after));
+    let raw_table_action = env
+        .input
+        .action_for(state_id, top_public, look.token, Some(look.after));
     env.work
         .require_checkpoint(state.live[index].head.cursor.pos as usize)?;
     if let Some(Action::Deferred { decision }) = raw_table_action {
@@ -244,17 +371,31 @@ fn resolve_normal_action(
         {
             return Ok(cached);
         }
-        if let Some(decided) = resolve_cohort_action(
-            env.machine,
-            env.input,
-            &state.live,
-            &state.cohort,
-            index,
-            look,
-            decision,
-            env.config.separate_owners,
-            env.work,
-        )? {
+        let decided = if primary_only {
+            let Some((primary, _)) = super::pressure::ordered_fork(
+                env.machine,
+                decision,
+                state.live[index].head.cursor.pos,
+                env.work,
+            )?
+            else {
+                return Ok(raw_table_action);
+            };
+            Some(Some(primary))
+        } else {
+            resolve_cohort_action(
+                env.machine,
+                env.input,
+                &state.live,
+                &state.cohort,
+                index,
+                look,
+                decision,
+                env.config.separate_owners,
+                env.work,
+            )?
+        };
+        if let Some(decided) = decided {
             if state.live[index].alt.is_none() {
                 state.live[index].normal_path = crate::parse::deferred::normal::Path::default();
             }
@@ -641,16 +782,7 @@ fn handle_shifted_progress(
                 && prev_pos < *last
                 && live.iter().any(|f| f.owner != live[index].owner)))
             && pos == *last)
-        || (live.len() >= 2
-            && live[index].cost > 0
-            && meets_recovered_duplicate(
-                env.machine,
-                env.input,
-                env.source,
-                live,
-                index,
-                env.work,
-            )?)
+        || meets_recovered_duplicate(env.machine, env.input, live, index, env.work)?
     {
         *last = (*last).max(pos);
         return Ok(Some(true));
@@ -670,14 +802,7 @@ fn apply_normal_reduce_step(
     frontier.nodes = frontier
         .nodes
         .saturating_add(env.machine.visible_nodes_for(action));
-    record_origin_reduce(
-        env.machine,
-        frontier,
-        *next,
-        action,
-        true,
-        session_closed,
-    );
+    record_origin_reduce(env.machine, frontier, *next, action, true, session_closed);
     if refresh {
         let next_st = env.machine.arena.stack(next.stack).value.state;
         if crate::parse::actions::scanner_free(

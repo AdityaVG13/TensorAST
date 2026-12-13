@@ -2,8 +2,8 @@
 //! return keeps the active slot; additional returns are appended after all
 //! parked slots. A later split by the active return appends behind those peers.
 use super::super::{
-    DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor, ProbeToken, ProofUse,
-    RepairWitness, choose_with_control, compare_handles, permit, plan,
+    DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor, ProbeToken, ProofUse, RepairWitness,
+    choose_with_control, compare_handles, permit, plan,
     version_law::{self, Slot},
 };
 use super::model::{Cache, Candidate, Outcome, PENDING, Step, Work, ends_after_separators};
@@ -13,6 +13,36 @@ use crate::language::{END, Language};
 use crate::table::Action;
 
 impl Candidate {
+    fn record_nested_shift(&mut self, plan: &super::super::DecisionPlan, look: super::Held) {
+        if self.slot.len() == self.returned_spawns + 2 {
+            self.nested_shift = match (plan.actions.first(), look.token) {
+                (
+                    Some(Action::Shift {
+                        state,
+                        extra: false,
+                    }),
+                    Some(token),
+                ) if plan
+                    .recognizer
+                    .as_ref()
+                    .is_some_and(|r| r.ranks.first() == Some(&None))
+                    && token.start < token.end
+                    && look.extras == 0 =>
+                {
+                    let fork = ProbeToken {
+                        token,
+                        after: look.after,
+                        extras: 0,
+                    };
+                    let born = (self.kept || self.returned_spawns != 0)
+                        .then(|| self.cursor.pos.saturating_add(1));
+                    Some((fork, *state, born))
+                }
+                _ => None,
+            };
+        }
+    }
+
     pub(super) fn exhausted_order(&self, other: &Self) -> Option<bool> {
         match (self.repair, other.repair) {
             // A halted forest with the same complete price yields to the
@@ -199,6 +229,9 @@ impl Work {
         probe: &mut impl Probe,
         control: Option<&dyn Control>,
     ) -> Option<Option<usize>> {
+        if let [left, right] = self.candidates.as_mut_slice() {
+            Candidate::certify_split_return(left, right, language, cache, probe);
+        }
         if self.shares_rejected_end(language, cache, probe, control) {
             return None;
         }
@@ -525,7 +558,11 @@ impl Work {
             } else {
                 winner
             };
-            let slot = indices.iter().map(|&j| &self.candidates[j].slot).min()?.clone();
+            let slot = indices
+                .iter()
+                .map(|&j| &self.candidates[j].slot)
+                .min()?
+                .clone();
             let kept = indices.iter().any(|&j| self.candidates[j].kept);
             changed |= indices.len() < n;
             self.candidates[selected].slot = slot;
@@ -607,7 +644,9 @@ impl Work {
         });
         for (rank, &index) in order.iter().enumerate() {
             #[allow(clippy::cast_possible_truncation)]
-            { cs[index].slot[1] = rank as Slot; }
+            {
+                cs[index].slot[1] = rank as Slot;
+            }
             cs[index].kept = rank == 0;
         }
         Some(())
@@ -737,6 +776,8 @@ impl Work {
             .chain(self.pasts.iter_mut())
             .zip(ranks)
         {
+            c.nested_shift = None;
+            c.returned_spawns = 0;
             c.slot.clear();
             c.slot.extend_from_slice(&[0, rank]);
         }
@@ -809,6 +850,8 @@ impl Work {
         // A nested fork may already have moved a reading to another slot.
         frame.seed_width = None;
         let plan = plan(&language.deferred.plans, decision, control, look.after.pos)?;
+        let current = frame.candidates.get_mut(frame.index)?;
+        current.record_nested_shift(plan, look);
         if plan.recognizer.is_none() {
             // Plans list actions in version order (`resolve` emission):
             // any other proved survivor took a spawned slot. A tie
@@ -891,7 +934,7 @@ impl Work {
 
 pub(super) enum FrameOutcome {
     Continue,
-    Done(Option<Action>),
+    Done(Outcome),
 }
 
 impl DecisionCache {
@@ -901,7 +944,6 @@ impl DecisionCache {
         work: &mut Vec<Work>,
         winner: Option<usize>,
         probe: &mut impl Probe,
-        start: ProbeCursor,
         control: Option<&dyn Control>,
     ) -> Option<FrameOutcome> {
         let mut frame = work.pop()?;
@@ -963,6 +1005,7 @@ impl DecisionCache {
         recognizers.recycle_list(pasts);
         recognizers.recycle_list(candidates);
         let outcome = Outcome {
+            rejected: winner.is_none(),
             shared_fork,
             return_end,
             result,
@@ -971,9 +1014,7 @@ impl DecisionCache {
         self.recognizers
             .remember(frame_key, geometry, outcome, control);
         let Some(parent) = work.last_mut() else {
-            return Some(FrameOutcome::Done(
-                self.apply_returns(language, probe, start, outcome, control),
-            ));
+            return Some(FrameOutcome::Done(outcome));
         };
         if let Some((action, spawned)) = result {
             let candidate = parent.candidates.get_mut(parent.index)?;
