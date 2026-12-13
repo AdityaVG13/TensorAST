@@ -16,7 +16,7 @@ use crate::grammar::{PreparedGrammar, Rule};
 use crate::language::SymbolId;
 use crate::lexer::{
     DEAD, ExternalArb, LexTables, UnifiedAccept, UnifiedDfa, UnifiedDfaPartition,
-    next_token_unified_direct, next_token_with_word_boundary, rank,
+    direct_probes, next_token_with_word_boundary, rank,
 };
 use crate::scan::ScannerConfig;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -1097,6 +1097,7 @@ pub(super) fn verify_fast_path_equivalence(
             &sample_paths,
         );
 
+        let mut direct = direct_probes(tables, mode_id);
         for sample in &probes {
             budget.work("lexgen", sample.len().saturating_add(1))?;
             let mut wb_fast = None;
@@ -1109,14 +1110,7 @@ pub(super) fn verify_fast_path_equivalence(
                 None,
                 Some(&mut wb_fast),
             );
-            let uni = next_token_unified_direct(
-                tables,
-                mode_id,
-                sample,
-                0,
-                None,
-                Some(&mut wb_uni),
-            );
+            let uni = direct(sample, &mut wb_uni);
             if fast != uni || wb_fast != wb_uni {
                 return Err(error(format!(
                     "unified DFA fast-path mismatch in mode {mode_id} on {sample:?}: fast={fast:?} (wb={wb_fast:?}) != unified={uni:?} (wb={wb_uni:?})"
@@ -1133,7 +1127,7 @@ mod tests {
     use super::super::TokenSet;
     use crate::compile::control::{Budget, CompileLimits};
     use crate::grammar::{load, prepare};
-    use crate::lexer::{Eof, Mode, next_token_unified_recovery, next_token_with_control};
+    use crate::lexer::{Eof, Mode, next_token_unified_direct, next_token_unified_recovery, next_token_with_control};
     use crate::vocab;
 
     /// Expose `TokenSet` helper for tests verifying partitioned fallback under reduced limits.
@@ -1364,9 +1358,17 @@ mod tests {
                                 {"type": "STRING", "value": "ss"},
                                 {"type": "SYMBOL", "name": "sep_b"}
                             ]
+                        },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                {"type": "STRING", "value": "tt"},
+                                {"type": "SYMBOL", "name": "rival"}
+                            ]
                         }
                     ]
                 },
+                "rival": {"type": "PATTERN", "value": " @@@@@@| %%%%%%"},
                 "sep_a": {"type": "STRING", "value": " @@@@@@"},
                 "sep_b": {"type": "STRING", "value": " $$$$$$"},
                 "id": {"type": "PATTERN", "value": "[a-z]+"}
@@ -1382,6 +1384,13 @@ mod tests {
         // Compile full Language + roundtrip through Language::from_bytes to verify packed & unpacked agreement.
         let compiled = crate::compile_grammar_json(grammar_json, None).expect("compile");
         let loaded = crate::Language::from_bytes(&compiled.to_bytes()).expect("roundtrip");
+        for (source, kind) in [(b"qq @@@@@@", "sep_a"), (b"tt @@@@@@", "rival")] {
+            for language in [&compiled, &loaded] {
+                let tree = crate::parse::parse(language, source);
+                assert!(!tree.root().has_error());
+                assert_eq!(tree.root().child(1).expect("spelling").kind(), kind);
+            }
+        }
         let eq_sym = (0..compiled.symbol_count())
             .find_map(|idx| {
                 let id = u16::try_from(idx).ok()?;

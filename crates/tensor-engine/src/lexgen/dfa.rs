@@ -39,26 +39,15 @@ pub(super) enum Visit {
     Found,
 }
 
-/// Reused per-state scratch for [`Dfa::finish_within`]: one push buffer per
-/// byte class plus the deduplicated classes written this state, so no
-/// per-state `vec![...; width]` allocation happens after the first state.
-/// `marked` and `epoch` deduplicate touches; `touched` makes clearing O(touched).
+#[derive(Default)]
 struct FinishScratch {
     moves: Vec<Vec<Config>>,
     consuming: Vec<bool>,
-    ordinary: Vec<bool>,
-    touched: Vec<usize>,
-    marked: Vec<u32>,
-    epoch: u32,
 }
 
-impl FinishScratch {
-    fn mark(&mut self, class: usize) {
-        if self.marked[class] != self.epoch {
-            self.marked[class] = self.epoch;
-            self.touched.push(class);
-        }
-    }
+struct Restart {
+    seeds: Vec<Config>,
+    admits_tokens: bool,
 }
 
 pub(super) struct Dfa {
@@ -68,12 +57,9 @@ pub(super) struct Dfa {
     pub(super) rows: Vec<Vec<u32>>,
     pub(super) accepts: Vec<Option<Accept>>,
     pub(super) skips: Vec<Vec<bool>>,
-    restarts: Vec<Vec<Config>>,
+    restarts: Vec<Restart>,
     /// Highest precedence each token symbol accepts with.
     precedence: HashMap<crate::language::SymbolId, i32>,
-    /// States returned by [`Dfa::start`]: a token begins there, so an accept
-    /// in one of them is an empty match.
-    initial: HashSet<u32>,
     /// Each subset is stored once; both maps share it, so interning costs one
     /// buffer instead of a retained copy plus a key clone. `Dfa` is single-threaded
     /// (`Budget` is `Rc`-based), so `Rc` adds no new requirement.
@@ -98,17 +84,6 @@ pub(super) struct Dfa {
 
 fn error(detail: impl Into<String>) -> CompileError {
     CompileError::new("lexgen", detail)
-}
-
-/// Exact byte coverage, including both endpoints, split across four words.
-fn byte_words(edge: &super::nfa::Edge) -> impl Iterator<Item = (usize, u64)> {
-    let lo = usize::from(edge.lo);
-    let hi = usize::from(edge.hi);
-    (lo / 64..=hi / 64).map(move |word| {
-        let start = lo.saturating_sub(word * 64);
-        let end = hi.min(word * 64 + 63) - word * 64;
-        (word, (u64::MAX << start) & (u64::MAX >> (63 - end)))
-    })
 }
 
 impl Dfa {
@@ -147,7 +122,6 @@ impl Dfa {
             accepts: Vec::new(),
             skips: Vec::new(),
             restarts: Vec::new(),
-            initial: HashSet::new(),
             subsets: Vec::new(),
             interned: HashMap::new(),
             closures: HashMap::new(),
@@ -157,14 +131,7 @@ impl Dfa {
             subset_cells: 0,
             cursor: 0,
             work: 0,
-            finish_scratch: FinishScratch {
-                moves: Vec::new(),
-                consuming: Vec::new(),
-                ordinary: Vec::new(),
-                touched: Vec::new(),
-                marked: Vec::new(),
-                epoch: 1,
-            },
+            finish_scratch: FinishScratch::default(),
             pair_walks: RefCell::new(HashMap::new()),
         })
     }
@@ -223,10 +190,10 @@ impl Dfa {
             {
                 self.nfa.budget.alloc(
                     self.nfa.stage,
-                    self.restarts[usize::from(mode)].len(),
+                    self.restarts[usize::from(mode)].seeds.len(),
                     size_of::<Config>(),
                 )?;
-                stack.extend(self.restarts[usize::from(mode)].iter().copied());
+                stack.extend(self.restarts[usize::from(mode)].seeds.iter().copied());
             }
             for &target in &node.epsilon {
                 self.nfa
@@ -315,7 +282,7 @@ impl Dfa {
             .alloc(self.nfa.stage, after.len(), size_of::<Config>())?;
         self.nfa
             .budget
-            .alloc(self.nfa.stage, 1, size_of::<Vec<Config>>())?;
+            .alloc(self.nfa.stage, 1, size_of::<Restart>())?;
         let separators: Vec<_> = separators
             .iter()
             .map(|&seed| Config {
@@ -330,89 +297,16 @@ impl Dfa {
                 ..config
             })
             .collect();
+        let admits_tokens = !restart.is_empty();
         restart.extend(separators.iter().copied());
-        self.restarts.push(restart);
+        self.restarts.push(Restart { seeds: restart, admits_tokens });
         ordinary.extend(separators);
         self.start(ordinary)
     }
 
     pub(super) fn start(&mut self, seeds: Vec<Config>) -> Result<u32, CompileError> {
-        let state = self.state(seeds)?;
-        if state != DEAD {
-            self.nfa
-                .budget
-                .alloc(self.nfa.stage, 1, size_of::<u32>() * 2)?;
-            self.initial.insert(state);
-        }
-        Ok(state)
-    }
-
-    fn state(&mut self, seeds: Vec<Config>) -> Result<u32, CompileError> {
-        let mut subset = self.closure(seeds)?;
-        self.nfa
-            .budget
-            .work(self.nfa.stage, subset.len().saturating_mul(3))?;
-        if let Some((accepted, preference)) = self.best(&subset, true)
-            && subset.iter().any(|c| c.restart)
-        {
-            // CLI token_origins/token_space: an accepted newline cannot become
-            // the comment after it. A restarted path for the *same* token may
-            // still extend it (e.g. / / overlapping a whitespace extra), and so
-            // may a token of higher precedence, whose span then keeps the read
-            // separators (bash oracle `" ${x} "`: `${` 6-9 and `"` 11-13 beat
-            // the prec -1 string_content ` `; `${a%% }` keeps the prec 0
-            // whitespace token before `}`).
-            // A restarted path also survives while it reads the same byte as
-            // a live ordinary token (lua `-- --`: the literal `--` 2-5 keeps
-            // the space and ties comment_content ` --`; perl `# #`); a
-            // restart-only continuation is cut in `finish_within`.
-            // An immediate accept has claimed the would-be separator as a
-            // token. A shared next byte alone cannot restart past that accept.
-            let shares_prefix = !facts::is_immediate(preference);
-            // Only restarted paths consume this intersection evidence. Most
-            // subsets have none; copying their Unicode edges buys no evidence.
-            // The union needs only 256 bits, not copies of every live edge.
-            // Charge the extra restart-presence scan and every visited word.
-            self.nfa.budget.work(self.nfa.stage, subset.len())?;
-            let nodes = &self.nfa.nodes;
-            let mut live = [0u64; 4];
-            for c in subset
-                .iter()
-                .filter(|c| shares_prefix && c.separator.is_none() && !c.restart)
-            {
-                self.nfa
-                    .budget
-                    .work(self.nfa.stage, nodes[c.node].edges.len())?;
-                for edge in &nodes[c.node].edges {
-                    for (word, bits) in byte_words(edge) {
-                        self.nfa.budget.work(self.nfa.stage, 1)?;
-                        live[word] |= bits;
-                    }
-                }
-            }
-            let mut written = 0;
-            for read in 0..subset.len() {
-                let c = subset[read];
-                let mut keep = !c.restart || self.outlives(&c, accepted);
-                if !keep && shares_prefix {
-                    'edges: for edge in &nodes[c.node].edges {
-                        self.nfa.budget.work(self.nfa.stage, 1)?;
-                        for (word, bits) in byte_words(edge) {
-                            self.nfa.budget.work(self.nfa.stage, 1)?;
-                            if live[word] & bits != 0 {
-                                keep = true;
-                                break 'edges;
-                            }
-                        }
-                    }
-                }
-                if keep {
-                    subset[written] = c;
-                    written += 1;
-                }
-            }
-            subset.truncate(written);
-        }
+        let subset = self.closure(seeds)?;
+        self.nfa.budget.work(self.nfa.stage, subset.len())?;
         if subset.is_empty() {
             return Ok(DEAD);
         }
@@ -497,6 +391,50 @@ impl Dfa {
                 .is_some_and(|&p| p > accepted.precedence)
     }
 
+    fn finish_transitions(
+        &mut self,
+        index: usize,
+        boundary: Option<(Accept, u8)>,
+    ) -> Result<(), CompileError> {
+        for class in 0..self.width {
+            if self.finish_scratch.moves[class].is_empty() {
+                continue;
+            }
+            let targets = &self.finish_scratch.moves[class];
+            let skip = !std::mem::take(&mut self.finish_scratch.consuming[class]);
+            // A recognized token wins before a skip-only continuation,
+            // including nullable content before a line break or EOF.
+            // For an empty match the separator really competes by
+            // precedence (CLI 0.25.10 scratch, n = /[0-9]*/ after `$`:
+            // `$ 12` gives n(1-1) with extras /\s/ or token(prec(-2, /\s/)),
+            // but n(2-4) with n at prec -1 or the extra at prec 1). Separator
+            // precedence is not kept by prepare, so it is taken as 0. The
+            // same law holds for a non-empty match: C `#define A \` + newline
+            // skips `\`+newline, never a prec -1 preproc_arg `\`.
+            if skip && self.accepts[index].is_some_and(|a| a.precedence >= 0) {
+                self.finish_scratch.moves[class].clear();
+                continue;
+            }
+            if !skip && let Some((prefix, preference)) = boundary {
+                self.nfa.budget.work(self.nfa.stage, targets.len())?;
+                if !targets.iter().any(|path| {
+                    if path.separator.is_some() {
+                        !facts::is_immediate(preference)
+                    } else {
+                        self.outlives(path, prefix)
+                    }
+                }) {
+                    self.finish_scratch.moves[class].clear();
+                    continue;
+                }
+            }
+            let targets = std::mem::take(&mut self.finish_scratch.moves[class]);
+            self.rows[index][class] = self.start(targets)?;
+            self.skips[index][class] = skip;
+        }
+        Ok(())
+    }
+
     pub(super) fn finish(&mut self) -> Result<(), CompileError> {
         self.finish_within(usize::MAX).map(drop)
     }
@@ -512,15 +450,11 @@ impl Dfa {
             self.nfa.budget.alloc(
                 self.nfa.stage,
                 width,
-                size_of::<bool>() * 2 + size_of::<u32>() + size_of::<usize>(),
+                size_of::<bool>(),
             )?;
             let scratch = &mut self.finish_scratch;
             scratch.moves.resize_with(width, Vec::new);
             scratch.consuming.resize(width, false);
-            scratch.ordinary.resize(width, false);
-            scratch.marked.resize(width, 0);
-            scratch.touched.clear();
-            scratch.epoch = 1;
         }
         while self.cursor < self.rows.len() {
             if self.rows.len() > limit {
@@ -529,35 +463,13 @@ impl Dfa {
             self.nfa.budget.work(self.nfa.stage, 1)?;
             let index = self.cursor;
             self.cursor += 1;
-            let width = self.width;
-            // Classes an ordinary token path reads: elsewhere a restarted
-            // path that cannot outlive the accepted token is cut.
             let accepted = self.best(&self.subsets[index], true);
-            let scratch = &mut self.finish_scratch;
-            scratch.epoch = scratch.epoch.wrapping_add(1);
-            if scratch.epoch == 0 {
-                scratch.epoch = 1;
-                scratch.marked.fill(0);
-                self.nfa.budget.work(self.nfa.stage, width)?;
-            }
-            for config in &*self.subsets[index] {
-                if config.separator.is_some() || config.restart {
-                    continue;
-                }
-                for edge in &self.nfa.nodes[config.node].edges {
-                    let lo = usize::from(self.classes[usize::from(edge.lo)]);
-                    let hi = usize::from(self.classes[usize::from(edge.hi)]);
-                    Self::spend_on(&self.nfa, &mut self.work, hi - lo + 1)?;
-                    for class in lo..=hi {
-                        scratch.mark(class);
-                        scratch.ordinary[class] = true;
-                    }
-                }
-            }
+            let mut separator = false;
             for config in &*self.subsets[index] {
                 self.nfa.budget.work(self.nfa.stage, 1)?;
-                let cut = config.restart
-                    && accepted.is_some_and(|(accept, _)| !self.outlives(config, accept));
+                if let Some(mode) = config.separator {
+                    separator |= self.restarts[usize::from(mode)].admits_tokens;
+                }
                 for edge in &self.nfa.nodes[config.node].edges {
                     let lo = usize::from(self.classes[usize::from(edge.lo)]);
                     let hi = usize::from(self.classes[usize::from(edge.hi)]);
@@ -567,12 +479,6 @@ impl Dfa {
                         .alloc(self.nfa.stage, hi - lo + 1, size_of::<Config>())?;
                     let scratch = &mut self.finish_scratch;
                     for class in lo..=hi {
-                        if cut && !scratch.ordinary[class] {
-                            continue;
-                        }
-                        if scratch.moves[class].is_empty() {
-                            scratch.mark(class);
-                        }
                         scratch.moves[class].push(Config {
                             node: edge.to,
                             nonempty: false,
@@ -583,35 +489,7 @@ impl Dfa {
                     }
                 }
             }
-            for class in 0..width {
-                if self.finish_scratch.moves[class].is_empty() {
-                    continue;
-                }
-                let targets = std::mem::take(&mut self.finish_scratch.moves[class]);
-                let skip = !self.finish_scratch.consuming[class];
-                // A recognized token wins before a skip-only continuation,
-                // including nullable content before a line break or EOF.
-                // For an empty match the separator really competes by
-                // precedence (CLI 0.25.10 scratch, n = /[0-9]*/ after `$`:
-                // `$ 12` gives n(1-1) with extras /\s/ or token(prec(-2, /\s/)),
-                // but n(2-4) with n at prec -1 or the extra at prec 1). Separator
-                // precedence is not kept by prepare, so it is taken as 0. The
-                // same law holds for a non-empty match: C `#define A \` + newline
-                // skips `\`+newline, never a prec -1 preproc_arg `\`.
-                if skip && self.accepts[index].is_some_and(|a| a.precedence >= 0) {
-                    self.finish_scratch.moves[class] = targets;
-                    continue;
-                }
-                self.rows[index][class] = self.state(targets)?;
-                self.skips[index][class] = skip;
-            }
-            let scratch = &mut self.finish_scratch;
-            for &class in &scratch.touched {
-                scratch.moves[class].clear();
-                scratch.consuming[class] = false;
-                scratch.ordinary[class] = false;
-            }
-            scratch.touched.clear();
+            self.finish_transitions(index, accepted.filter(|_| separator))?;
         }
         Ok(true)
     }
@@ -797,71 +675,6 @@ impl Dfa {
             // remaining language is empty is not a possible following token.
             self.intersects(state, state)
         }
-    }
-
-    /// An empty match wins ties. Where a token can begin, a nullable token A
-    /// that is accepted there beats every consuming edge that does not extend
-    /// A itself and leads only to tokens of precedence <= A's. Evidence (bg-250
-    /// scratch `sv2`, oracle): after `$`, `$ab` lexes the nullable special
-    /// variable (empty) then ERROR, and `${ab}` lexes it empty then `{`;
-    /// wrapping the nullable token in `token(prec(-1, ...))` restores the
-    /// longer `ab` / `{` match. CSS `''` (nullable content before the closer)
-    /// is the same law. A start state that is also reached by consuming bytes
-    /// is left alone: its edges also serve nonempty matches.
-    pub(super) fn prefer_empty(&mut self) -> Result<(), CompileError> {
-        if self.initial.is_empty() {
-            return Ok(());
-        }
-        self.pair_walks.get_mut().clear();
-        let mut precedence: HashMap<crate::language::SymbolId, i32> = HashMap::new();
-        for node in &self.nfa.nodes {
-            self.nfa.budget.work(self.nfa.stage, 1)?;
-            if let Some(accept) = node.accept {
-                let entry = precedence.entry(accept.symbol).or_insert(accept.precedence);
-                *entry = (*entry).max(accept.precedence);
-            }
-        }
-        self.nfa
-            .budget
-            .alloc(self.nfa.stage, self.rows.len(), size_of::<bool>())?;
-        let mut targeted = vec![false; self.rows.len()];
-        for row in &self.rows {
-            self.nfa.budget.work(self.nfa.stage, row.len())?;
-            for &target in row {
-                if target != DEAD {
-                    targeted[target as usize] = true;
-                }
-            }
-        }
-        let mut initial: Vec<u32> = self.initial.iter().copied().collect();
-        initial.sort_unstable();
-        for state in initial {
-            let state = state as usize;
-            let Some(accept) = self.accepts[state] else {
-                continue;
-            };
-            if targeted[state] || self.subsets[state].first().is_some_and(|c| c.keyword) {
-                continue;
-            }
-            for class in 0..self.width {
-                let target = self.rows[state][class];
-                if target == DEAD || self.skips[state][class] {
-                    continue;
-                }
-                let subset = &self.subsets[target as usize];
-                self.nfa.budget.work(self.nfa.stage, subset.len())?;
-                let loses = subset.iter().filter(|c| c.separator.is_none()).all(|c| {
-                    c.token != accept.symbol
-                        && precedence
-                            .get(&c.token)
-                            .is_none_or(|&p| p <= accept.precedence)
-                });
-                if loses {
-                    self.rows[state][class] = DEAD;
-                }
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn prune_priorities(&mut self) -> Result<(), CompileError> {

@@ -1,15 +1,20 @@
 //! Heredoc and percent-region scanner rows against frozen oracle dumps.
 //! Oracle commands: ta-oracle-{new,old} LANG --dump2 < INPUT.
 #![cfg(feature = "compiler")]
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::assert_is_empty
+)]
 
 use std::fmt::Write as _;
 
 use crate::support::scan as support;
 
 use support::{dump, scan, scanner, valid};
-use tensor_engine::scan::ScanState;
 use tensor_engine::Language;
+use tensor_engine::scan::ScanState;
 
 fn kind_spans(dump: &str, kind: &str) -> Vec<(u32, u32, bool)> {
     let mut found = Vec::new();
@@ -75,6 +80,11 @@ fn heredoc_label_and_follower_are_independent_boundaries() {
             "perl",
             "my $x = <<'E';\nEX\nE\n",
             "9c6931bfe6ef2afc755ee5dc8e96e75cfc9c8cf9e642a05f66b3a04667fbfd7d",
+        ),
+        (
+            "perl",
+            "print <<'A', <<\"A\";\n$x\nA\n$y\nA\n$d;\n",
+            "5ef8128e6ab3beec0ea326847fa65662a2582a48f6cde9f93cb0fa1e0ff7e78c",
         ),
     ] {
         let pair = support::language_pair(pin);
@@ -260,7 +270,11 @@ fn heredoc_activation_composes_with_grammar_owned_line_breaks() {
                     3 + newline.len()
                 );
             }
-            let _ = writeln!(expected, "0.{body_index}\tpayload\t{body_start}\t{end_start}\t2\t0\t3\t0\t-\tn\t-\t-\t-\t-\t0\n0.{}\tfinish\t{end_start}\t{end}\t3\t0\t3\t1\t-\tn\t-\t-\t-\t-\t0", body_index + 1);
+            let _ = writeln!(
+                expected,
+                "0.{body_index}\tpayload\t{body_start}\t{end_start}\t2\t0\t3\t0\t-\tn\t-\t-\t-\t-\t0\n0.{}\tfinish\t{end_start}\t{end}\t3\t0\t3\t1\t-\tn\t-\t-\t-\t-\t0",
+                body_index + 1
+            );
             assert_eq!(actual, expected, "grammar consumes line break: {consumes}");
         }
     }
@@ -603,8 +617,14 @@ fn posix_space_no_lf_is_a_heredoc_indent_class() {
     assert_eq!(first_span(&probe(&old, false, vt), "close"), None);
 
     let space = b"<<E\n E";
-    assert_eq!(first_span(&probe(&wide, false, space), "close"), Some((5, 6)));
-    assert_eq!(first_span(&probe(&old, false, space), "close"), Some((5, 6)));
+    assert_eq!(
+        first_span(&probe(&wide, false, space), "close"),
+        Some((5, 6))
+    );
+    assert_eq!(
+        first_span(&probe(&old, false, space), "close"),
+        Some((5, 6))
+    );
 
     let owned = indent_scanner("<<", "posix_space_no_lf", "", true);
     let owned_old = indent_scanner("<<", "space", "", true);
@@ -613,7 +633,10 @@ fn posix_space_no_lf_is_a_heredoc_indent_class() {
     assert_eq!(first_span(&probe(&owned_old, false, cr), "close"), None);
 
     let crlf = b"<<E\r\nE";
-    assert_eq!(first_span(&probe(&wide, false, crlf), "close"), Some((5, 6)));
+    assert_eq!(
+        first_span(&probe(&wide, false, crlf), "close"),
+        Some((5, 6))
+    );
 
     let tabs = indent_scanner("<<", "tabs", "", false);
     assert_eq!(
@@ -657,8 +680,7 @@ fn posix_space_no_lf_is_a_heredoc_indent_class() {
         b"<<E\nxx\n\x0cE".as_slice(),
         b"<<E\nxx\n\rE".as_slice(),
         b"<<E\nxx\n E".as_slice(),
-    ]
-    {
+    ] {
         let output = probe(&wide_trim, false, source);
         assert_eq!(first_span(&output, "body"), Some((4, 6)), "{source:?}");
         assert_eq!(first_span(&output, "close"), Some((8, 9)), "{source:?}");
@@ -765,7 +787,10 @@ fn resumed_heredoc_content_owns_crlf_and_still_skips_lf() {
         vec![(5, 6), (8, 10)]
     );
     assert_eq!(
-        spans(&resume_heredoc_break(true, b"<<A\r\nZ$x\r\nfoo\r\nA"), "text"),
+        spans(
+            &resume_heredoc_break(true, b"<<A\r\nZ$x\r\nfoo\r\nA"),
+            "text"
+        ),
         vec![(5, 6), (8, 15)]
     );
     assert_eq!(
@@ -827,47 +852,26 @@ fn completed_heredoc_line_at_eof_keeps_its_body_and_missing_end() {
     let closed = scan(&config, &mut state, &end, b"cat <<E\nE", 8).expect("close at eof");
     assert_eq!((closed.start, closed.end), (8, 9));
     let mut unfinished = ScanState::default();
-    scan(
-        &config,
-        &mut unfinished,
-        &open,
-        b"cat <<E\nhello\n",
-        6,
-    )
-    .expect("label");
-    let published = scan(
-        &config,
-        &mut unfinished,
-        &body,
-        b"cat <<E\nhello\n",
-        8,
-    )
-    .expect("completed line");
+    scan(&config, &mut unfinished, &open, b"cat <<E\nhello\n", 6).expect("label");
+    let published =
+        scan(&config, &mut unfinished, &body, b"cat <<E\nhello\n", 8).expect("completed line");
     assert_eq!((published.start, published.end), (8, 14));
     let mut mid_line = ScanState::default();
-    scan(
-        &config,
-        &mut mid_line,
-        &open,
-        b"cat <<E\nno end here",
-        6,
-    )
-    .expect("label");
+    scan(&config, &mut mid_line, &open, b"cat <<E\nno end here", 6).expect("label");
     assert!(
-        scan(
-            &config,
-            &mut mid_line,
-            &body,
-            b"cat <<E\nno end here",
-            8,
-        )
-        .is_none(),
+        scan(&config, &mut mid_line, &body, b"cat <<E\nno end here", 8,).is_none(),
         "mid-line eof is not a body"
     );
     let end_row = |source: &[u8]| -> (u32, u32, bool) {
         let output = dump("bash", source);
-        assert!(!output.lines().any(|line| line.split('\t').nth(1) == Some("ERROR")));
-        *kind_spans(&output, "heredoc_end").first().expect("heredoc_end")
+        assert!(
+            !output
+                .lines()
+                .any(|line| line.split('\t').nth(1) == Some("ERROR"))
+        );
+        *kind_spans(&output, "heredoc_end")
+            .first()
+            .expect("heredoc_end")
     };
     assert_eq!(end_row(b"cat <<E\nhello\n"), (14, 14, true));
     assert_eq!(end_row(b"cat <<E\nE"), (8, 9, false));
@@ -900,7 +904,14 @@ fn completed_heredoc_line_at_eof_keeps_its_body_and_missing_end() {
     );
     let source = b"<<A\nZ\n";
     let mut opened = ScanState::default();
-    scan(&contract_config, &mut opened, &[true, false, false, false], source, 0).expect("open");
+    scan(
+        &contract_config,
+        &mut opened,
+        &[true, false, false, false],
+        source,
+        0,
+    )
+    .expect("open");
     let whole = scan(
         &contract_config,
         &mut opened.clone(),

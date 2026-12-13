@@ -1,6 +1,216 @@
-use super::{after_prefix, assert_token, choice, compile, immediate, initial, lang_cache, pattern, precedence, seq, string, symbol};
+use super::{
+    after_prefix, assert_token, choice, compile, immediate, initial, lang_cache, pattern,
+    precedence, seq, string, symbol,
+};
 use serde_json::json;
-use tensor_engine::{Language, language::SymbolRole, lexer::next_token};
+use tensor_engine::{language::SymbolRole, lexer::next_token, Language};
+
+#[test]
+fn separator_prefixes_are_shared_only_between_compatible_modes() {
+    for (rival, start) in [(" ?[0-9]+", 1), (" ?[a-z0-9]+", 2), (" +", 2), (" y", 2)] {
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    choice(vec![
+                        seq(vec![string("@"), symbol("item"), string(";")]),
+                        seq(vec![string("!"), symbol("other"), string(";")]),
+                    ]),
+                ),
+                ("item", pattern("[a-z]+")),
+                ("other", pattern(rival)),
+            ],
+            None,
+            vec![pattern("\\s")],
+        );
+        for (source, begin) in [(b"@ x;", start), (b"@\tx;", 2)] {
+            let (mode, pos) = after_prefix(&language, source);
+            assert_token(&language, mode, source, pos, "item", (begin, 3));
+        }
+        let tree = tensor_engine::parse::parse(&language, b"@ 3;");
+        assert!(tree.root().has_error());
+    }
+}
+
+#[test]
+fn separator_sharing_uses_the_full_caller_row_not_only_its_terminal_count() {
+    for (nested, keyword_start, plain_start) in [(false, 1, 2), (true, 2, 1)] {
+        let mut plain = vec![symbol("item"), symbol("short")];
+        if nested {
+            plain.push(symbol("long"));
+        }
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    choice(vec![
+                        seq(vec![string("@"), choice(vec![symbol("item"), string("key")]), string(";")]),
+                        seq(vec![string("!"), symbol("amount"), string(";")]),
+                        seq(vec![string(":"), choice(plain), string(";")]),
+                        seq(vec![string("load"), string(";")]),
+                        string("*"),
+                    ]),
+                ),
+                ("item", pattern("[a-z]+")),
+                ("amount", pattern(" ?[0-9]+|[*]x")),
+                ("short", seq(vec![symbol("item"), string(")")])),
+                ("long", seq(vec![symbol("short"), string(")")])),
+            ],
+            None,
+            vec![pattern("\\s")],
+        );
+        for (source, start) in [(b"@ x;", keyword_start), (b": x;", plain_start)] {
+            let tree = tensor_engine::parse::parse(&language, source);
+            assert!(!tree.root().has_error());
+            let item = tree.root().child(1).unwrap();
+            assert_eq!((item.kind(), item.start_byte(), item.end_byte()), ("item", start, 3));
+        }
+    }
+}
+
+#[test]
+fn a_separator_continuation_preserves_all_matches_on_the_accepted_byte() {
+    for (priority, kind, end) in [(0, "space", 2), (1, "size", 3)] {
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    seq(vec![
+                        string("$"),
+                        choice(vec![symbol("space"), json!({"type":"BLANK"})]),
+                        choice(vec![symbol("size"), symbol("unit")]),
+                        string(";"),
+                    ]),
+                ),
+                ("space", pattern(" +")),
+                ("size", pattern("[0-9]+")),
+                ("unit", precedence(priority, pattern("[0-9]+pt"))),
+            ],
+            None,
+            vec![pattern("\\s")],
+        );
+        let (mode, pos) = after_prefix(&language, b"$ 3;");
+        assert_token(&language, mode, b"$ 3;", pos, kind, (1, end));
+        if priority == 1 {
+            assert_token(&language, mode, b"$ 3pt;", pos, "unit", (1, 5));
+        }
+    }
+}
+
+#[test]
+fn a_repeated_item_can_share_the_first_byte_of_a_longer_closer() {
+    let language = compile(
+        vec![
+            (
+                "root",
+                seq(vec![
+                    string("@"),
+                    json!({"type":"REPEAT1", "content":symbol("unit")}),
+                    string("!>"),
+                ]),
+            ),
+            ("unit", pattern("[x! ]")),
+        ],
+        None,
+        vec![pattern("\\s")],
+    );
+    let tree = tensor_engine::parse::parse(&language, b"@x !>");
+    assert!(!tree.root().has_error());
+    let closer = tree.root().child(2).unwrap();
+    assert_eq!(
+        (closer.kind(), closer.start_byte(), closer.end_byte()),
+        ("!>", 2, 5)
+    );
+}
+
+#[test]
+fn a_completed_gap_blocks_a_rival_body_only_at_a_separator_boundary() {
+    for (gap, extras, source, kind, end) in [
+        (
+            immediate(pattern(" +")),
+            vec![pattern("\\s")],
+            "=  b;",
+            "gap",
+            3,
+        ),
+        (pattern(" +"), vec![pattern("\\s")], "= b;", "gap", 2),
+        (immediate(pattern(" +")), vec![], "= b;", "body", 3),
+        (
+            immediate(pattern(" +")),
+            vec![pattern("\\s")],
+            "=b c;",
+            "body",
+            4,
+        ),
+        (
+            immediate(pattern(" +z")),
+            vec![pattern("\\s")],
+            "= b;",
+            "body",
+            3,
+        ),
+    ] {
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    seq(vec![
+                        string("="),
+                        choice(vec![symbol("gap"), json!({"type":"BLANK"})]),
+                        symbol("body"),
+                        string(";"),
+                    ]),
+                ),
+                ("gap", gap),
+                ("body", pattern("[^;]+")),
+            ],
+            None,
+            extras,
+        );
+        let (mode, pos) = after_prefix(&language, source.as_bytes());
+        assert_token(&language, mode, source.as_bytes(), pos, kind, (1, end));
+        let tree = tensor_engine::parse::parse(&language, source.as_bytes());
+        assert!(!tree.root().has_error());
+        if kind == "gap" {
+            assert_eq!(tree.root().child(2).unwrap().start_byte(), end);
+        }
+    }
+}
+
+#[test]
+fn an_all_immediate_choice_has_no_restart_after_padding() {
+    let language = compile(
+        vec![
+            ("root", choice(vec![symbol("one"), symbol("pair")])),
+            ("one", immediate(string("x"))),
+            ("pair", immediate(pattern("xy"))),
+        ],
+        None,
+        vec![pattern("[x]")],
+    );
+    assert_token(&language, initial(&language), b"xy", 0, "pair", (0, 2));
+}
+
+#[test]
+fn a_named_token_spelled_as_an_extra_keeps_its_identity() {
+    for (extra, visible) in [
+        (pattern("x+"), true),
+        (pattern("[x]+"), false),
+        (immediate(pattern("x+")), false),
+    ] {
+        let language = compile(
+            vec![
+                ("root", seq(vec![string(":"), symbol("unit"), string("!")])),
+                ("unit", pattern("x+")),
+            ],
+            None,
+            vec![extra],
+        );
+        let tree = tensor_engine::parse::parse(&language, b"x:xx!");
+        assert!(!tree.root().has_error());
+        assert_eq!(tree.root().child(0).unwrap().is_extra(), visible);
+    }
+}
 
 #[test]
 fn tokens_and_separator_paths_compete_in_one_automaton() {
@@ -131,12 +341,73 @@ fn an_accepted_separator_token_cannot_turn_into_a_different_token() {
 #[test]
 fn frozen_go_newline_comment_boundaries_match_the_complete_tree() {
     let go = lang_cache::cached_repo_pair("go");
-    let source = include_bytes!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.go");
+    let source =
+        include_bytes!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.go");
     assert_eq!(source.len(), 1173);
     let actual = tensor_engine::dump::dump2(&tensor_engine::parse::parse(&go.0, source));
-    let expected = include_str!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.ts2");
+    let expected =
+        include_str!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.ts2");
     // Keep the entire frozen observation, not just the previously suspect leaves.
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn optional_empty_text_cannot_preempt_a_delimiter_without_a_separator_path() {
+    for (extras, count) in [
+        (vec![], 2),
+        (vec![symbol("pad")], 2),
+        (vec![pattern(" ")], 3),
+    ] {
+        let language = compile(
+            vec![
+                (
+                    "root",
+                    seq(vec![
+                        string("$"),
+                        choice(vec![symbol("note"), json!({"type":"BLANK"})]),
+                        string("!"),
+                    ]),
+                ),
+                ("note", pattern("x*")),
+                ("pad", pattern(" +")),
+            ],
+            None,
+            extras,
+        );
+        for (src, expected) in [("$!", count), ("$xx!", 3)] {
+            let tree = tensor_engine::parse::parse(&language, src.as_bytes());
+            assert!(!tree.root().has_error());
+            assert_eq!(tree.root().child_count(), expected);
+        }
+    }
+}
+
+#[test]
+fn a_nullable_field_and_reusable_terminator_share_one_boundary() {
+    let language = compile(
+        vec![
+            (
+                "root",
+                seq(vec![string("$"), symbol("value"), symbol("end")]),
+            ),
+            ("value", pattern("[^;]*")),
+            ("end", pattern(";")),
+        ],
+        None,
+        vec![symbol("end")],
+    );
+    let loaded = Language::from_bytes(&language.to_bytes()).unwrap();
+    for image in [&language, &loaded] {
+        for text in [b"$a;", b"$ ;"] {
+            let tree = tensor_engine::parse::parse(image, text);
+            assert!(!tree.root().has_error());
+            let value = tree.root().child(1).unwrap();
+            assert_eq!(
+                (value.kind(), value.start_byte(), value.end_byte()),
+                ("value", 1, 2)
+            );
+        }
+    }
 }
 
 #[test]
