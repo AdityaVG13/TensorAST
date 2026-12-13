@@ -153,15 +153,11 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
             return Ok(false);
         }
         if let Some((_, items)) = islands.pending.take() {
-            if !self.wrap_island_items(self.stack.len(), &items) {
+            let Some(attached) = self.wrap_island(self.stack.len(), &items, None) else {
                 return Ok(false);
-            }
+            };
             if eof_halt == Some(true) {
-                self.builder.open_error = self
-                    .stack
-                    .last()
-                    .filter(|entry| self.builder.node(entry.node).symbol == ERROR)
-                    .map(|entry| entry.node);
+                self.builder.open_error = attached.error;
             }
         }
         self.input.recovery_commit(final_cursor);
@@ -189,7 +185,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
     }
 
     fn wrap_island_items(&mut self, keep: usize, items: &[IslandItem]) -> bool {
-        self.wrap_island(keep, items, None)
+        self.wrap_island(keep, items, None).is_some()
     }
 
     fn wrap_island(
@@ -197,17 +193,15 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
         keep: usize,
         items: &[IslandItem],
         return_span: Option<(u32, u32)>,
-    ) -> bool {
-        let Some(top) = keep.checked_sub(1).and_then(|index| self.stack.get(index)) else {
-            return false;
-        };
+    ) -> Option<attach::AttachedIsland> {
+        let top = self.stack.get(keep.checked_sub(1)?)?;
         let state = top.state;
         let height = self.stack.len();
         if !self
             .input
             .charge(Phase::Recover, *self.pos, height.saturating_sub(keep))
         {
-            return false;
+            return None;
         }
         enum Resolved {
             Leaf(SymbolId, Unit),
@@ -218,11 +212,11 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
             match *item {
                 IslandItem::Unit(unit) => {
                     if !self.input.charge(Phase::Recover, unit.token.start, 1) {
-                        return false;
+                        return None;
                     }
                     let symbol = error_leaf_symbol(self.language, self.input, state, &unit);
                     if self.input.refused() {
-                        return false;
+                        return None;
                     }
                     resolved.push(Resolved::Leaf(symbol, unit));
                 }
@@ -231,7 +225,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
         }
         let control = self.input.control();
         if !discard_trailing_prefix(self.language, self.builder, self.stack, keep, control) {
-            return false;
+            return None;
         }
         let mut nodes: Vec<_> = self
             .stack
@@ -255,7 +249,6 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
             self.input,
             return_span,
         )
-        .is_some()
     }
 
     fn apply_skip_step(
@@ -440,7 +433,9 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
                 let Some(keep) = self.stack.len().checked_sub(popped) else {
                     return Ok(false);
                 };
-                let applied = self.wrap_island(keep, &items, items.is_empty().then_some(span))
+                let applied = self
+                    .wrap_island(keep, &items, items.is_empty().then_some(span))
+                    .is_some()
                     && tick_recovery(self.input.control(), *self.pos);
                 work.require_checkpoint(*self.pos as usize)?;
                 return Ok(applied);
