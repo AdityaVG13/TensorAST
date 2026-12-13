@@ -88,7 +88,7 @@ jobs:
           TA_ENGINE_QUERY_FILES: ${{ runner.temp }}/prepared-queries
         run: |
           cargo test -p tensor-engine --profile test-fast --test engine query::observations:: -- --ignored
-          cargo test -p tensor-engine --profile test-fast --no-default-features --test langfile query:: -- --include-ignored
+          cargo test -p tensor-engine --profile test-fast --no-default-features --test langfile -- --include-ignored
 
   engine-tests:
     name: Engine Tests (Linux, shard ${{ matrix.shard }}/4)

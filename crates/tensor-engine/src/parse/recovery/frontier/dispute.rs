@@ -55,6 +55,43 @@ impl<'a> Exchange<'a> {
             })
     }
 
+    pub(super) fn can_rank_exchange(
+        &self,
+        machine: &Machine<'_>,
+        prefix: &[StackValue],
+        head: Head,
+        work: Work<'_>,
+    ) -> Result<bool, Refusal> {
+        if machine.is_nonterminal_or_aux(self.original.symbol) {
+            return Ok(true);
+        }
+        let [_, previous @ ..] = prefix else {
+            return Ok(false);
+        };
+        if previous.is_empty() {
+            return Ok(false);
+        }
+        let pos = head.cursor.pos as usize;
+        for value in previous.iter().rev() {
+            work.require(pos, 1)?;
+            if value.flags & FLAG_EXTRA == 0 {
+                return Ok(true);
+            }
+        }
+        let state = machine.arena.stack(head.stack).value.state;
+        if machine.state_reaches_end(state) {
+            return Ok(false);
+        }
+        for (_, actions) in machine.language().table.action_cells(state) {
+            work.require(pos, 1)?;
+            if matches!(actions, [Action::Shift { state, extra: false }] if machine.state_reaches_end(*state))
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn overlaps(&self) -> bool {
         self.skipped.span.0 < self.popped.span.1
     }

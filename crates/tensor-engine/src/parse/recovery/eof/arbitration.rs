@@ -1,10 +1,11 @@
 //! EOF finished-vs-halted tie arbitration and pending-extra EOF pricing.
 //! Layer 3 of `eof/*` above `primitives`, `gates`, and `sibling_gates` (strictly acyclic).
 
-use super::super::facts::{LINE, MISSING, RECOVERY_COST, TREE, count_lines};
+use super::super::facts::{MISSING, RECOVERY_COST, TREE};
 use super::super::frontier::{Frontier, progress_dominates};
 use super::super::machine::{Head, Machine, StackId, StackValue, Step, kept_bare_terminal};
 use super::super::trace::{self, LawId, RecoveryEvent};
+use super::cost::eof_suffix_price;
 use super::gates::{
     keeps_unfinished_inner_group, materialized_end_cell_for, stack_states_accept_end,
 };
@@ -291,44 +292,6 @@ fn keeps_unfinished_insertion_suffix(
         }
     }
     Ok(false)
-}
-
-fn eof_suffix_price(
-    source: &[u8],
-    slots: &[StackValue],
-    keep: usize,
-    forest_price: u32,
-    at: u32,
-    work: Work<'_>,
-) -> Result<Option<u32>, Refusal> {
-    let Some(end_slot) = slots.get(keep) else {
-        return Ok(None);
-    };
-    let end = end_slot.span.0;
-    let mut start = None;
-    let mut trees = 0u32;
-    let Some(slice) = slots.get(1..keep) else {
-        return Ok(None);
-    };
-    for slot in slice {
-        work.require(at as usize, 1)?;
-        if slot.flags & FLAG_EXTRA == 0 {
-            start.get_or_insert(slot.span.0);
-            trees = trees.saturating_add(slot.visible_weight);
-        }
-    }
-    let Some(start) = start else {
-        return Ok(None);
-    };
-    let Some(lines) = count_lines(source, start, end, at, work) else {
-        work.require_checkpoint(at as usize)?;
-        return Ok(None);
-    };
-    let span = end
-        .saturating_sub(start)
-        .saturating_add(LINE.saturating_mul(lines));
-    let retained = TREE.saturating_mul(trees).saturating_add(span);
-    Ok(forest_price.checked_sub(retained))
 }
 
 /// The two readings share a real closed group at EOF; an acceptance that invents a
