@@ -730,7 +730,7 @@ impl ModeProvenance {
                 literals[usize::from(sym.index)] = false;
             }
         }
-        let closers = paired_closers(grammar, &literals, facts, budget)?;
+        let closers = donors::paired_closing_literals(grammar, &literals, facts, budget)?;
         let separator_closes = donors::separator_closes(&ctx, &closers, budget)?;
         budget.work("lexgen", sets.len())?;
         let mut closer_donors = Vec::new();
@@ -885,55 +885,6 @@ fn is_prefix_of_valid(grammar: &PreparedGrammar, valid: &[u16], tok: u16) -> boo
                 Rule::String(other_text) if residual(other_text, &borrowed.rule).is_some()
             )
     })
-}
-
-fn paired_closers(
-    grammar: &PreparedGrammar,
-    literals: &[bool],
-    facts: &TokenFacts,
-    budget: &Budget,
-) -> Result<Vec<bool>, CompileError> {
-    budget.alloc("lexgen", literals.len(), size_of::<bool>())?;
-    let mut closers = vec![false; literals.len()];
-    let pair = |open: Sym, close: Sym| {
-        if open.kind != SymKind::Terminal || close.kind != SymKind::Terminal || open == close {
-            return None;
-        }
-        let (open, close) = (usize::from(open.index), usize::from(close.index));
-        (literals[open] && literals[close] && !facts.word_like[open] && !facts.word_like[close])
-            .then_some((open, close))
-    };
-    for variable in &grammar.variables {
-        let mut pairs = BTreeSet::new();
-        for production in &variable.productions {
-            budget.work(
-                "lexgen",
-                1 + pairs.len().checked_ilog2().unwrap_or(0) as usize,
-            )?;
-            if let [open, close] = production.steps.as_slice()
-                && let Some(p) = pair(open.symbol, close.symbol)
-            {
-                budget.alloc("lexgen", 1, 64)?;
-                pairs.insert(p);
-            }
-        }
-        if pairs.is_empty() {
-            continue;
-        }
-        for production in &variable.productions {
-            budget.work(
-                "lexgen",
-                1 + pairs.len().checked_ilog2().unwrap_or(0) as usize,
-            )?;
-            if let [open, _, .., close] = production.steps.as_slice()
-                && let Some(p) = pair(open.symbol, close.symbol)
-                && pairs.contains(&p)
-            {
-                closers[p.1] = true;
-            }
-        }
-    }
-    Ok(closers)
 }
 
 pub(super) struct ModeInputs<'a> {

@@ -594,7 +594,7 @@ fn word_literals(
 /// A pure closing literal ends both the empty and populated forms of the
 /// same production group. The lexer can recognize its bytes after scanning
 /// in the receiver's own external context.
-fn paired_closing_literals(
+pub(super) fn paired_closing_literals(
     grammar: &PreparedGrammar,
     literals: &[bool],
     facts: &TokenFacts,
@@ -1405,3 +1405,7 @@ pub(super) fn completed_eof(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../tests/lexer/paired_closers.rs"]
+mod paired_closer_tests;
