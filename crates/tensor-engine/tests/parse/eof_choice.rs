@@ -445,16 +445,20 @@ fn competing_hidden_readings_keep_the_completed_operand() {
     );
 }
 
-#[test]
-fn a_skipped_token_does_not_reopen_padding_as_optional_syntax() {
-    let mut grammar = json!({
+fn optional_trailer(body: &serde_json::Value) -> serde_json::Value {
+    json!({
         "name":"probe",
         "rules":{"root":{"type":"SEQ","members":[
-            {"type":"STRING","value":"a"},
+            body,
             {"type":"CHOICE","members":[{"type":"STRING","value":"~"},{"type":"BLANK"}]}
         ]}},
         "extras":[{"type":"PATTERN","value":"[~ ]"}]
-    });
+    })
+}
+
+#[test]
+fn a_skipped_token_does_not_reopen_padding_as_optional_syntax() {
+    let mut grammar = optional_trailer(&json!({"type":"STRING","value":"a"}));
     assert_caller_recovery(
         &grammar.to_string(),
         &[
@@ -501,14 +505,7 @@ fn a_completed_group_can_take_the_trailer_without_owning_the_duplicate() {
         {"type":"STRING","value":"a"},
         {"type":"CHOICE","members":[{"type":"STRING","value":"x"},{"type":"STRING","value":"!"}]}
     ]});
-    let mut grammar = json!({
-        "name":"probe",
-        "rules":{"root":{"type":"SEQ","members":[
-            pair,
-            {"type":"CHOICE","members":[{"type":"STRING","value":"~"},{"type":"BLANK"}]}
-        ]}},
-        "extras":[{"type":"PATTERN","value":"[~ ]"}]
-    });
+    let mut grammar = optional_trailer(&pair);
     assert_caller_recovery(
         &grammar.to_string(),
         &[
