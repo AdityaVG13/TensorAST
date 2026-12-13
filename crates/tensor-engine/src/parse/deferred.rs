@@ -322,6 +322,135 @@ pub(crate) struct DecisionPlan {
     pub(crate) recognizer: Option<RecognizerStart>,
 }
 
+pub(super) enum DecisionBoundary {
+    Unrecognized,
+    Literal(ProbeToken),
+}
+
+impl DecisionPlan {
+    fn repaired_end(
+        &self,
+        language: &crate::language::Language,
+        states: &[super::facts::State],
+        control: Option<&dyn Control>,
+        pos: u32,
+    ) -> Option<Action> {
+        let [.., caller, value] = states else {
+            return None;
+        };
+        if value.extra
+            || caller.extra
+            || self.summary.dynamic_ties
+            || !permit(control, Phase::Recognize, pos, states.len())
+            || !states.iter().any(|state| state.has_error)
+        {
+            return None;
+        }
+        let (first, alternatives) = self.actions.split_first()?;
+        let Action::Reduce {
+            production,
+            child_count: width,
+        } = *first
+        else {
+            return None;
+        };
+        let direct = language.productions.get(production as usize)?;
+        if width < 2
+            || direct.dynamic_precedence != 0
+            || direct.rhs.last() != Some(&value.symbol)
+            || !permit(control, Phase::Recognize, pos, alternatives.len())
+        {
+            return None;
+        }
+        let mut last = None;
+        for &alternative in alternatives {
+            let Action::Reduce {
+                production,
+                child_count: 1,
+            } = alternative
+            else {
+                return None;
+            };
+            let unit = language.productions.get(production as usize)?;
+            if unit.rhs.as_ref() != [value.symbol] || unit.dynamic_precedence != 0 {
+                return None;
+            }
+            last = Some((alternative, unit.lhs));
+        }
+        let (action, mut symbol) = last?;
+        for _ in 0..language.table.state_count() {
+            if !permit(control, Phase::Recognize, pos, 1) {
+                return None;
+            }
+            let state = language.table.goto(caller.state, symbol)?;
+            let [
+                Action::Reduce {
+                    production: next,
+                    child_count,
+                },
+            ] = language.table.actions(state, crate::language::END)
+            else {
+                return None;
+            };
+            let rule = language.productions.get(*next as usize)?;
+            if rule.dynamic_precedence != 0 {
+                return None;
+            }
+            if *child_count == width && rule.lhs == direct.lhs {
+                return Some(action);
+            }
+            if *child_count != 1 || rule.lhs == symbol {
+                return None;
+            }
+            symbol = rule.lhs;
+        }
+        None
+    }
+
+    pub(super) fn rejects_prefix(
+        &self,
+        mut from: ProbeCursor,
+        control: Option<&dyn Control>,
+        mut observe: impl FnMut(StateId, ProbeCursor) -> Option<DecisionBoundary>,
+    ) -> bool {
+        let mut index = 0;
+        for _ in 0..self.nodes.len() {
+            let Some(node) = self.nodes.get(index) else {
+                break;
+            };
+            let [request] = node.probes.as_slice() else {
+                break;
+            };
+            if request.cursor != 0
+                || !permit(control, Phase::Recognize, from.pos, 1 + node.edges.len())
+            {
+                break;
+            }
+            let look = match observe(request.state, from) {
+                Some(DecisionBoundary::Unrecognized) => return true,
+                Some(DecisionBoundary::Literal(look)) => look,
+                None => break,
+            };
+            let accepts = |edge: &DecisionEdge| edge.tokens.as_slice() == [Some(look.token.symbol)];
+            if let [edge] = node.edges.as_slice()
+                && accepts(edge)
+                && edge.reuse.is_none()
+                && edge.cursors.as_slice() == [1]
+                && edge.group == GroupOp::None
+            {
+                index = edge.target as usize;
+                from = look.after;
+            } else {
+                return !node
+                    .edges
+                    .iter()
+                    .any(|edge| accepts(edge) || edge.tokens.as_slice() == [None]);
+            }
+        }
+        false
+    }
+}
+
 /// Deferred-decision tables emitted by the resolver.
 ///
 /// Every `Action::Deferred` names one plan. Edges initially contain indices into
@@ -930,7 +1059,7 @@ pub(super) trait Probe {
     fn certain(&self) -> bool {
         true
     }
-    fn unrecognized_after(&mut self, _from: ProbeCursor) -> bool {
+    fn unrecognized_after(&mut self, _from: ProbeCursor, _plan: &DecisionPlan) -> bool {
         false
     }
     fn normal_path(&mut self) -> Option<&mut normal::Path> {
@@ -1004,10 +1133,8 @@ pub(super) fn choose_with_probe(
     if !permit(control, Phase::Recognize, start.pos, 1) {
         return None;
     }
-    if plan(&language.deferred.plans, decision, control, start.pos)?
-        .recognizer
-        .is_none()
-    {
+    let compiled = plan(&language.deferred.plans, decision, control, start.pos)?;
+    if compiled.recognizer.is_none() {
         let ordinary = choose_with_control(
             &language.deferred,
             decision,
@@ -1016,6 +1143,21 @@ pub(super) fn choose_with_probe(
             start,
             control,
         );
+        if compiled.summary.mechanism == Mechanism::RuleOrder
+            && ordinary.is_some()
+            && ordinary.as_ref() == compiled.actions.first()
+            && probe
+                .initial()
+                .is_some_and(|t| t.symbol == crate::language::END)
+            && let Some(states) = probe.context()
+        {
+            let selected = compiled.repaired_end(language, states, control, start.pos);
+            if control.is_some_and(|c| c.failure().is_some()) {
+                cache.clear();
+                return None;
+            }
+            return selected.or(ordinary);
+        }
         // A finite DFA proves an ordinary winner, not that the conflict token
         // itself was damaged. Only a real caller may follow its cached input
         // to the later failed boundary with the same tree-free recognizer.
@@ -1023,7 +1165,7 @@ pub(super) fn choose_with_probe(
             || (probe.context().is_none() && probe.failed_context().is_none())
             || !probe.repair_available()
             || probe.initial().is_none_or(|token| token.end == token.start)
-            || !probe.unrecognized_after(start)
+            || !probe.unrecognized_after(start, compiled)
             || !probe.certain()
             || control.is_some_and(|c| c.failure().is_some())
         {

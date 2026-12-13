@@ -209,7 +209,7 @@ Two [compiler boundaries](compiler.md#1-grammar-input--preparation-grammar) bloc
 
 ### One hundred external specifications
 
-**With the same generator target: 100/100 built, 499/499 valid originals matched, and 1,876/2,000 edits matched.** See [target comparison](#regenerating-the-same-description) for the default build and the remaining differences.
+**With the same generator target: 100/100 built, 499/499 valid originals matched, and 1,883/2,000 edits matched.** See [target comparison](#regenerating-the-same-description) for the default build and the remaining differences.
 
 **Before target selection:** 494/499 valid originals and 1,779/2,000 edits matched. These are full public tree comparisons against a separate parser, not just checks for an error marker. The first ten were used for diagnosis. The other 90 are [pinned tests](../../corpora/engine-recovery-v1/README.md#external-grammar-transfer), not additional products in the shipped catalog.
 
@@ -247,6 +247,8 @@ The [two replays](../../corpora/engine-recovery-v1/README.md#external-grammar-tr
 | Current target, after comparing competing repairs | 499/499 | 1,868/2,000 | 1,287/1,419 |
 | Default, after checking the end of input | 494/499 | 1,860/2,000 | 1,279/1,419 |
 | Current target, after checking the end of input | 499/499 | 1,876/2,000 | 1,295/1,419 |
+| Default, after the XML and completed-tree changes | 494/499 | 1,867/2,000 | 1,286/1,419 |
+| Current target, after the XML and completed-tree changes | 499/499 | 1,883/2,000 | 1,302/1,419 |
 
 The last two differences were not missing punctuation. The reference included a space in two identifier ranges because another possible token could start with that space. [Small paired grammars](../../crates/tensor-engine/tests/support/lexer_cases/separators.rs) isolate that choice. A competing token may change a range without gaining permission to parse. At this point, five more valid originals and 16 more damaged edits matched than on the previous default.
 
@@ -256,11 +258,17 @@ An unrestricted comparison regressed four external edits and four visible exampl
 
 ### Incomplete input
 
-Before this change, 27 truncated inputs disagreed on whether a token was missing. **All 27 now agree on the missing tokens; 26 match the entire reference tree.** The remaining case is `y = [1` in Meson. The parser now marks the absent `]` at byte 6, but the reference wraps the list in an extra node. With the bracket present, both parsers omit the wrapper. A smaller ambiguous grammar shows that declaration order can change the repaired tree without changing the clean tree. This is a separate choice between completed results, not a reason to insert a different token.
+The first change fixed which tokens were missing in 27 truncated inputs. At that point 26 matched the entire reference tree. In `y = [1`, the parser correctly marked the absent `]` at byte 6, but the reference put one more node around the list. Both parsers omitted that node with the bracket present. The [final choice](#choosing-between-completed-trees) now resolves this last difference without changing the insertion.
 
 The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) vary one rule at a time. An unfinished assignment can lack just its value, or still need a terminator after that value. A hidden choice does not make a required value optional. A list that can already close does not need an optional suffix first. A completed list item need not be thrown away when the next item is missing. [Runtime rules](recovery.md#session-eof-arbitration-and-publication) describe the checks.
 
 Across the same 100 descriptions, both builds gained 38 exact matches in 19 descriptions: 30 truncations and eight deletions. Neither lost a previous match. Two nonmatching results changed: the list above and a deleted operand in NASM. Neither counts as a gain. On the current target 39 descriptions match all 25 cases. The separate shipped-language replay remained at 5,407/5,452 visible (including the three quarantined rows) and 597/663 blind.
+
+### Choosing between completed trees
+
+A grammar can accept a value directly or put another node around it. The clean tree is not always the right guide after a repair. The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) change which row contains an error, add a required terminator, and give one alternative higher priority. The [shared decision](recovery.md#session-eof-arbitration-and-publication) applies only when the readings finish the same rule at the end of input.
+
+This added six exact trees in one external grammar, Meson, on both builds. **All 27 truncated inputs above now match in full.** Across the 100 external grammars, the current build went from 2,377 to 2,383 matches out of 2,500 and the inferred build from 2,356 to 2,362. Neither lost a match. The [required cases](../../corpora/engine-recovery-v1/external-90.tsv) now include those six and the earlier XML gain. No reference hashes changed.
 
 ### Which value belongs to the rule?
 

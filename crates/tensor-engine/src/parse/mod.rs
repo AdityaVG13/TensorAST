@@ -40,6 +40,15 @@ struct Entry {
 }
 
 impl Entry {
+    fn has_error(self, builder: &Builder) -> bool {
+        if self.node == NONE {
+            return false;
+        }
+        let node = builder.node(self.node);
+        node.symbol == crate::language::ERROR
+            || node.flags & (crate::tree::FLAG_HAS_ERROR | crate::tree::FLAG_MISSING) != 0
+    }
+
     fn base(language: &Language, state: StateId) -> Self {
         Self {
             state,
@@ -1161,7 +1170,7 @@ impl ParseDriver<'_, '_, '_, '_> {
         match chosen {
             None => SelectedAction::None,
             Some(Action::Deferred { decision }) => {
-                match self.resolve_deferred_action(decision, pos, token.end) {
+                match self.resolve_deferred_action(decision, pos, token) {
                     Ok(Some(action)) => SelectedAction::Chosen(
                         action,
                         contextual_end.filter(|_| chosen == Some(action)),
@@ -1258,26 +1267,33 @@ impl ParseDriver<'_, '_, '_, '_> {
         &mut self,
         decision: u32,
         pos: u32,
-        token_end: u32,
+        token: crate::lexer::Token,
     ) -> Result<Option<Action>, ()> {
+        let token_end = token.end;
         let base = self.frames.last().copied().unwrap_or(0);
         if !permit(self.control, Phase::Recognize, pos, self.stack.len() - base) {
             return Err(());
         }
+        let mechanism = self
+            .language
+            .deferred
+            .summary(decision)
+            .map(|s| s.mechanism);
+        let final_tie = token.symbol == END && mechanism == Some(deferred::Mechanism::RuleOrder);
+        let mut repaired_end = false;
         self.callers.clear();
-        self.callers.extend(
-            self.stack[base..]
-                .iter()
-                .filter(|entry| !entry.extra)
-                .map(|entry| entry.state),
-        );
+        for entry in &self.stack[base..] {
+            if final_tie && entry.has_error(self.builder) {
+                repaired_end = true;
+            }
+            if !entry.extra {
+                self.callers.push(entry.state);
+            }
+        }
         let geometry = if self.frames.is_empty()
             && (self.input.normal_path.pending()
-                || self
-                    .language
-                    .deferred
-                    .summary(decision)
-                    .is_some_and(|summary| summary.mechanism == deferred::Mechanism::Recognizers))
+                || mechanism == Some(deferred::Mechanism::Recognizers)
+                || repaired_end)
         {
             facts::summarize(
                 self.language,
@@ -1295,8 +1311,7 @@ impl ParseDriver<'_, '_, '_, '_> {
             if self.input.refused()
                 || !self.frames.is_empty()
                 || geometry.is_some()
-                || self.language.deferred.summary(decision)?.mechanism
-                    == deferred::Mechanism::Recognizers
+                || mechanism? == deferred::Mechanism::Recognizers
             {
                 return None;
             }

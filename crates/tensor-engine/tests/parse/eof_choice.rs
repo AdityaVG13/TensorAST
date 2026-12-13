@@ -608,3 +608,129 @@ fn an_end_only_rule_does_not_wrap_the_rejected_value() {
         ],
     );
 }
+
+fn ambiguous_final_value() -> serde_json::Value {
+    json!({
+        "name":"probe",
+        "rules":{
+            "root":{"type":"SYMBOL","name":"row"},
+            "row":{"type":"SEQ","members":[
+                {"type":"STRING","value":"@"},
+                {"type":"CHOICE","members":[
+                    {"type":"SYMBOL","name":"item"},
+                    {"type":"SYMBOL","name":"red"},
+                    {"type":"SYMBOL","name":"blue"}
+                ]}
+            ]},
+            "item":{"type":"SEQ","members":[
+                {"type":"STRING","value":"["},{"type":"SYMBOL","name":"word"},
+                {"type":"REPEAT","content":{"type":"SEQ","members":[
+                    {"type":"STRING","value":","},{"type":"SYMBOL","name":"word"}
+                ]}},
+                {"type":"STRING","value":"]"}
+            ]},
+            "_red":{"type":"SYMBOL","name":"item"},
+            "red":{"type":"SYMBOL","name":"_red"},
+            "_blue":{"type":"SYMBOL","name":"item"},
+            "blue":{"type":"SYMBOL","name":"_blue"},
+            "word":{"type":"PATTERN","value":"[a-z]+"}
+        },
+        "extras":[{"type":"PATTERN","value":" +"}],
+        "conflicts":[["row","_red","_blue"]]
+    })
+}
+
+#[test]
+fn repaired_final_values_keep_the_last_equal_wrapper_only_at_acceptance() {
+    let grammar = ambiguous_final_value();
+    let mut terminated = grammar.clone();
+    terminated["rules"]["root"] = json!({"type":"SEQ","members":[
+        grammar["rules"]["root"],{"type":"STRING","value":";"}
+    ]});
+    assert_caller_recovery(
+        &terminated.to_string(),
+        &[
+            (
+                "@[a];",
+                "d272cef5e57e1f66197606b777e74f336a6f1773f4026018589832a5e98a57e0",
+            ),
+            (
+                "@[a b];",
+                "3c3aa8bff66ed396025e251b9a557c6be1d0815bdb46bd8123789318f94f40a1",
+            ),
+            (
+                "@[a,,b];",
+                "7bab74987154fbae31e696cb270d2cdc8c3d804f2affa617bddc96608a16cb1d",
+            ),
+        ],
+    );
+    let mut preferred = grammar.clone();
+    preferred["rules"]["_red"] = json!({
+        "type":"PREC_DYNAMIC","value":1,"content":grammar["rules"]["_red"]
+    });
+    assert_caller_recovery(
+        &preferred.to_string(),
+        &[
+            (
+                "@[a]",
+                "ee8c30cea0f14a3a15407d932a7a4baa3186958611c8d4f23964dc343a9499b2",
+            ),
+            (
+                "@[a b]",
+                "82dc3847655840c8ee816a55f6169671c3906ffde50b3dfe2dffdbc5b3d1487b",
+            ),
+            (
+                "@[a",
+                "ecf68f473542d653a33272571a6b5410d3f2bd3d4c293bbfd7aa940c5089b7cd",
+            ),
+        ],
+    );
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "@[a]",
+                "fece38c853f733b71b44ee472a12c6628440fc73ddd52c356f47221367d977ab",
+            ),
+            (
+                "@[a b]",
+                "5ca4c8218b698f614d059a0bd7f4d10c2b04eefddf5409ae7acf0ef56b85ea18",
+            ),
+            (
+                "@[a,,b]",
+                "4f9e49b579476deaf191a58a18ff9a0ce2ca44e74be9339248dc0f9d9bae6bf2",
+            ),
+            (
+                "@[a,?b]",
+                "c89093578749a50307a235951cebbf313ca0656d2acd9edf165dd8b0270fa405",
+            ),
+            (
+                "@[a",
+                "93e331fc02ce855b7d9cb4b82534d96ccdcfe15a656a4a202c43c6c45e95546a",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn the_end_tie_uses_damage_from_earlier_rows_after_normal_parsing_resumes() {
+    let mut grammar = ambiguous_final_value();
+    grammar["rules"]["root"] = json!({"type":"REPEAT","content":grammar["rules"]["root"]});
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "@[a]@[b]",
+                "d941810c120919268117db90518d3d9c8b58c31878522eae15e972b7ba21fa27",
+            ),
+            (
+                "@[a b]@[c]",
+                "9926f83b70ceb76f8479eec7fc3265770d5f5b545290397f1cf5abc4b5253c7c",
+            ),
+            (
+                "@[a]@[b c]",
+                "f8534adb0e9338dcb7516a03f103921b70cbc0c3101ecfeb6f434a715f782021",
+            ),
+        ],
+    );
+}

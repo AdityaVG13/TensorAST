@@ -574,7 +574,13 @@ impl PotentialExpandCtx<'_, '_, '_, '_, '_> {
             return Ok(PotentialStepOutcome::CompleteRootOnly);
         }
         let completes_root = !self.cfg.at_end
-            && completes_document_root(self.machine, next.stack, flags.observed_closer, self.work)?;
+            && completes_document_root(
+                self.machine,
+                self.input,
+                next.stack,
+                flags.observed_closer,
+                self.work,
+            )?;
         let next_node = self.machine.arena.stack(next.stack);
         let next_depth = next_node.depth_non_extra;
         let next_state = next_node.value.state;
