@@ -1,6 +1,6 @@
 //! Validated original-encoding coordinates shared by decoding and retained trees.
 use crate::control::{Invocation, Phase, Refusal, RefusalKind};
-use crate::tree::Point;
+use crate::tree::{Point, Range};
 use std::sync::Arc;
 
 /// Byte order of caller-supplied UTF-16 units.
@@ -65,7 +65,7 @@ impl SourceMap {
             utf16,
         });
     }
-    fn is_identity_utf8(&self) -> bool {
+    pub(crate) fn is_identity_utf8(&self) -> bool {
         self.encoding == Encoding::Utf8 && self.invalid.is_empty()
     }
     pub(crate) fn utf8_unobserved(text: &str) -> Result<Arc<Self>, Refusal> {
@@ -145,26 +145,28 @@ impl SourceMap {
         ensure(control.checkpoint_input(Phase::Decode, 0, point), control)?;
         while at < source.len() {
             let mut end = (at + 256).min(source.len());
-            let text = loop {
-                match std::str::from_utf8(&source[at..end]) {
-                    Ok(text) => break text,
-                    Err(error) if error.valid_up_to() != 0 => {
-                        break match std::str::from_utf8(&source[at..at + error.valid_up_to()]) {
-                            Ok(prefix) => prefix,
-                            Err(_) => unreachable!("validated prefix"),
-                        };
+            let text = match std::str::from_utf8(&source[at..end]) {
+                Ok(text) => text,
+                Err(error) if error.valid_up_to() != 0 => {
+                    // Only commit the valid prefix. The next window starts at
+                    // the undecided byte with a full scalar of lookahead or EOF.
+                    end = at + error.valid_up_to();
+                    match std::str::from_utf8(&source[at..end]) {
+                        Ok(prefix) => prefix,
+                        Err(_) => unreachable!("validated prefix"),
                     }
-                    Err(error) => match error.error_len() {
-                        // A truncated scalar at the window's edge is not yet
-                        // decidable; retry the same start with more bytes.
-                        None if end < source.len() => end = (end + 4).min(source.len()),
-                        _ => break "",
-                    },
                 }
+                Err(_) => "",
             };
             for ch in text.chars() {
                 let text_at = u32::try_from(map.text.len()).map_err(|_| {
-                    refusal(control, RefusalKind::Resource, Phase::Decode, at as u32, point)
+                    refusal(
+                        control,
+                        RefusalKind::Resource,
+                        Phase::Decode,
+                        at as u32,
+                        point,
+                    )
                 })?;
                 map.boundary(text_at, at as u32, point, units);
                 ensure(
@@ -177,7 +179,13 @@ impl SourceMap {
                 advance(&mut units, ch == '\n', ch.len_utf16() as u32);
                 if ch == '\n' {
                     let line_at = u32::try_from(map.text.len()).map_err(|_| {
-                        refusal(control, RefusalKind::Resource, Phase::Decode, at as u32, point)
+                        refusal(
+                            control,
+                            RefusalKind::Resource,
+                            Phase::Decode,
+                            at as u32,
+                            point,
+                        )
                     })?;
                     map.lines.push(line_at);
                 }
@@ -187,10 +195,19 @@ impl SourceMap {
                 // reference lexes bytes, so one byte becomes one invalid atom
                 // with its own identity, one column and one UTF-16 unit.
                 let text_at = u32::try_from(map.text.len()).map_err(|_| {
-                    refusal(control, RefusalKind::Resource, Phase::Decode, at as u32, point)
+                    refusal(
+                        control,
+                        RefusalKind::Resource,
+                        Phase::Decode,
+                        at as u32,
+                        point,
+                    )
                 })?;
                 map.boundary(text_at, at as u32, point, units);
-                ensure(control.charge_input(Phase::Decode, at as u32, point, 1), control)?;
+                ensure(
+                    control.charge_input(Phase::Decode, at as u32, point, 1),
+                    control,
+                )?;
                 map.invalid.push(text_at);
                 map.text.push(char::REPLACEMENT_CHARACTER);
                 at += 1;
@@ -289,18 +306,36 @@ impl SourceMap {
         let first = read(at);
         let (scalar, count) = if (0xd800..=0xdbff).contains(&first) {
             let Some(_) = source.get(at + 1) else {
-                return Err(refusal(control, RefusalKind::Encoding, Phase::Decode, byte_at, point));
+                return Err(refusal(
+                    control,
+                    RefusalKind::Encoding,
+                    Phase::Decode,
+                    byte_at,
+                    point,
+                ));
             };
             let second = read(at + 1);
             if !(0xdc00..=0xdfff).contains(&second) {
-                return Err(refusal(control, RefusalKind::Encoding, Phase::Decode, byte_at, point));
+                return Err(refusal(
+                    control,
+                    RefusalKind::Encoding,
+                    Phase::Decode,
+                    byte_at,
+                    point,
+                ));
             }
             (
                 0x10000 + ((u32::from(first) - 0xd800) << 10) + u32::from(second) - 0xdc00,
                 2,
             )
         } else if (0xdc00..=0xdfff).contains(&first) {
-            return Err(refusal(control, RefusalKind::Encoding, Phase::Decode, byte_at, point));
+            return Err(refusal(
+                control,
+                RefusalKind::Encoding,
+                Phase::Decode,
+                byte_at,
+                point,
+            ));
         } else {
             (u32::from(first), 1)
         };
@@ -467,9 +502,8 @@ impl SourceMap {
                 control.charge_input(Phase::Decode, at, point, width as usize + ch.len_utf8()),
                 control,
             )?;
-            let text_at = u32::try_from(map.text.len()).map_err(|_| {
-                refusal(control, RefusalKind::Resource, Phase::Decode, at, point)
-            })?;
+            let text_at = u32::try_from(map.text.len())
+                .map_err(|_| refusal(control, RefusalKind::Resource, Phase::Decode, at, point))?;
             if invalid {
                 map.invalid.push(text_at);
             }
@@ -582,14 +616,28 @@ impl SourceMap {
             byte.saturating_sub(self.lexical_byte(self.lines[row as usize])),
         )
     }
-    pub(crate) fn text_byte(&self, original: u32) -> Option<u32> {
-        if original >= self.original_len {
-            return u32::try_from(self.text.len())
-                .ok()?
-                .checked_add(original - self.original_len);
+    pub(super) fn range_bytes(&self, range: Range) -> Option<(u32, u32)> {
+        let project = |byte: u32| {
+            if byte == u32::MAX {
+                return Some(byte);
+            }
+            let text = self.text_byte(byte.min(self.original_len))?;
+            Some(
+                self.lexical_byte(text)
+                    .saturating_add(byte.saturating_sub(self.original_len)),
+            )
+        };
+        Some((project(range.start_byte)?, project(range.end_byte)?))
+    }
+    fn text_byte(&self, original: u32) -> Option<u32> {
+        if original == self.original_len {
+            return u32::try_from(self.text.len()).ok();
         }
         if self.boundaries.is_empty() && self.is_identity_utf8() {
-            return self.text.is_char_boundary(original as usize).then_some(original);
+            return self
+                .text
+                .is_char_boundary(original as usize)
+                .then_some(original);
         }
         self.boundaries
             .binary_search_by_key(&original, |b| b.original)

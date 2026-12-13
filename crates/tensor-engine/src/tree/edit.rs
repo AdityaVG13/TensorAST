@@ -260,6 +260,12 @@ impl Tree<'_> {
                 shift(range.start_byte, range.start_point, edit);
             (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
         }
+        for (range, points) in body.included_ranges.iter().zip(&mut body.window_points) {
+            points.0 = shift(range.start_byte, points.0, edit).1;
+            if range.end_byte != u32::MAX {
+                points.1 = shift(range.end_byte, points.1, edit).1;
+            }
+        }
         for range in &mut body.included_ranges {
             if range.end_byte == u32::MAX {
                 continue;

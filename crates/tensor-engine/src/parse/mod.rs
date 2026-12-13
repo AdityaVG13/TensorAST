@@ -422,23 +422,14 @@ fn project_ranges(
         let point = if control.is_some() {
             let p = source.original_point(range.start_byte);
             if let Some(c) = control {
-                ensure(
-                    c.charge_input(Phase::Ranges, range.start_byte, p, 1),
-                    c,
-                )?;
+                ensure(c.charge_input(Phase::Ranges, range.start_byte, p, 1), c)?;
             }
             Some(p)
         } else {
             None
         };
-        let start = source
-            .text_byte(range.start_byte)
-            .map(|b| source.lexical_byte(b));
-        let end = source
-            .text_byte(range.end_byte)
-            .map(|b| source.lexical_byte(b));
-        let Some((start_byte, end_byte)) = start
-            .zip(end)
+        let Some((start_byte, end_byte)) = source
+            .range_bytes(*range)
             .filter(|_| range.start_byte >= previous && range.end_byte >= range.start_byte)
         else {
             let point = point.unwrap_or_else(|| source.original_point(range.start_byte));
@@ -465,7 +456,7 @@ fn project_ranges(
         // 1 2 5 6 5 7 4 6 7 0 7 2` over `[1, 22]` reports 5:6 -> 7:2, not the
         // joined bytes' own 0:1 -> 0:6. A decoded window is still described in
         // the decoded point space until publication remaps it.
-        let (start_point, end_point) = if canonical {
+        let (start_point, end_point) = if canonical || *range == Range::FULL {
             (range.start_point, range.end_point)
         } else {
             (
@@ -534,7 +525,10 @@ fn parse_source_with<'l>(
         return Ok((tree, trace));
     };
     let end = u32::try_from(source.lexical().len()).unwrap_or(u32::MAX);
-    ensure(tree.attach_source(source, control).is_some(), control)?;
+    ensure(
+        tree.attach_source(source, ranges, control).is_some(),
+        control,
+    )?;
     if old.is_some() {
         ensure(
             control.checkpoint(Phase::Reconcile, tree.root().start_byte()),

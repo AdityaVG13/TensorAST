@@ -348,7 +348,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         if !permit(control, Phase::Ranges, 0, 1) {
             return None;
         }
-        let included = if ranges.is_empty() {
+        let included = if ranges.is_empty() || ranges == [Range::FULL] {
             None
         } else {
             Some(Included::new(source, ranges, control)?)

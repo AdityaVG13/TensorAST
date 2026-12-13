@@ -24,6 +24,10 @@ pub use cursor::TreeCursor;
 pub(crate) use edit::{EditFact, EditFacts};
 pub use ranges::{IncludedRangesError, InputEdit, Point, Range, validate_ranges};
 
+impl Range {
+    pub(crate) const FULL: Self = ranges::FULL_RANGE;
+}
+
 /// Node is an extra.
 pub const FLAG_EXTRA: u8 = 1;
 /// Node is a MISSING token.
@@ -114,6 +118,7 @@ struct Body {
     // ascending by index; every other node has none.
     unexpected: Vec<(u32, sexp::Unexpected)>,
     included_ranges: Vec<Range>,
+    window_points: Vec<(Point, Point)>,
     supertypes: Vec<(u32, SymbolId)>,
     // Cursor fields reached through an inherited supertype entry delegate a
     // single-field lookup into the child instead of returning that child.
@@ -192,11 +197,9 @@ impl<'l> Tree<'l> {
         if !checkpoint(control, Phase::Publish, 0) {
             return None;
         }
-        let Ok(identity) =
-            NEXT_NODE_ID.try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-                next.checked_add(nodes.len())
-            })
-        else {
+        let Ok(identity) = NEXT_NODE_ID.try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+            next.checked_add(nodes.len())
+        }) else {
             if let Some(control) = control {
                 control.refuse(RefusalKind::Resource, Phase::Publish, 0);
             }
@@ -242,7 +245,8 @@ impl<'l> Tree<'l> {
                 root,
                 lines,
                 unexpected,
-                included_ranges: vec![ranges::FULL_RANGE],
+                included_ranges: vec![Range::FULL],
+                window_points: Vec::new(),
                 supertypes: Vec::new(),
                 inherited_fields: Vec::new(),
                 lookup_fields: Vec::new(),
@@ -302,60 +306,72 @@ impl<'l> Tree<'l> {
     pub(crate) fn attach_source(
         &mut self,
         source: Arc<SourceMap>,
+        declared: &[Range],
         control: &dyn Control,
     ) -> Option<()> {
-        let body = &mut self.body;
-        // Valid UTF-8 already carries original byte offsets, byte points and
-        // UTF-16 points, so the remap would rewrite identical values. Invalid
-        // input and UTF-16 still remap.
-        let identity = source.encoding == Encoding::Utf8 && source.invalid.is_empty();
-        if !identity {
-            for (node, geom) in body.nodes.iter_mut().zip(&mut body.geometry) {
-                if !control.charge(Phase::Publish, node.start, 1) {
-                    return None;
-                }
-                geom.text = (
-                    source.canonical_byte(node.start),
-                    source.canonical_byte(node.end),
-                );
-                let (start, start_point) = source.lexical_location(node.start);
-                let (end, end_point) = source.lexical_location(node.end);
-                geom.utf16 = (source.utf16_point(start), source.utf16_point(end));
-                geom.points = (start_point, end_point);
-                node.start = start;
-                node.end = end;
-            }
-            // Padding spans bound node coordinates, so they move with them.
-            for fact in body.edit.iter_mut() {
-                if !control.charge(Phase::Publish, fact.padding_start, 1) {
-                    return None;
-                }
-                fact.padding_start = source.lexical_location(fact.padding_start).0;
-            }
-            for range in body
-                .search_fences
-                .iter_mut()
-                .map(|f| &mut f.range)
-                .chain(body.query_parents.iter_mut().map(|(_, r)| r))
-            {
-                if !control.charge(Phase::Publish, range.start_byte, 1) {
-                    return None;
-                }
-                (range.start_byte, range.start_point) = source.lexical_location(range.start_byte);
-                (range.end_byte, range.end_point) = source.lexical_location(range.end_byte);
-            }
-            for range in &mut body.included_ranges {
-                if !control.charge(Phase::Ranges, range.start_byte, 1) {
-                    return None;
-                }
-                if *range == ranges::FULL_RANGE {
-                    continue;
-                }
-                (range.start_byte, range.start_point) = source.lexical_location(range.start_byte);
-                (range.end_byte, range.end_point) = source.lexical_location(range.end_byte);
-            }
-        }
         self.set_unobserved_source(source);
+        let source = self.body.source.as_deref()?;
+        if source.is_identity_utf8() {
+            return Some(());
+        }
+        let windows = if declared.is_empty() {
+            &[Range::FULL]
+        } else {
+            declared
+        };
+        for (range, &original) in self.body.included_ranges.iter_mut().zip(windows) {
+            if !control.charge(Phase::Ranges, range.start_byte, 1) {
+                return None;
+            }
+            *range = original;
+        }
+        self.body.window_points = self.window_points(Some(control))?;
+        let whole = windows == [Range::FULL];
+        let project = |tree: &Self, start, end| {
+            if !control.charge(Phase::Publish, start, 1) {
+                return None;
+            }
+            let (start_byte, mut start_point) = source.lexical_location(start);
+            let (end_byte, mut end_point) = source.lexical_location(end);
+            if !whole {
+                start_point = tree.coordinate(start_byte, false);
+                end_point = tree.coordinate(end_byte, true);
+            }
+            Some(Range {
+                start_byte,
+                end_byte,
+                start_point,
+                end_point,
+            })
+        };
+        for i in 0..self.body.nodes.len() {
+            let Node { start, end, .. } = self.body.nodes[i];
+            let range = project(self, start, end)?;
+            let geom = &mut self.body.geometry[i];
+            geom.text = (source.canonical_byte(start), source.canonical_byte(end));
+            geom.utf16 = (
+                source.utf16_point(range.start_byte),
+                source.utf16_point(range.end_byte),
+            );
+            geom.points = (range.start_point, range.end_point);
+            self.body.nodes[i].start = range.start_byte;
+            self.body.nodes[i].end = range.end_byte;
+        }
+        // Padding spans bound node coordinates, so they move with them.
+        for fact in self.body.edit.iter_mut() {
+            if !control.charge(Phase::Publish, fact.padding_start, 1) {
+                return None;
+            }
+            fact.padding_start = source.lexical_location(fact.padding_start).0;
+        }
+        for i in 0..self.body.search_fences.len() {
+            let range = self.body.search_fences[i].range;
+            self.body.search_fences[i].range = project(self, range.start_byte, range.end_byte)?;
+        }
+        for i in 0..self.body.query_parents.len() {
+            let range = self.body.query_parents[i].1;
+            self.body.query_parents[i].1 = project(self, range.start_byte, range.end_byte)?;
+        }
         Some(())
     }
 
@@ -417,7 +433,10 @@ impl<'l> Tree<'l> {
 
     /// Keep the shared grammar owner in the tree so it can outlive the parser.
     pub(crate) fn with_shared_owner(self, owner: Arc<Language>) -> Tree<'static> {
-        debug_assert!(std::ptr::eq(std::ptr::from_ref::<Language>(&self.language), owner.as_ref()));
+        debug_assert!(std::ptr::eq(
+            std::ptr::from_ref::<Language>(&self.language),
+            owner.as_ref()
+        ));
         Tree {
             language: GrammarRef::Shared(owner),
             body: self.body,
