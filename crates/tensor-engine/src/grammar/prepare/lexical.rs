@@ -1,7 +1,7 @@
 //! Lexical classification is deliberately not a recursive "all leaves lexical"
 //! test: choice("a", "b") is syntax, token(choice("a", "b")) is one token.
 
-use crate::compile::{control::Budget, CompileError};
+use crate::compile::{CompileError, control::Budget};
 use crate::grammar::accounting;
 use crate::grammar::{Prec, Rule, Visibility};
 
@@ -36,9 +36,8 @@ pub(super) fn key(rule: &Rule, budget: &Budget) -> Result<Rule, CompileError> {
     Ok(rule.clone())
 }
 
-pub(super) fn wraps_immediate(rule: &Rule) -> bool {
-    matches!(rule, Rule::Token { immediate: false, content }
-        if matches!(**content, Rule::Token { immediate: true, .. }))
+pub(super) fn wraps_token(rule: &Rule) -> bool {
+    matches!(rule, Rule::Token { content, .. } if matches!(**content, Rule::Token { .. }))
 }
 
 /// A token rule reduced to its lexical leaf and the facts stated around it.

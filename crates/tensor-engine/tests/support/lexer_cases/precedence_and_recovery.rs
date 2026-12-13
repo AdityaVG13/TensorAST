@@ -2,8 +2,36 @@ use super::{
     after_prefix, assert_token, choice, compile, immediate, initial, pattern, precedence, seq,
     string, symbol,
 };
-use serde_json::{json, Value};
-use tensor_engine::{lexer::next_token, Language};
+use serde_json::{Value, json};
+use tensor_engine::{Language, lexer::next_token};
+
+#[test]
+fn nested_token_wrappers_consume_bytes_without_exporting_anonymous_literals() {
+    let token = |content: Value| json!({"type":"TOKEN", "content":content});
+    for nested in [
+        token(token(string("!"))),
+        token(immediate(string("!"))),
+        immediate(token(string("!"))),
+        immediate(immediate(string("!"))),
+        token(token(immediate(string("!")))),
+    ] {
+        let grammar = choice(vec![
+            seq(vec![string("a"), string("!")]),
+            seq(vec![string("b"), nested]),
+        ]);
+        let compiled = compile(vec![("root", grammar)], None, vec![pattern(" +")]);
+        let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
+        for language in [&compiled, &loaded] {
+            for (source, children) in [("a!", 2), ("b!", 1)] {
+                let tree = tensor_engine::parse::parse(language, source.as_bytes());
+                let root = tree.root();
+                assert!(!root.has_error(), "{source:?}");
+                assert_eq!(root.end_byte(), 2);
+                assert_eq!(root.child_count(), children, "{source:?}");
+            }
+        }
+    }
+}
 
 #[test]
 fn a_keyword_context_keeps_its_own_word_before_recovery() {
@@ -48,7 +76,10 @@ fn recovery_preserves_the_winner_at_a_shared_token_boundary() {
                 "_item",
                 choice(vec![run, symbol("group"), symbol("id"), symbol("box")]),
             ),
-            ("group", seq(vec![string("("), repeat(symbol("_item")), string(")")])),
+            (
+                "group",
+                seq(vec![string("("), repeat(symbol("_item")), string(")")]),
+            ),
             ("id", pattern("[a-z]+")),
             ("box", seq(vec![string("<"), repeat(rival), string(">")])),
         ];
@@ -60,7 +91,10 @@ fn recovery_preserves_the_winner_at_a_shared_token_boundary() {
         for language in [&compiled, &loaded] {
             let tree = tensor_engine::parse::parse(language, b"(a))~~(b)");
             let error = tree.root().child(1).unwrap();
-            assert_eq!((error.kind(), error.start_byte(), error.end_byte()), ("ERROR", 3, end));
+            assert_eq!(
+                (error.kind(), error.start_byte(), error.end_byte()),
+                ("ERROR", 3, end)
+            );
             assert_eq!(tree.root().child(2).unwrap().start_byte(), 6);
         }
     }
@@ -248,9 +282,11 @@ fn recovery_lexing_excludes_immediate_only_content() {
             let (mode, pos) = after_prefix(language, source);
             assert_token(language, mode, source, pos, "other", (1, 9));
             if with_comment {
-                assert!(!tensor_engine::parse::parse(language, br"/* */!abc\_def")
-                    .root()
-                    .has_error());
+                assert!(
+                    !tensor_engine::parse::parse(language, br"/* */!abc\_def")
+                        .root()
+                        .has_error()
+                );
             }
         }
     }
@@ -384,9 +420,11 @@ fn context_filters_before_length_modes_are_deduplicated_and_recovery_sees_all_to
             );
             let (mode, pos) = after_prefix(language, b"@#:a");
             assert_token(language, mode, b"@#:a", pos, "unit", (1, 2));
-            assert!(!tensor_engine::parse::parse(language, b"@#:a")
-                .root()
-                .has_error());
+            assert!(
+                !tensor_engine::parse::parse(language, b"@#:a")
+                    .root()
+                    .has_error()
+            );
         }
     }
 }
