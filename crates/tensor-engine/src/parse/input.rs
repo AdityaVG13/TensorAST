@@ -1283,7 +1283,10 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         context: Option<&[super::facts::State]>,
     ) -> Option<Action> {
         let start = self.begin_probe(pos)?;
-        let initial = self.pending.map(|entry| entry.token);
+        let initial = self.pending.map(|entry| decisions::DecisionLook {
+            token: entry.token,
+            after_insertion: false,
+        });
         let mut path = std::mem::take(&mut self.normal_path);
         let action =
             self.decide_context(decision, start, caller, context, initial, Some(&mut path));

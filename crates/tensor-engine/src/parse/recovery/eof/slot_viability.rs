@@ -1706,8 +1706,10 @@ pub(in crate::parse::recovery) fn complete_word_before_eof_literal(
 
 pub(in crate::parse::recovery) fn completes_document_root(
     machine: &Machine<'_>,
+    input: &Input<'_, '_, '_>,
     stack: StackId,
     allow_trailing_extras: bool,
+    competing_unit: bool,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
     let language = machine.language();
@@ -1743,6 +1745,7 @@ pub(in crate::parse::recovery) fn completes_document_root(
         return Ok(false);
     };
     let mut state = slot.state;
+    let mut body = slot.symbol;
     for _ in 0..language.table.state_count() {
         work.require(pos as usize, 1)?;
         match language.table.actions(state, END) {
@@ -1760,6 +1763,13 @@ pub(in crate::parse::recovery) fn completes_document_root(
                     if open {
                         return Ok(false);
                     }
+                    if !competing_unit
+                        && !input.in_repair_proof()
+                        && rule.rhs.as_ref() == [body]
+                        && started_repetition(machine, body, pos, work)?
+                    {
+                        return Ok(false);
+                    }
                 }
                 let Some(next) = language.table.goto(caller, rule.lhs) else {
                     return Ok(false);
@@ -1767,6 +1777,7 @@ pub(in crate::parse::recovery) fn completes_document_root(
                 if next == state {
                     return Ok(false);
                 }
+                body = rule.lhs;
                 state = next;
             }
             _ => return Ok(false),
