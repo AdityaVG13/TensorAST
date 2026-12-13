@@ -61,30 +61,30 @@ impl Builder<'_> {
         Ok(promoted)
     }
 
-pub(super) fn extract_tokens(
-    &mut self,
-    reachable: &[bool],
-    promoted: &HashSet<Box<str>>,
-) -> Result<()> {
-    let prune_anonymous = self.input.word.is_some()
-        && self.input.generator.prunes_unreachable_tokens();
-    for (i, (name, body)) in self.input.rules.iter().enumerate() {
-        self.budget.work("prepare", 1)?;
-        if !reachable[i] && (prune_anonymous || self.promotable(i, name, body)) {
-            continue;
+    pub(super) fn extract_tokens(
+        &mut self,
+        reachable: &[bool],
+        promoted: &HashSet<Box<str>>,
+    ) -> Result<()> {
+        let prune_anonymous =
+            self.input.word.is_some() && self.input.generator.prunes_unreachable_tokens();
+        for (i, (name, body)) in self.input.rules.iter().enumerate() {
+            self.budget.work("prepare", 1)?;
+            if !reachable[i] && (prune_anonymous || self.promotable(i, name, body)) {
+                continue;
+            }
+            if promoted.contains(name) {
+                let token = self.add_token(body, Some(name), name)?;
+                self.name_entry(name)?;
+                self.symbols.insert(name.clone(), token);
+            } else if self.promotable(i, name, body) {
+                self.add_token(body, None, name)?;
+            } else {
+                self.extract(body, name)?;
+            }
         }
-        if promoted.contains(name) {
-            let token = self.add_token(body, Some(name), name)?;
-            self.name_entry(name)?;
-            self.symbols.insert(name.clone(), token);
-        } else if self.promotable(i, name, body) {
-            self.add_token(body, None, name)?;
-        } else {
-            self.extract(body, name)?;
-        }
+        Ok(())
     }
-    Ok(())
-}
 
     pub(super) fn add_token(
         &mut self,
@@ -93,7 +93,9 @@ pub(super) fn extract_tokens(
         owner: &str,
     ) -> Result<Sym> {
         let key = lexical::key(body, self.budget)?;
-        if named.is_none() && let Some(&symbol) = self.declarations.get(&key) {
+        if named.is_none()
+            && let Some(&symbol) = self.declarations.get(&key)
+        {
             return Ok(symbol);
         }
         let token = lexical::parts(body, owner, self.budget)?;
@@ -101,7 +103,7 @@ pub(super) fn extract_tokens(
             self.name_entry(name)?;
             (Box::<str>::from(name), self.rule_visibility(name)?)
         } else if let Rule::String(text) = &token.rule
-            && !lexical::wraps_immediate(body)
+            && !lexical::wraps_token(body)
         {
             self.name_entry(text)?;
             (text.clone(), Visibility::Anonymous)
@@ -246,11 +248,7 @@ pub(super) fn extract_tokens(
     }
 }
 
-fn anonymous_keys(
-    rule: &Rule,
-    keys: &mut HashSet<Rule>,
-    budget: &Budget,
-) -> Result<()> {
+fn anonymous_keys(rule: &Rule, keys: &mut HashSet<Rule>, budget: &Budget) -> Result<()> {
     budget.work("prepare", 1)?;
     if lexical::whole_token(rule) {
         budget.alloc("prepare", 1, 128)?;
