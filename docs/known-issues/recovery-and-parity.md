@@ -15,7 +15,7 @@ Over Waves 1-7, trying to match specific GLR tiebreak choices left two congested
 
 Contributors picking up recovery work should aim at unifying those underlying mechanisms rather than adding another single-case guard, and always verify against a full 6,115-row replay before keeping any change.
 
-## Remaining 45 fixable non-holdout rows
+## 45 fixable non-holdout rows at the Alpha checkpoint
 
 | Language / pin | Pass / total | Fixable fails | Failing row IDs | Primary area |
 |---|---|---|---|---|
@@ -38,43 +38,63 @@ Contributors picking up recovery work should aim at unifying those underlying me
 
 ## Open work by mechanism
 
-### Lex-mode borrowing and literal isolation
+The [latest replay](../architecture/recovery-plan.md#shared-repair-replay) matches **5,447 of 5,452** visible trees, or **5,447 of 5,449** excluding the three HCL quarantines. Of the 41 cases remaining after the pilot, 40 match. The 45-row table above is the historical starting point, not the current backlog.
 
-- [ ] Fix `kotlin` header-state borrowing (`579, 594, 599, 602`) in [`crates/tensor-engine/src/lexgen/donors.rs`](../../crates/tensor-engine/src/lexgen/donors.rs) and [`crates/tensor-engine/src/lexgen/unified_dfa.rs`](../../crates/tensor-engine/src/lexgen/unified_dfa.rs). Today `_semi`-bearing header states fail to borrow `)` cleanly, falling through to EOF-substituted `_semi` on `579, 599, 602`, while leaking `"` from restricted expression states on `594`. Note that lifting the external-mask check directly breaks pinned lexer tests ([see Sprint 2 dead end](dead-ends.md#lexgen-receiver-and-scanner-dead-ends)); preserve `strict_valid` or conflict-graph edges in `UnifiedAccept` instead.
-- [ ] Resolve `ocaml` (`896, 901`) literal-shadowing pattern loan boundary mismatches in [`crates/tensor-engine/src/lexgen/pattern_loans.rs`](../../crates/tensor-engine/src/lexgen/pattern_loans.rs). Prior localized `W6-2` subpattern and literal-shadow prototypes scored `+0 / -0` on replay and were pruned, so check full-mode interaction in the regenerated `.tlang` before patching.
-- [ ] Resolve `moonbit` (`760, 778`) lexical subpattern tiebreaks in [`pattern_loans.rs`](../../crates/tensor-engine/src/lexgen/pattern_loans.rs) and [`recovery.rs`](../../crates/tensor-engine/src/lexgen/recovery.rs). `760` emits `ERROR` instead of `lowercase_identifier`, while `778` mis-splits a delimiter-bound subpattern near EOF (`72..74`).
+### Perl 663: one opener read three times
+
+**Confirmed bug in the Perl extension used for comparison, not a missing TensorAST rule.** The original file has an extra quote on line 13. Both parsers flag it. Both finish the one `USAGE` string on line 23. The reference then starts a second string that never closes, losing both function definitions. TensorAST keeps both functions and reads `exit $code;` as code. Removing the extra quote gives rows `672` and `5074`, where the complete trees agree.
+
+In `tree-sitter-perl` 1.1.2 (crates.io), `src/scanner.c:654` adds a pending name on every successful read. The scanner saves zero bytes and restores nothing (lines 1171-1215). With Tree-sitter 0.27.1, three competing readings of the same marker at byte 385 put `USAGE` on the same list three times. Closing the string removes one entry, leaving two. At byte 446 the scanner starts, but never finishes, a second string.
+
+**Controlled replay.** With the same parser, saving the list alone changed none of the 79 visible Perl trees. Restoring just the list of pending names for each alternative still read the marker three times, but left no entries after the close. Only row `663` changed, and its full output now matched TensorAST byte for byte. A broader experiment restoring all the multiline-string lists and flags also changed how row `669` handled an extra semicolon. This was a diagnostic experiment, not a replacement reference.
+
+**Independent check.** The original is invalid, so use this valid Perl example to check whether the last line is code:
+
+```perl
+;print STDOUT <<A;
+first
+A
+exit 7;
+```
+
+Perl 5.34.1 and 5.44.0 both print `first` and exit with status 7 under `-Mstrict -Mwarnings`. TensorAST retains the exit call. The pinned parser loses it unless the leading semicolon is removed. [Two real openers with the same name](../../crates/tensor-engine/tests/scan_heredoc.rs) still need two bodies.
+
+- [ ] Recheck `663` when updating the Perl reference. Keep the original expectation and count the difference. Do not let one attempted reading change another or merge identical names.
 
 ### Return selection, enclosure folding, and DAG merging
 
-- [ ] Fix `perl` (`662, 666`, plus `663, 669`) enclosure folding in [`crates/tensor-engine/src/parse/recovery/nominate/potential.rs`](../../crates/tensor-engine/src/parse/recovery/nominate/potential.rs) and [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../../crates/tensor-engine/src/parse/recovery/session/returns.rs). Folding `(...)` drops the inner `(` return target at depth 2, forcing returns to unwind out to `block` across all skipped tokens. Do not simply keep all paired groups (`Cut B` regressed `-49` NH / `-3` HO).
-- [ ] Close `python_v0_20_4` (`804, 805, 814, 816, 821, 6132`). `816` hits an EOF/layout return ordering issue around `returns.rs` (`lines ~808-817`); `804` wraps `string` inside `with_item`; `805, 814, 821, 6132` are mixed layout/error-block spans. Earlier isolated Wave 6 commits on `816, 821, 6132` caused `-15` Python layout regressions when batched and were pruned.
-- [ ] Clear `ocaml_type` (`1032, 1035`) pre-error default reductions on `,` and `)`. An earlier attempt (`complete_public_error_reductions` in `session/paused.rs`) broke `caller_order` tests in `tests/parse/` and was ejected, so re-trace the reduction condition from `facts` and `machine`.
-- [ ] Unblock `julia` (`636`), `moonbit` (`756, 759, 761, 768, 780`), `go` (`95`), `go_v0_20_0` (`148, 149`), `php` (`698, 701`), `typescript` (`1117, 1120`), `dart` (`278, 295`), and `elixir` (`120`). `moonbit 761, 768` lose valid CST nodes to `ERROR` wrappers due to sibling/twin return pruning (`twin.rs` Fix 2A/2B helped `768` but lost `-4` blind HO); `dart 278` and `go 95` (`744 B`, post-literal duplicate delimiter) diverge at midstream return selection.
 - [ ] Simplify [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering instead of stacked order-dependent filters.
+- [ ] Investigate the [clean-input slowdown](../architecture/recovery-plan.md#shared-repair-replay) without dropping checks for cancellation, scanner state or complete tree output.
 
-### EOF missing nomination and arbitration
+### Resolved on the branch
 
-- [ ] Complete `julia 628` across [`crates/tensor-engine/src/parse/recovery/eof/slot_viability.rs`](../../crates/tensor-engine/src/parse/recovery/eof/slot_viability.rs) and [`crates/tensor-engine/src/parse/recovery/session/paused.rs`](../../crates/tensor-engine/src/parse/recovery/session/paused.rs). `slot_viability.rs` already rejects `_word_identifier` in favor of `_pair_operator` when a sibling terminal reaches `END`, yet scored `+0 / -0` on replay because `paused.rs` must also nominate the second missing `end` afterwards.
-- [ ] Fix `moonbit 758, 767` EOF arbitration vs root/block `ERROR` wraps in [`crates/tensor-engine/src/parse/recovery/eof/arbitration.rs`](../../crates/tensor-engine/src/parse/recovery/eof/arbitration.rs) and [`terminator_gates.rs`](../../crates/tensor-engine/src/parse/recovery/eof/terminator_gates.rs). Note that loosening word EOF gates breaks the pinned `"fn f() { let x : "` boundary test.
-- [ ] Solve `dart 293` (single-stack commit before EOF followed by EOF recovery). The oracle peaks at 5 versions while [`crates/tensor-engine/src/parse/deferred/version_law.rs`](../../crates/tensor-engine/src/parse/deferred/version_law.rs) already sets `MAX_VERSIONS = 6`, so version caps are not the bottleneck; fixing it requires either LR table re-ranking or EOF recovery adjustments.
-
-### Error-mode unknown-byte coalescing
-
-- [ ] Clear `r` (`858, 860`) in [`crates/tensor-engine/src/parse/input/symbolic.rs`](../../crates/tensor-engine/src/parse/input/symbolic.rs) and upstream receiver/symbolic probing. Unknown-byte run coalescing currently stops on punctuation-stack closer checks rather than coalescing strictly in error mode. Removing only the `is_punctuation_stack_literal` guard (`Cut A`) scored `+0 / -0` on replay, so the active cutoff happens upstream of that single check.
-
-### Committed shift LR table splits
-
-- [ ] Fix `tsx 1069` and `typescript_v0_20_3 1255` in [`crates/tensor-engine/src/lr/conflicts.rs`](../../crates/tensor-engine/src/lr/conflicts.rs) or [`construct.rs`](../../crates/tensor-engine/src/lr/construct.rs). On both rows, the first divergence is a committed shift classification where table actions exist and the oracle reports `version_count: 1`, so pre-recovery keyword-as-word demotion in [`crates/tensor-engine/src/parse/input.rs`](../../crates/tensor-engine/src/parse/input.rs) cannot fire.
+- [x] `perl 662, 666`: The live caller rejected a lookahead admitted by a shared reduction row. The [driver](../architecture/runtime.md) now preserves that observation and checks the inner caller before committing. Row `666` additionally needed [sibling return arbitration](../architecture/recovery.md) across a previously published error. The 6,115-row replay gained both cases with no non-holdout losses: `5,405 / 5,449` live, blind aggregate unchanged at `597 / 663`. This left 43 fixable non-holdout cases.
+- [x] `typescript 1120` and `python_v0_20_4 6132`: [return admission](../architecture/recovery.md#return-admission) now honors a proven, completed recursive sibling after crossing a closer or layout boundary. The [pilot](../architecture/recovery-plan.md) reaches `5,407 / 5,449` live, with no lost visible passes and `597 / 663` blind. That left 41 fixable cases before the [next three](../architecture/recovery-plan.md#three-more-shared-repairs).
+- [x] `ocaml_type 1032, 1035`: [boundary preparation](../architecture/recovery.md#what-a-rejected-token-can-change) now proves the completed value through every matching reduction before comparing a restart with skipping the suffix. Enabling all shared reductions unconditionally lost nine visible matches in a separate experiment.
+- [x] `r 860`: [error scanning and closure](../architecture/recovery.md#what-a-rejected-token-can-change) now keep the unknown bytes together, reject a missing delimiter that only appears to help by reinterpreting them, and finish nested operations that reach the same state on a shorter stack.
+- [x] The other 37 visible cases from the [post-pilot comparison](../architecture/recovery-plan.md#shared-repair-replay) now match. The [lexical context](../architecture/lexer.md#when-two-words-start-alike) and [competing repairs](../architecture/recovery.md#what-counts-as-progress) explain the rules and link to their controls. Original investigations of individual symptoms are not proof that the suspected module caused the mismatch.
 
 ### Manifest pins, quarantined fixtures, and ignored tests
 
-- [ ] Fix or deduplicate manifest row `go 3804` (`go quote` lane) in the differential replay manifest. Its source bytes are identical to `go 95`, yet `go 3804` pins a stale historical `before_after` TSDUMP/2 digest while `go 95` matches the current `ta-oracle-new` digest. Fixing `go 95` automatically disagrees with `3804`'s stale pin until `3804` is updated.
-- [ ] Resolve disposition of the three quarantined `hcl` rows (`184, 191, 202`) checked against `libhcl110.dylib`. After a stray `}`, the oracle enters error mode where scanner state `1` emits zero-width `heredoc_identifier` plus single-byte `_template_literal_chunk` skips, preserving outer `body`/`block` nodes rather than wrapping them as aggressively as TensorAST's `missing_nom {` path.
+- [x] **Go 95 and 3804:** Replayed all 4,574 distinct visible (grammar version, source bytes) pairs against the original reference. Of 871 repeated pairs, only these two rows disagree about the expected tree. Both copies are 744 bytes and match the current Go reference for row 95. [One regression case](../../corpora/engine-recovery-v1/real-pins.json) now covers both. Correcting only the expected digest for 3804 in a separate manifest gives 5,448/5,452. The historical manifest, its before/after fields and its score are unchanged.
+- [x] **HCL 184, 191 and 202:** Keep all three in the denominator and in quarantine. The engine now marks just the extra brace in each file. [How the two comparisons differ](#one-extra-brace).
 - [ ] Investigate pre-existing ignored test `eof_observation_holdout_probe_family_matches_its_frozen_dumps` in [`crates/tensor-engine/tests/support/lexer_cases/token_forms.rs`](../../crates/tensor-engine/tests/support/lexer_cases/token_forms.rs) (ignored since the wire-format baseline).
+
+### One extra brace
+
+Each file differs from a checked-in clean source by one inserted `}`. In recovery the HCL 1.1.0 extension can accept a multiline-string name without reading any characters (`src/scanner.c:312-323`). It then reads punctuation as text. The old TensorAST result disagreed with that tree but also lost correct structure. Neither tree was a good target for a literal copy.
+
+| Row | Old TensorAST error spans (bytes) | New error span | Clean nodes preserved |
+|---|---|---|---:|
+| 184 | 0..307 | 194..195 | 141/141 |
+| 191 | 7..18, 11..16, 188..189 | 17..18 | 85/85 |
+| 202 | 143..151, 153..249 | 151..152 | 114/114 |
+
+Removing the error and its one child and undoing the byte offset preserves the clean sequence of node kinds, nesting depths, fields, flags other than inherited errors, and spans. A separate build of the reference refusing empty names produced exactly these three new trees. It also changed seven previously matching HCL results, so it is **not** a replacement for the reference. [The engine rule](../architecture/recovery.md#what-a-rejected-token-can-change) checks what the grammar can read next instead. The [four single-insertion checks](../../corpora/engine-recovery-v1/README.md#single-insertions) are independent of the historical score.
 
 ### Blind holdout aggregate
 
-- [ ] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. Do not weaken holdout isolation to inspect those 66 rows.
+- [x] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. Keep the remaining rows isolated. The branch now scores `598 / 663` in aggregate, but prior diagnosis exposed individual cases. Use a fresh, isolated sample for a new blind claim.
 
 ## Recent parity progress already settled
 
