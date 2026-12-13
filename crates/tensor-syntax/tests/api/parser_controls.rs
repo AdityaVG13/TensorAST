@@ -39,15 +39,17 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
     assert!(parser.parse("[7]", Some(&old)).is_none());
     assert!(parser.parse_utf16_le([91, 55, 93], Some(&old)).is_none());
     let mut calls = 0;
-    assert!(parser
-        .parse_with(
-            |offset, _| {
-                calls += 1;
-                &b"[7]"[offset..]
-            },
-            None
-        )
-        .is_none());
+    assert!(
+        parser
+            .parse_with(
+                |offset, _| {
+                    calls += 1;
+                    &b"[7]"[offset..]
+                },
+                None
+            )
+            .is_none()
+    );
     assert_eq!(calls, 0, "cancelled input must not call the host");
     for at_eof in [false, true] {
         flag.store(0, Ordering::Relaxed);
@@ -62,9 +64,11 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
                 &b""[..]
             }
         };
-        assert!(parser
-            .parse_with_options(&mut read, Some(&old), None)
-            .is_none());
+        assert!(
+            parser
+                .parse_with_options(&mut read, Some(&old), None)
+                .is_none()
+        );
         for endian in [false, true] {
             flag.store(0, Ordering::Relaxed);
             let units: Vec<_> = "[7]"
@@ -97,15 +101,17 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
             &b""[..]
         }
     };
-    assert!(parser
-        .parse_with_options(&mut delayed_eof, Some(&old), None)
-        .is_none());
+    assert!(
+        parser
+            .parse_with_options(&mut delayed_eof, Some(&old), None)
+            .is_none()
+    );
 }
 
 #[test]
 fn public_logger_is_retained_and_observes_the_invocation() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn assert_send_sync<T: Send + Sync>() {}
     // The reference `Parser` has no lifetime parameter; callers name it bare.
@@ -169,6 +175,60 @@ fn parser_publication_logs_end_in_original_bytes() {
     let tree = parser.parse(source, None).unwrap();
     assert_eq!(tree.root_node().end_byte(), source.len());
     assert_eq!(offsets.lock().unwrap().last().copied(), Some(source.len()));
+}
+
+#[cfg(unix)]
+#[test]
+fn final_publication_cancellation_leaves_no_dot_graph() {
+    use std::io::Read;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut parser = parser_for(&Language::JSON);
+    let flag = std::sync::Arc::new(AtomicUsize::new(0));
+    parser.set_cancellation_flag(Some(std::sync::Arc::clone(&flag)));
+    let parse = |parser: &mut Parser, cancel_at: Option<usize>| {
+        let polls = std::sync::Arc::new(AtomicUsize::new(0));
+        let observed = std::sync::Arc::clone(&polls);
+        let stop = std::sync::Arc::clone(&flag);
+        parser.set_logger(Some(Box::new(move |_, message| {
+            if message.starts_with("Publish ") {
+                let poll = observed.fetch_add(1, Ordering::Relaxed) + 1;
+                if Some(poll) == cancel_at {
+                    stop.store(1, Ordering::Relaxed);
+                }
+            }
+        })));
+        let accepted = parser.parse("[7]", None).is_some();
+        (accepted, polls.load(Ordering::Relaxed))
+    };
+    let (accepted, last) = parse(&mut parser, None);
+    assert!(accepted && last > 0);
+
+    let mut capture = |cancel_at| {
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        parser.print_dot_graphs(&writer);
+        drop(writer);
+        let output = std::thread::spawn(move || {
+            let mut dot = String::new();
+            reader.read_to_string(&mut dot).unwrap();
+            dot
+        });
+        let (accepted, polls) = parse(&mut parser, cancel_at);
+        parser.stop_printing_dot_graphs();
+        assert_eq!(polls, last, "DOT must not change publication polls");
+        (accepted, output.join().unwrap())
+    };
+    let (accepted, refused) = capture(Some(last));
+    assert!(!accepted);
+    assert_eq!(flag.swap(0, Ordering::Relaxed), 1);
+    assert!(
+        refused.is_empty(),
+        "cancelled parse wrote {} DOT bytes",
+        refused.len()
+    );
+    let (accepted, retry) = capture(None);
+    assert!(accepted);
+    assert!(retry.starts_with("digraph tree {") && retry.ends_with("}\n"));
 }
 
 #[test]
@@ -238,13 +298,15 @@ fn parser_accepts_owned_callbacks_for_bytes_and_custom_encodings() {
     // An owned callback refuses the whole call once a notification is due.
     let source = format!("[{}]", ["7"; 200].join(","));
     let mut progress = |_: &ParseState| ControlFlow::Break(());
-    assert!(parser
-        .parse_with_options(
-            |offset, _| &source.as_bytes()[offset..],
-            None,
-            Some(ParseOptions::new().progress_callback(&mut progress)),
-        )
-        .is_none());
+    assert!(
+        parser
+            .parse_with_options(
+                |offset, _| &source.as_bytes()[offset..],
+                None,
+                Some(ParseOptions::new().progress_callback(&mut progress)),
+            )
+            .is_none()
+    );
 }
 
 #[test]
@@ -284,8 +346,10 @@ fn included_ranges_report_the_first_invalid_window() {
         .expect_err("out-of-order window is invalid");
     let tensor_syntax::IncludedRangesError(index) = out_of_order;
     assert_eq!(index, 1);
-    assert!(parser
-        .set_included_ranges(&[window(2, 4), window(4, 6)])
-        .is_ok());
+    assert!(
+        parser
+            .set_included_ranges(&[window(2, 4), window(4, 6)])
+            .is_ok()
+    );
     assert_eq!(parser.included_ranges().len(), 2);
 }
