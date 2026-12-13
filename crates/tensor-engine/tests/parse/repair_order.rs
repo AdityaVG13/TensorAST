@@ -610,6 +610,10 @@ fn an_extendable_list_keeps_its_finished_item_before_a_stray_ending() {
                 "04073283216889078eec035e3f29da037a622a3d9de56c7c9738434177f9a0ce",
             ),
             (
+                "a@;;",
+                "1ff6a83e46b3b7359636dd2611d17435f8806098fab69189ad3a6d9468d17eb1",
+            ),
+            (
                 "a; ;",
                 "dc311e8f4029383b9312945a2f9fbd1ffba20d149c6fbd8839df1c43dc23cb93",
             ),
@@ -633,6 +637,10 @@ fn an_extendable_list_keeps_its_finished_item_before_a_stray_ending() {
             (
                 "a;;",
                 "577919affef722325a19c15d4f2f13aba760421c694309432bda4375d031d198",
+            ),
+            (
+                "a@;;",
+                "54e3217ddf23e09650d87e51d0975462856f66120d509bf26973ef1dd7ffcec1",
             ),
             (
                 "a; ;",
