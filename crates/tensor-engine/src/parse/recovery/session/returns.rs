@@ -1935,7 +1935,10 @@ fn price_return_candidate(
             .finished
             .as_ref()
             .is_some_and(|(peer, halted)| !halted && peer.owner == item.tag.owner)
-        && single_document_body(env.machine, item.target.caller);
+        && (single_document_body(env.machine, item.target.caller) || {
+            let caller = env.machine.arena.stack(item.target.caller).value;
+            caller.flags == FLAG_EXTRA && env.machine.state_reaches_end(caller.state)
+        });
     if pass.flags.fresh_error || pending_boundary {
         pricing_cost = pricing_cost.saturating_add(TREE);
     }
