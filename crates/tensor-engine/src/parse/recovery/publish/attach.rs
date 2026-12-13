@@ -14,7 +14,7 @@ use crate::parse::provenance;
 use crate::parse::{Entry, actions};
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
-use crate::tree::{FLAG_HAS_ERROR, FLAG_MISSING};
+use crate::tree::{FLAG_EXTRA, FLAG_HAS_ERROR, FLAG_MISSING};
 
 pub(in crate::parse) fn hold_repeated_entry(
     builder: &Builder,
@@ -25,6 +25,36 @@ pub(in crate::parse) fn hold_repeated_entry(
     let top = stack.last().filter(|top| top.node != NONE)?;
     if held.start >= held.end {
         return None;
+    }
+    if let Some(word) = input.word_before_hidden_pattern(held) {
+        let mut before = stack;
+        while let [rest @ .., extra] = before
+            && extra.extra
+        {
+            if extra.state != top.state
+                || extra.node == NONE
+                || builder.node(extra.node).flags & FLAG_HAS_ERROR != 0
+                || !input.charge(Phase::Recover, held.start, 1)
+            {
+                break;
+            }
+            before = rest;
+        }
+        if let [.., caller, subject] = before
+            && !subject.extra
+            && subject.node != NONE
+            && let leaf = builder.node(subject.node)
+            && leaf.child_count == 0
+            && leaf.start < leaf.end
+            && leaf.flags & (FLAG_HAS_ERROR | FLAG_MISSING) == 0
+            && leaf.grammar_symbol == word
+            && leaf.parse_state == caller.state
+            && leaf.next_parse_state == top.state
+            && let Some(token) =
+                input.caller_pattern(top.state, caller.state, builder.node(top.node).end, held)
+        {
+            return Some(token);
+        }
     }
     let mut node = top.node;
     let mut leaf = builder.node(node);
@@ -52,7 +82,17 @@ pub(in crate::parse) fn hold_repeated_entry(
         start: leaf.start,
         end: leaf.end,
     };
-    input.hold_repeated_entry(top.state, previous, held)
+    let caller = match stack {
+        [.., before, _]
+            if !top.extra
+                && before.state == leaf.parse_state
+                && top.state == leaf.next_parse_state =>
+        {
+            Some(before.state)
+        }
+        _ => None,
+    };
+    input.hold_repeated_entry(top.state, caller, previous, held)
 }
 
 fn recovered_error(builder: &Builder, node: u32) -> bool {
@@ -101,13 +141,15 @@ fn node_is_observable(
             || language.lexer.word == Some(entry.symbol)
             || (shown_named(language, entry.symbol)
                 && input.ordinary_token(entry.symbol, entry.start, entry.end))
-            || language.symbol(entry.symbol).is_some_and(|symbol| match symbol.role {
-                SymbolRole::External => true,
-                SymbolRole::Terminal | SymbolRole::NonTerminal | SymbolRole::Auxiliary => {
-                    entry.start < entry.end && !input.separator_span(entry.start, entry.end)
-                }
-                SymbolRole::End | SymbolRole::Alias => false,
-            }))
+            || language
+                .symbol(entry.symbol)
+                .is_some_and(|symbol| match symbol.role {
+                    SymbolRole::External => true,
+                    SymbolRole::Terminal | SymbolRole::NonTerminal | SymbolRole::Auxiliary => {
+                        entry.start < entry.end && !input.separator_span(entry.start, entry.end)
+                    }
+                    SymbolRole::End | SymbolRole::Alias => false,
+                }))
         || recovered_error(builder, node)
 }
 
@@ -229,8 +271,20 @@ pub(in crate::parse) fn attach(
     builder: &mut Builder,
     stack: &mut Vec<Entry>,
     state: u32,
+    nodes: Vec<(u32, bool)>,
+    input: &Input<'_, '_, '_>,
+) -> Option<()> {
+    attach_island(language, builder, stack, state, nodes, input, None)
+}
+
+pub(super) fn attach_island(
+    language: &Language,
+    builder: &mut Builder,
+    stack: &mut Vec<Entry>,
+    state: u32,
     mut nodes: Vec<(u32, bool)>,
     input: &Input<'_, '_, '_>,
+    return_span: Option<(u32, u32)>,
 ) -> Option<()> {
     let control = input.control();
     if !permit(
@@ -272,11 +326,27 @@ pub(in crate::parse) fn attach(
         return None;
     }
     prepend_trailing_error_extras(builder, stack, &mut nodes, control)?;
-    let (Some(first), Some(last)) =
+    let (Some(first), Some(mut last)) =
         error_region_bounds(language, builder, input, &nodes, control)?
     else {
         return push_extra_nodes(builder, stack, state, &nodes, control);
     };
+    if let Some((lo, hi)) = return_span
+        && first < last
+        && let [.., (owner, false), (error, true)] = &nodes[..=last]
+        && builder.node(nodes[first].0).start == lo
+        && let body = builder.node(*owner)
+        && body.flags & (FLAG_HAS_ERROR | FLAG_MISSING) == 0
+        && body.start < hi
+        && body.end == hi
+        && let tail = builder.node(*error)
+        && tail.symbol == ERROR
+        && tail.flags == (FLAG_EXTRA | FLAG_HAS_ERROR)
+        && hi == tail.start
+        && tail.start < tail.end
+    {
+        last -= 1;
+    }
     let trailing = stack
         .last()
         .and_then(|entry| builder.trailing_error(language, entry.node, control));
@@ -582,7 +652,12 @@ fn normalize_prefix(
     at_end: bool,
     control: Option<&dyn Control>,
 ) -> Option<(Vec<State>, Vec<Action>)> {
-    if !permit(control, Phase::Recover, pos, initial.len().saturating_add(1)) {
+    if !permit(
+        control,
+        Phase::Recover,
+        pos,
+        initial.len().saturating_add(1),
+    ) {
         return None;
     }
     let mut states = initial.to_vec();

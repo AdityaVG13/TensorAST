@@ -3,6 +3,7 @@
 pub(super) use crate::parse::facts::*;
 
 use crate::control::{Refusal, Work};
+use crate::derived::Derived;
 use crate::language::{END, Language, ProductionInfo, SymbolId, SymbolRole};
 use crate::parse::actions::same_node;
 use crate::table::{Action, StateId};
@@ -17,8 +18,7 @@ pub(super) const MAX_PASTS: usize = 16;
 pub(super) const SUMMARY_DEPTH: usize = 16;
 /// Highest version-table index a lookahead-free potential-reduction expansion may reach
 /// (`MAX_VERSIONS + OVERFLOW = 6 + 4 = 10`, matching `recover_search::VERSION_INDEX_CAP`).
-pub(super) const VERSION_INDEX_CAP: usize =
-    crate::parse::deferred::version_law::MAX_VERSIONS + 4;
+pub(super) const VERSION_INDEX_CAP: usize = crate::parse::deferred::version_law::MAX_VERSIONS + 4;
 /// Progress-weighted dominance threshold (`18 * TREE = 1800`, measured on Discovery `ocaml_interface`).
 pub(super) const MAX_COST_DIFFERENCE: u32 = 18 * TREE;
 /// Maximum owner stacks admitted into one multi-owner rejected session.
@@ -48,11 +48,62 @@ struct SlotRole {
     closer: Option<SymbolId>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct RowSummary {
+    pub(super) has_shift: bool,
+    pub(super) has_extra: bool,
+    pub(super) single_reduction: Option<Action>,
+}
+
+impl RowSummary {
+    pub(super) fn can_shift(self) -> bool {
+        self.has_shift || self.has_extra
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct EndState {
+    pub(super) state: StateId,
+    single_lhs: Option<SymbolId>,
+}
+
+impl EndState {
+    pub(super) fn reduces_to(
+        &self,
+        language: &Language,
+        reduction: Action,
+        work: Work<'_>,
+        position: usize,
+    ) -> Result<bool, Refusal> {
+        work.require(position, 1)?;
+        let Action::Reduce {
+            production,
+            child_count,
+        } = reduction
+        else {
+            return Ok(false);
+        };
+        if let Some(lhs) = self.single_lhs
+            && language.productions[production as usize].lhs != lhs
+        {
+            work.require(position, 1)?;
+            return Ok(false);
+        }
+        let cell = language.table.actions(self.state, END);
+        work.require(position, cell.len())?;
+        Ok(cell.iter().any(|&action| {
+            (child_count != 1 || matches!(action, Action::Reduce { child_count: 1, .. }))
+                && same_node(language, action, reduction)
+        }))
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Row {
     reductions: Box<[Action]>,
     missing: Box<[SymbolId]>,
-    has_shift: bool,
+    summary: RowSummary,
+    end_only: bool,
     hidden_unit: Option<Action>,
 }
 
@@ -88,9 +139,10 @@ pub(crate) struct RecoveryIndex {
     rows: Box<[OnceLock<Row>]>,
     slots: Box<[SlotRole]>,
     word_can_end: OnceLock<bool>,
-    by_lhs: OnceLock<Box<[Box<[u32]>]>>,
-    end_states: OnceLock<Box<[StateId]>>,
+    by_lhs: Derived<Box<[Box<[u32]>]>>,
+    end_states: Derived<Box<[EndState]>>,
     lhs_can_end: OnceLock<BitSet>,
+    origin_links: OnceLock<Box<[StateId]>>,
 }
 
 impl PartialEq for RecoveryIndex {
@@ -118,53 +170,100 @@ impl RecoveryIndex {
             rows: rows.into_boxed_slice(),
             slots,
             word_can_end: OnceLock::new(),
-            by_lhs: OnceLock::new(),
-            end_states: OnceLock::new(),
+            by_lhs: Derived::default(),
+            end_states: Derived::default(),
             lhs_can_end: OnceLock::new(),
+            origin_links: OnceLock::new(),
         })
+    }
+
+    pub(crate) fn peer_rows(
+        &self,
+        language: &Language,
+        state: StateId,
+        work: Work<'_>,
+        position: usize,
+    ) -> Result<impl Iterator<Item = StateId> + '_, Refusal> {
+        work.require(position, 1)?;
+        let links = if let Some(links) = self.origin_links.get() {
+            links
+        } else {
+            let states = &language.public_states;
+            work.require(position, states.len().div_ceil(64))?;
+            let mut first = vec![None; states.len()];
+            let mut links = Vec::with_capacity(states.origins.len());
+            for (i, origin) in work.rows(&states.origins, position).enumerate() {
+                let Ok(id) = StateId::try_from(i) else { break };
+                links.push(id);
+                if let Some(group) = first.get_mut(usize::from(origin.id())) {
+                    links.swap(i, *group.get_or_insert(i));
+                }
+            }
+            work.require_checkpoint(position)?;
+            self.origin_links.get_or_init(|| links.into_boxed_slice())
+        };
+        let next = move |&id: &StateId| links.get(id as usize).copied();
+        Ok(std::iter::successors(next(&state), next).take_while(move |&id| id != state))
     }
 
     pub(crate) fn productions_of<'a>(
         &'a self,
         language: &'a Language,
         lhs: SymbolId,
-    ) -> impl Iterator<Item = &'a ProductionInfo> {
-        let by_lhs = self.by_lhs.get_or_init(|| {
+        work: Work<'_>,
+        pos: u32,
+    ) -> Result<impl Iterator<Item = &'a ProductionInfo> + use<'a>, Refusal> {
+        let by_lhs = self.by_lhs.get_or_try_init(|| {
+            work.require(pos as usize, language.symbols.len().div_ceil(64))?;
             let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); language.symbols.len()];
             for (idx, prod) in language.productions.iter().enumerate() {
+                work.require(pos as usize, 1)?;
                 if let Some(bucket) = buckets.get_mut(usize::from(prod.lhs))
                     && let Ok(id) = u32::try_from(idx)
                 {
                     bucket.push(id);
                 }
             }
-            buckets
-                .into_iter()
-                .map(Vec::into_boxed_slice)
-                .collect::<Vec<_>>()
-                .into_boxed_slice()
-        });
-        by_lhs
+            let groups = buckets.into_iter().map(Vec::into_boxed_slice).collect();
+            work.require_checkpoint(pos as usize)?;
+            Ok::<_, Refusal>(groups)
+        })?;
+        Ok(by_lhs
             .get(usize::from(lhs))
             .map_or(&[][..], |ids| &ids[..])
             .iter()
-            .filter_map(|&id| language.productions.get(id as usize))
+            .filter_map(|&id| language.productions.get(id as usize)))
     }
 
-    pub(crate) fn end_states(&self, language: &Language) -> &[StateId] {
-        self.end_states.get_or_init(|| {
-            let table = &language.table;
-            let mut out = Vec::new();
-            for state_idx in 0..table.state_count() {
-                let Ok(state) = StateId::try_from(state_idx) else {
-                    break;
-                };
-                if !table.actions(state, END).is_empty() {
-                    out.push(state);
+    pub(super) fn end_states(
+        &self,
+        language: &Language,
+        work: Work<'_>,
+        pos: u32,
+    ) -> Result<&[EndState], Refusal> {
+        self.end_states
+            .get_or_try_init(|| {
+                let table = &language.table;
+                let mut out = Vec::new();
+                for state_idx in 0..table.state_count() {
+                    work.require(pos as usize, 1)?;
+                    let Ok(state) = StateId::try_from(state_idx) else {
+                        break;
+                    };
+                    let single_lhs = match table.actions(state, END) {
+                        [] => continue,
+                        [Action::Reduce { production, .. }] => language
+                            .productions
+                            .get(*production as usize)
+                            .map(|r| r.lhs),
+                        _ => None,
+                    };
+                    out.push(EndState { state, single_lhs });
                 }
-            }
-            out.into_boxed_slice()
-        })
+                work.require_checkpoint(pos as usize)?;
+                Ok(out.into_boxed_slice())
+            })
+            .map(Box::as_ref)
     }
 
     pub(crate) fn lhs_can_end(
@@ -178,6 +277,13 @@ impl RecoveryIndex {
             return Ok(bits.contains(lhs));
         }
         let table = &language.table;
+        work.require(position, 1)?;
+        if table
+            .goto(table.start, lhs)
+            .is_some_and(|target| Self::state_reaches_end(language, target))
+        {
+            return Ok(true);
+        }
         let mut bits = BitSet::with_bits(language.symbol_count());
         for state_idx in 0..table.state_count() {
             let Ok(state) = StateId::try_from(state_idx) else {
@@ -185,7 +291,7 @@ impl RecoveryIndex {
             };
             work.require(position, 1)?;
             for (symbol, target) in table.goto_cells(state) {
-                if !table.actions(target, END).is_empty() {
+                if !bits.contains(symbol) && Self::state_reaches_end(language, target) {
                     bits.insert(symbol);
                 }
             }
@@ -221,13 +327,30 @@ impl RecoveryIndex {
         work.require(position, 1)?;
         let mut reductions = Vec::new();
         let mut missing = Vec::new();
-        let mut has_shift = false;
+        let mut summary = RowSummary::default();
+        let mut pure = true;
+        let mut end_only = true;
         let mut hidden_unit_ok = true;
         let mut hidden_unit_found: Option<Action> = None;
         for (symbol, actions) in language.table.action_cells(state) {
             work.require(position, actions.len() + 1)?;
             let mut has_missing_shift = false;
             for &action in actions {
+                match action {
+                    Action::Shift {
+                        extra: true,
+                        state: target,
+                    } => summary.has_extra |= target != state,
+                    Action::Reduce {
+                        child_count: 1.., ..
+                    } => summary.single_reduction = Some(action),
+                    _ => pure = false,
+                }
+                end_only &= if symbol == END {
+                    matches!(actions, [Action::Reduce { .. }])
+                } else {
+                    matches!(action, Action::Shift { extra: true, state: target } if target == state)
+                };
                 track_hidden_unit(
                     language,
                     action,
@@ -243,7 +366,7 @@ impl RecoveryIndex {
                         work,
                         position,
                         &mut reductions,
-                        &mut has_shift,
+                        &mut summary.has_shift,
                         &mut has_missing_shift,
                     )?;
                     continue;
@@ -254,7 +377,7 @@ impl RecoveryIndex {
                     symbol,
                     action,
                     &mut reductions,
-                    &mut has_shift,
+                    &mut summary.has_shift,
                     &mut has_missing_shift,
                 );
             }
@@ -262,16 +385,19 @@ impl RecoveryIndex {
                 missing.push(symbol);
             }
         }
+        if !pure || reductions.len() != 1 {
+            summary.single_reduction = None;
+        }
         work.require(position, sort_cost(missing.len()))?;
         missing.sort_unstable();
         missing.dedup();
-        let hidden_unit =
-            self.resolve_hidden_unit(language, hidden_unit_ok, hidden_unit_found);
+        let hidden_unit = self.resolve_hidden_unit(language, hidden_unit_ok, hidden_unit_found);
         work.require_checkpoint(position)?;
         Ok(Row {
             reductions: reductions.into_boxed_slice(),
             missing: missing.into_boxed_slice(),
-            has_shift,
+            summary,
+            end_only,
             hidden_unit,
         })
     }
@@ -325,10 +451,7 @@ impl RecoveryIndex {
             !language.grammar_is_visible(lhs)
                 && language.symbol(lhs).is_some_and(|s| !s.supertype)
                 && info.plain_step(0)
-                && self
-                    .slots
-                    .get(usize::from(lhs))
-                    .is_none_or(|r| r.flags & ALIASED == 0)
+                && !self.is_aliased_step(lhs)
         })
     }
 
@@ -369,14 +492,8 @@ impl RecoveryIndex {
         // Pass 2: Single-byte punctuation brackets wrapped in 1-child nonterminals on BOTH sides
         // (e.g. `object_start -> "{"` / `object_end -> "}"`), requiring unique-closer agreement.
         let punct = collect_punct_terminals(language, work, position)?;
-        let wrapped_closer = collect_wrapped_closers(
-            language,
-            &punct,
-            &unit_terminals,
-            &roles,
-            work,
-            position,
-        )?;
+        let wrapped_closer =
+            collect_wrapped_closers(language, &punct, &unit_terminals, &roles, work, position)?;
         apply_wrapped_closers(wrapped_closer, &mut roles, work, position)?;
         mark_closer_flags(&mut roles, work, position)?;
         Ok(roles.into_boxed_slice())
@@ -399,10 +516,12 @@ impl RecoveryIndex {
         language: &Language,
         state: StateId,
         work: Work<'_>,
-        position: usize,
+        rejected: Option<crate::lexer::Token>,
     ) -> Result<&[Action], Refusal> {
+        let pos = rejected.map_or(0, |token| token.start as usize);
         Ok(self
-            .row(language, state, work, position)?
+            .row(language, state, work, pos)?
+            .filter(|row| !row.end_only || rejected.is_none_or(|token| token.start == token.end))
             .map_or(&[], |row| &row.reductions))
     }
 
@@ -452,19 +571,19 @@ impl RecoveryIndex {
         !language.table.actions(state, END).is_empty()
     }
 
-    pub(crate) fn state_has_shift(
+    pub(super) fn summary(
         &self,
         language: &Language,
         state: StateId,
         work: Work<'_>,
         position: usize,
-    ) -> Result<bool, Refusal> {
+    ) -> Result<RowSummary, Refusal> {
         Ok(self
             .row(language, state, work, position)?
-            .is_some_and(|row| row.has_shift))
+            .map_or_else(RowSummary::default, |row| row.summary))
     }
 
-    pub(crate) fn is_aliased_step(&self, symbol: SymbolId) -> bool {
+    fn is_aliased_step(&self, symbol: SymbolId) -> bool {
         self.slots
             .get(usize::from(symbol))
             .is_some_and(|role| role.flags & ALIASED != 0)
@@ -623,10 +742,8 @@ fn scan_production_slot_flags(
     for rule in &language.productions {
         work.require(position, 1)?;
         if rule.rhs.len() == 1 {
-            units[usize::from(rule.lhs)].push((
-                rule.rhs[0],
-                rule.children.first().and_then(|c| c.alias),
-            ));
+            units[usize::from(rule.lhs)]
+                .push((rule.rhs[0], rule.children.first().and_then(|c| c.alias)));
         }
         for (index, (&symbol, child)) in rule.rhs.iter().zip(rule.children.iter()).enumerate() {
             work.require(position, 1)?;
@@ -796,14 +913,6 @@ pub(super) fn shared_shift_suffix_states(
         |state, symbol| !language.table.actions(state, symbol).is_empty(),
         charge,
     )
-}
-
-/// True when `state` has at least one non-self-loop extra shift transition.
-pub(super) fn state_has_any_extra(language: &Language, state: StateId) -> bool {
-    language.table.action_cells(state).any(|(_, cell)| {
-        cell.iter()
-            .any(|a| matches!(a, Action::Shift { state: target, extra: true } if *target != state))
-    })
 }
 
 /// Resolve a `Deferred` plan's actions while charging recovery work and checkpointing on miss.

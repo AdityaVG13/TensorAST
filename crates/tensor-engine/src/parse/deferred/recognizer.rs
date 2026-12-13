@@ -261,8 +261,7 @@ impl Candidate {
         info: &ReduceInfo<'_>,
         control: Option<&dyn Control>,
     ) -> Option<()> {
-        let (mut shape, trailing) =
-            self.pop_trailing_extras(cache, control)?;
+        let (mut shape, trailing) = self.pop_trailing_extras(cache, control)?;
         let mut first = None;
         let (mut removed, mut payload) = (Some(0u32), Some(0u32));
         let (mut begin, mut end) = (None, None);
@@ -335,24 +334,28 @@ impl Candidate {
         let lead = first.map_or(0, |m| m.extras);
         let before_score = first.map_or(self.score, |m| m.score);
         self.head = cache.push(info.parent, info.state)?;
-        self.shape = shape.zip(begin).zip(end).zip(roots).and_then(
-            |(((parent, start), end), cost)| {
-                cache.shapes.push(
-                    Some(parent),
-                    State {
-                        state: info.state,
-                        symbol: info.production.lhs,
-                        extra: false,
-                        start,
-                        end,
-                        cost,
-                        has_error,
-                        empty_end: empty_end
-                            .filter(|_| start == end || !language.is_visible(info.production.lhs)),
-                    },
-                )
-            },
-        );
+        self.shape =
+            shape
+                .zip(begin)
+                .zip(end)
+                .zip(roots)
+                .and_then(|(((parent, start), end), cost)| {
+                    cache.shapes.push(
+                        Some(parent),
+                        State {
+                            state: info.state,
+                            symbol: info.production.lhs,
+                            extra: false,
+                            start,
+                            end,
+                            cost,
+                            has_error,
+                            empty_end: empty_end.filter(|_| {
+                                start == end || !language.is_visible(info.production.lhs)
+                            }),
+                        },
+                    )
+                });
         self.record_reduce_walk(language, info);
         self.mark(start, before_score, lead, roots);
         self.record_reduce_cover(cache, info, start, before_score, roots, lead)?;
@@ -641,9 +644,40 @@ pub(super) fn choose(
         .recognizers
         .build_shape(probe.context(), caller.len(), start.pos, control)
         .ok()?;
+    let mut outcome = recognize(language, cache, probe, key, shape, control)?;
+    if outcome.rejected
+        && let Some(states) = probe.failed_context()
+    {
+        if !probe.certain() || !crate::control::checkpoint(control, Phase::Recognize, start.pos) {
+            return None;
+        }
+        if let Some(shape) = cache
+            .recognizers
+            .build_shape(Some(states), caller.len(), start.pos, control)
+            .ok()?
+        {
+            outcome = recognize(language, cache, probe, key, Some(shape), control)?;
+        }
+    }
+    cache.apply_returns(language, probe, start, outcome, control)
+}
+
+fn recognize(
+    language: &Language,
+    cache: &mut DecisionCache,
+    probe: &mut impl Probe,
+    key: Key,
+    shape: Option<u32>,
+    control: Option<&dyn Control>,
+) -> Option<model::Outcome> {
+    let Key {
+        decision,
+        cursor: start,
+        caller: head,
+    } = key;
     let geometry = shape.is_some();
     if let Some(outcome) = cache.recognizers.recall(key, geometry, control) {
-        return cache.apply_returns(language, probe, start, outcome, control);
+        return Some(outcome);
     }
     let root = Work::new(
         language,
@@ -678,9 +712,9 @@ pub(super) fn choose(
             return None;
         }
         if let Some(winner) = finished {
-            match cache.finish_work_frame(language, &mut work, winner, probe, start, control)? {
+            match cache.finish_work_frame(language, &mut work, winner, probe, control)? {
                 return_order::FrameOutcome::Continue => continue,
-                return_order::FrameOutcome::Done(action) => return action,
+                return_order::FrameOutcome::Done(outcome) => return Some(outcome),
             }
         }
         if frame.index == frame.candidates.len() {

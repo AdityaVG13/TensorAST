@@ -7,7 +7,7 @@ use super::core::{Head, Machine, Operator, RecoveryOutcome, Step};
 use crate::control::{Phase, Refusal, Work};
 use crate::language::{END, Language, SymbolId, SymbolRole};
 use crate::parse::input::Input;
-use crate::parse::recovery::facts::{deferred_plan_actions, state_has_any_extra};
+use crate::parse::recovery::facts::deferred_plan_actions;
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
 use crate::tree::FLAG_EXTRA;
@@ -573,7 +573,7 @@ pub(in crate::parse::recovery) fn try_insert_with_pre_shift(
     let Some((pre_shift, inserted)) =
         machine.try_insert_missing_with(input, work, past, symbol, at_end, |m, cur, st, action, info_lhs| {
             let cur_meta = KeptHead::from_stack(m, cur.stack);
-            if (m.state_has_shift(st)? || state_has_any_extra(m.language(), st))
+            if m.summary(st)?.can_shift()
                 && !kept_heads
                     .iter()
                     .any(|k| k.state == st && k.height == cur_meta.height)

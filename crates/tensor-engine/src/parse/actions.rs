@@ -9,7 +9,11 @@ use crate::states::PublicState;
 use crate::table::{Action, StateId};
 
 /// A compiled deferred marker is the only lawful multi-action resolution.
-pub(in crate::parse) fn action(language: &Language, state: StateId, symbol: SymbolId) -> Option<Action> {
+pub(in crate::parse) fn action(
+    language: &Language,
+    state: StateId,
+    symbol: SymbolId,
+) -> Option<Action> {
     match language.table.actions(state, symbol) {
         [action] => Some(*action),
         actions => actions
@@ -100,8 +104,7 @@ pub(super) fn observed_boundary_reduction(
         }
         if symbol == token.symbol {
             closed += 1;
-        } else if super::facts::paired_closer(language, symbol, pos, control)
-            == Some(token.symbol)
+        } else if super::facts::paired_closer(language, symbol, pos, control) == Some(token.symbol)
         {
             if closed == 0 {
                 return None;
@@ -170,7 +173,10 @@ fn completed_group_reduction(
 /// LR table may merge reductions that build the same node, and that merge
 /// must not change any recovered tree (zig `missing_paren.zig`). What a
 /// reduction pops is read off the stack (`popped`), not from the production.
-pub(in crate::parse) fn node(language: &Language, action: Action) -> Option<(SymbolId, &[ChildInfo])> {
+pub(in crate::parse) fn node(
+    language: &Language,
+    action: Action,
+) -> Option<(SymbolId, &[ChildInfo])> {
     let Action::Reduce { production, .. } = action else {
         return None;
     };
@@ -180,6 +186,263 @@ pub(in crate::parse) fn node(language: &Language, action: Action) -> Option<(Sym
 
 pub(in crate::parse) fn same_node(language: &Language, a: Action, b: Action) -> bool {
     a == b || node(language, a).is_some_and(|n| node(language, b) == Some(n))
+}
+
+pub(in crate::parse) struct ReductionFollow<'a> {
+    language: &'a Language,
+    state: StateId,
+    action: Action,
+    lhs: SymbolId,
+    look: Token,
+    pub(in crate::parse) count: u16,
+}
+
+impl<'a> ReductionFollow<'a> {
+    pub(in crate::parse) fn direct(
+        language: &'a Language,
+        state: StateId,
+        action: Action,
+        look: Token,
+    ) -> Option<Self> {
+        let Action::Reduce {
+            child_count: count @ 2..,
+            ..
+        } = action
+        else {
+            return None;
+        };
+        if look.start >= look.end || language.table.actions(state, look.symbol) != [action] {
+            return None;
+        }
+        let (lhs, _) = node(language, action)?;
+        Some(Self {
+            language,
+            state,
+            action,
+            lhs,
+            look,
+            count,
+        })
+    }
+
+    pub(in crate::parse) fn rejecting_target(&self, below: StateId) -> Option<StateId> {
+        let table = &self.language.table;
+        table
+            .goto(below, self.lhs)
+            .filter(|&target| table.actions(target, self.look.symbol).is_empty())
+    }
+
+    pub(in crate::parse) fn loses_nested_receiver(
+        &self,
+        input: &Input<'_, '_, '_>,
+        below: StateId,
+        children: impl Iterator<Item = (StateId, SymbolId)>,
+        phase: Phase,
+    ) -> bool {
+        let table = &self.language.table;
+        let Some(target) = self.rejecting_target(below) else {
+            return false;
+        };
+        if input
+            .keyword_as_word(self.state, target, self.look, None)
+            .is_some()
+        {
+            return false;
+        }
+        let mut children = children.peekable();
+        let Some(&(inner, _)) = children.peek() else {
+            return false;
+        };
+        if !matches!(
+            table.actions(inner, self.look.symbol),
+            [Action::Shift { extra: false, .. }]
+        ) || table.goto(inner, self.lhs).is_none()
+        {
+            return false;
+        }
+        let allowed = || permit(input.control(), phase, self.look.start, 1);
+        let mut nested = inner;
+        for (_, symbol) in children {
+            if !allowed() {
+                return false;
+            }
+            nested = match table.actions(nested, symbol) {
+                [
+                    Action::Shift {
+                        state,
+                        extra: false,
+                    },
+                ] => *state,
+                [] => match table.goto(nested, symbol) {
+                    Some(next) => next,
+                    None => return false,
+                },
+                _ => return false,
+            };
+        }
+        table.actions(nested, self.look.symbol).is_empty()
+            && table.action_cells(nested).take_while(|_| allowed()).any(|(_, cell)| {
+                matches!(cell, [other] if same_node(self.language, *other, self.action))
+            })
+    }
+}
+
+/// A choice of transparent projections cannot commit a wider handle on a
+/// borrowed lookahead when its real outer receiver rejects that same token.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::parse) fn caller_unit_continues(
+    language: &Language,
+    input: &Input<'_, '_, '_>,
+    from: StateId,
+    below: (StateId, PublicState),
+    first: Action,
+    subject: Token,
+    token: Token,
+    mut outer: impl Iterator<Item = (StateId, PublicState)>,
+    phase: Phase,
+) -> bool {
+    let table = &language.table;
+    if token.start >= token.end
+        || subject.start >= subject.end
+        || !language
+            .symbol(subject.symbol)
+            .is_some_and(|s| !s.visible && s.role == SymbolRole::NonTerminal)
+        || !language
+            .symbol(token.symbol)
+            .is_some_and(|s| s.role == SymbolRole::Terminal)
+        || !transparent_unit(language, first)
+        || table.actions(from, token.symbol) != [first]
+        || table.goto(below.0, subject.symbol) != Some(from)
+    {
+        return unit_continues(
+            language,
+            input,
+            from,
+            below.0,
+            first,
+            subject,
+            token,
+            input.control(),
+            phase,
+        );
+    }
+    let allowed = || input.charge(phase, token.start, 1);
+    let mut competing = false;
+    let mut shifts = false;
+    for (_, cell) in table.action_cells(from) {
+        if !allowed() {
+            return false;
+        }
+        shifts |= matches!(cell, [Action::Shift { extra: false, .. }]);
+        competing |= matches!(cell, [other] if transparent_unit(language, *other)
+            && !same_node(language, *other, first)
+            && node(language, *other).is_some_and(|(lhs, _)| table.goto(below.0, lhs).is_some()));
+        if shifts && competing {
+            break;
+        }
+    }
+    if !shifts || !competing {
+        return true;
+    }
+    let mut caller = below;
+    let mut crossed = false;
+    let mut returning = false;
+    let mut cell = table.actions(from, token.symbol);
+    for _ in 0..table.state_count() {
+        if !allowed() {
+            return false;
+        }
+        let [next @ Action::Reduce { child_count, .. }] = cell else {
+            return !returning || !matches!(cell, [Action::Shift { extra: false, .. }]);
+        };
+        let Some((lhs, _)) = node(language, *next) else {
+            return true;
+        };
+        match *child_count {
+            1 if returning || transparent_unit(language, *next) => {}
+            2.. => {
+                // The top is virtual. The other children consume real callers.
+                let Some(base) = outer.nth(usize::from(*child_count) - 2) else {
+                    return true;
+                };
+                caller = base;
+                crossed = true;
+            }
+            _ => return true,
+        }
+        let Some(target) = table.goto(caller.0, lhs) else {
+            return true;
+        };
+        cell = table.actions(target, token.symbol);
+        if !cell.is_empty() || returning || !crossed {
+            continue;
+        }
+        let public = language.public_states.transition(caller.1, lhs);
+        if matches!(public, PublicState::INVALID | PublicState::ERROR)
+            || language.public_states.transition(public, token.symbol) != PublicState::INVALID
+            || input.fallback_word(target, token).symbol != token.symbol
+        {
+            return true;
+        }
+        // Only a direct shift of the held token after the shorter return is
+        // evidence against the projection. Neither walk mutates the stack.
+        let Some(exit) = projection_exit(language, from, first, target, caller.0, allowed) else {
+            return true;
+        };
+        cell = table.actions(exit, token.symbol);
+        returning = true;
+    }
+    true
+}
+
+fn projection_exit(
+    language: &Language,
+    from: StateId,
+    first: Action,
+    receiver: StateId,
+    caller: StateId,
+    allowed: impl Fn() -> bool,
+) -> Option<StateId> {
+    let table = &language.table;
+    // The same key must require a public unit at the receiver but shift
+    // directly from its caller. A receiver with a direct closer keeps it.
+    let mut exit = None;
+    for (key, cell) in table.action_cells(receiver) {
+        allowed().then_some(())?;
+        let [unit @ Action::Reduce { child_count: 1, .. }] = cell else {
+            continue;
+        };
+        let [
+            Action::Shift {
+                state,
+                extra: false,
+            },
+        ] = table.actions(caller, key)
+        else {
+            continue;
+        };
+        let (owner, _) = node(language, *unit)?;
+        if !language.is_visible(owner)
+            || table.actions(from, key) != [first]
+            || !table.goto(caller, owner).is_some_and(|wrapped| {
+                matches!(
+                    table.actions(wrapped, key),
+                    [Action::Shift { extra: false, .. }
+                        | Action::Reduce {
+                            child_count: 1..,
+                            ..
+                        }]
+                )
+            })
+        {
+            continue;
+        }
+        if exit.is_some_and(|previous| previous != *state) {
+            return None;
+        }
+        exit = Some(*state);
+    }
+    exit
 }
 
 /// A hidden ordinary leaf has no public unit owner merely because a merged
@@ -192,23 +455,35 @@ pub(in crate::parse) fn unit_continues(
     input: &Input<'_, '_, '_>,
     from: StateId,
     below: StateId,
-    mut next: Action,
+    initial: Action,
     subject: Token,
     token: Token,
     control: Option<&dyn Control>,
     phase: Phase,
 ) -> bool {
-    if token.symbol == crate::language::END
-        || !matches!(next, Action::Reduce { child_count: 1, .. })
-        || language.is_visible(subject.symbol)
-        || node(language, next).is_some_and(|(lhs, _)| !language.is_visible(lhs))
+    let Action::Reduce {
+        production,
+        child_count: 1,
+    } = initial
+    else {
+        return true;
+    };
+    if token.symbol == END || language.is_visible(subject.symbol) {
+        return true;
+    }
+    let Some(first) = language.productions.get(production as usize) else {
+        return false;
+    };
+    if !language.is_visible(first.lhs)
         || !input.ordinary_token(subject.symbol, subject.start, subject.end)
     {
         return true;
     }
     // A selected declared shift owns its observed leaf. Its public unit is
     // not a completion borrowed from an unrelated merged-row continuation.
-    for action in language.table.actions(below, subject.symbol) {
+    let table = &language.table;
+    let shift = table.actions(below, subject.symbol);
+    for action in shift {
         if let Action::Deferred { decision } = *action {
             let Some(plan) =
                 super::deferred::plan(&language.deferred.plans, decision, control, token.start)
@@ -225,20 +500,56 @@ pub(in crate::parse) fn unit_continues(
     }
     // With a fixed caller and token, repeating a state repeats the same unit
     // path. This grammar-sized bound cannot truncate a finite unit chain.
-    for _ in 0..language.table.state_count() {
+    let mut row = from;
+    let mut unit = first;
+    let mut child = subject.symbol;
+    let mut exact = true;
+    for _ in 0..table.state_count() {
         if !permit(control, phase, token.start, 1) {
             return false;
         }
-        let Some((lhs, _)) = node(language, next) else {
+        let Some(target) = table.goto(below, unit.lhs) else {
             return false;
         };
-        let Some(target) = language.table.goto(below, lhs) else {
-            return false;
-        };
+        exact = exact
+            && unit.rhs.as_ref() == [child]
+            && unit.children.as_ref() == [ChildInfo::default()];
         match action(language, target, token.symbol) {
-            Some(action @ Action::Reduce { child_count: 1, .. }) => next = action,
+            Some(Action::Reduce {
+                production,
+                child_count: 1,
+            }) => {
+                let Some(parent) = language.productions.get(production as usize) else {
+                    return false;
+                };
+                child = unit.lhs;
+                unit = parent;
+                row = target;
+            }
             Some(_) => return true,
             None => {
+                // A forced public parent owns the leaf before the rejection.
+                // A lone public unit or a mixed row cannot prove that boundary.
+                let forced = |state| {
+                    only_reduction(language, state, token.start, control, phase, |a, b| a == b)
+                        .is_some()
+                };
+                if exact
+                    && unit.lhs != first.lhs
+                    && language.is_visible(unit.lhs)
+                    && token.start < token.end
+                    && shift
+                        == [Action::Shift {
+                            state: from,
+                            extra: false,
+                        }]
+                    && table.actions(from, token.symbol) == [initial]
+                    && table.actions(target, token.symbol).is_empty()
+                    && forced(row)
+                    && forced(from)
+                {
+                    return true;
+                }
                 if language.lexer.word.is_none_or(|word| word == token.symbol) {
                     return false;
                 }
@@ -292,7 +603,37 @@ pub(in crate::parse) fn owned_error_unit(
         return None;
     }
     let mut head = prefix.next()?;
-    let base = prefix.clone().next()?.0;
+    let (base, opener) = prefix.clone().next()?;
+    if Some(subject.symbol) == language.lexer.word
+        && look.symbol == subject.symbol
+        && subject.end <= look.start
+        && look.start < look.end
+        && matches!(language.table.actions(base, look.symbol),
+            [Action::Shift { state: outer, extra: false }] if *outer != state)
+        && let Some(close) = super::facts::paired_closer(language, opener, look.end, control)
+        && replaceable_word_field(
+            language,
+            (state, unit),
+            head,
+            base,
+            (look, close),
+            control,
+            phase,
+        )
+        && input.separator_span(subject.end, look.start)
+        && let Some((caller, _)) = prefix.clone().nth(1)
+        && closes_word_field(
+            language,
+            input,
+            (base, caller),
+            opener,
+            close,
+            look.end,
+            phase,
+        )
+    {
+        return None;
+    }
     // Transparent units on the consumed prefix may share its shift conflict.
     // Follow only a unique such edge. The public forest never changes, and
     // the grammar-sized bound cannot truncate an acyclic unit chain.
@@ -301,48 +642,211 @@ pub(in crate::parse) fn owned_error_unit(
             return None;
         }
         let caller = std::iter::once(head).chain(prefix.clone());
-        if projected_completed_unit_owner(language, lhs, look.symbol, caller, look.start, control, phase)? {
+        if projected_completed_unit_owner(
+            language,
+            lhs,
+            look.symbol,
+            caller,
+            look.start,
+            control,
+            phase,
+        )? {
             return Some(unit);
         }
-        let mut next = None;
-        for action in language.table.actions(head.0, subject.symbol) {
-            let alternatives = match *action {
-                Action::Deferred { decision } => {
-                    &super::deferred::plan(&language.deferred.plans, decision, control, look.start)?
-                        .actions[..]
-                }
-                _ => std::slice::from_ref(action),
-            };
-            for &action in alternatives {
-                if !permit(control, phase, look.start, 1) {
-                    return None;
-                }
-                let Action::Reduce {
-                    production,
-                    child_count: 1,
-                } = action
-                else {
-                    continue;
-                };
-                let p = language.productions.get(production as usize)?;
-                // Merged rows can name a same-node production with another
-                // RHS. The real row and caller goto authorize this unit.
-                if language.grammar_is_visible(p.lhs) || !p.plain_step(0) {
-                    continue;
-                }
-                let Some(target) = language.table.goto(base, p.lhs) else {
-                    continue;
-                };
-                let candidate = (target, p.lhs);
-                if next.is_some_and(|previous| previous != candidate) {
-                    return None;
-                }
-                next = Some(candidate);
-            }
-        }
-        head = next.filter(|&next| next != head)?;
+        head = next_hidden_unit(
+            language,
+            head,
+            base,
+            subject.symbol,
+            look.start,
+            control,
+            phase,
+        )?;
     }
     None
+}
+
+fn next_hidden_unit(
+    language: &Language,
+    head: (StateId, SymbolId),
+    base: StateId,
+    symbol: SymbolId,
+    at: u32,
+    control: Option<&dyn Control>,
+    phase: Phase,
+) -> Option<(StateId, SymbolId)> {
+    let mut next = None;
+    for action in language.table.actions(head.0, symbol) {
+        let alternatives = match *action {
+            Action::Deferred { decision } => {
+                &super::deferred::plan(&language.deferred.plans, decision, control, at)?.actions[..]
+            }
+            _ => std::slice::from_ref(action),
+        };
+        for &action in alternatives {
+            if !permit(control, phase, at, 1) {
+                return None;
+            }
+            let Action::Reduce {
+                production,
+                child_count: 1,
+            } = action
+            else {
+                continue;
+            };
+            let p = language.productions.get(production as usize)?;
+            // Merged rows can name a same-node production with another
+            // RHS. The real row and caller goto authorize this unit.
+            if language.grammar_is_visible(p.lhs) || !p.plain_step(0) {
+                continue;
+            }
+            let Some(target) = language.table.goto(base, p.lhs) else {
+                continue;
+            };
+            let candidate = (target, p.lhs);
+            if next.is_some_and(|previous| previous != candidate) {
+                return None;
+            }
+            next = Some(candidate);
+        }
+    }
+    next.filter(|&next| next != head)
+}
+
+fn closes_word_field(
+    language: &Language,
+    input: &Input<'_, '_, '_>,
+    (base, caller): (StateId, StateId),
+    opener: SymbolId,
+    close: SymbolId,
+    end: u32,
+    phase: Phase,
+) -> bool {
+    let [
+        Action::Shift {
+            state,
+            extra: false,
+        },
+    ] = language.table.actions(base, close)
+    else {
+        return false;
+    };
+    let literal = |pos| input.internal_error_literal(input.recovery_start(pos));
+    let Some(next) = literal(end) else {
+        return false;
+    };
+    if next.token.symbol != close || !input.separator_span(end, next.token.start) {
+        return false;
+    }
+    let Some(follow) = literal(next.token.end) else {
+        return false;
+    };
+    let table = &language.table;
+    let key = follow.token.symbol;
+    let [
+        Action::Reduce {
+            production,
+            child_count: 2,
+        },
+    ] = table.actions(*state, key)
+    else {
+        return false;
+    };
+    let pair = &language.productions[*production as usize];
+    if pair.rhs.as_ref() != [opener, close] {
+        return false;
+    }
+    let mut lhs = pair.lhs;
+    for _ in 0..table.state_count() {
+        if !permit(input.control(), phase, follow.token.start, 1) {
+            return false;
+        }
+        let Some(row) = table.goto(caller, lhs) else {
+            return false;
+        };
+        match table.actions(row, key) {
+            [
+                Action::Reduce {
+                    production,
+                    child_count: 1,
+                },
+            ] => {
+                lhs = language.productions[*production as usize].lhs;
+            }
+            [
+                Action::Shift { extra: false, .. }
+                | Action::Reduce {
+                    child_count: 2.., ..
+                },
+            ] => {
+                return true;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn replaceable_word_field(
+    language: &Language,
+    (state, unit): (StateId, Action),
+    (caller, prefix): (StateId, SymbolId),
+    base: StateId,
+    (look, close): (Token, SymbolId),
+    control: Option<&dyn Control>,
+    phase: Phase,
+) -> bool {
+    let table = &language.table;
+    let Action::Reduce { production, .. } = unit else {
+        return false;
+    };
+    let leaf = &language.productions[production as usize];
+    if leaf.dynamic_precedence != 0
+        || leaf.rhs.as_ref() != [look.symbol]
+        || leaf.children.as_ref() != [ChildInfo::default()]
+        || !language.is_visible(leaf.lhs)
+        || !language
+            .symbol(prefix)
+            .is_some_and(|s| !s.visible && s.role == SymbolRole::NonTerminal)
+        || table.goto(base, prefix) != Some(caller)
+        || table.actions(caller, look.symbol)
+            != [Action::Shift {
+                state,
+                extra: false,
+            }]
+        || table.actions(state, look.symbol) != [unit]
+        || table.actions(state, close) != [unit]
+    {
+        return false;
+    }
+    let Some(target) = table.goto(caller, leaf.lhs) else {
+        return false;
+    };
+    if !table.actions(target, look.symbol).is_empty() {
+        return false;
+    }
+    let Some(
+        fold @ Action::Reduce {
+            production,
+            child_count: 2,
+        },
+    ) = only_reduction(language, target, look.start, control, phase, |a, b| a == b)
+    else {
+        return false;
+    };
+    let pair = &language.productions[production as usize];
+    pair.dynamic_precedence == 0
+        && language.is_visible(pair.lhs)
+        && pair.rhs.as_ref() == [prefix, leaf.lhs]
+        && pair.plain_step(0)
+        && pair
+            .children
+            .get(1)
+            .is_some_and(|c| c.alias.is_none() && c.field != 0)
+        && table.actions(target, close) == [fold]
+        && table
+            .goto(base, pair.lhs)
+            .is_some_and(|after| !table.actions(after, close).is_empty())
 }
 
 #[allow(clippy::needless_pass_by_value)]

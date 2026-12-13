@@ -2,7 +2,7 @@
 //! Layer 1 of `eof/*` above `primitives`; imported by `sibling_gates`, `terminator_gates`,
 //! `slot_viability`, `exhausted`, and `arbitration` (strictly acyclic).
 
-use super::super::facts::{RECOVERY_COST, SUMMARY_DEPTH, State, state_has_any_extra};
+use super::super::facts::{RECOVERY_COST, SUMMARY_DEPTH, State};
 use super::super::frontier::Frontier;
 use super::super::machine::{
     Head, Machine, Observation, PreShiftPrefix, StackId, StackValue, Step,
@@ -138,11 +138,15 @@ fn shared_projected_reductions(machine: &Machine<'_>, cmp: &EofComparison) -> Op
     else {
         return None;
     };
-    let prev_j = cmp.accepted_steps.get(cmp.accepted_steps.len().checked_sub(2)?)?;
+    let prev_j = cmp
+        .accepted_steps
+        .get(cmp.accepted_steps.len().checked_sub(2)?)?;
     if !matches!(prev_j, Step::Return { .. }) {
         return None;
     }
-    let shared = cmp.accepted_steps.get(..cmp.accepted_steps.len().saturating_sub(2))?;
+    let shared = cmp
+        .accepted_steps
+        .get(..cmp.accepted_steps.len().saturating_sub(2))?;
     if !EofComparison::reduces_match_prefix(shared, &cmp.halted_steps) {
         return None;
     }
@@ -224,11 +228,15 @@ fn close_inner_group_on_states(
     let mut found_act = None;
     for (_, cell) in language.table.action_cells(target_st) {
         work.require(pos as usize, 1)?;
-        if let Some(a) = cell
-            .iter()
-            .copied()
-            .find(|a| matches!(a, Action::Reduce { child_count: 2.., .. }))
-        {
+        if let Some(a) = cell.iter().copied().find(|a| {
+            matches!(
+                a,
+                Action::Reduce {
+                    child_count: 2..,
+                    ..
+                }
+            )
+        }) {
             found_act = Some(a);
             break;
         }
@@ -271,8 +279,9 @@ fn closed_group_blocks_return(
         else {
             return Ok(false);
         };
-        let has_shift = machine.state_has_shift(st)?;
-        let has_extra_entry = state_has_any_extra(language, st);
+        let summary = machine.summary(st)?;
+        let has_shift = summary.has_shift;
+        let has_extra_entry = summary.has_extra;
         if *child_count >= 2 {
             let blocks_return = if needs_extra {
                 observed_body && (extra_unit || (has_shift && has_extra_entry))
@@ -319,8 +328,7 @@ pub(super) fn keeps_unfinished_inner_group(
             return Ok(false);
         }
         let caller = slots[index - 1];
-        let Some(closer) = clean_shifted_opener(machine, caller.state, opener, false, false)
-        else {
+        let Some(closer) = clean_shifted_opener(machine, caller.state, opener, false, false) else {
             if machine.paired_closer(opener.symbol).is_some() {
                 return Ok(false);
             }
@@ -401,7 +409,9 @@ fn optional_body_terminator(
         && failed.span.1 == pos
         && failed.span.0 < failed.span.1
         && !machine.is_nonterminal_or_aux(failed.symbol)
-        && language.lexer.string_token_at(failed.symbol, pos as usize, work)
+        && language
+            .lexer
+            .string_token_at(failed.symbol, pos as usize, work)
     {
         let retry = input.recovery_error(cursor, true, Some(failed.state));
         work.require_checkpoint(pos as usize)?;
@@ -462,16 +472,15 @@ fn admits_optional_body_prefix(
 ) -> Result<bool, Refusal> {
     let language = machine.language();
     let rule = &language.productions[spec.production as usize];
-    for sibling in machine.productions_of(rule.lhs) {
+    for sibling in machine.productions_of(rule.lhs, spec.pos)? {
         work.require(spec.pos as usize, sibling.rhs.len() + 1)?;
         if let Some((&body, prefix)) = sibling.rhs.split_last()
             && prefix == rule.rhs.as_ref()
             && sibling.children.starts_with(&rule.children)
             && language.table.goto(spec.below_state, body).is_some()
             && (spec.held == END
-                || machine.productions_of(body).any(|bp| {
-                    bp.rhs.first() == Some(&spec.open_symbol)
-                        && bp.rhs.last() == Some(&spec.closer)
+                || machine.productions_of(body, spec.pos)?.any(|bp| {
+                    bp.rhs.first() == Some(&spec.open_symbol) && bp.rhs.last() == Some(&spec.closer)
                 }))
         {
             return Ok(true);
@@ -705,10 +714,11 @@ pub(in crate::parse::recovery) fn caller_end_reduction(
         return Ok(None);
     };
     let origins = &language.public_states.origins;
-    let end_states = machine.end_states();
+    let end_states = machine.end_states(pos)?;
     work.require(pos as usize, end_states.len().max(1))?;
     let mut reduction = None;
-    for &donor in end_states {
+    for row in end_states {
+        let donor = row.state;
         if origins.get(donor as usize) != Some(&public) {
             continue;
         }
@@ -1100,7 +1110,13 @@ pub(super) fn after_inner_terminator(
                     work.require(pos as usize, 1)?;
                     for &act in cell {
                         work.require(pos as usize, 1)?;
-                        if matches!(act, Action::Reduce { child_count: 2.., .. }) {
+                        if matches!(
+                            act,
+                            Action::Reduce {
+                                child_count: 2..,
+                                ..
+                            }
+                        ) {
                             finishing = Some(act);
                             break;
                         }
@@ -1112,8 +1128,8 @@ pub(super) fn after_inner_terminator(
                 let Some(fin @ Action::Reduce { production, .. }) = finishing else {
                     return Ok(None);
                 };
-                let observed_end = top_non_extra(machine, cur.stack, pos, work)?
-                    .map_or(pos, |(_, _, v)| v.span.1);
+                let observed_end =
+                    top_non_extra(machine, cur.stack, pos, work)?.map_or(pos, |(_, _, v)| v.span.1);
                 let parent_pub = machine.arena.stack(cur.stack).value.public;
                 let pushed_pub = machine
                     .language()

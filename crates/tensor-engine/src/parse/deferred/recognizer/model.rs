@@ -1,16 +1,14 @@
 //! Shared state, stack interner, and candidate/work-frame model for
 //! tree-free deferred recognizers.
 
-use crate::parse::facts::State;
 use super::super::memo::{Facts, Ids, Shapes};
 use super::super::version_law::Slot;
-use super::super::{
-    Handle, ProbeCursor, ProbeToken, RepairWitness, permit,
-};
+use super::super::{Handle, ProbeCursor, ProbeToken, RepairWitness, permit};
 use crate::control::{Control, Phase};
 use crate::fasthash::FastMap as HashMap;
 use crate::language::{END, Language, SymbolId};
 use crate::lexer::Token;
+use crate::parse::facts::State;
 use crate::table::{Action, StateId};
 
 pub(super) const EMPTY: u32 = u32::MAX;
@@ -19,6 +17,7 @@ const CHAINED: u8 = 8;
 const SUFFIXES_PER_KEY: usize = 16;
 
 pub(super) const PENDING: Outcome = Outcome {
+    rejected: false,
     shared_fork: false,
     return_end: None,
     result: None,
@@ -91,6 +90,7 @@ pub(super) struct Cover {
 // (reach law). Floor 0 means pending or that the whole stack mattered.
 #[derive(Clone, Copy)]
 pub(super) struct Outcome {
+    pub(super) rejected: bool,
     pub(super) shared_fork: bool,
     pub(super) return_end: Option<u32>,
     pub(super) result: Option<(Action, bool)>,
@@ -99,6 +99,7 @@ pub(super) struct Outcome {
 
 // Outcome valid for every caller stack whose top states are `states` (head first).
 pub(super) struct Suffix {
+    pub(super) rejected: bool,
     pub(super) return_end: Option<u32>,
     pub(super) states: Box<[u32]>,
     pub(super) result: Option<(Action, bool)>,
@@ -282,6 +283,7 @@ impl Cache {
                 node = n.parent;
             }
             found = Some(Outcome {
+                rejected: entry.rejected,
                 shared_fork: false,
                 return_end: entry.return_end,
                 result: entry.result,
@@ -331,6 +333,7 @@ impl Cache {
             .or_default();
         if entries.len() < SUFFIXES_PER_KEY {
             entries.push(Suffix {
+                rejected: outcome.rejected,
                 return_end: outcome.return_end,
                 states: states.into_boxed_slice(),
                 result: outcome.result,
@@ -468,6 +471,8 @@ pub(super) struct Candidate {
     pub(super) forced: Option<Action>,
     pub(super) score: i64,
     pub(super) split_at: Option<ProbeCursor>,
+    pub(super) nested_shift: Option<(ProbeToken, StateId, Option<Slot>)>,
+    pub(super) returned_spawns: usize,
     pub(super) progress: Option<u32>,
     pub(super) forest: Option<i64>,
     pub(super) shape: Option<u32>,
@@ -533,6 +538,8 @@ impl Candidate {
             forced: Some(init.initial),
             score: 0,
             split_at: None,
+            nested_shift: None,
+            returned_spawns: 0,
             progress: None,
             forest: Some(0),
             shape: None,
@@ -601,6 +608,8 @@ impl Candidate {
             forced: self.forced,
             score: self.score,
             split_at: self.split_at,
+            nested_shift: self.nested_shift,
+            returned_spawns: self.returned_spawns,
             progress: self.progress,
             forest: self.forest,
             shape: self.shape,

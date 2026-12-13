@@ -491,7 +491,9 @@ impl PackedTable {
         else {
             return &[];
         };
-        let id = id as usize;
+        self.action_set(id as usize)
+    }
+    fn action_set(&self, id: usize) -> &[Action] {
         let chunk = self.chunks[id / CHUNK].get_or_init(|| Box::new(self.decode_chunk(id / CHUNK)));
         if chunk.bad & (1 << (id % CHUNK)) != 0 {
             return &[];
@@ -503,11 +505,8 @@ impl PackedTable {
         self.state_row(state, true)
             .and_then(|row| self.value(true, row, key))
     }
-    fn keys(&self, goto: bool, row: Option<usize>) -> Keys<'_> {
-        let (first, count, offset) = match row.and_then(|row| self.row(goto, row)) {
-            Some([_, _, mask, _]) => self.mask(mask),
-            None => (0, 0, 0),
-        };
+    fn keys(&self, mask: Option<usize>) -> Keys<'_> {
+        let (first, count, offset) = mask.map_or((0, 0, 0), |id| self.mask(id));
         Keys {
             bytes: self.bytes.as_slice(),
             next: self.words + offset * 8,
@@ -516,13 +515,30 @@ impl PackedTable {
             bits: 0,
         }
     }
+    fn cells(&self, state: StateId, goto: bool) -> impl Iterator<Item = (SymbolId, u32)> + '_ {
+        let row = self
+            .state_row(state, goto)
+            .and_then(|id| self.row(goto, id));
+        let keys = self.keys(row.map(|r| r[2]));
+        let mut exceptions = self.keys(row.map(|r| r[3])).enumerate().peekable();
+        let [first, default, ..] = row.unwrap_or_default();
+        let default = u32::try_from(default).unwrap_or(u32::MAX);
+        let values = &self.lanes[usize::from(goto)].values;
+        keys.map(move |key| {
+            while exceptions.next_if(|&(_, s)| s < key).is_some() {}
+            let value = exceptions
+                .next_if(|&(_, s)| s == key)
+                .map_or(default, |(i, _)| values.get(&self.bytes, first + i));
+            (key, value)
+        })
+    }
     /// Cells whose set failed its proof are skipped, never served.
     pub(crate) fn action_cells(
         &self,
         state: StateId,
     ) -> impl Iterator<Item = (SymbolId, &[Action])> {
-        self.keys(false, self.state_row(state, false))
-            .map(move |s| (s, self.actions(state, s)))
+        self.cells(state, false)
+            .map(move |(s, id)| (s, self.action_set(id as usize)))
             .filter(|cell| !cell.1.is_empty())
     }
     /// The state's only non-extra action is one Reduce, or there is none.
@@ -570,8 +586,7 @@ impl PackedTable {
         &self,
         state: StateId,
     ) -> impl Iterator<Item = (SymbolId, StateId)> + '_ {
-        self.keys(true, self.state_row(state, true))
-            .filter_map(move |s| self.goto(state, s).map(|v| (s, v)))
+        self.cells(state, true)
     }
 }
 struct Keys<'a> {

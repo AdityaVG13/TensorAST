@@ -1,7 +1,7 @@
 //! Sibling EOF caller arbitration, terminator completion, and unfinished-suffix gates.
 //! Layer 2 of `eof/*` above `primitives` and `gates`.
 
-use super::super::facts::{MISSING, RECOVERY_COST, State, TREE, span_price, state_has_any_extra};
+use super::super::facts::{MISSING, RECOVERY_COST, State, TREE, span_price};
 use super::super::frontier::{Frontier, progress_dominates};
 use super::super::machine::{Head, Machine, Observation, ReturnTarget, StackId, StackValue, Step};
 use super::gates::empty_group_end;
@@ -233,8 +233,9 @@ fn replay_sibling_projection(
         let Some(&top) = stack.last() else {
             return Ok(None);
         };
-        let has_shift = machine.state_has_shift(top.state)?;
-        let has_extra_entry = state_has_any_extra(language, top.state);
+        let summary = machine.summary(top.state)?;
+        let has_shift = summary.has_shift;
+        let has_extra_entry = summary.has_extra;
         let reds = machine.potential_reductions(top.state)?;
         let matches_action = if idx == 0 {
             reds.iter()
@@ -598,7 +599,7 @@ pub(super) fn keeps_body_before_repeated_eof_closers(
             && language.table.actions(top.state, END).is_empty()
             && !machine.state_has_shift(top.state)?
         {
-            extra_only = state_has_any_extra(language, top.state);
+            extra_only = machine.summary(top.state)?.has_extra;
         }
         match step {
             Step::Reduce { action, .. } => {

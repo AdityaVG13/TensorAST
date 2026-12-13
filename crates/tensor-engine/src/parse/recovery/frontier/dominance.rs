@@ -7,7 +7,7 @@ use crate::parse::actions::eager_reduction;
 #[cfg(feature = "shadow_audit")]
 use crate::parse::deferred::version_law::MAX_VERSIONS;
 use crate::parse::deferred::{ClosedPrefix, ProbeCursor, normal};
-use crate::parse::recovery::facts::{MAX_COST_DIFFERENCE, RECOVERY_COST, State};
+use crate::parse::recovery::facts::{MAX_COST_DIFFERENCE, RECOVERY_COST, State, TREE};
 use crate::parse::recovery::machine::{Head, HeadPhase, Machine, StackId, StackValue};
 use crate::table::{Action, StateId};
 use crate::tree::FLAG_EXTRA;
@@ -251,12 +251,27 @@ impl Frontier {
         machine.arena.stack(self.head.stack).value.state
     }
 
+    pub(in crate::parse::recovery) const fn status_cost(cost: u32, paused: bool) -> u32 {
+        if paused {
+            cost.saturating_add(RECOVERY_COST + TREE)
+        } else {
+            cost
+        }
+    }
+
+    fn comparison_cost(&self) -> u32 {
+        Self::status_cost(
+            self.cost,
+            matches!(self.head.phase, HeadPhase::PausedAtError),
+        )
+    }
+
     /// Strict total transitive ordering key (antisymmetric & order-independent):
-    /// `!in_error` before `in_error`, lower `effective_cost`, higher `dynamic`, then arrival `birth`.
+    /// `!in_error` before `in_error`, lower comparison cost, higher `dynamic`, then arrival `birth`.
     pub(in crate::parse::recovery) fn transitive_key(&self) -> (bool, u32, Reverse<i32>, u32) {
         (
             self.in_error(),
-            self.effective_cost(),
+            self.comparison_cost(),
             Reverse(self.head.dynamic),
             self.birth,
         )
@@ -272,6 +287,14 @@ pub(in crate::parse::recovery) struct SessionStats {
     pub merges: u32,
     pub paused_retired: u32,
     pub evictions: u32,
+    #[cfg(all(test, feature = "compiler"))]
+    pub multiple_live_rounds: usize,
+    #[cfg(all(test, feature = "compiler"))]
+    pub checked_pairs: usize,
+    #[cfg(all(test, feature = "compiler"))]
+    pub reused_pairs: usize,
+    #[cfg(all(test, feature = "compiler"))]
+    pub last_admission: Option<(usize, usize, super::NomineePlacement)>,
 }
 
 pub(in crate::parse::recovery) struct SessionResult {
@@ -340,8 +363,7 @@ pub(in crate::parse::recovery) fn returned_frontier(
 
 /// Progress-weighted dominance predicate: `cheaper < cost` and `(cost - cheaper) * (nodes + 1) > 1800`.
 pub(in crate::parse) fn progress_dominates(cheaper: u32, nodes: u32, cost: u32) -> bool {
-    cheaper < cost
-        && (cost - cheaper).saturating_mul(nodes.saturating_add(1)) > MAX_COST_DIFFERENCE
+    cheaper < cost && (cost - cheaper).saturating_mul(nodes.saturating_add(1)) > MAX_COST_DIFFERENCE
 }
 
 /// Snapshot-evaluated, strictly acyclic dominance predicate over immutable round snapshots.
@@ -386,7 +408,10 @@ fn peer_prices_out_return(
     k: usize,
 ) -> Result<bool, Refusal> {
     if other.head.cursor.pos < query.pos
-        || matches!(other.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
+        || matches!(
+            other.head.phase,
+            HeadPhase::Halted | HeadPhase::Finished { .. }
+        )
     {
         return Ok(false);
     }
@@ -436,7 +461,9 @@ pub(in crate::parse::recovery) fn better_exists(
     }
     let query = ReturnPriceQuery {
         self_cursor: live[self_idx].head.cursor,
-        self_cost: live[self_idx].cost.saturating_sub(live[self_idx].island_cost),
+        self_cost: live[self_idx]
+            .cost
+            .saturating_sub(live[self_idx].island_cost),
         estimate,
         pos,
         insertion,
@@ -532,7 +559,7 @@ fn build_dominance_snapshot(
     );
     Ok(DominanceSnapshot {
         in_error: f.in_error(),
-        effective_cost: f.effective_cost(),
+        effective_cost: f.comparison_cost(),
         nodes: f.nodes,
         cursor: f.head.cursor,
         contained,
@@ -576,7 +603,10 @@ pub(super) fn prune_dominated_frontiers(
         in_error: false,
         effective_cost: 0,
         nodes: 0,
-        cursor: ProbeCursor { pos: 0, snapshot: 0 },
+        cursor: ProbeCursor {
+            pos: 0,
+            snapshot: 0,
+        },
         contained: false,
         complete: false,
     };

@@ -325,7 +325,12 @@ pub(in crate::parse::recovery) fn best_halted_past(
                                 frontier.head.cursor.pos,
                                 work,
                             )?;
-                        !same_lineage
+                        let paired = !same_lineage
+                            && tag.is_twin
+                            && !best_tag.is_twin
+                            && tag.owner == best_tag.owner
+                            && super::super::frontier::same_repair(machine, best_head, cand, work)?;
+                        !(same_lineage || paired)
                     } else {
                         false
                     }

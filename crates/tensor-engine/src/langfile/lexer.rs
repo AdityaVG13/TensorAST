@@ -1217,6 +1217,7 @@ fn decode_packed_inner(mut r: Reader<'_>, bytes: Bytes, version: Option<u32>) ->
         end,
         error_mode,
         unified: crate::lexer::UnifiedDfa::default(),
+        contained_words: Derived::default(),
         packed: Some(Arc::new(PackedDfa {
             bytes,
             start,

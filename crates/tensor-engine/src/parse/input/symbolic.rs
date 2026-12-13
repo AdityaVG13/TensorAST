@@ -81,12 +81,7 @@ impl Input<'_, '_, '_> {
         };
         work.require_checkpoint(from.pos as usize)?;
         Ok(Some(self.build_observation(
-            state,
-            from,
-            token,
-            after,
-            provenance,
-            origin,
+            state, from, token, after, provenance, origin,
         )))
     }
 
@@ -139,8 +134,7 @@ impl Input<'_, '_, '_> {
                 self.classify_buffered(state, origin, false, entry)
             } else {
                 work.require_checkpoint(from.pos as usize)?;
-                if let Some(entry) =
-                    self.error_observation(from, true, Some(state), Phase::Recover)
+                if let Some(entry) = self.error_observation(from, true, Some(state), Phase::Recover)
                     && (entry.token.symbol == END || entry.token.end >= from.pos)
                 {
                     let (raw_token, after, provenance) =
@@ -159,16 +153,11 @@ impl Input<'_, '_, '_> {
         }
         work.require_checkpoint(from.pos as usize)?;
         Ok(Some(self.build_observation(
-            state,
-            from,
-            token,
-            after,
-            provenance,
-            origin,
+            state, from, token, after, provenance, origin,
         )))
     }
 
-    fn classify_buffered(
+    pub(super) fn classify_buffered(
         &self,
         state: StateId,
         origin: PublicState,
@@ -210,7 +199,7 @@ impl Input<'_, '_, '_> {
     /// Exact 5-step `ErrorMode` observation cascade (matching `recover_tokens::read_from`):
     /// 1. `recovery_known(from)`
     /// 2. `error_observation(from, !shifts_quote, ending.then_some(state))`
-    /// 3. `recovery_token(state, from)` for state/external/extra/named tokens (e.g. Bash `))`)
+    /// 3. `restart_candidate(state, from)` for state/external/extra/named tokens (e.g. Bash `))`)
     /// 4. `recovery_word(from)`
     /// 5. Physical EOF (`scan_end_boundary` / `END`), early scanner exhaustion, or coalesced `ERROR`
     #[allow(clippy::too_many_lines)]
@@ -235,9 +224,11 @@ impl Input<'_, '_, '_> {
         };
 
         // 1. Previously cached observation at this cursor (before or after separators).
-        let known = self
-            .recovery_known(from)
-            .or_else(|| (after_sep.pos != from.pos).then(|| self.recovery_known(after_sep)).flatten());
+        let known = self.recovery_known(from).or_else(|| {
+            (after_sep.pos != from.pos)
+                .then(|| self.recovery_known(after_sep))
+                .flatten()
+        });
         if let Some(probe) = known
             && (probe.token.end > after_sep.pos
                 || self.opens_heredoc(from, probe.after)
@@ -260,8 +251,7 @@ impl Input<'_, '_, '_> {
             ending.then_some(state),
             Some(state),
             Phase::Recover,
-        )
-            && entry.token.symbol != END
+        ) && entry.token.symbol != END
         {
             let layout_progress = entry.after.snapshot != from.snapshot
                 && if ending {
@@ -291,7 +281,8 @@ impl Input<'_, '_, '_> {
         if let Some(probe) = self.recovery_word(after_sep)
             && probe.token.end > after_sep.pos
         {
-            let (tok, after) = self.promote_public_word(state, after_sep, probe.token, probe.after, work)?;
+            let (tok, after) =
+                self.promote_public_word(state, after_sep, probe.token, probe.after, work)?;
             return Ok((tok, after, ObsOrigin::ErrorLexer));
         }
         work.require_checkpoint(from.pos as usize)?;
@@ -300,7 +291,103 @@ impl Input<'_, '_, '_> {
         self.symbolic_eof_or_unknown(state, from, work)
     }
 
-    /// Probe the state's own lexer and external scanner (`recovery_token`) for a resumable
+    pub(in crate::parse) fn can_resume_observation(
+        &self,
+        before: Option<Observation>,
+        after: Option<Observation>,
+    ) -> bool {
+        match (before.map(|l| l.provenance), after.map(|l| l.provenance)) {
+            (
+                Some(ObsOrigin::UnrecognizedRun),
+                Some(ObsOrigin::ExternalScanner { row: Some(row), .. }),
+            ) => self.language.scanner.permits_error_restart(row),
+            _ => true,
+        }
+    }
+
+    pub(in crate::parse) fn restart_after_literal(
+        &mut self,
+        state: StateId,
+        cursor: ProbeCursor,
+        skipped: (u32, u32),
+        open: Observation,
+    ) -> Option<Observation> {
+        let table = &self.language.table;
+        let actions = |symbol| table.actions(state, symbol);
+        if !self.opens_heredoc(cursor, open.after) || !actions(open.token.symbol).is_empty() {
+            return None;
+        }
+        let prior = self.internal_error_literal(ProbeCursor {
+            pos: skipped.0,
+            ..cursor
+        })?;
+        if (prior.token.start, prior.token.end) != skipped
+            || !actions(prior.token.symbol).is_empty()
+        {
+            return None;
+        }
+        let anchor = self.internal_restart_step(state, cursor)?;
+        if !anchor.literal || anchor.token.start != open.token.start {
+            return None;
+        }
+        let &[
+            Action::Shift {
+                state: target,
+                extra: false,
+            },
+        ] = actions(anchor.token.symbol)
+        else {
+            return None;
+        };
+        self.internal_restart_step(target, anchor.after)?;
+        let (token, after, provenance) = self.classify_buffered(state, open.origin, true, anchor);
+        Some(self.build_observation(state, cursor, token, after, provenance, open.origin))
+    }
+
+    fn internal_restart_step(&mut self, state: StateId, cursor: ProbeCursor) -> Option<Buffered> {
+        let mut entry = self.restart_candidate(state, cursor)?;
+        loop {
+            let token = entry.token;
+            if !matches!(entry.acquisition, Acquisition::StateLexer(_))
+                || entry.after.snapshot != cursor.snapshot
+            {
+                return None;
+            }
+            match self.language.table.actions(state, token.symbol) {
+                [
+                    Action::Shift {
+                        state: to,
+                        extra: true,
+                    },
+                ] if *to == state
+                    && token.start < token.end
+                    && !self.language.is_visible(token.symbol) =>
+                {
+                    entry = self.restart_candidate(state, entry.after)?;
+                }
+                [Action::Shift { extra: false, .. } | Action::Reduce { .. } | Action::Accept]
+                    if token.start < token.end
+                        || token.symbol == END && token.end == self.end_byte() =>
+                {
+                    return Some(entry);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn restart_candidate(&mut self, state: StateId, from: ProbeCursor) -> Option<Buffered> {
+        self.start_caching()?;
+        let entry = self.lex(state, from)?;
+        if let Acquisition::Scanner(Some(row), _) = entry.acquisition
+            && !self.language.scanner.permits_error_restart(row)
+        {
+            return None;
+        }
+        Some(entry)
+    }
+
+    /// Probe the state's own lexer and external scanner for a resumable
     /// or context-sensitive recovery token starting after separators from `from`.
     pub(in crate::parse) fn state_recovery_observation(
         &mut self,
@@ -319,7 +406,7 @@ impl Input<'_, '_, '_> {
         } else {
             from
         };
-        if let Some(probe) = self.recovery_token(state, after_sep) {
+        if let Some(probe) = self.restart_candidate(state, after_sep) {
             let token = probe.token;
             let extra = matches!(
                 self.language.table.actions(state, token.symbol),
@@ -352,11 +439,8 @@ impl Input<'_, '_, '_> {
                     .is_some_and(|info| info.named)
                 && !is_quote
                 && !fragment;
-            let resume = extra
-                || (external && !fragment)
-                || is_word
-                || named_skip
-                || (literal && !is_quote);
+            let resume =
+                extra || (external && !fragment) || is_word || named_skip || (literal && !is_quote);
             if token.end > after_sep.pos
                 && !fragment
                 && resume
@@ -423,7 +507,12 @@ impl Input<'_, '_, '_> {
         }
     }
 
-    fn keep_error_token(&self, state: StateId, token: Token, work: Work<'_>) -> Result<bool, Refusal> {
+    fn keep_error_token(
+        &self,
+        state: StateId,
+        token: Token,
+        work: Work<'_>,
+    ) -> Result<bool, Refusal> {
         if token.end <= token.start {
             return Ok(false);
         }
@@ -559,7 +648,7 @@ impl Input<'_, '_, '_> {
                     .is_some_and(|p| p.token.end > cursor.pos);
             let has_rec_tok = !has_error_tok
                 && !has_word
-                && self.recovery_token(state, cursor).is_some_and(|p| {
+                && self.restart_candidate(state, cursor).is_some_and(|p| {
                     let sym = p.token.symbol;
                     sym != END
                         && p.token.end > cursor.pos
@@ -569,10 +658,7 @@ impl Input<'_, '_, '_> {
                             Some(_) => {
                                 Some(sym) == self.language.lexer.word
                                     || (self.language.is_visible(sym)
-                                        && self
-                                            .language
-                                            .symbol(sym)
-                                            .is_some_and(|s| !s.named))
+                                        && self.language.symbol(sym).is_some_and(|s| !s.named))
                                     || self
                                         .language
                                         .symbol(sym)
@@ -633,7 +719,8 @@ impl Input<'_, '_, '_> {
         let (token, obs_after) = observed;
         Ok(obs_after == after
             && (token.start, token.end) == (held.start, held.end)
-            && self.language.public_symbol(token.symbol) == self.language.public_symbol(held.symbol)
+            && self.language.public_symbol(token.symbol)
+                == self.language.public_symbol(held.symbol)
             && self
                 .language
                 .symbol(token.symbol)

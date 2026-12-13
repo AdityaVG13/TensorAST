@@ -513,6 +513,23 @@ pub struct ScannerConfig {
     pub(super) modes: heads::ModeRows,
 }
 
+impl ScannerConfig {
+    pub(crate) fn has_delayed_bodies(&self) -> bool {
+        !self.heredocs.is_empty()
+    }
+
+    pub(crate) fn begins_heredoc_content(&self, begin: u32, content: u32) -> bool {
+        let row = |i: u32| self.entries.get(i as usize).map(|entry| &entry.primitive);
+        matches!(
+            (row(begin), row(content)),
+            (
+                Some(Primitive::Heredoc { group: a, phase: HeredocPhase::Begin }),
+                Some(Primitive::Heredoc { group: b, phase: HeredocPhase::Content }),
+            ) if a == b
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct Frame {
     pub(super) group: u16,

@@ -11,9 +11,7 @@ use super::super::machine::{
     Head, HeadPhase, JournalId, Machine, Observation, StackId, StackValue, Step,
 };
 use super::super::nominate::CohortPast;
-use super::context::{
-    MAX_UNIT_CHAIN, collect_leading_skips, first_two_non_extra_states,
-};
+use super::context::{MAX_UNIT_CHAIN, collect_leading_skips, first_two_non_extra_states};
 use crate::control::{Refusal, Work};
 use crate::language::{Language, ProductionInfo, SymbolId};
 use crate::lexer::Token;
@@ -117,6 +115,37 @@ fn peer_shift_target(machine: &Machine<'_>, peer: &Frontier, look: Observation) 
         } if s_look.token == look.token => Some(target),
         _ => None,
     }
+}
+
+pub(super) fn retire_replayed_activation(
+    machine: &Machine<'_>,
+    live: &mut [Frontier],
+    work: Work<'_>,
+) -> Result<(), Refusal> {
+    if live.len() < 2 || !machine.language().scanner.has_delayed_bodies() {
+        return Ok(());
+    }
+    for index in 0..live.len() {
+        let returned = &live[index];
+        let head = returned.head;
+        if head.phase != HeadPhase::Normal || returned.alt.is_some() || head.in_extra() {
+            continue;
+        }
+        for peer in live.iter() {
+            work.require(head.cursor.pos as usize, 1)?;
+            if peer.owner == returned.owner
+                && peer.head.phase == HeadPhase::Normal
+                && peer.head.journal != head.journal
+                && machine
+                    .shared_return(head, peer.head, work)?
+                    .is_some_and(|r| r.replayed_activation())
+            {
+                live[index].head.phase = HeadPhase::Halted;
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn find_return_in_journal(
@@ -538,7 +567,8 @@ mod parked_shift_tests {
             ObsOrigin::ErrorLexer,
             public,
         ));
-        let RecoveryOutcome::Continue(skipped) = machine.apply(input, prepared, Operator::SkipUnit)?
+        let RecoveryOutcome::Continue(skipped) =
+            machine.apply(input, prepared, Operator::SkipUnit)?
         else {
             return Err("skip rejected".into());
         };
@@ -570,7 +600,8 @@ mod parked_shift_tests {
             let obs = if head.look.is_some() {
                 head
             } else {
-                let RecoveryOutcome::Continue(obs) = machine.apply(input, head, Operator::Observe)?
+                let RecoveryOutcome::Continue(obs) =
+                    machine.apply(input, head, Operator::Observe)?
                 else {
                     return Err("observe in loop rejected".into());
                 };
@@ -616,7 +647,9 @@ mod parked_shift_tests {
                     };
                     head = reduced;
                 }
-                other => return Err(format!("unexpected actions at state {state}: {other:?}").into()),
+                other => {
+                    return Err(format!("unexpected actions at state {state}: {other:?}").into());
+                }
             }
         }
         Err("exceeded reduce loop limit".into())

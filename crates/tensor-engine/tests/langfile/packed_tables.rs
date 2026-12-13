@@ -100,7 +100,16 @@ fn never_served(bytes: &[u8], offset: usize, value: u64, width: usize) {
     for result in load_all(&bad) {
         let Ok(language) = result else { continue };
         for state in 0..4 {
+            let actions: Vec<_> = language.table.action_cells(state).collect();
+            let gotos: Vec<_> = language.table.goto_cells(state).collect();
             for symbol in 0..3 {
+                let listed = actions
+                    .iter()
+                    .find(|(s, _)| *s == symbol)
+                    .map_or(&[][..], |a| a.1);
+                assert_eq!(listed, language.table.actions(state, symbol));
+                let target = gotos.iter().find(|(s, _)| *s == symbol).map(|a| a.1);
+                assert_eq!(target, language.table.goto(state, symbol));
                 for action in language.table.actions(state, symbol) {
                     assert!(
                         matches!(
