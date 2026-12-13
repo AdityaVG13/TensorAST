@@ -18,6 +18,50 @@ pub(super) fn check_reused_prefix_lookahead(
 }
 
 #[test]
+fn edited_windows_follow_the_source_not_the_replacement() {
+    use tensor_engine::parse::parse_with_ranges;
+
+    let lang = language("json");
+    let source = b"[1,2]";
+    let open = |start| super::range(start, u32::MAX, 0, start, u32::MAX, u32::MAX);
+    let selected = [super::range(0, 2, 0, 0, 0, 2), open(3)];
+    let old = parse_with_ranges(&lang, source, &selected).unwrap();
+    let (inserted, _) = edited_clone(&old, source, 0, 0, b" ");
+    assert_eq!(
+        inserted.included_ranges(),
+        [super::range(1, 3, 0, 1, 0, 3), open(4)]
+    );
+    let (replaced, _) = edited_clone(&old, source, 1, 4, b"00");
+    assert_eq!(
+        replaced.included_ranges(),
+        [super::range(0, 1, 0, 0, 0, 1), open(1)]
+    );
+    assert_eq!(old.included_ranges(), selected);
+}
+
+#[test]
+fn reuse_depends_on_the_original_window_even_when_edits_move_its_start() {
+    use tensor_engine::parse::{parse_with_old_tree_and_trace, parse_with_ranges};
+
+    let lang = super::reuse_grammar();
+    let source = b"aa, bb";
+    let full = parse(lang, source);
+    let (shifted, changed) = edited_clone(&full, source, 0, 0, b"x");
+    let window = super::range(1, u32::MAX, 0, 1, u32::MAX, u32::MAX);
+    assert_eq!(shifted.included_ranges(), [window]);
+    let (new, trace) = parse_with_old_tree_and_trace(lang, &changed, Some(&shifted));
+    assert_eq!(dump2(&new), dump2(&parse(lang, &changed)));
+    assert!(!trace.reused.is_empty());
+
+    let ranged = parse_with_ranges(lang, &changed, &[window]).unwrap();
+    let (restored, original) = edited_clone(&ranged, &changed, 0, 1, b"");
+    assert_eq!(restored.included_ranges(), full.included_ranges());
+    let (new, trace) = parse_with_old_tree_and_trace(lang, &original, Some(&restored));
+    assert_eq!(dump2(&new), dump2(&full));
+    assert!(trace.reused.is_empty());
+}
+
+#[test]
 fn reuse_relocates_a_scanner_checkpoint_and_rejects_changed_layout() {
     use tensor_engine::parse::parse_with_old_tree_and_trace;
 

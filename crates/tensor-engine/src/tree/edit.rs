@@ -122,6 +122,16 @@ fn shift_byte(byte: u32, edit: &InputEdit) -> u32 {
     }
 }
 
+fn shift_window_boundary(byte: u32, point: Point, edit: &InputEdit) -> (u32, Point) {
+    if byte > edit.start_byte && byte < edit.old_end_byte {
+        return (edit.start_byte, edit.start_position);
+    }
+    if byte.saturating_sub(edit.old_end_byte) > u32::MAX - edit.new_end_byte {
+        return (u32::MAX, Range::FULL.end_point);
+    }
+    relocate(byte, point, edit)
+}
+
 fn shift(byte: u32, point: Point, edit: &InputEdit) -> (u32, Point) {
     let start = shift_byte(byte, edit);
     if byte >= edit.old_end_byte {
@@ -260,13 +270,20 @@ impl Tree<'_> {
                 shift(range.start_byte, range.start_point, edit);
             (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
         }
-        for range in &mut body.included_ranges {
-            if range.end_byte == u32::MAX {
-                continue;
+        for (i, range) in body.included_ranges.iter_mut().enumerate() {
+            let start = |point| shift_window_boundary(range.start_byte, point, edit);
+            let end = |point| {
+                if range.end_byte == u32::MAX {
+                    (range.end_byte, point)
+                } else {
+                    shift_window_boundary(range.end_byte, point, edit)
+                }
+            };
+            if let Some(points) = body.window_points.get_mut(i) {
+                *points = (start(points.0).1, end(points.1).1);
             }
-            (range.start_byte, range.start_point) =
-                shift(range.start_byte, range.start_point, edit);
-            (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
+            (range.start_byte, range.start_point) = start(range.start_point);
+            (range.end_byte, range.end_point) = end(range.end_point);
         }
     }
 
