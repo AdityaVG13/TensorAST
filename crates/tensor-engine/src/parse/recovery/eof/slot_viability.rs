@@ -1757,11 +1757,14 @@ pub(in crate::parse::recovery) fn completes_document_root(
                 },
             ] => {
                 let rule = &language.productions[*production as usize];
-                if !slot.contained_err && machine.state_has_shift(state)? {
-                    let open = has_longer_suffix(language, rule, pos, work.control());
-                    work.require_checkpoint(pos as usize)?;
-                    if open {
-                        return Ok(false);
+                let wrapped_item = body != slot.symbol;
+                if (!slot.contained_err || wrapped_item) && machine.state_has_shift(state)? {
+                    if !slot.contained_err {
+                        let open = has_longer_suffix(language, rule, pos, work.control());
+                        work.require_checkpoint(pos as usize)?;
+                        if open {
+                            return Ok(false);
+                        }
                     }
                     if !competing_unit
                         && !input.in_repair_proof()

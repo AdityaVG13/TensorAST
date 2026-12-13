@@ -245,13 +245,15 @@ pub(in crate::parse::recovery) fn step_twin_non_reduce(
 
 /// True when both heads just shifted the exact same non-empty token from distinct LR callers
 /// (`recover_versions_owner::shift_caller`), so unequal dynamic precedence must stay unmerged.
-pub(in crate::parse::recovery) fn distinct_shift_callers(machine: &Machine<'_>, a: Head, b: Head) -> bool {
+pub(in crate::parse::recovery) fn distinct_shift_callers(
+    machine: &Machine<'_>,
+    a: Head,
+    b: Head,
+) -> bool {
     let shift_caller = |head: Head| -> Option<(StateId, Token)> {
         let jid = head.journal?;
         let Step::Shift {
-            look,
-            extra: false,
-            ..
+            look, extra: false, ..
         } = machine.arena.journal(jid).step
         else {
             return None;
@@ -434,6 +436,34 @@ impl HistoryOrder {
     }
 }
 
+fn completed_item_order(
+    machine: &Machine<'_>,
+    primary: Head,
+    peer: Head,
+) -> Result<Ordering, Refusal> {
+    let state = machine.arena.stack(primary.stack).value.state;
+    let [action @ Action::Reduce { child_count, .. }] = machine.reductions_before(primary)? else {
+        return Ok(Ordering::Equal);
+    };
+    if *child_count < 2
+        || state != machine.arena.stack(peer.stack).value.state
+        || machine
+            .language()
+            .table
+            .actions(state, crate::language::END)
+            != [*action]
+    {
+        return Ok(Ordering::Equal);
+    }
+    let (Some((left, _, _)), Some((right, _, _))) = (
+        machine.reduce_handle_summary(primary, *child_count)?,
+        machine.reduce_handle_summary(peer, *child_count)?,
+    ) else {
+        return Ok(Ordering::Equal);
+    };
+    Ok((left == 0).cmp(&(right == 0)))
+}
+
 fn history_order(
     machine: &Machine<'_>,
     primary: &Frontier,
@@ -452,6 +482,12 @@ fn history_order(
             .head
             .look
             .is_some_and(|l| l.token.start < l.token.end);
+    if paused {
+        let order = completed_item_order(machine, primary.head, peer.head)?;
+        if order != Ordering::Equal {
+            return Ok(HistoryOrder::Settled(order));
+        }
+    }
     compare_stacks(machine, primary.head, peer.head, paused, work)
 }
 
@@ -472,12 +508,12 @@ fn compare_stacks(
         if keeps_unit(kept, other) {
             return Ok(HistoryOrder::Settled(order));
         }
-        if common <= 1 {
-            continue;
-        }
         let Some(exchange) = Exchange::between(kept, other, None) else {
             continue;
         };
+        if !exchange.can_rank_exchange(machine, &left[..common], primary, work)? {
+            continue;
+        }
         if (paused || exchange.overlaps())
             && exchange.shared_suffix(machine, suffix)?
             && let Some(pair) = Dispute::between(machine, primary, peer, work)?
@@ -485,7 +521,9 @@ fn compare_stacks(
             && let Some(retain) = exchange.retains_original(machine, &pair)
         {
             let preference = if retain { order } else { order.reverse() };
-            return Ok(if paused {
+            let interrupted = primary.look.is_some_and(|look| look.token.symbol == ERROR)
+                && !machine.state_reaches_end(machine.arena.stack(primary.stack).value.state);
+            return Ok(if paused && !interrupted {
                 HistoryOrder::Reopenable(preference)
             } else {
                 HistoryOrder::Settled(preference)
@@ -737,9 +775,7 @@ fn has_unpriced_damage_outside(
     let right = collect_stack_values(machine, right_head, work)?;
     let common = left.iter().zip(&right).take_while(|(a, b)| a == b).count();
     let is_unpriced_outside = |s: &StackValue| {
-        s.contained_err
-            && s.err_cost == 0
-            && (s.span.0 < origin_start || s.span.1 > origin_end)
+        s.contained_err && s.err_cost == 0 && (s.span.0 < origin_start || s.span.1 > origin_end)
     };
     let shared_bad = left[..common].iter().any(|s| {
         let recognized_run = s.flags & FLAG_EXTRA != 0
@@ -838,7 +874,10 @@ pub(in crate::parse::recovery) fn absorb_reduced(
     let me = &live[index];
     if me.cost == 0
         || me.in_error()
-        || matches!(me.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
+        || matches!(
+            me.head.phase,
+            HeadPhase::Halted | HeadPhase::Finished { .. }
+        )
     {
         return Ok(false);
     }
@@ -851,7 +890,10 @@ pub(in crate::parse::recovery) fn absorb_reduced(
     let Some(host) = live.iter().enumerate().position(|(k, other)| {
         k != index
             && !other.in_error()
-            && !matches!(other.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
+            && !matches!(
+                other.head.phase,
+                HeadPhase::Halted | HeadPhase::Finished { .. }
+            )
             && other.alt.is_none()
             && (!separate_owners || other.owner == my_owner)
             && other.state(machine) == my_state
