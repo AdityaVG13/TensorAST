@@ -209,7 +209,7 @@ Two [compiler boundaries](compiler.md#1-grammar-input--preparation-grammar) bloc
 
 ### One hundred external specifications
 
-**With the same generator target: 100/100 built, 499/499 valid originals matched, and 1,883/2,000 edits matched.** See [target comparison](#regenerating-the-same-description) for the default build and the remaining differences.
+**With the same generator target: 100/100 built, 499/499 valid originals matched, and 1,884/2,000 edits matched.** See [target comparison](#regenerating-the-same-description) for the default build and the remaining differences.
 
 **Before target selection:** 494/499 valid originals and 1,779/2,000 edits matched. These are full public tree comparisons against a separate parser, not just checks for an error marker. The first ten were used for diagnosis. The other 90 are [pinned tests](../../corpora/engine-recovery-v1/README.md#external-grammar-transfer), not additional products in the shipped catalog.
 
@@ -249,6 +249,8 @@ The [two replays](../../corpora/engine-recovery-v1/README.md#external-grammar-tr
 | Current target, after checking the end of input | 499/499 | 1,876/2,000 | 1,295/1,419 |
 | Default, after the XML and completed-tree changes | 494/499 | 1,867/2,000 | 1,286/1,419 |
 | Current target, after the XML and completed-tree changes | 499/499 | 1,883/2,000 | 1,302/1,419 |
+| Default, after preserving hidden prefixes | 494/499 | 1,868/2,000 | 1,287/1,419 |
+| Current target, after preserving hidden prefixes | 499/499 | 1,884/2,000 | 1,303/1,419 |
 
 The last two differences were not missing punctuation. The reference included a space in two identifier ranges because another possible token could start with that space. [Small paired grammars](../../crates/tensor-engine/tests/support/lexer_cases/separators.rs) isolate that choice. A competing token may change a range without gaining permission to parse. At this point, five more valid originals and 16 more damaged edits matched than on the previous default.
 
@@ -269,6 +271,8 @@ Across the same 100 descriptions, both builds gained 38 exact matches in 19 desc
 A grammar can accept a value directly or put another node around it. The clean tree is not always the right guide after a repair. The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) change which row contains an error, add a required terminator, and give one alternative higher priority. The [shared decision](recovery.md#session-eof-arbitration-and-publication) applies only when the readings finish the same rule at the end of input.
 
 This added six exact trees in one external grammar, Meson, on both builds. **All 27 truncated inputs above now match in full.** Across the 100 external grammars, the current build went from 2,377 to 2,383 matches out of 2,500 and the inferred build from 2,356 to 2,362. Neither lost a match. The [required cases](../../corpora/engine-recovery-v1/external-90.tsv) now include those six and the earlier XML gain. No reference hashes changed.
+
+A later check found that an error starting at byte zero could lose its first hidden token. In Batch, truncating `exit /b 0` before the last digit left an error starting at byte 5 instead of byte 0. Keeping that token's extent raised the counts to 2,384/2,500 (current) and 2,363/2,500 (inferred). The [external replay](../../crates/tensor-syntax/tests/roster/recovery_pins/external.rs) now requires that exact result from both builds. Deleting the opening brace in the Alloy logging example still differs from the reference.
 
 ### Which value belongs to the rule?
 
@@ -296,7 +300,9 @@ A local check crossed optional endings, spacing, visible and hidden groups, and 
 
 That choice must stop at the start of a nested rule. An early version broke an existing declaration test by moving an error from the second closing bracket to the first. A smaller [control](../../crates/tensor-engine/tests/parse/repair_order.rs) isolates the case where the following value has its own rule. The final version leaves all 960 declaration variations unchanged, including 893 exact matches and 67 existing differences. In a broader 60,152-input replay, 28 trees changed and all 28 now match the reference. Only changed trees were scored in that replay.
 
-**Where the 124 current-target differences start:** 50 descriptions have at least one. These are mutually exclusive observations, not 124 diagnosed causes. Compare in table order and stop at the first matching row. A leaf here is a nonempty childless node other than ERROR; compare kind and byte range in order.
+**Current target:** 116 edits still differ in 50 descriptions. Of the 500 inputs for each edit type, 30 deletions, 41 duplications, 17 extra closers and 28 truncations differ. All 500 original trees match.
+
+**Earlier breakdown, before the XML, completed-tree and hidden-prefix changes:** 124 edits differed in 50 descriptions. These are mutually exclusive observations, not 124 diagnosed causes. Compare in table order and stop at the first matching row. A leaf here is a nonempty childless node other than ERROR; compare kind and byte range in order.
 
 | First difference | Delete | Duplicate | Extra closer | Truncate | Total |
 |---|---:|---:|---:|---:|---:|
@@ -305,7 +311,7 @@ That choice must stop at the start of a nested rule. An early version broke an e
 | Same leaves, different surrounding tree or metadata | 12 | 11 | 13 | 10 | 46 |
 | Different leaves | 13 | 27 | 4 | 9 | 53 |
 
-The 46 same-leaf differences span 20 descriptions. The six remaining disagreements about whether a token is missing come from deletions and duplications, not truncations. A separate reduced probe also shows why word recognition alone is insufficient: without a terminator between two adjacent identifiers, recovery can mark the first instead of the second.
+At that stage the 46 same-leaf differences spanned 20 descriptions. The six disagreements about whether a token was missing came from deletions and duplications, not truncations. A separate reduced probe also shows why word recognition alone is insufficient: without a terminator between two adjacent identifiers, recovery can mark the first instead of the second.
 
 ## Performance and readability are release criteria
 
