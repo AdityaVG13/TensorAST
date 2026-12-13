@@ -76,7 +76,7 @@ fn runtime_only_fixture_loads_and_owns_its_tables() {
     {
         let bytes = literal_langfile();
         let embedded = Box::leak(bytes.clone().into_boxed_slice());
-        let languages = [
+        let languages = vec![
             Language::from_bytes(&bytes).expect("borrowed load"),
             Language::from_owned_bytes(bytes.clone()).expect("owned load"),
             Language::from_static_bytes(embedded).expect("static load"),
