@@ -274,7 +274,11 @@ pub(in crate::parse) fn attach(
     nodes: Vec<(u32, bool)>,
     input: &Input<'_, '_, '_>,
 ) -> Option<()> {
-    attach_island(language, builder, stack, state, nodes, input, None)
+    attach_island(language, builder, stack, state, nodes, input, None).map(|_| ())
+}
+
+pub(super) struct AttachedIsland {
+    pub(super) error: Option<u32>,
 }
 
 pub(super) fn attach_island(
@@ -285,7 +289,7 @@ pub(super) fn attach_island(
     mut nodes: Vec<(u32, bool)>,
     input: &Input<'_, '_, '_>,
     return_span: Option<(u32, u32)>,
-) -> Option<()> {
+) -> Option<AttachedIsland> {
     let control = input.control();
     if !permit(
         control,
@@ -310,7 +314,7 @@ pub(super) fn attach_island(
     {
         let end = builder.node(last).end;
         builder.extend_error_with_control(error, end, plain_edges(&nodes), control)?;
-        return Some(());
+        return Some(AttachedIsland { error: Some(error) });
     }
     if control_failed(control) {
         return None;
@@ -329,7 +333,8 @@ pub(super) fn attach_island(
     let (Some(first), Some(mut last)) =
         error_region_bounds(language, builder, input, &nodes, control)?
     else {
-        return push_extra_nodes(builder, stack, state, &nodes, control);
+        push_extra_nodes(builder, stack, state, &nodes, control)?;
+        return Some(AttachedIsland { error: None });
     };
     if let Some((lo, hi)) = return_span
         && first < last
@@ -358,7 +363,8 @@ pub(super) fn attach_island(
             plain_edges(&nodes[first..=last]),
             control,
         )?;
-        return push_extra_nodes(builder, stack, state, &nodes[last + 1..], control);
+        push_extra_nodes(builder, stack, state, &nodes[last + 1..], control)?;
+        return Some(AttachedIsland { error: Some(error) });
     }
     if control_failed(control) {
         return None;
@@ -377,7 +383,7 @@ pub(super) fn attach_island(
     if control_failed(control) {
         return None;
     }
-    Some(())
+    Some(AttachedIsland { error: Some(error) })
 }
 
 fn push_extra_nodes(
