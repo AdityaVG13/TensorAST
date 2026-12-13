@@ -169,18 +169,29 @@ Quantified and broader pool semantics remain separate unqualified boundaries.
 
 Regex predicates execute through the shared UTF-8 DFA representation and runtime
 lexer walker. The full compiler lowers richer syntax through its existing NFA/DFA
-pipeline. In both feature modes, a bounded basic subset lowers directly to those
-same tables: literal substring search with overlapping prefixes, or start-anchored
-literal/scalar-dot concatenations, each with an optional end anchor. Escaped ASCII
-punctuation is literal; dot consumes one Unicode scalar except newline. The subset
-is limited to 256 source bytes, 64 units and 512 states. Richer syntax or larger
-inputs still require the full compiler; without it they return a named Predicate
-error rather than silently becoming literal or unfiltered matches. Interior
-zero-width assertions remain explicitly refused as Predicate errors.
+pipeline. The runtime can also compile all shipped query sources without
+those compiler dependencies. Its bounded subset covers literal search, classes,
+single-atom repetition, alternatives, nested optional groups, and scalar dots.
+Escaped punctuation stays literal. Each dot consumes one Unicode scalar except
+newline. A group can be optional as a unit; an empty branch, unsupported repeated
+group or oversized expansion is refused rather than approximated.
+
+The ASCII parser caps input and expansion work at 1,024, group depth and branch
+length at 64, and generated states at 512. It reuses the existing literal trie
+and subset builder. Full builds still prefer the original compiler for composed
+syntax and Unicode property classes. Without it, property escapes such as `\d`
+have their ASCII meaning. See [direct runtime checks](../../crates/tensor-engine/tests/langfile/activation.rs).
 `Query::to_bytes()` exports prepared query metadata and regex DFAs;
 `Query::from_bytes()` executes those artifacts without the `compiler` feature.
 The compiler-enabled test exports actual language/query files to the absolute
-`TA_ENGINE_QUERY_FILES` directory, which the compiler-free test then consumes.
+`TA_ENGINE_QUERY_FILES` directory. Run both commands with the same fresh directory:
+
+```sh
+export TA_ENGINE_QUERY_FILES="$(mktemp -d)"
+cargo test -p tensor-engine --test engine query::observations:: -- --ignored
+cargo test -p tensor-engine --no-default-features --test langfile query:: -- --include-ignored
+```
+
 Eight additional fixed JSON/HTML observations cover grouped child ordering,
 parent field constraints through alternatives, sibling anchors, and overlapping
 multi-sibling repetition with and without a captured parent. The structural

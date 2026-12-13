@@ -76,7 +76,7 @@ fn runtime_only_fixture_loads_and_owns_its_tables() {
     {
         let bytes = literal_langfile();
         let embedded = Box::leak(bytes.clone().into_boxed_slice());
-        let languages = [
+        let languages = vec![
             Language::from_bytes(&bytes).expect("borrowed load"),
             Language::from_owned_bytes(bytes.clone()).expect("owned load"),
             Language::from_static_bytes(embedded).expect("static load"),
@@ -307,4 +307,50 @@ fn switching_languages_keeps_retained_handles_bound() {
     );
     drop(shared);
     assert!(weak.upgrade().is_none(), "final handle releases");
+}
+
+#[test]
+fn grouped_predicates_keep_their_boundaries_and_budget() {
+    use tensor_engine::query::{Query, QueryCapture, Regex, RegexHorizon};
+    use tensor_engine::NodeRef;
+
+    let image = literal_langfile();
+    let language = Language::from_bytes(&image).unwrap();
+    let tree = parse(&language, b"x");
+    let capture = QueryCapture {
+        node: tree.root(),
+        index: 0,
+    };
+    for (pattern, cases) in [
+        ("(ab)?$", [("a", true), ("éa", true)]),
+        ("^(ab)?$", [("", true), ("a", false)]),
+        ("(ab)$", [("aab", true), ("a", false)]),
+        ("^q_(one(_more)?|two)!$", [("q_one_more!", true), ("q_two_more!", false)]),
+        ("^a.[A-Z]$", [("a𝄞Z", true), ("aééZ", false)]),
+        ("^[+][^+].*[+]$", [("+aé𝄞+", true), ("+a\n+", false)]),
+        (r"^t(a|b)(\(ta\))?$", [("tb(ta)", true), ("ta(ta", false)]),
+    ] {
+        let source = format!("((source) @s (#match? @s {pattern:?}))");
+        let query = Query::new(&language, &source).unwrap();
+        for (value, expected) in cases {
+            let mut bytes = |_: NodeRef<'_, '_>| Some(value.as_bytes().to_vec());
+            let actual =
+                query.satisfies_text_predicates(0, std::slice::from_ref(&capture), &mut bytes);
+            assert_eq!(actual, expected, "{value:?} against {pattern:?}");
+        }
+        assert_eq!(RegexHorizon::classify(pattern), RegexHorizon::AsciiExact);
+    }
+    for pattern in ["p(q|r", "p)q(r", "p(?=x)", "p((q)?", "p(q|[z-a])"] {
+        assert!(Regex::new(pattern).is_err(), "{pattern}");
+    }
+    let expanded = format!("^{}$", "(a|b)".repeat(32));
+    let deep = format!("{}a{}", "(".repeat(100), ")".repeat(100));
+    for pattern in [expanded, deep] {
+        assert!(!matches!(
+            RegexHorizon::classify(&pattern),
+            RegexHorizon::AsciiExact
+        ));
+        #[cfg(not(feature = "compiler"))]
+        assert!(Regex::new(&pattern).is_err());
+    }
 }

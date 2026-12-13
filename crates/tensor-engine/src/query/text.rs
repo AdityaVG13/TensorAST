@@ -195,22 +195,23 @@ impl Regex {
         if let Some(lowered) = lower(pattern) {
             return Ok(lowered);
         }
-        let ascii = ascii::lower(pattern);
-        // Unicode property classes read as their ASCII part are exact only on
-        // ASCII subjects (oracle `#match? @x "^A[\\d]$"` captures `A\u{661}`),
-        // so the exact compiler wins; its refusals (interior `$` as in
-        // `^[A-Z\\d]+$'`, a never-match the subset lowers exactly) keep the subset.
+        let plan = ascii::plan(pattern);
         #[cfg(feature = "compiler")]
-        if !matches!(ascii, Some((_, false))) {
-            return match (compile::compile(pattern), ascii) {
-                (Ok(regex), _) | (Err(_), Some((regex, _))) => Ok(regex),
-                (Err(error), None) => Err(error.detail),
-            };
+        {
+            if let Some(plan) = plan {
+                if plan.prefers_compiler() {
+                    return compile::compile(pattern)
+                        .or_else(|error| plan.lower().ok_or(error.detail));
+                }
+                if let Some(regex) = plan.lower() {
+                    return Ok(regex);
+                }
+            }
+            compile::compile(pattern).map_err(|error| error.detail)
         }
-        match ascii {
-            Some((regex, _)) => Ok(regex),
-            None => Err("regex predicates require compiler support".into()),
-        }
+        #[cfg(not(feature = "compiler"))]
+        plan.and_then(ascii::Plan::lower)
+            .ok_or_else(|| "regex predicates require compiler support".into())
     }
     fn is_match(
         &self,
@@ -356,7 +357,7 @@ impl RegexHorizon {
     pub const fn residue(self) -> &'static str {
         match self {
             Self::Exact => "bounded literal and scalar-dot subset",
-            Self::AsciiExact => "ASCII classes and repetitions only",
+            Self::AsciiExact => "bounded groups, classes and repetitions",
             Self::AsciiOnly => "Unicode properties read as ASCII; ASCII subjects only",
             Self::CompilerOnly => "requires the full regex compiler",
             Self::Undecidable => "no current fragment decides it",

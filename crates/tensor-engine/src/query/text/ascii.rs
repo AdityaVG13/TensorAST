@@ -19,11 +19,6 @@
 //! validated UTF-8, so a continuation only ever follows a lead byte). The class
 //! escapes `\d\D\w\W\s\S` name Unicode properties; the caller prefers the
 //! compiler's exact UTF-8 automata for them, else keeps their ASCII reading.
-//! One outer `(...)` wrapping
-//! top-level `|` concatenations is lowered (`^(a|b)$`); nested groups, counts,
-//! `.`, Unicode classes, and assertions beyond leading `^` /
-//! trailing `$` return `None`, so the caller keeps the full-compiler fallback
-//! or refuses explicitly. Never approximates: unsupported input is an error.
 
 use super::{Assertion, Regex};
 use crate::lexer::{Accept, DEAD};
@@ -48,6 +43,7 @@ impl Quant {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Atom {
     set: u128,
     /// Every non-ASCII scalar matches too (negated classes).
@@ -108,85 +104,234 @@ fn escape_set(escaped: u8) -> Option<u128> {
     })
 }
 
-enum Parsed {
-    Pattern(Vec<Vec<Atom>>, Assertion, Assertion),
-    Never(Assertion),
+type Paths = Vec<Vec<Atom>>;
+
+pub(super) struct Plan {
+    paths: Paths,
+    begin: Assertion,
+    end: Assertion,
+    ascii_only: bool,
+    #[cfg(feature = "compiler")]
+    composed: bool,
 }
 
-/// Lower the ASCII class/repetition subset to executor-ready DFA tables. The
-/// flag is true when the result reads a Unicode property class (`\d\w\s` and
-/// complements) as its ASCII part, i.e. is exact only on ASCII subjects.
-pub(super) fn lower(pattern: &str) -> Option<(Regex, bool)> {
-    match parse(pattern)? {
-        // `$` followed by a required atom cannot consume after the end
-        // assertion: one dead state, entered at 0, accepting only at text end.
-        Parsed::Never(begin) => Some((
-            super::finish_regex(vec![[DEAD; 256]], vec![None], begin, Assertion::Text),
-            false,
-        )),
-        Parsed::Pattern(alts, begin, end) => {
-            let bytes = pattern.as_bytes();
-            let mut unicode = false;
-            let mut at = 0;
-            while at < bytes.len() {
-                if bytes[at] == b'\\' {
-                    unicode |= bytes.get(at + 1).is_some_and(|b| b"dDwWsS".contains(b));
-                    at += 1;
-                }
-                at += 1;
-            }
-            Some((build(alts, begin, end)?, unicode))
+impl Plan {
+    pub(super) fn lower(self) -> Option<Regex> {
+        if self.paths.is_empty() {
+            return Some(super::finish_regex(
+                vec![[DEAD; 256]],
+                vec![None],
+                self.begin,
+                Assertion::Text,
+            ));
         }
+        build(self.paths, self.begin, self.end)
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(super) fn prefers_compiler(&self) -> bool {
+        self.composed || self.ascii_only
     }
 }
 
-fn parse(pattern: &str) -> Option<Parsed> {
-    if pattern.len() > super::QUERY_REGEX_MAX_SOURCE {
+pub(super) fn lower(pattern: &str) -> Option<(Regex, bool)> {
+    let plan = plan(pattern)?;
+    let ascii_only = plan.ascii_only;
+    Some((plan.lower()?, ascii_only))
+}
+
+struct Expression<'a> {
+    bytes: &'a [u8],
+    at: usize,
+    composed: bool,
+    anchored: bool,
+    end_at: Option<usize>,
+    remaining: usize,
+}
+
+impl Expression<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.at).copied()
+    }
+
+    fn atom(&mut self, byte: u8) -> Option<Atom> {
+        let (set, wide) = match byte {
+            b'[' => {
+                let (next, set, wide) = parse_class(self.bytes, self.at - 1)?;
+                self.at = next;
+                (set, wide)
+            }
+            b'\\' => {
+                let escaped = self.peek()?;
+                self.at += 1;
+                (escape_set(escaped)?, false)
+            }
+            b'.' => {
+                self.composed = true;
+                (!(1u128 << b'\n'), true)
+            }
+            b'^' | b'{' | b'}' | b'*' | b'+' | b'?' => return None,
+            _ => (1u128 << byte, false),
+        };
+        let quant = match self.peek() {
+            Some(b'*') => Quant::Star,
+            Some(b'+') => Quant::Plus,
+            Some(b'?') => Quant::Optional,
+            _ => Quant::One,
+        };
+        self.at += usize::from(quant != Quant::One);
+        Some(Atom { set, wide, quant })
+    }
+
+    fn branches(&mut self, depth: usize) -> Option<Paths> {
+        if depth > super::QUERY_REGEX_MAX_UNITS {
+            return None;
+        }
+        let mut complete = Paths::new();
+        let mut paths = vec![Vec::new()];
+        let mut nonempty = false;
+        while let Some(byte) = self.peek() {
+            self.at += 1;
+            match byte {
+                b')' => {
+                    if depth == 0 {
+                        return None;
+                    }
+                    return finish(complete, paths, nonempty);
+                }
+                b'|' => {
+                    if self.end_at.is_some() || (depth == 0 && self.anchored) {
+                        return None;
+                    }
+                    complete = finish(complete, paths, nonempty)?;
+                    paths = vec![Vec::new()];
+                    nonempty = false;
+                    continue;
+                }
+                b'(' => {
+                    if self.end_at.is_some() {
+                        return None;
+                    }
+                    let start = self.at - 1;
+                    let mut group = self.branches(depth + 1)?;
+                    if self.peek() == Some(b'?') {
+                        self.at += 1;
+                        group.push(Vec::new());
+                        self.composed = true;
+                    }
+                    self.composed |= start != 0 || self.at != self.bytes.len();
+                    paths = concatenate(paths, group, &mut self.remaining)?;
+                }
+                b'$' => {
+                    if depth != 0
+                        || !complete.is_empty()
+                        || paths.len() != 1
+                        || self.end_at.is_some()
+                    {
+                        return None;
+                    }
+                    self.end_at = Some(paths[0].len());
+                    continue;
+                }
+                _ => {
+                    let atom = self.atom(byte)?;
+                    self.remaining = self.remaining.checked_sub(paths.len())?;
+                    for path in &mut paths {
+                        if path.len() >= super::QUERY_REGEX_MAX_UNITS {
+                            return None;
+                        }
+                        path.push(atom);
+                    }
+                }
+            }
+            nonempty = true;
+        }
+        if depth != 0 {
+            return None;
+        }
+        finish(complete, paths, nonempty)
+    }
+}
+
+fn finish(mut complete: Paths, mut paths: Paths, nonempty: bool) -> Option<Paths> {
+    if !nonempty || complete.len() + paths.len() > super::QUERY_REGEX_MAX_STATES {
+        return None;
+    }
+    complete.append(&mut paths);
+    Some(complete)
+}
+
+fn concatenate(left: Paths, right: Paths, remaining: &mut usize) -> Option<Paths> {
+    if left.len() == 1 && left[0].is_empty() {
+        return Some(right);
+    }
+    let count = left.len().checked_mul(right.len())?;
+    if count > super::QUERY_REGEX_MAX_STATES {
+        return None;
+    }
+    let mut joined = Paths::with_capacity(count);
+    for prefix in left {
+        for suffix in &right {
+            if prefix.len() + suffix.len() > super::QUERY_REGEX_MAX_UNITS {
+                return None;
+            }
+            *remaining = remaining.checked_sub(prefix.len() + suffix.len())?;
+            joined.push([prefix.as_slice(), suffix.as_slice()].concat());
+        }
+    }
+    Some(joined)
+}
+
+pub(super) fn plan(pattern: &str) -> Option<Plan> {
+    if pattern.len() > super::QUERY_REGEX_MAX_SOURCE || !pattern.is_ascii() {
         return None;
     }
     let bytes = pattern.as_bytes();
-    if bytes.iter().any(|byte| !byte.is_ascii()) {
-        return None;
-    }
-    let mut at = 0;
-    let mut begin = Assertion::Any;
-    if bytes.first() == Some(&b'^') {
-        begin = Assertion::Text;
-        at = 1;
-    }
-    let mut end = Assertion::Any;
-    let mut stop = bytes.len();
-    if stop > at && bytes[stop - 1] == b'$' && !escaped_at(bytes, stop - 1) {
+    let (begin, body) = bytes
+        .strip_prefix(b"^")
+        .map_or((Assertion::Any, bytes), |b| (Assertion::Text, b));
+    let (mut end, body) = if body.ends_with(b"$") && !escaped_at(body, body.len() - 1) {
+        (Assertion::Text, &body[..body.len() - 1])
+    } else {
+        (Assertion::Any, body)
+    };
+    let mut parser = Expression {
+        bytes: body,
+        at: 0,
+        composed: false,
+        anchored: begin != Assertion::Any || end != Assertion::Any,
+        end_at: None,
+        remaining: super::QUERY_REGEX_MAX_SOURCE,
+    };
+    let mut paths = parser.branches(0)?;
+    if let Some(limit) = parser.end_at {
+        let tail = paths[0].get(limit..)?;
+        if tail.is_empty() {
+            return None;
+        }
+        if tail.iter().any(|atom| !atom.quant.nullable()) {
+            paths.clear();
+        } else {
+            paths[0].truncate(limit);
+        }
         end = Assertion::Text;
-        stop -= 1;
     }
-    let inner = &bytes[at..stop];
-    let body = unwrap_outer_group(inner)?;
-    let parts = split_alts(body)?;
-    // Anchors bind to the outer alternatives only: oracle `#match? @x "^a|b$"`
-    // captures `ab` and `xb` (`(?:^a)|(?:b$)`), which `^(?:a|b)$` would not.
-    if parts.len() > 1
-        && body.len() == inner.len()
-        && (begin != Assertion::Any || end != Assertion::Any)
-    {
-        return None;
-    }
-    let mut alts = Vec::new();
-    for part in parts {
-        match parse_concat(part, begin)? {
-            Parsed::Never(never) => return Some(Parsed::Never(never)),
-            Parsed::Pattern(mut inner, rest_begin, rest_end) => {
-                if rest_begin != begin || rest_end != Assertion::Any || inner.len() != 1 {
-                    return None;
-                }
-                alts.push(inner.pop()?);
-            }
+    let mut chars = bytes.iter();
+    let mut ascii_only = false;
+    while let Some(&byte) = chars.next() {
+        if byte == b'\\' && chars.next().is_some_and(|b| b"dDwWsS".contains(b)) {
+            ascii_only = true;
+            break;
         }
     }
-    if alts.is_empty() {
-        return None;
-    }
-    Some(Parsed::Pattern(alts, begin, end))
+    Some(Plan {
+        ascii_only: !paths.is_empty() && ascii_only,
+        paths,
+        begin,
+        end,
+        #[cfg(feature = "compiler")]
+        composed: parser.composed,
+    })
 }
 
 fn escaped_at(bytes: &[u8], index: usize) -> bool {
@@ -199,154 +344,11 @@ fn escaped_at(bytes: &[u8], index: usize) -> bool {
     slashes % 2 == 1
 }
 
-fn unwrap_outer_group(bytes: &[u8]) -> Option<&[u8]> {
-    if bytes.first() != Some(&b'(') || bytes.last() != Some(&b')') {
-        return Some(bytes);
-    }
-    let mut depth = 0i32;
-    for (index, &byte) in bytes.iter().enumerate() {
-        if escaped_at(bytes, index) {
-            continue;
-        }
-        match byte {
-            b'(' => depth += 1,
-            b')' => {
-                depth -= 1;
-                if depth < 0 {
-                    return None;
-                }
-                if depth == 0 && index + 1 != bytes.len() {
-                    return Some(bytes);
-                }
-            }
-            _ => {}
-        }
-    }
-    if depth == 0 {
-        Some(&bytes[1..bytes.len() - 1])
-    } else {
-        None
-    }
-}
-
-fn split_alts(bytes: &[u8]) -> Option<Vec<&[u8]>> {
-    let mut parts = Vec::new();
-    let mut start = 0usize;
-    let mut index = 0usize;
-    let mut class = false;
-    while index < bytes.len() {
-        if bytes[index] == b'\\' {
-            index = index.checked_add(2)?;
-            continue;
-        }
-        if class {
-            if bytes[index] == b']' {
-                class = false;
-            }
-            index += 1;
-            continue;
-        }
-        if bytes[index] == b'[' {
-            class = true;
-            index += 1;
-            continue;
-        }
-        if bytes[index] == b'|' {
-            parts.push(&bytes[start..index]);
-            start = index + 1;
-        }
-        index += 1;
-    }
-    parts.push(&bytes[start..]);
-    if parts.iter().any(|part| part.is_empty()) {
-        return None;
-    }
-    Some(parts)
-}
-
-fn parse_concat(bytes: &[u8], begin: Assertion) -> Option<Parsed> {
-    let mut atoms: Vec<Atom> = Vec::new();
-    let mut at = 0;
-    // True once the last atom carries an explicit quantifier: rejects `a**`,
-    // `a*?`, and leading quantifiers with no preceding atom.
-    let mut quantified = false;
-    while at < bytes.len() {
-        let byte = bytes[at];
-        if byte == b'\\' {
-            let escaped = *bytes.get(at + 1)?;
-            push(&mut atoms, escape_set(escaped)?, false)?;
-            quantified = false;
-            at += 2;
-            continue;
-        }
-        if byte == b'$' {
-            at += 1;
-            if at == bytes.len() {
-                return None;
-            }
-            // Mid-pattern `$` asserts the end. A required tail after it cannot
-            // consume input, matching JS/regex-crate `abc$'` never-match.
-            match parse_concat(&bytes[at..], begin)? {
-                Parsed::Never(never) => return Some(Parsed::Never(never)),
-                Parsed::Pattern(rest, rest_begin, rest_end) => {
-                    if rest_begin != begin || rest_end != Assertion::Any || rest.len() != 1 {
-                        return None;
-                    }
-                    if rest[0].iter().any(|atom| !atom.quant.nullable()) {
-                        return Some(Parsed::Never(begin));
-                    }
-                }
-            }
-            break;
-        }
-        match byte {
-            b'*' | b'+' | b'?' => {
-                if quantified {
-                    return None;
-                }
-                let last = atoms.last_mut()?;
-                last.quant = match byte {
-                    b'*' => Quant::Star,
-                    b'+' => Quant::Plus,
-                    _ => Quant::Optional,
-                };
-                quantified = true;
-                at += 1;
-            }
-            b'[' => {
-                at = parse_class(bytes, at, &mut atoms)?;
-                quantified = false;
-            }
-            // Nested groups, counts, `.`, and mid-pattern `^` stay with the
-            // full compiler. A bare `]` outside a class is a literal.
-            b'^' | b'(' | b')' | b'|' | b'{' | b'}' | b'.' => return None,
-            _ => {
-                push(&mut atoms, 1u128 << u32::from(byte), false)?;
-                quantified = false;
-                at += 1;
-            }
-        }
-    }
-    Some(Parsed::Pattern(vec![atoms], begin, Assertion::Any))
-}
-
-fn push(atoms: &mut Vec<Atom>, set: u128, wide: bool) -> Option<()> {
-    if atoms.len() >= super::QUERY_REGEX_MAX_UNITS {
-        return None;
-    }
-    atoms.push(Atom {
-        set,
-        wide,
-        quant: Quant::One,
-    });
-    Some(())
-}
-
 /// Parse one `[...]` class starting at `open`; returns the byte past `]`.
 /// Rejects nested `[`, unclosed classes, empty classes, descending
 /// ranges, and non-punctuation escapes. A `-` forms a range only between two
 /// literals with `lo <= hi`; elsewhere it is a literal.
-fn parse_class(bytes: &[u8], open: usize, atoms: &mut Vec<Atom>) -> Option<usize> {
+fn parse_class(bytes: &[u8], open: usize) -> Option<(usize, u128, bool)> {
     debug_assert_eq!(bytes[open], b'[');
     let mut at = open + 1;
     let negated = if bytes.get(at) == Some(&b'^') {
@@ -380,7 +382,9 @@ fn parse_class(bytes: &[u8], open: usize, atoms: &mut Vec<Atom>) -> Option<usize
             let escaped = *bytes.get(at + 1)?;
             let set = escape_set(escaped)?;
             if set.is_power_of_two() {
-                items.push(ClassItem::Lit(u8::try_from(set.trailing_zeros()).unwrap_or(u8::MAX)));
+                items.push(ClassItem::Lit(
+                    u8::try_from(set.trailing_zeros()).unwrap_or(u8::MAX),
+                ));
             } else {
                 items.push(ClassItem::Set(set));
             }
@@ -441,8 +445,7 @@ fn parse_class(bytes: &[u8], open: usize, atoms: &mut Vec<Atom>) -> Option<usize
     if negated {
         set = !set;
     }
-    push(atoms, set, negated)?;
-    Some(at)
+    Some((at, set, negated))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -495,6 +498,7 @@ fn build(alts: Vec<Vec<Atom>>, begin: Assertion, end: Assertion) -> Option<Regex
         }
     }
     let start = close(origin);
+    let restart = if unanchored { start } else { 0 };
     let mut id_of: BTreeMap<u128, u32> = BTreeMap::new();
     let mut sets: Vec<u128> = Vec::new();
     let mut rows: Vec<[u32; 256]> = Vec::new();
@@ -503,11 +507,7 @@ fn build(alts: Vec<Vec<Atom>>, begin: Assertion, end: Assertion) -> Option<Regex
     rows.push([DEAD; 256]);
     let mut head = 0usize;
     while head < sets.len() {
-        let state = sets[head];
-        // Unanchored search may also start a fresh match at the next byte, so
-        // every alternative's (closed) start joins before consuming input:
-        // oracle `#match? @x "(xy|b)"` captures `xb`.
-        let from = if unanchored { state | start } else { state };
+        let from = sets[head];
         for byte in 0..256usize {
             // A UTF-8 continuation byte belongs to the scalar whose lead byte
             // already moved the state.
@@ -529,14 +529,7 @@ fn build(alts: Vec<Vec<Atom>>, begin: Assertion, end: Assertion) -> Option<Regex
                     }
                 }
             }
-            let closed = close(raw);
-            // An idle unanchored state has the same successors as the start
-            // closure, so merge them instead of keeping both.
-            let key = if unanchored && closed == 0 {
-                start
-            } else {
-                closed
-            };
+            let key = close(raw) | restart;
             if key == 0 {
                 continue;
             }

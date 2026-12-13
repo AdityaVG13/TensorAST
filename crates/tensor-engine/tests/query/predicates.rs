@@ -1,9 +1,10 @@
 use super::languages;
-use tensor_engine::query::{Query, QueryCapture, QueryCursor, Regex, RegexHorizon};
-use tensor_engine::{Language, NodeRef, parse::Parser};
 use tensor_engine::parse::parse;
+use tensor_engine::query::{Query, QueryCapture, QueryCursor, Regex, RegexHorizon};
+use tensor_engine::{parse::Parser, Language, NodeRef};
 
 #[test]
+#[cfg_attr(not(feature = "compiler"), ignore = "requires TA_ENGINE_QUERY_FILES")]
 fn predicates_read_canonical_text_but_publish_original_utf16_spans() {
     let language = &languages()["json"];
     assert_class_intersection(language);
@@ -67,6 +68,26 @@ fn assert_source_regex_search(language: &Language) {
             r#"["aaAB","AB9","aA9","abc","9A","A99","Aé"]"#,
             "[A-Z]+[0-9]?$",
             &["aaAB", "AB9", "aA9", "9A"][..],
+        ),
+        (
+            r#"["q_one!","q_two!","q_one_more!","q_!","q_two_more!","xq_one!"]"#,
+            "^q_(one(_more)?|two)!$",
+            &["q_one!", "q_two!", "q_one_more!"][..],
+        ),
+        (
+            r#"["aZ","aéZ","a𝄞Z","aééZ","a.Z","a𝄞z"]"#,
+            "^a.[A-Z]$",
+            &["aéZ", "a𝄞Z", "a.Z"][..],
+        ),
+        (
+            r#"["+a+","+é𝄞+","++","+a","aa+","+ab++"]"#,
+            "^[+][^+].*[+]$",
+            &["+a+", "+é𝄞+", "+ab++"][..],
+        ),
+        (
+            r#"["ta","tb","tab","ta(ta)","tb(ta)","ta(ta", "tx"]"#,
+            r"^t(a|b)(\(ta\))?$",
+            &["ta", "tb", "ta(ta)", "tb(ta)"][..],
         ),
         // A mid-pattern `$` with a required tail cannot consume input, so the
         // lowered table is one dead state and nothing matches. The `ab` row is
@@ -180,6 +201,7 @@ fn assert_utf16_query(parser: &Parser<'_>, query: &Query, text: &str, big_endian
 }
 
 #[test]
+#[cfg_attr(not(feature = "compiler"), ignore = "requires TA_ENGINE_QUERY_FILES")]
 fn disabling_preserves_capture_ids_and_text_predicates_remain_data() {
     // The oracle's text predicates aren't general predicates, but the original
     // structured calls are retained for callers that own predicate evaluation.

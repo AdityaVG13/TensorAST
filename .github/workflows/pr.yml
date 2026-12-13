@@ -83,6 +83,13 @@ jobs:
           )
           PY
 
+      - name: Replay prepared queries without the compiler
+        env:
+          TA_ENGINE_QUERY_FILES: ${{ runner.temp }}/prepared-queries
+        run: |
+          cargo test -p tensor-engine --profile test-fast --test engine query::observations:: -- --ignored
+          cargo test -p tensor-engine --profile test-fast --no-default-features --test langfile query:: -- --include-ignored
+
   engine-tests:
     name: Engine Tests (Linux, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
