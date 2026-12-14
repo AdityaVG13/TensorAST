@@ -61,6 +61,7 @@ impl<'a> Exchange<'a> {
         prefix: &[StackValue],
         head: Head,
         work: Work<'_>,
+        unfinished: bool,
     ) -> Result<bool, Refusal> {
         if machine.is_nonterminal_or_aux(self.original.symbol) {
             return Ok(true);
@@ -68,7 +69,7 @@ impl<'a> Exchange<'a> {
         let [_, previous @ ..] = prefix else {
             return Ok(false);
         };
-        if previous.is_empty() {
+        if previous.is_empty() && !unfinished {
             return Ok(false);
         }
         let pos = head.cursor.pos as usize;
@@ -121,10 +122,13 @@ impl<'a> Exchange<'a> {
     pub(super) fn direct(&self, machine: &Machine<'_>) -> bool {
         self.original.span.1 == self.replacement.span.0
             && !machine.is_nonterminal_or_aux(self.original.symbol)
-            && (self.original.symbol == self.replacement.symbol
-                || (self.original.public == self.replacement.public
-                    && self.skipped.err_cost == self.popped.err_cost
-                    && same_shift(machine, self.popped, self.original, self.replacement.symbol)))
+            && (self.original.symbol == self.replacement.symbol || self.equivalent_shift(machine))
+    }
+
+    pub(super) fn equivalent_shift(&self, machine: &Machine<'_>) -> bool {
+        self.original.public == self.replacement.public
+            && self.skipped.err_cost == self.popped.err_cost
+            && same_shift(machine, self.popped, self.original, self.replacement.symbol)
     }
 
     pub(super) fn retains_original(&self, machine: &Machine<'_>, pair: &Dispute) -> Option<bool> {
