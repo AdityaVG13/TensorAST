@@ -17,6 +17,24 @@ pub(super) fn terminated_mark(comment: &str) -> (tensor_engine::Language, tensor
 }
 
 #[test]
+fn an_empty_error_starts_after_padding_but_includes_hidden_tokens() {
+    let (compiled, loaded) = terminated_mark("_comment");
+    for language in [&compiled, &loaded] {
+        for (source, span, point) in [
+            (" \n  ", 4..4, (1, 2)),
+            ("  #  ", 2..5, (0, 2)),
+            ("", 0..0, (0, 0)),
+        ] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!((root.kind(), root.child_count()), ("ERROR", 0));
+            assert_eq!(root.start_byte()..root.end_byte(), span, "{source:?}");
+            assert_eq!(root.range().start_point, point);
+        }
+    }
+}
+
+#[test]
 fn a_leading_comment_does_not_turn_a_duplicate_into_an_inner_operand() {
     let (compiled, loaded) = terminated_mark("comment");
     for language in [&compiled, &loaded] {
