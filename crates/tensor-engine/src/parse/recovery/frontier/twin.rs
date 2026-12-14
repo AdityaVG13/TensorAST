@@ -5,7 +5,7 @@ use super::NomineePlacement;
 use super::dispute::{Dispute, Exchange};
 use super::dominance::Frontier;
 use crate::control::{Phase, Refusal, Work};
-use crate::language::ERROR;
+use crate::language::{END, ERROR};
 use crate::lexer::Token;
 use crate::parse::input::Input;
 use crate::parse::recovery::dag::budget::overflow_room;
@@ -436,6 +436,20 @@ impl HistoryOrder {
     }
 }
 
+fn prefix_can_end(machine: &Machine<'_>, mut caller: StackId, pos: u32) -> Result<bool, Refusal> {
+    loop {
+        machine.work().require(pos as usize, 1)?;
+        let node = machine.arena.stack(caller);
+        if machine.state_reaches_end(node.value.state) {
+            return Ok(true);
+        }
+        let Some(parent) = node.parent else {
+            return Ok(false);
+        };
+        caller = parent;
+    }
+}
+
 fn completed_item_order(
     machine: &Machine<'_>,
     primary: Head,
@@ -445,23 +459,30 @@ fn completed_item_order(
     let [action @ Action::Reduce { child_count, .. }] = machine.reductions_before(primary)? else {
         return Ok(Ordering::Equal);
     };
+    let at_end = machine.language().table.actions(state, END);
     if *child_count < 2
         || state != machine.arena.stack(peer.stack).value.state
-        || machine
-            .language()
-            .table
-            .actions(state, crate::language::END)
-            != [*action]
+        || (!at_end.is_empty() && at_end != [*action])
     {
         return Ok(Ordering::Equal);
     }
-    let (Some((left, _, _)), Some((right, _, _))) = (
+    let (Some((left, left_caller, _)), Some((right, right_caller, _))) = (
         machine.reduce_handle_summary(primary, *child_count)?,
         machine.reduce_handle_summary(peer, *child_count)?,
     ) else {
         return Ok(Ordering::Equal);
     };
-    Ok((left == 0).cmp(&(right == 0)))
+    let order = (left == 0).cmp(&(right == 0));
+    if order != Ordering::Equal
+        && at_end.is_empty()
+        && (machine.arena.stack(left_caller).value.state
+            != machine.arena.stack(right_caller).value.state
+            || prefix_can_end(machine, left_caller, primary.cursor.pos)?
+            || prefix_can_end(machine, right_caller, peer.cursor.pos)?)
+    {
+        return Ok(Ordering::Equal);
+    }
+    Ok(order)
 }
 
 fn history_order(
@@ -482,13 +503,38 @@ fn history_order(
             .head
             .look
             .is_some_and(|l| l.token.start < l.token.end);
-    if paused {
+    if paused || (primary.owner == peer.owner && rejected_end(primary.head)) {
         let order = completed_item_order(machine, primary.head, peer.head)?;
         if order != Ordering::Equal {
             return Ok(HistoryOrder::Settled(order));
         }
     }
     compare_stacks(machine, primary.head, peer.head, paused, work)
+}
+
+fn rejected_end(head: Head) -> bool {
+    matches!(head.phase, HeadPhase::PausedAtError)
+        && head.look.is_some_and(|look| look.token.symbol == END)
+}
+
+fn omit_shared_extras(
+    left: &mut Vec<StackValue>,
+    right: &mut Vec<StackValue>,
+    pos: u32,
+    work: Work<'_>,
+) -> Result<(), Refusal> {
+    let extra = |v: &StackValue| v.flags & FLAG_EXTRA != 0 && !v.contained_err && !v.is_error_node;
+    let identity = |v: &StackValue| extra(v).then_some((v.symbol, v.span, v.flags));
+    work.require(pos as usize, left.len().saturating_add(right.len()))?;
+    if left
+        .iter()
+        .filter_map(identity)
+        .eq(right.iter().filter_map(identity))
+    {
+        left.retain(|v| !extra(v));
+        right.retain(|v| !extra(v));
+    }
+    Ok(())
 }
 
 fn compare_stacks(
@@ -498,8 +544,17 @@ fn compare_stacks(
     paused: bool,
     work: Work<'_>,
 ) -> Result<HistoryOrder, Refusal> {
-    let left = collect_stack_values(machine, primary, work)?;
-    let right = collect_stack_values(machine, peer, work)?;
+    let mut left = collect_stack_values(machine, primary, work)?;
+    let mut right = collect_stack_values(machine, peer, work)?;
+    let unfinished = rejected_end(primary)
+        && machine.arena.stack(primary.stack).value.state
+            == machine.arena.stack(peer.stack).value.state
+        && machine.reductions_before(primary)?.is_empty()
+        && !prefix_can_end(machine, primary.stack, primary.cursor.pos)?
+        && !prefix_can_end(machine, peer.stack, peer.cursor.pos)?;
+    if unfinished {
+        omit_shared_extras(&mut left, &mut right, primary.cursor.pos, work)?;
+    }
     let (common, a, b, suffix) = trim_common_prefix_suffix(&left, &right);
     if !clean_suffix(suffix) {
         return Ok(HistoryOrder::Settled(Ordering::Equal));
@@ -511,11 +566,16 @@ fn compare_stacks(
         let Some(exchange) = Exchange::between(kept, other, None) else {
             continue;
         };
-        if !exchange.can_rank_exchange(machine, &left[..common], primary, work)? {
+        if !exchange.can_rank_exchange(machine, &left[..common], primary, work, unfinished)? {
             continue;
         }
-        if (paused || exchange.overlaps())
-            && exchange.shared_suffix(machine, suffix)?
+        let equivalent = unfinished && exchange.equivalent_shift(machine);
+        let shared = (equivalent || paused || exchange.overlaps())
+            && exchange.shared_suffix(machine, suffix)?;
+        if equivalent && shared {
+            return Ok(HistoryOrder::Settled(order));
+        }
+        if shared
             && let Some(pair) = Dispute::between(machine, primary, peer, work)?
             && pair.skipped.after.snapshot == primary.cursor.snapshot
             && let Some(retain) = exchange.retains_original(machine, &pair)
