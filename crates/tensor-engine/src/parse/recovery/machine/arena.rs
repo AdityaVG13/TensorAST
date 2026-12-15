@@ -33,7 +33,11 @@ pub(crate) struct StackValue {
 }
 
 impl StackValue {
-    pub(in crate::parse::recovery) fn base(state: StateId, public: PublicState, at: u32) -> Self {
+    pub(in crate::parse::recovery) fn base(
+        state: StateId,
+        public: PublicState,
+        at: u32,
+    ) -> Self {
         Self {
             state,
             public,

@@ -115,12 +115,10 @@ fn recovery_index_agrees_across_v10_backings_after_a_refused_build() {
     let work = Work::new(None, Phase::Recover);
     let expected = compiled.recovery_index(work, 0).expect("unlimited build");
     assert_eq!(loaded.recovery_index(work, 0), Ok(expected));
-    assert!(
-        !expected
-            .missing_candidates(&compiled, compiled.table.start(), work, 0)
-            .expect("missing candidates")
-            .is_empty()
-    );
+    assert!(!expected
+        .missing_candidates(&compiled, compiled.table.start(), work, 0)
+        .expect("missing candidates")
+        .is_empty());
     assert_eq!(compiled.to_bytes(), image);
 }
 

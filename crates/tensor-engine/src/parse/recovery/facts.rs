@@ -18,7 +18,8 @@ pub(super) const MAX_PASTS: usize = 16;
 pub(super) const SUMMARY_DEPTH: usize = 16;
 /// Highest version-table index a lookahead-free potential-reduction expansion may reach
 /// (`MAX_VERSIONS + OVERFLOW = 6 + 4 = 10`, matching `recover_search::VERSION_INDEX_CAP`).
-pub(super) const VERSION_INDEX_CAP: usize = crate::parse::deferred::version_law::MAX_VERSIONS + 4;
+pub(super) const VERSION_INDEX_CAP: usize =
+    crate::parse::deferred::version_law::MAX_VERSIONS + 4;
 /// Progress-weighted dominance threshold (`18 * TREE = 1800`, measured on Discovery `ocaml_interface`).
 pub(super) const MAX_COST_DIFFERENCE: u32 = 18 * TREE;
 /// Maximum owner stacks admitted into one multi-owner rejected session.
@@ -391,7 +392,8 @@ impl RecoveryIndex {
         work.require(position, sort_cost(missing.len()))?;
         missing.sort_unstable();
         missing.dedup();
-        let hidden_unit = self.resolve_hidden_unit(language, hidden_unit_ok, hidden_unit_found);
+        let hidden_unit =
+            self.resolve_hidden_unit(language, hidden_unit_ok, hidden_unit_found);
         work.require_checkpoint(position)?;
         Ok(Row {
             reductions: reductions.into_boxed_slice(),
@@ -492,8 +494,14 @@ impl RecoveryIndex {
         // Pass 2: Single-byte punctuation brackets wrapped in 1-child nonterminals on BOTH sides
         // (e.g. `object_start -> "{"` / `object_end -> "}"`), requiring unique-closer agreement.
         let punct = collect_punct_terminals(language, work, position)?;
-        let wrapped_closer =
-            collect_wrapped_closers(language, &punct, &unit_terminals, &roles, work, position)?;
+        let wrapped_closer = collect_wrapped_closers(
+            language,
+            &punct,
+            &unit_terminals,
+            &roles,
+            work,
+            position,
+        )?;
         apply_wrapped_closers(wrapped_closer, &mut roles, work, position)?;
         mark_closer_flags(&mut roles, work, position)?;
         Ok(roles.into_boxed_slice())
@@ -742,8 +750,10 @@ fn scan_production_slot_flags(
     for rule in &language.productions {
         work.require(position, 1)?;
         if rule.rhs.len() == 1 {
-            units[usize::from(rule.lhs)]
-                .push((rule.rhs[0], rule.children.first().and_then(|c| c.alias)));
+            units[usize::from(rule.lhs)].push((
+                rule.rhs[0],
+                rule.children.first().and_then(|c| c.alias),
+            ));
         }
         for (index, (&symbol, child)) in rule.rhs.iter().zip(rule.children.iter()).enumerate() {
             work.require(position, 1)?;

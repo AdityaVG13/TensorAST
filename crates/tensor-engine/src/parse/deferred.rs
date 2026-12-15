@@ -739,11 +739,7 @@ impl DecisionCache {
 
     // Some(None) is either a cached error or a repeat of an unresolved exact
     // configuration. Both terminate; collisions always compare the full key.
-    #[allow(
-        clippy::large_types_passed_by_value,
-        clippy::option_option,
-        clippy::cast_possible_truncation
-    )]
+    #[allow(clippy::large_types_passed_by_value, clippy::option_option, clippy::cast_possible_truncation)]
     fn visit(
         &mut self,
         key: MemoKey,

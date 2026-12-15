@@ -699,7 +699,8 @@ impl RecoveryDag {
         if edge_wins {
             let seq_id = self.classes[idx].seq_id;
             let old_joined = self.classes[idx].joined_seeds;
-            let mut replaced = EquivalenceClass::new(key, edge.saved_errors_head, seq_id, edge);
+            let mut replaced =
+                EquivalenceClass::new(key, edge.saved_errors_head, seq_id, edge);
             replaced.joined_seeds = replaced.joined_seeds.union(old_joined);
             self.classes[idx] = replaced;
             (EdgeInsertOutcome::Inserted, 1)
@@ -728,9 +729,8 @@ impl RecoveryDag {
                 break;
             }
         }
-        let can_try_merge = target_idx.is_none()
-            && (key.phase_tag == 0 || key.phase_tag == 3)
-            && saved_errors_head.is_none();
+        let can_try_merge =
+            target_idx.is_none() && (key.phase_tag == 0 || key.phase_tag == 3) && saved_errors_head.is_none();
         if can_try_merge {
             for (idx, cls) in self.classes.iter().enumerate() {
                 charge_work(work, key.pos, 1)?;
@@ -791,7 +791,9 @@ impl RecoveryDag {
                     dom_action = Some((idx, edge_wins));
                     break;
                 }
-                if !class_edges_stack_compatible(machine, cls, edge, floor, key.pos, false, work)? {
+                if !class_edges_stack_compatible(
+                    machine, cls, edge, floor, key.pos, false, work,
+                )? {
                     continue;
                 }
                 if best.dynamic != edge.dynamic {
@@ -836,8 +838,12 @@ impl RecoveryDag {
 
         let seq_id = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);
-        self.classes
-            .push(EquivalenceClass::new(key, saved_errors_head, seq_id, edge));
+        self.classes.push(EquivalenceClass::new(
+            key,
+            saved_errors_head,
+            seq_id,
+            edge,
+        ));
         Ok((EdgeInsertOutcome::Inserted, 0))
     }
 
@@ -1017,10 +1023,11 @@ pub(crate) fn estimate_remaining_non_extra_tokens(
             return 1;
         }
         if let Some(src) = source {
-            let tail = src
-                .get(after_pos as usize..end_byte as usize)
-                .unwrap_or(&[]);
-            let has_more = tail.iter().take(128).any(|b| !b.is_ascii_whitespace());
+            let tail = src.get(after_pos as usize..end_byte as usize).unwrap_or(&[]);
+            let has_more = tail
+                .iter()
+                .take(128)
+                .any(|b| !b.is_ascii_whitespace());
             return if has_more || tail.len() > 128 {
                 u32::from(LOOKAHEAD_CONFIRM)
             } else {

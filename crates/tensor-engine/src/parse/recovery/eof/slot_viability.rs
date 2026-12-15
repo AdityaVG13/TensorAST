@@ -507,13 +507,8 @@ fn reference_end_slot(
     let lhs = rule.lhs;
     let top_pre = machine.arena.stack(ctx.pre_shift.stack).value;
     if child_count >= 2 {
-        let Some((handle, first_id, has_island)) = extract_handle(
-            machine,
-            ctx.pre_shift.stack,
-            usize::from(child_count) - 1,
-            pos,
-            work,
-        )?
+        let Some((handle, first_id, has_island)) =
+            extract_handle(machine, ctx.pre_shift.stack, usize::from(child_count) - 1, pos, work)?
         else {
             return Ok(None);
         };
@@ -555,10 +550,7 @@ fn reference_end_slot(
             if language.grammar_is_visible(lhs)
                 || (prod.rhs.as_ref() != [lhs, ctx.symbol] && prod.rhs.as_ref() != [lhs, lhs])
                 || prod.dynamic_precedence != 0
-                || prod
-                    .children
-                    .iter()
-                    .any(|c| c.alias.is_some() || c.field != 0)
+                || prod.children.iter().any(|c| c.alias.is_some() || c.field != 0)
             {
                 return Ok(None);
             }
@@ -575,8 +567,7 @@ fn reference_end_slot(
         && !language.is_named(ctx.symbol)
     {
         let prefix = non_extra_prefix(machine, ctx.pre_shift.stack, pos, work)?;
-        let unary_prefix = (top_pre.span.0 < top_pre.span.1
-            || ctx.recent_missing == Some(ctx.symbol))
+        let unary_prefix = (top_pre.span.0 < top_pre.span.1 || ctx.recent_missing == Some(ctx.symbol))
             && ctx
                 .pre_shift_reduces
                 .iter()
@@ -652,11 +643,7 @@ fn shared_eof_slot_reachable(
     if pre_depth >= past_depth || required_closer {
         return Ok(false);
     }
-    let Some(
-        &last @ Action::Reduce {
-            child_count: 2.., ..
-        },
-    ) = ctx.pre_shift_reduces.last()
+    let Some(&last @ Action::Reduce { child_count: 2.., .. }) = ctx.pre_shift_reduces.last()
     else {
         return Ok(false);
     };
@@ -1043,9 +1030,7 @@ fn check_word_eof_guards(
             try_optional_word_closer(machine, input, ctx.past, probe, failed, work)?
     {
         emit_eof_probe(ctx, slot_label, "optional_word_closer");
-        return Ok(Some(EofMissingOutcome::AcceptReplacement(
-            closer, ins, outer,
-        )));
+        return Ok(Some(EofMissingOutcome::AcceptReplacement(closer, ins, outer)));
     }
     if matches!(slot_kind, EofSlotKind::WordEof(_)) {
         if ctx.allow_caller
@@ -1197,11 +1182,7 @@ fn eof_missing_reaches_goal_ctx(
     }
 
     let required_closer = match slot_kind.first_reduction() {
-        Some(
-            red @ Action::Reduce {
-                child_count: 2.., ..
-            },
-        ) => !is_optional_terminator_reduce(
+        Some(red @ Action::Reduce { child_count: 2.., .. }) => !is_optional_terminator_reduce(
             machine,
             probe.stack,
             red,
@@ -1256,11 +1237,18 @@ fn eof_missing_reaches_goal_ctx(
         }
     }
 
-    let witnessed_look =
-        match check_eof_witness_gate(machine, input, work, ctx, probe, slot_kind, failed)? {
-            Ok(switched) => switched,
-            Err(outcome) => return Ok(outcome),
-        };
+    let witnessed_look = match check_eof_witness_gate(
+        machine,
+        input,
+        work,
+        ctx,
+        probe,
+        slot_kind,
+        failed,
+    )? {
+        Ok(switched) => switched,
+        Err(outcome) => return Ok(outcome),
+    };
 
     if let EofSlotKind::EnclosingGroup(_, Some(outer_head)) = slot_kind {
         emit_eof_probe(ctx, slot_label, "accept_completed");
@@ -1309,13 +1297,8 @@ fn resolve_direct_end_slot(
             if let Some(alts) = machine.deferred_actions(target, Some(failed), pos)? {
                 let alts: Vec<Action> = alts.to_vec();
                 for alt in alts {
-                    if matches!(
-                        alt,
-                        Action::Reduce {
-                            child_count: 1..,
-                            ..
-                        }
-                    ) && let Some(next) = machine.apply_potential_reduce(probe, alt)?
+                    if matches!(alt, Action::Reduce { child_count: 1.., .. })
+                        && let Some(next) = machine.apply_potential_reduce(probe, alt)?
                     {
                         let next_st = machine.arena.stack(next.stack).value.state;
                         if machine.state_reaches_end(next_st) {
@@ -1362,10 +1345,7 @@ fn resolve_scanner_boundary_slot(
         && let Some(red @ Action::Reduce { .. }) =
             crate::parse::actions::action(machine.language(), target, boundary.token.symbol)
     {
-        return Ok(Some(EofSlotKind::ScannerBoundary(
-            boundary.token.symbol,
-            red,
-        )));
+        return Ok(Some(EofSlotKind::ScannerBoundary(boundary.token.symbol, red)));
     }
     Ok(None)
 }
@@ -1386,13 +1366,7 @@ fn caller_pre_reduces_sound(
         .zip(ctx.pre_reduce_states.iter())
     {
         work.require(pos as usize, 1)?;
-        if matches!(
-            action,
-            Action::Reduce {
-                child_count: 2..,
-                ..
-            }
-        ) {
+        if matches!(action, Action::Reduce { child_count: 2.., .. }) {
             continue;
         }
         if crate::parse::actions::action(language, st, END) == Some(action) {
@@ -1519,10 +1493,7 @@ fn resolve_eof_slot_kind(
             && let Some((outer_red, outer_head)) =
                 close_before_outer_terminal(machine, input, probe, symbol, failed, work)?
         {
-            return Ok(Some(EofSlotKind::EnclosingGroup(
-                outer_red,
-                Some(outer_head),
-            )));
+            return Ok(Some(EofSlotKind::EnclosingGroup(outer_red, Some(outer_head))));
         }
     } else {
         work.require_checkpoint(pos as usize)?;
@@ -1734,7 +1705,11 @@ pub(in crate::parse::recovery) fn completes_document_root(
             if root_slot.replace(v).is_some() {
                 return Ok(false);
             }
-        } else if root_slot.is_some() && v.symbol == ERROR && v.is_error_node && v.err_cost > 0 {
+        } else if root_slot.is_some()
+            && v.symbol == ERROR
+            && v.is_error_node
+            && v.err_cost > 0
+        {
             return Ok(false);
         }
         cur = node.parent;

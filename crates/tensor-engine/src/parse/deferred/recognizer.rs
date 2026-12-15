@@ -261,7 +261,8 @@ impl Candidate {
         info: &ReduceInfo<'_>,
         control: Option<&dyn Control>,
     ) -> Option<()> {
-        let (mut shape, trailing) = self.pop_trailing_extras(cache, control)?;
+        let (mut shape, trailing) =
+            self.pop_trailing_extras(cache, control)?;
         let mut first = None;
         let (mut removed, mut payload) = (Some(0u32), Some(0u32));
         let (mut begin, mut end) = (None, None);
