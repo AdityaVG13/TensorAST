@@ -1196,12 +1196,10 @@ mod tests {
             let lt = lang.id_for_kind(rival, named).expect("global rival");
             let after = |prefix| {
                 let id = lang.id_for_kind(prefix, false).expect("prefix");
-                let [
-                    Action::Shift {
-                        state,
-                        extra: false,
-                    },
-                ] = lang.table.actions(lang.table.start, id)
+                let [Action::Shift {
+                    state,
+                    extra: false,
+                }] = lang.table.actions(lang.table.start, id)
                 else {
                     panic!("expected shift for {prefix}");
                 };
