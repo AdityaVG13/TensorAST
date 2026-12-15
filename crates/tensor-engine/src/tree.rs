@@ -198,9 +198,11 @@ impl<'l> Tree<'l> {
         if !checkpoint(control, Phase::Publish, 0) {
             return None;
         }
-        let Ok(identity) = NEXT_NODE_ID.try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-            next.checked_add(nodes.len())
-        }) else {
+        let Ok(identity) =
+            NEXT_NODE_ID.try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                next.checked_add(nodes.len())
+            })
+        else {
             if let Some(control) = control {
                 control.refuse(RefusalKind::Resource, Phase::Publish, 0);
             }
@@ -435,10 +437,7 @@ impl<'l> Tree<'l> {
 
     /// Keep the shared grammar owner in the tree so it can outlive the parser.
     pub(crate) fn with_shared_owner(self, owner: Arc<Language>) -> Tree<'static> {
-        debug_assert!(std::ptr::eq(
-            std::ptr::from_ref::<Language>(&self.language),
-            owner.as_ref()
-        ));
+        debug_assert!(std::ptr::eq(std::ptr::from_ref::<Language>(&self.language), owner.as_ref()));
         Tree {
             language: GrammarRef::Shared(owner),
             body: self.body,

@@ -357,6 +357,18 @@ impl Tree<'_> {
         Some(ends)
     }
 
+    /// Start and end point of each declared window in the caller's point space,
+    /// or nothing for a single window, whose declared points are used directly.
+    ///
+    /// A window starts at its declared `start_point`, or where the previous
+    /// window ended when the two touch and that end is not on an earlier row.
+    /// It then spans the rows and columns of its own bytes. The declared end of
+    /// the window, or of the empty windows after it, replaces that extent only
+    /// when it lies on a later row than the bytes reach, the window touches the
+    /// next one or is followed by empty windows, and a token ends exactly at the
+    /// window's end. So an empty marker between tokens moves what follows, while
+    /// a marker inside a token does not. Empty windows take the end point of the
+    /// window they follow.
     pub(super) fn window_points(
         &self,
         control: Option<&dyn Control>,
