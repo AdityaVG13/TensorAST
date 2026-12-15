@@ -379,6 +379,12 @@ const QUERY_REGEX_MAX_SOURCE: usize = 1024;
 const QUERY_REGEX_MAX_UNITS: usize = 64;
 const QUERY_REGEX_MAX_STATES: usize = 512;
 
+/// Whether `\` before `byte` spells the byte itself. The reference dialect
+/// reads `\<` and `\>` as word-boundary assertions, not as `<` and `>`.
+fn is_escaped_literal(byte: u8) -> bool {
+    byte.is_ascii_punctuation() && !matches!(byte, b'<' | b'>')
+}
+
 #[derive(Clone, Copy)]
 enum QueryItem {
     Byte(u8),
@@ -404,7 +410,7 @@ fn lower(pattern: &str) -> Option<Regex> {
         let byte = bytes[at];
         if byte == b'\\' {
             let escaped = *bytes.get(at + 1)?;
-            if !escaped.is_ascii_punctuation() {
+            if !is_escaped_literal(escaped) {
                 return None;
             }
             units += 1;
