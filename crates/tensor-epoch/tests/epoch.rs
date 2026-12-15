@@ -209,7 +209,9 @@ fn crash_child(root: &Path) -> ! {
     let staged = store
         .stage(&root_with(&store, Some(current), b"second segment"))
         .expect("stage");
-    fs::write(root.join("STAGED"), staged.hex()).expect("marker");
+    let marker = root.join("STAGED.partial");
+    fs::write(&marker, staged.hex()).expect("marker");
+    fs::rename(&marker, root.join("STAGED")).expect("publish marker");
     for _ in 0..120 {
         std::thread::sleep(Duration::from_secs(1));
     }
