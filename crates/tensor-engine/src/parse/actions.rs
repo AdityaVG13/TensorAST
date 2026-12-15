@@ -321,23 +321,6 @@ pub(in crate::parse) fn caller_unit_continues(
         );
     }
     let allowed = || input.charge(phase, token.start, 1);
-    let mut competing = false;
-    let mut shifts = false;
-    for (_, cell) in table.action_cells(from) {
-        if !allowed() {
-            return false;
-        }
-        shifts |= matches!(cell, [Action::Shift { extra: false, .. }]);
-        competing |= matches!(cell, [other] if transparent_unit(language, *other)
-            && !same_node(language, *other, first)
-            && node(language, *other).is_some_and(|(lhs, _)| table.goto(below.0, lhs).is_some()));
-        if shifts && competing {
-            break;
-        }
-    }
-    if !shifts || !competing {
-        return true;
-    }
     let mut caller = below;
     let mut crossed = false;
     let mut returning = false;
@@ -374,8 +357,17 @@ pub(in crate::parse) fn caller_unit_continues(
         let public = language.public_states.transition(caller.1, lhs);
         if matches!(public, PublicState::INVALID | PublicState::ERROR)
             || language.public_states.transition(public, token.symbol) != PublicState::INVALID
-            || input.fallback_word(target, token).symbol != token.symbol
         {
+            return true;
+        }
+        // Only this branch can reject the projection, so the row scan waits
+        // until the walk reaches it instead of running before every unit.
+        match competing_unit_beside_shift(language, from, below.0, first, allowed) {
+            None => return false,
+            Some(false) => return true,
+            Some(true) => {}
+        }
+        if input.fallback_word(target, token).symbol != token.symbol {
             return true;
         }
         // Only a direct shift of the held token after the shorter return is
@@ -387,6 +379,31 @@ pub(in crate::parse) fn caller_unit_continues(
         returning = true;
     }
     true
+}
+
+/// Whether `from` offers a plain shift and another transparent unit that the
+/// caller `below` can also receive. `None` when the scan is refused.
+fn competing_unit_beside_shift(
+    language: &Language,
+    from: StateId,
+    below: StateId,
+    first: Action,
+    allowed: impl Fn() -> bool,
+) -> Option<bool> {
+    let table = &language.table;
+    let mut competing = false;
+    let mut shifts = false;
+    for (_, cell) in table.action_cells(from) {
+        allowed().then_some(())?;
+        shifts |= matches!(cell, [Action::Shift { extra: false, .. }]);
+        competing |= matches!(cell, [other] if transparent_unit(language, *other)
+            && !same_node(language, *other, first)
+            && node(language, *other).is_some_and(|(lhs, _)| table.goto(below, lhs).is_some()));
+        if shifts && competing {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn projection_exit(
