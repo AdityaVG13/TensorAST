@@ -149,14 +149,26 @@ impl Tree {
             .collect()
     }
 
-    /// Write this tree as a Graphviz DOT graph to an open file descriptor.
+    /// Append this tree as a Graphviz DOT graph to an open file descriptor.
     #[cfg(unix)]
     pub fn print_dot_graph(&self, file: &impl std::os::fd::AsFd) {
         let Ok(fd) = std::os::fd::AsFd::as_fd(file).try_clone_to_owned() else {
             return;
         };
-        let mut output = std::io::BufWriter::new(std::fs::File::from(fd));
-        let _ = Self::write_dot_engine(&self.inner, &mut output);
+        let _ = Self::append_dot_engine(&self.inner, &mut std::fs::File::from(fd));
+    }
+
+    /// Append like the reference's `fdopen(fd, "a")`. Pipes and sockets cannot
+    /// seek, so they keep their position.
+    #[cfg(unix)]
+    pub(super) fn append_dot_engine(
+        tree: &EngineTree<'static>,
+        file: &mut std::fs::File,
+    ) -> std::io::Result<()> {
+        let _ = std::io::Seek::seek(file, std::io::SeekFrom::End(0));
+        let mut output = std::io::BufWriter::new(file);
+        Self::write_dot_engine(tree, &mut output)?;
+        std::io::Write::flush(&mut output)
     }
 
     pub(super) fn write_dot_engine(

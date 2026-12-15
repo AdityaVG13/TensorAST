@@ -475,11 +475,50 @@ fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
     assert!(dot.contains("function_item"));
     assert!(dot.contains("tree_0 -> tree_"));
     assert!(dot.contains("range: 0 - 15"));
-
-    // Read-only fd duplicates cleanly via AsFd and fails writing as a Resource refusal without panicking.
-    let readonly = std::fs::File::open(&path).expect("open DOT readonly");
-    parser.print_dot_graphs(&FdOnly(&readonly));
-    assert!(parser.parse("fn ro() {}", None).is_none());
-    parser.stop_printing_dot_graphs();
     let _ = std::fs::remove_file(&path);
+}
+
+#[cfg(unix)]
+fn dot_output_path(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("tensor-syntax-{}-{name}.dot", std::process::id()))
+}
+
+#[cfg(unix)]
+#[test]
+fn pinned_safe_api_dot_graphs_skip_a_read_only_descriptor() {
+    let (language, tree) = rust_tree();
+    let mut parser = parser_for(&language);
+    let path = dot_output_path("read-only");
+    std::fs::write(&path, "kept\n").expect("seed DOT output");
+    let readonly = std::fs::File::open(&path).expect("open DOT output read-only");
+    tree.print_dot_graph(&readonly);
+    parser.print_dot_graphs(&readonly);
+    let parsed = parser.parse("fn read_only() {}", None);
+    let text = std::fs::read_to_string(&path).expect("read DOT output");
+    let _ = std::fs::remove_file(&path);
+    assert!(parsed.is_some());
+    assert_eq!(text, "kept\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn pinned_safe_api_dot_graphs_append_like_the_reference() {
+    let (language, tree) = rust_tree();
+    let mut parser = parser_for(&language);
+    let path = dot_output_path("append");
+    std::fs::write(&path, "kept\n").expect("seed DOT output");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open DOT output at offset 0");
+    tree.print_dot_graph(&file);
+    parser.print_dot_graphs(&file);
+    parser
+        .parse("fn appended() {}", None)
+        .expect("appended parse");
+    parser.stop_printing_dot_graphs();
+    let text = std::fs::read_to_string(&path).expect("read DOT output");
+    let _ = std::fs::remove_file(&path);
+    assert!(text.starts_with("kept\ndigraph tree {"));
+    assert_eq!(text.matches("digraph tree {").count(), 2);
 }

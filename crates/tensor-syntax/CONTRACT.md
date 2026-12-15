@@ -445,10 +445,13 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `tensor-engine` (the only syntax authority), optional
 `memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
-accepts `&impl std::os::fd::AsFd` and duplicates the descriptor safely via
-`BorrowedFd::try_clone_to_owned` and `std::fs::File::from`, keeping
-`#[forbid(unsafe_code)]` on `facade`. Downloads run the
-`curl` program; no HTTP or TLS crate is linked. This crate never depends on a
+takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
+type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
+call duplicates the descriptor with `BorrowedFd::try_clone_to_owned`, keeping
+`#[forbid(unsafe_code)]` on `facade`. Like the reference's `fdopen(fd, "a")`,
+output is appended to the end of a seekable file, and `print_dot_graphs`
+ignores a descriptor that refuses writes, such as a read-only file. Downloads
+run the `curl` program; no HTTP or TLS crate is linked. This crate never depends on a
 tree-sitter runtime.
 
 ## Build and regenerate
