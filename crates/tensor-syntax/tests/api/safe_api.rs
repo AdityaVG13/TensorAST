@@ -449,10 +449,10 @@ fn pinned_safe_api_chunked_callbacks_and_parse_options() {
 #[cfg(unix)]
 #[test]
 fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
-    struct RawOnly<'a>(&'a std::fs::File);
-    impl std::os::fd::AsRawFd for RawOnly<'_> {
-        fn as_raw_fd(&self) -> std::os::fd::RawFd {
-            std::os::fd::AsRawFd::as_raw_fd(self.0)
+    struct FdOnly<'a>(&'a std::fs::File);
+    impl std::os::fd::AsFd for FdOnly<'_> {
+        fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+            std::os::fd::AsFd::as_fd(self.0)
         }
     }
     let language = Language::RUST.activate().expect("rust language file");
@@ -460,16 +460,65 @@ fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
     let tree = parser.parse(SOURCE, None).expect("parse");
     let path = std::env::temp_dir().join(format!("tensor-syntax-{}.dot", std::process::id()));
     let file = std::fs::File::create(&path).expect("DOT output");
-    tree.print_dot_graph(&RawOnly(&file));
-    parser.print_dot_graphs(&RawOnly(&file));
+    tree.print_dot_graph(&FdOnly(&file));
+    parser.print_dot_graphs(&FdOnly(&file));
     parser
         .parse("fn graphed() {}", None)
         .expect("graphed parse");
     parser.stop_printing_dot_graphs();
+    parser
+        .parse("fn ungraphed() {}", None)
+        .expect("parse after stop");
     drop(file);
     let dot = std::fs::read_to_string(&path).expect("read DOT output");
     assert_eq!(dot.matches("digraph tree {").count(), 2);
     assert!(dot.contains("function_item"));
     assert!(dot.contains("tree_0 -> tree_"));
     assert!(dot.contains("range: 0 - 15"));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[cfg(unix)]
+fn dot_output_path(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("tensor-syntax-{}-{name}.dot", std::process::id()))
+}
+
+#[cfg(unix)]
+#[test]
+fn pinned_safe_api_dot_graphs_skip_a_read_only_descriptor() {
+    let (language, tree) = rust_tree();
+    let mut parser = parser_for(&language);
+    let path = dot_output_path("read-only");
+    std::fs::write(&path, "kept\n").expect("seed DOT output");
+    let readonly = std::fs::File::open(&path).expect("open DOT output read-only");
+    tree.print_dot_graph(&readonly);
+    parser.print_dot_graphs(&readonly);
+    let parsed = parser.parse("fn read_only() {}", None);
+    let text = std::fs::read_to_string(&path).expect("read DOT output");
+    let _ = std::fs::remove_file(&path);
+    assert!(parsed.is_some());
+    assert_eq!(text, "kept\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn pinned_safe_api_dot_graphs_append_like_the_reference() {
+    let (language, tree) = rust_tree();
+    let mut parser = parser_for(&language);
+    let path = dot_output_path("append");
+    std::fs::write(&path, "kept\n").expect("seed DOT output");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open DOT output at offset 0");
+    tree.print_dot_graph(&file);
+    parser.print_dot_graphs(&file);
+    parser
+        .parse("fn appended() {}", None)
+        .expect("appended parse");
+    parser.stop_printing_dot_graphs();
+    let text = std::fs::read_to_string(&path).expect("read DOT output");
+    let _ = std::fs::remove_file(&path);
+    assert!(text.starts_with("kept\ndigraph tree {"));
+    assert_eq!(text.matches("digraph tree {").count(), 2);
 }

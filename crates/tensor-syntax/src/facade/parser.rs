@@ -169,7 +169,7 @@ impl Parser {
         dot_graph: Option<&mut std::fs::File>,
     ) -> Result<(), ParseFailure> {
         if let Some(output) = dot_graph {
-            Tree::write_dot_engine(parsed, output).map_err(|_| {
+            Tree::append_dot_engine(parsed, output).map_err(|_| {
                 ParseFailure::Refused(Refusal {
                     kind: tensor_engine::control::RefusalKind::Resource,
                     phase: Phase::Publish,
@@ -483,17 +483,16 @@ impl Parser {
         self.logger.as_ref()
     }
 
-    /// Print the resulting syntax tree as DOT after each subsequent parse.
+    /// Print the resulting syntax tree as DOT after each subsequent parse,
+    /// appended to the end of a seekable file. A descriptor that refuses
+    /// writes, such as a read-only file, prints nothing, as in the reference.
     #[cfg(unix)]
-    pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsRawFd) {
-        self.dot_graph = filedescriptor::FileDescriptor::dup(file)
+    pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsFd) {
+        self.dot_graph = std::os::fd::AsFd::as_fd(file)
+            .try_clone_to_owned()
             .ok()
-            .and_then(|fd| {
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(format!("/dev/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&fd)))
-                    .ok()
-            });
+            .map(std::fs::File::from)
+            .filter(|output| std::io::Write::write(&mut &*output, &[]).is_ok());
     }
 
     /// Stop printing DOT graphs.
