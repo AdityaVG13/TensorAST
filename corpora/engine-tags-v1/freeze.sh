@@ -51,6 +51,7 @@ ocaml_type grammars/ocaml/v0.26.0/queries/tags.scm grammars/ocaml/v0.26.0/querie
 go_v0_20_0 grammars/go/v0.20.0/queries/tags.scm - OLD go
 javascript_v0_20_1 grammars/javascript/v0.20.1/queries/tags.scm grammars/javascript/v0.20.1/queries/locals.scm OLD javascript
 typescript_v0_20_3 grammars/typescript/v0.20.3/queries/tags.scm grammars/typescript/v0.20.3/queries/locals.scm OLD typescript
+tsx_v0_20_3 grammars/tsx/v0.20.3/queries/tags.scm - OLD tsx
 python_v0_20_4 grammars/python/v0.20.4/queries/tags.scm - OLD python'
 # spec  pack (the grammar's tags.scm this focus dir freezes)  locals (or -)  build  oracle language
 FOCUS='go grammars/go/queries/tags.scm - NEW go

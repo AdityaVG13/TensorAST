@@ -49,7 +49,7 @@ Before picking up any item below, check a few workflow constraints that save hou
 
 ### Upper semantic and host stack (L0, L7-L13)
 
-- [ ] Review and prioritize out-of-scope or incomplete L0 and L7-L13 capabilities: wiring `tensor-adapter` (LSP) into `tensor-codemode`/`tensor-node`, adding `split`/`merge`/`ingest_cross_bindings`/cancellation plumbing in JSON and N-API, shipping missing `tags.scm`/`highlights.scm` packs (`css`, `hcl`, `html`, `json`, `kotlin`, `perl`, `tsx_v0_20_3`, `yaml_v0_5_0`), plus multi-parent epoch roots and blob GC in `tensor-epoch` ([details](known-issues/api-packaging-and-stack.md#storage-semantic-and-host-stack-l0-and-l7-l13)).
+- [ ] Review and prioritize out-of-scope or incomplete L0 and L7-L13 capabilities: wiring `tensor-adapter` (LSP) into `tensor-codemode`/`tensor-node`, adding `split`/`merge`/`ingest_cross_bindings`/cancellation plumbing in JSON and N-API, authoring the `tags.scm`/`highlights.scm` packs absent at their upstream pins (`css`, `hcl`, `html`, `json`, `kotlin`, `perl`, `yaml_v0_5_0`), plus multi-parent epoch roots and blob GC in `tensor-epoch` ([details](known-issues/api-packaging-and-stack.md#storage-semantic-and-host-stack-l0-and-l7-l13)).
 
 ## Settled baseline milestones
 

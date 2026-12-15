@@ -31,6 +31,19 @@ the tree corpora do not. `swift` and `csharp` ship packs the reference refuses
 (`@local.definition.import`, `@module`), so their transcripts are that one `E`
 row — the reference produces no tags for them at all.
 
+2026-12-15: `tsx_v0_20_3` added (its grammar now ships the upstream v0.20.3
+`tags.scm`, no locals). The original observer builds were not on the freezing
+host, so `target-old` was rebuilt to the same description: tree-sitter 0.27.1 +
+tree-sitter-tags 0.27.1 from crates.io, TypeScript and TSX parsers compiled from
+the tree-sitter-typescript v0.20.3 sources the old oracle library is built from
+(`ts-oracles/sources/grammars.tar.gz`, `typescript/`; `grammar.json` SHA-256
+equal to the shipped pins), binary
+`05b7c94161c809213f3a62a0485e10e7cf80f553499105b262b53bbba9df307f`. Before
+freezing, `freeze.sh typescript_v0_20_3 tsx typescript` with the rebuilt
+observers (a `target-new` over the 0.23.2 crate) rewrote all 64 existing
+transcripts of those specs (266 tag rows, focus included) and their
+`MANIFEST.tsv` rows byte-identically.
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input
