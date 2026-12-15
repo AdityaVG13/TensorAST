@@ -56,7 +56,10 @@ Publisher:
   replaces `CURRENT`, then appends to `JOURNAL` best-effort.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
 - `recover()` returns the current root, or the newest journal entry that still
-  loads.
+  loads. A malformed `CURRENT` that is still a hex prefix of exactly one
+  readable root in the vault recovers that root, so a journal that missed the
+  newest publish cannot roll it back; a prefix shared by several readable roots
+  fails closed with the decode error.
 - `repair()` rewrites `CURRENT` to the recovered root under the lease and the
   observed pointer state.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
@@ -162,6 +165,8 @@ None. The default feature set is the whole crate.
 - `corrupt_pointer_recovers_from_journal_and_repairs`
 - `corrupt_pointer_without_journal_fallback_returns_error`
 - `unreadable_pointer_fails_closed_without_overwriting`
+- `truncated_pointer_restores_an_unjournaled_newest_root`
+- `ambiguous_truncated_pointer_fails_closed`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`
 - `audit_proves_one_chain_and_detects_a_fork`

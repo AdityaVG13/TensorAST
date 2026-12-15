@@ -494,6 +494,82 @@ fn unreadable_pointer_fails_closed_without_overwriting() {
 }
 
 #[test]
+fn truncated_pointer_restores_an_unjournaled_newest_root() {
+    let root = directory("truncated-unjournaled");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+
+    // The newest publish succeeds while its best-effort journal append fails,
+    // so JOURNAL only knows the older root.
+    let journal = fs::read(root.join(JOURNAL_FILE)).expect("journal");
+    fs::remove_file(root.join(JOURNAL_FILE)).expect("remove journal");
+    fs::create_dir(root.join(JOURNAL_FILE)).expect("block journal writes");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("the published pointer is authoritative");
+    fs::remove_dir(root.join(JOURNAL_FILE)).expect("unblock journal");
+    fs::write(root.join(JOURNAL_FILE), journal).expect("restore journal");
+
+    // Negative control: text that is not hex carries no evidence, so the
+    // journal fallback still picks the older root.
+    fs::write(root.join("CURRENT"), "not-hex\n").expect("write garbage");
+    assert_eq!(
+        store.recover().expect("recover").expect("journal").id,
+        first_id
+    );
+
+    // A cut-short CURRENT still names the newest root by prefix, in either case.
+    let truncated = second_id.hex()[..12].to_ascii_uppercase();
+    fs::write(root.join("CURRENT"), format!("{truncated}\n")).expect("truncate pointer");
+    let recovery = store.recover().expect("recover").expect("prefix match");
+    assert_eq!(recovery.id, second_id, "must not roll back to the journal");
+    assert!(!recovery.current);
+    assert_eq!(recovery.superseded, None);
+
+    let repaired = store.repair().expect("repair").expect("repaired");
+    assert_eq!(repaired.id, second_id);
+    assert!(repaired.current);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+    assert_eq!(store.load(second_id).expect("newest root"), second);
+}
+
+#[test]
+fn ambiguous_truncated_pointer_fails_closed() {
+    let root = directory("ambiguous-prefix");
+    let store = EpochStore::new(&root).expect("store");
+    // Seventeen roots guarantee two ids that share their first hex digit.
+    let mut parent = None;
+    let mut ids = Vec::new();
+    for index in 0..17_u8 {
+        let marker = [b'r', index];
+        let next = root_with(&store, parent, &marker);
+        let id = store.commit(&next, parent).expect("commit");
+        ids.push(id);
+        parent = Some(id);
+    }
+    let shared = ids
+        .iter()
+        .map(|id| id.hex()[..1].to_owned())
+        .find(|digit| {
+            ids.iter()
+                .filter(|id| id.hex().starts_with(digit.as_str()))
+                .count()
+                > 1
+        })
+        .expect("pigeonhole");
+    fs::write(root.join("CURRENT"), &shared).expect("write shared prefix");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+    assert_eq!(
+        fs::read(root.join("CURRENT")).expect("pointer kept"),
+        shared.as_bytes(),
+        "an ambiguous pointer is not rewritten"
+    );
+}
+
+#[test]
 fn journal_failure_does_not_fail_a_published_pointer() {
     let root = directory("journal-failure");
     let store = EpochStore::new(&root).expect("store");

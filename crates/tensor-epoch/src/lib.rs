@@ -555,13 +555,17 @@ impl EpochStore {
     /// Returns `None` when nothing was ever published or the journal holds no
     /// readable root. When `CURRENT` is missing, malformed, or its manifest is
     /// unreadable, the newest journal entry that still loads is returned with
-    /// `current: false`; `CURRENT` itself is not rewritten.
+    /// `current: false`; `CURRENT` itself is not rewritten. A malformed
+    /// `CURRENT` that is still a hex prefix of exactly one readable root in the
+    /// vault recovers that root instead, because the journal can lag behind
+    /// the newest publish.
     ///
     /// # Errors
     ///
     /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error, or
     /// if `CURRENT` is malformed or names an unreadable manifest and no valid
-    /// fallback exists in `JOURNAL`.
+    /// fallback exists in `JOURNAL`, or if a malformed `CURRENT` is a hex
+    /// prefix of more than one readable root.
     pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
         self.recover_observed()
             .map(|found| found.map(|(recovery, _)| recovery))
@@ -587,12 +591,68 @@ impl EpochStore {
                     .map(|recovery| Some((recovery, PointerSnapshot::Valid(current))))
                     .ok_or(error),
             },
-            ReadPointer::Corrupt { bytes, error } => self
-                .recover_from_journal(None)
-                .map(|recovery| Some((recovery, PointerSnapshot::Corrupt(bytes))))
-                .ok_or(error),
+            ReadPointer::Corrupt { bytes, error } => {
+                // A cut-short pointer still names its root by prefix. Prefer
+                // that root over the journal, which may lag behind the newest
+                // publish when its best-effort append failed.
+                let recovered = match self.recover_from_prefix(&bytes) {
+                    Prefix::Unique(recovery) => Some(*recovery),
+                    Prefix::Ambiguous => return Err(error),
+                    Prefix::None => self.recover_from_journal(None),
+                };
+                recovered
+                    .map(|recovery| Some((recovery, PointerSnapshot::Corrupt(bytes))))
+                    .ok_or(error)
+            }
             ReadPointer::IoError(error) => Err(error.into()),
         }
+    }
+
+    /// Readable roots in the vault whose id starts with the hex text left in
+    /// a malformed `CURRENT`.
+    ///
+    /// Only a non-empty run of hex digits shorter than a full id qualifies;
+    /// anything else carries no evidence about which root was published.
+    fn recover_from_prefix(&self, bytes: &[u8]) -> Prefix {
+        let Some(prefix) = std::str::from_utf8(bytes)
+            .ok()
+            .map(str::trim)
+            .filter(|text| {
+                !text.is_empty() && text.len() < 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .map(str::to_ascii_lowercase)
+        else {
+            return Prefix::None;
+        };
+        let Ok(entries) = fs::read_dir(self.vault.root()) else {
+            return Prefix::None;
+        };
+        let mut found = None;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if !name.starts_with(prefix.as_str()) {
+                continue;
+            }
+            let Ok(id) = parse_hex(name).map(EpochId) else {
+                continue;
+            };
+            let Ok(root) = self.load(id) else {
+                continue;
+            };
+            if found.is_some() {
+                return Prefix::Ambiguous;
+            }
+            found = Some(Box::new(Recovery {
+                id,
+                root,
+                current: false,
+                superseded: None,
+            }));
+        }
+        found.map_or(Prefix::None, Prefix::Unique)
     }
 
     fn recover_from_journal(&self, superseded: Option<EpochId>) -> Option<Recovery> {
@@ -755,6 +815,12 @@ impl EpochStore {
             })
             .unwrap_or_default()
     }
+}
+
+enum Prefix {
+    None,
+    Unique(Box<Recovery>),
+    Ambiguous,
 }
 
 #[derive(PartialEq, Eq)]
