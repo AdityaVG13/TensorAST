@@ -59,9 +59,9 @@ Publisher:
   loads. A corrupt `CURRENT` keeps evidence in its leading hex digits.
   Sixteen or more (64 bits) identify the one intact root they begin, which is
   recovered even when the journal missed that publish. Fewer could match by
-  chance, so they only guard the fallback: when they match an intact root that
-  may postdate the newest journal entry, recovery fails closed instead of
-  rolling that root back.
+  chance, so they only guard the fallback: when they match an intact root the
+  journal does not record, recovery fails closed instead of rolling that root
+  back.
 - `repair()` rewrites `CURRENT` to the recovered root under the lease and the
   observed pointer state.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
@@ -177,6 +177,8 @@ None. The default feature set is the whole crate.
 - `truncated_pointer_restores_a_first_root_the_journal_never_saw`
 - `short_truncated_pointer_never_promotes_an_unpublished_root`
 - `short_truncated_pointer_never_restores_an_older_root`
+- `short_truncated_pointer_never_rolls_back_a_new_first_root`
+- `short_truncated_pointer_never_rolls_back_a_root_published_after_a_repair`
 - `unreadable_journal_fails_closed_instead_of_reporting_an_empty_store`
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
 - `corrupt_pointer_scan_reads_only_manifests`

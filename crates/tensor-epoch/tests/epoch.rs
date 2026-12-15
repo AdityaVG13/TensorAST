@@ -671,6 +671,74 @@ fn short_truncated_pointer_never_restores_an_older_root() {
 }
 
 #[test]
+fn short_truncated_pointer_never_rolls_back_a_new_first_root() {
+    let root = directory("short-prefix-new-lineage");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    store.commit(&first, None).expect("first commit");
+
+    // With CURRENT gone, a publisher may start a new history, and its
+    // journal append fails, so the new first root shares no journaled
+    // ancestor with the journal.
+    fs::remove_file(root.join("CURRENT")).expect("remove pointer");
+    let restart = root_with(&store, None, b"restarted segment");
+    let restart_id = publish_unjournaled(&root, &store, &restart, None);
+
+    let digit = restart_id.hex()[..1].to_owned();
+    fs::write(root.join("CURRENT"), &digit).expect("cut pointer short");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+    assert_eq!(
+        fs::read(root.join("CURRENT")).expect("pointer kept"),
+        digit.as_bytes()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn short_truncated_pointer_never_rolls_back_a_root_published_after_a_repair() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = directory("short-prefix-after-repair");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("second commit");
+
+    // The second root is damaged and repair moves CURRENT back to the first,
+    // but the repair's journal append fails, so the journal still ends with
+    // the damaged root.
+    fs::write(store.vault().root().join(second_id.hex()), b"garbage").expect("corrupt second");
+    let journal = root.join(JOURNAL_FILE);
+    let restore = RestorePermissions(&journal);
+    fs::set_permissions(&journal, fs::Permissions::from_mode(0o444)).expect("chmod 444");
+    if fs::OpenOptions::new().append(true).open(&journal).is_ok() {
+        // Effective user bypasses mode 444 (for example, root).
+        return;
+    }
+    let repaired = store.repair().expect("repair").expect("repaired");
+    assert_eq!(repaired.id, first_id);
+    drop(restore);
+
+    // A later publish builds on the first root and is not journaled either,
+    // so its ancestry meets an older journal entry, not the newest one.
+    let third = root_with(&store, Some(first_id), b"third segment");
+    let third_id = publish_unjournaled(&root, &store, &third, Some(first_id));
+
+    let digit = third_id.hex()[..1].to_owned();
+    fs::write(root.join("CURRENT"), &digit).expect("cut pointer short");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+    assert_eq!(
+        fs::read(root.join("CURRENT")).expect("pointer kept"),
+        digit.as_bytes()
+    );
+}
+
+#[test]
 fn unreadable_journal_fails_closed_instead_of_reporting_an_empty_store() {
     let root = directory("unreadable-journal");
     let store = EpochStore::new(&root).expect("store");

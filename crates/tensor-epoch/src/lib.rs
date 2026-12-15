@@ -588,8 +588,8 @@ impl EpochStore {
     /// or more identify the root they begin: the one intact root that matches
     /// is recovered even ahead of the journal, which can lag behind the newest
     /// publish. Fewer digits could match by chance, so they only guard the
-    /// fallback: if they match an intact root that may have been published
-    /// after the newest journal entry, recovery fails rather than roll it back.
+    /// fallback: if they match an intact root the journal does not record,
+    /// recovery fails rather than roll that root back.
     ///
     /// # Errors
     ///
@@ -672,50 +672,24 @@ impl EpochStore {
         Ok(identified)
     }
 
-    /// Fails when `digits` match an intact root the journal may have missed,
-    /// because the journal fallback would roll that root back.
+    /// Fails when `digits` match an intact root the journal does not record.
+    /// That root may be the publish the journal missed, which the journal
+    /// fallback would roll back, and short digits cannot tell it apart from a
+    /// staged root that was never published, so neither is chosen.
     fn refuse_unjournaled_match(&self, digits: &str, journal: &[EpochId]) -> Result<(), RootError> {
-        let Some(&newest) = journal.last() else {
+        if journal.is_empty() {
             // Without a journal there is no fallback that could roll a root back.
             return Ok(());
-        };
+        }
         let journaled: std::collections::BTreeSet<EpochId> = journal.iter().copied().collect();
         for (id, root) in self.manifests_starting_with(digits)? {
-            if !journaled.contains(&id)
-                && self.may_postdate_journal(&root, newest, &journaled)
-                && unless_damaged(self.verify(&root))?.is_some()
-            {
+            if !journaled.contains(&id) && unless_damaged(self.verify(&root))?.is_some() {
                 return Err(RootError::Decode(
                     "corrupt pointer may name a root the journal lacks",
                 ));
             }
         }
         Ok(())
-    }
-
-    /// Whether `root` descends from the newest journal entry without passing
-    /// an older journaled root, as a publish the journal missed would. An
-    /// ancestor that cannot be read leaves the question open.
-    fn may_postdate_journal(
-        &self,
-        root: &EpochRoot,
-        newest: EpochId,
-        journaled: &std::collections::BTreeSet<EpochId>,
-    ) -> bool {
-        let mut parent = root.parent;
-        while let Some(ancestor) = parent {
-            if ancestor == newest {
-                return true;
-            }
-            if journaled.contains(&ancestor) {
-                return false;
-            }
-            let Ok(manifest) = self.manifest(ancestor) else {
-                return true;
-            };
-            parent = manifest.parent;
-        }
-        false
     }
 
     /// Manifests in the vault whose id starts with `digits`, decoded but not
