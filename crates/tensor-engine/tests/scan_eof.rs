@@ -831,6 +831,71 @@ fn python_quoted_and_layout_edge_cases_match_the_oracle() {
 }
 
 #[test]
+fn python_triple_quoted_content_ends_after_a_lone_quote() {
+    // Frozen tree-sitter 0.27.1 observations with tree-sitter-python 0.25.0.
+    // The reference scanner ends a content token after one or two quotes that
+    // do not close a triple-quoted string.
+    let cases: &[(&[u8], &str)] = &[
+        (
+            b"x = \"\"\"a\"",
+            "TSDUMP/2\n\
+0\tmodule\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t1\n\
+0.0\tERROR\t0\t9\t0\t0\t0\t9\t-\tn\t+\t-\t+\t+\t3\n\
+0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tstring_start\t4\t7\t0\t4\t0\t7\t-\tn\t-\t-\t-\t-\t0\n",
+        ),
+        (
+            b"x = \"\"\"a\\\"\"\"\n",
+            "TSDUMP/2\n\
+0\tmodule\t0\t13\t0\t0\t1\t0\t-\tn\t-\t-\t-\t+\t1\n\
+0.0\tERROR\t0\t12\t0\t0\t0\t12\t-\tn\t+\t-\t+\t+\t4\n\
+0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tstring_start\t4\t7\t0\t4\t0\t7\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.3\tescape_sequence\t8\t10\t0\t8\t0\t10\t-\tn\t-\t-\t-\t-\t0\n",
+        ),
+        (
+            b"x = \"\"\"\"\"",
+            "TSDUMP/2\n\
+0\tmodule\t0\t9\t0\t0\t0\t9\t-\tn\t-\t-\t-\t+\t1\n\
+0.0\tERROR\t0\t9\t0\t0\t0\t9\t-\tn\t+\t-\t+\t+\t3\n\
+0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tstring_start\t4\t7\t0\t4\t0\t7\t-\tn\t-\t-\t-\t-\t0\n",
+        ),
+        (
+            b"x = r\"\"\"a\"\\\"\"\"\"\n",
+            "TSDUMP/2\n\
+0\tmodule\t0\t16\t0\t0\t1\t0\t-\tn\t-\t-\t-\t-\t1\n\
+0.0\texpression_statement\t0\t15\t0\t0\t0\t15\t-\tn\t-\t-\t-\t-\t1\n\
+0.0.0\tassignment\t0\t15\t0\t0\t0\t15\t-\tn\t-\t-\t-\t-\t3\n\
+0.0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\tleft\tn\t-\t-\t-\t-\t0\n\
+0.0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.0.2\tstring\t4\t15\t0\t4\t0\t15\tright\tn\t-\t-\t-\t-\t3\n\
+0.0.0.2.0\tstring_start\t4\t8\t0\t4\t0\t8\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.0.2.1\tstring_content\t8\t10\t0\t8\t0\t10\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.0.2.2\tstring_end\t10\t15\t0\t10\t0\t15\t-\tn\t-\t-\t-\t-\t0\n",
+        ),
+        (
+            b"x = r\"\"\"a\"\\\n\"\"\"\n",
+            "TSDUMP/2\n\
+0\tmodule\t0\t16\t0\t0\t2\t0\t-\tn\t-\t-\t-\t-\t1\n\
+0.0\texpression_statement\t0\t15\t0\t0\t1\t3\t-\tn\t-\t-\t-\t-\t1\n\
+0.0.0\tassignment\t0\t15\t0\t0\t1\t3\t-\tn\t-\t-\t-\t-\t3\n\
+0.0.0.0\tidentifier\t0\t1\t0\t0\t0\t1\tleft\tn\t-\t-\t-\t-\t0\n\
+0.0.0.1\t=\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.0.2\tstring\t4\t15\t0\t4\t1\t3\tright\tn\t-\t-\t-\t-\t3\n\
+0.0.0.2.0\tstring_start\t4\t8\t0\t4\t0\t8\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.0.2.1\tstring_content\t8\t10\t0\t8\t0\t10\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.0.2.2\tstring_end\t10\t15\t0\t10\t1\t3\t-\tn\t-\t-\t-\t-\t0\n",
+        ),
+    ];
+    let pair = support::language_pair("python");
+    support::assert_pair_dumps("python", &pair, cases);
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn horizontal_padding_requires_receiver_action_and_recovery_openers() {
     type PinnedCase<'a> = (&'a [u8], &'a str);

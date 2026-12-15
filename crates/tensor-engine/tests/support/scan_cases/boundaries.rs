@@ -69,7 +69,14 @@ fn markup_raw_runs_and_comment_stops() {
         ("raw_text", 8, 15),
         ("_end_tag_name", 17, 23),
     ] {
-        let token = scan(config, &mut state, &valid(grammar, &[name]), source, start).unwrap();
+        let token = scan(
+            config,
+            &mut state,
+            &valid(grammar, &[name]),
+            source,
+            start,
+        )
+        .unwrap();
         assert_eq!((token.start, token.end), (start, end));
     }
     assert_eq!(state, ScanState::default());
@@ -183,7 +190,8 @@ fn clean_selector_and_optional_tag_fixtures_match_the_oracle() {
         for stem in stems {
             let source = std::fs::read(corpus.join(format!("{stem}.{extension}"))).unwrap();
             let expected = std::fs::read_to_string(corpus.join(format!("{stem}.ts2"))).unwrap();
-            let actual = tensor_engine::dump::dump2(&tensor_engine::parse::parse(&pair.0, &source));
+            let actual =
+                tensor_engine::dump::dump2(&tensor_engine::parse::parse(&pair.0, &source));
             assert_eq!(actual, expected, "{name}/{stem}");
         }
     }
@@ -329,12 +337,10 @@ fn template_question_markup_and_statement_boundaries() {
     };
     let mut vocab = Vocab::default();
     vocab.ids.insert(Sym::external(0), 41);
-    assert!(
-        configure(&grammar, &vocab, Some(bad_scanner), &Budget::default())
-            .unwrap_err()
-            .detail
-            .contains("internal fallback")
-    );
+    assert!(configure(&grammar, &vocab, Some(bad_scanner), &Budget::default())
+        .unwrap_err()
+        .detail
+        .contains("internal fallback"));
 }
 
 #[test]
