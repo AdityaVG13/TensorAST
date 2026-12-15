@@ -232,12 +232,7 @@ pub(crate) trait PackedRows: DfaRows + std::fmt::Debug + Send + Sync {
     fn unified_partition_meta(&self, partition: usize) -> Option<(u32, u32, u32, u32)>;
     fn unified_cell(&self, partition: usize, state: u32, class: usize) -> (u32, bool);
     fn unified_accept_len(&self, partition: usize, state: u32) -> usize;
-    fn unified_accept_get(
-        &self,
-        partition: usize,
-        state: u32,
-        index: usize,
-    ) -> Option<UnifiedAccept>;
+    fn unified_accept_get(&self, partition: usize, state: u32, index: usize) -> Option<UnifiedAccept>;
     fn unified_accept_total(&self, partition: usize) -> usize;
     fn unified_accept_at(&self, partition: usize, index: usize) -> Option<UnifiedAccept>;
     fn unified_accept_index_at(&self, partition: usize, state: usize) -> Option<u32>;
@@ -486,19 +481,13 @@ impl LexTables {
             return 0;
         };
         let s = state as usize;
-        let (Some(&start), Some(&end)) = (part.accept_index.get(s), part.accept_index.get(s + 1))
-        else {
+        let (Some(&start), Some(&end)) = (part.accept_index.get(s), part.accept_index.get(s + 1)) else {
             return 0;
         };
         (end as usize).saturating_sub(start as usize)
     }
 
-    fn unified_accept_get(
-        &self,
-        partition: usize,
-        state: u32,
-        index: usize,
-    ) -> Option<UnifiedAccept> {
+    fn unified_accept_get(&self, partition: usize, state: u32, index: usize) -> Option<UnifiedAccept> {
         if let Some(p) = &self.packed {
             return p.unified_accept_get(partition, state, index);
         }
@@ -507,9 +496,7 @@ impl LexTables {
         let start = *part.accept_index.get(s)? as usize;
         let end = *part.accept_index.get(s + 1)? as usize;
         let pos = start.checked_add(index)?;
-        (pos < end)
-            .then(|| part.accepts.get(pos).copied())
-            .flatten()
+        (pos < end).then(|| part.accepts.get(pos).copied()).flatten()
     }
 
     pub(crate) fn unified_accept_total(&self, partition: usize) -> usize {
@@ -522,11 +509,7 @@ impl LexTables {
             .map_or(0, |part| part.accepts.len())
     }
 
-    pub(crate) fn unified_accept_at(
-        &self,
-        partition: usize,
-        index: usize,
-    ) -> Option<UnifiedAccept> {
+    pub(crate) fn unified_accept_at(&self, partition: usize, index: usize) -> Option<UnifiedAccept> {
         if let Some(p) = &self.packed {
             return p.unified_accept_at(partition, index);
         }
@@ -717,14 +700,7 @@ fn unified_external_arb_allowed(
 ) -> bool {
     !accept.external_arb()
         || tables.unified_bitsets_intersect(accept.mode_bitset_id, allow_mask)
-        || unified_state_allows_symbol(
-            tables,
-            partition,
-            state,
-            ctx_flag,
-            accept.symbol,
-            allow_mask,
-        )
+        || unified_state_allows_symbol(tables, partition, state, ctx_flag, accept.symbol, allow_mask)
 }
 
 fn unified_state_best_non_kw(
@@ -1051,9 +1027,7 @@ impl ReachMemo {
                 seen[ni] = true;
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
-                    let map = self
-                        .cache
-                        .get_or_insert_with(std::collections::HashMap::new);
+                    let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
                     map.insert((pi, st, ctx_flag, mask), true);
                     map.insert((pi, nxt, ctx_flag, mask), true);
                     return true;
@@ -1061,9 +1035,7 @@ impl ReachMemo {
                 visited_list.push(nxt);
             }
         }
-        let map = self
-            .cache
-            .get_or_insert_with(std::collections::HashMap::new);
+        let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
         for v in visited_list {
             map.insert((pi, v, ctx_flag, mask), false);
         }
@@ -1156,18 +1128,22 @@ fn eval_cursors(
             }) {
                 best_accept = Some((a, continues));
             }
-        } else if !consumes && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask)
+        } else if !consumes
+            && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask)
         {
             consumes = true;
         }
     }
-    let outlive =
-        best_accept.and_then(|(a, continues)| (!continues).then_some((a.symbol, a.precedence)));
+    let outlive = best_accept.and_then(|(a, continues)| (!continues).then_some((a.symbol, a.precedence)));
     (consumes, outlive)
 }
 
 #[inline]
-fn after_ctx_has_start_edge(tables: &LexTables, mask_bitset: u32, byte: u8) -> bool {
+fn after_ctx_has_start_edge(
+    tables: &LexTables,
+    mask_bitset: u32,
+    byte: u8,
+) -> bool {
     let class = tables.byte_class(byte);
     let part_count = tables.unified_partition_count();
     for pi in 0..part_count {
@@ -1342,7 +1318,8 @@ fn update_best_ranked(best: &mut Option<UnifiedCandidate>, cand: Option<UnifiedC
         && best.is_none_or(|prev| {
             c.accept.precedence > prev.accept.precedence
                 || (c.accept.precedence == prev.accept.precedence
-                    && (c.end > prev.end || (c.end == prev.end && c.rank_key() > prev.rank_key())))
+                    && (c.end > prev.end
+                        || (c.end == prev.end && c.rank_key() > prev.rank_key())))
         })
     {
         *best = Some(c);
@@ -1709,10 +1686,7 @@ pub(crate) fn next_token_unified_recovery_detailed(
         return None;
     }
     let is_error_mode = mode_id == tables.error_mode;
-    let err_mode = tables
-        .modes
-        .get(usize::from(tables.error_mode))
-        .unwrap_or(mode);
+    let err_mode = tables.modes.get(usize::from(tables.error_mode)).unwrap_or(mode);
     let has_fast_err = err_mode.start != DEAD || err_mode.after_separator != DEAD;
     let has_fast_mode = is_error_mode || mode.start != DEAD || mode.after_separator != DEAD;
 
