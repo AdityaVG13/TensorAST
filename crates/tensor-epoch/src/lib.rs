@@ -19,8 +19,9 @@
 //! pointer rename on a best-effort basis. It is not authoritative: a failed
 //! journal append does not undo a published pointer, and [`EpochStore::audit`]
 //! reports the degraded journal through `current_journaled`. [`EpochStore::recover`]
-//! reads the current root and falls back to the newest readable journal entry,
-//! and [`EpochStore::repair`] rewrites the pointer under the lease.
+//! reads the current root and falls back to the root a corrupt pointer still
+//! names or to the newest readable journal entry, and [`EpochStore::repair`]
+//! rewrites the pointer under the lease.
 //!
 //! No daemon, watcher or background thread is involved.
 
@@ -39,6 +40,15 @@ const VERSION: u16 = 2;
 const CATALOG_MAGIC: &[u8; 4] = b"TCAT";
 const CATALOG_VERSION: u16 = 1;
 const CURRENT: &str = "CURRENT";
+/// Hex digits in a full root id.
+const ID_DIGITS: usize = 64;
+/// Leading digits of a corrupt `CURRENT` that identify a root by themselves:
+/// 64 bits, so another manifest sharing them by chance is negligible.
+const IDENTIFYING_DIGITS: usize = 16;
+/// Encoded length of a first root: header, parent flag, four ids and the
+/// integrity trailer. A root with a parent carries one more id.
+const FIRST_ROOT_LEN: usize = 8 + 1 + 32 * 4 + 32;
+const MANIFEST_LENGTHS: [usize; 2] = [FIRST_ROOT_LEN, FIRST_ROOT_LEN + 32];
 /// Append-only record of published root ids, written after the pointer rename.
 pub const JOURNAL_FILE: &str = "JOURNAL";
 /// Lease marker file inside the epoch directory. Publication holds an
@@ -245,7 +255,7 @@ impl EpochRoot {
     ///
     /// Returns [`RootError::Decode`] if `bytes` are truncated, malformed, or fail integrity verification.
     pub fn decode(bytes: &[u8]) -> Result<Self, RootError> {
-        let body = decode_envelope(bytes, 8 + 1 + 32 * 4 + 32, *MAGIC, VERSION, &ROOT_ERRORS)?;
+        let body = decode_envelope(bytes, FIRST_ROOT_LEN, *MAGIC, VERSION, &ROOT_ERRORS)?;
         let mut cursor = 0_usize;
         let parent = match body.get(cursor).copied() {
             Some(0) => {
@@ -340,6 +350,19 @@ impl fmt::Display for RootError {
 }
 
 impl std::error::Error for RootError {}
+
+impl RootError {
+    /// Whether the error shows stored bytes missing or corrupt, as opposed to
+    /// an I/O failure that says nothing about them.
+    fn is_damage(&self) -> bool {
+        match self {
+            Self::Decode(_) | Self::MissingMember(_) | Self::DuplicateMember(_) => true,
+            Self::Io(error) => error.kind() == io::ErrorKind::InvalidData,
+            Self::Conflict | Self::Busy => false,
+        }
+    }
+}
+
 impl From<io::Error> for RootError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
@@ -490,9 +513,13 @@ impl EpochStore {
     ///
     /// Returns [`RootError`] if the manifest or any referenced catalog member is missing or corrupt.
     pub fn load(&self, id: EpochId) -> Result<EpochRoot, RootError> {
-        let root = EpochRoot::decode(&self.read_blob(BlobId::from(id))?)?;
+        let root = self.manifest(id)?;
         self.verify(&root)?;
         Ok(root)
+    }
+
+    fn manifest(&self, id: EpochId) -> Result<EpochRoot, RootError> {
+        EpochRoot::decode(&self.read_blob(BlobId::from(id))?)
     }
 
     /// Write the manifest to the vault without advancing `CURRENT`.
@@ -553,19 +580,23 @@ impl EpochStore {
     /// Newest readable root, falling back through the journal.
     ///
     /// Returns `None` when nothing was ever published or the journal holds no
-    /// readable root. When `CURRENT` is missing, malformed, or its manifest is
-    /// unreadable, the newest journal entry that still loads is returned with
-    /// `current: false`; `CURRENT` itself is not rewritten. A malformed
-    /// `CURRENT` that is still a hex prefix of exactly one readable root in the
-    /// vault recovers that root instead, because the journal can lag behind
-    /// the newest publish.
+    /// readable root. When `CURRENT` is missing, corrupt, or names a damaged
+    /// manifest, the newest journal entry that still loads is returned with
+    /// `current: false`; `CURRENT` itself is not rewritten.
+    ///
+    /// A corrupt `CURRENT` keeps evidence in its leading hex digits. Sixteen
+    /// or more identify the root they begin: the one intact root that matches
+    /// is recovered even ahead of the journal, which can lag behind the newest
+    /// publish. Fewer digits could match by chance, so they only guard the
+    /// fallback: if they match an intact root that may have been published
+    /// after the newest journal entry, recovery fails rather than roll it back.
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error, or
-    /// if `CURRENT` is malformed or names an unreadable manifest and no valid
-    /// fallback exists in `JOURNAL`, or if a malformed `CURRENT` is a hex
-    /// prefix of more than one readable root.
+    /// Returns [`RootError`] if `CURRENT`, `JOURNAL` or a candidate root cannot
+    /// be read for a reason other than damage, if `CURRENT` is corrupt or names
+    /// a damaged manifest and no fallback qualifies, or if a corrupt `CURRENT`
+    /// could name more than one root.
     pub fn recover(&self) -> Result<Option<Recovery>, RootError> {
         self.recover_observed()
             .map(|found| found.map(|(recovery, _)| recovery))
@@ -574,113 +605,181 @@ impl EpochStore {
     fn recover_observed(&self) -> Result<Option<(Recovery, PointerSnapshot)>, RootError> {
         match self.read_pointer() {
             ReadPointer::Missing => Ok(self
-                .recover_from_journal(None)
+                .recover_from_journal(&self.journal()?, None)?
                 .map(|recovery| (recovery, PointerSnapshot::Missing))),
-            ReadPointer::Valid(current) => match self.load(current) {
-                Ok(root) => Ok(Some((
-                    Recovery {
+            ReadPointer::Valid(current) => {
+                let recovery = match self.load(current) {
+                    Ok(root) => Recovery {
                         id: current,
                         root,
                         current: true,
                         superseded: None,
                     },
-                    PointerSnapshot::Valid(current),
-                ))),
-                Err(error) => self
-                    .recover_from_journal(Some(current))
-                    .map(|recovery| Some((recovery, PointerSnapshot::Valid(current))))
-                    .ok_or(error),
-            },
-            ReadPointer::Corrupt { bytes, error } => {
-                // A cut-short pointer still names its root by prefix. Prefer
-                // that root over the journal, which may lag behind the newest
-                // publish when its best-effort append failed.
-                let recovered = match self.recover_from_prefix(&bytes) {
-                    Prefix::Unique(recovery) => Some(*recovery),
-                    Prefix::Ambiguous => return Err(error),
-                    Prefix::None => self.recover_from_journal(None),
+                    Err(error) if !error.is_damage() => return Err(error),
+                    Err(error) => self
+                        .recover_from_journal(&self.journal()?, Some(current))?
+                        .ok_or(error)?,
                 };
-                recovered
-                    .map(|recovery| Some((recovery, PointerSnapshot::Corrupt(bytes))))
-                    .ok_or(error)
+                Ok(Some((recovery, PointerSnapshot::Valid(current))))
+            }
+            ReadPointer::Corrupt { bytes, error } => {
+                let journal = self.journal()?;
+                let recovery = match self.root_named_by_corrupt_pointer(&bytes, &journal)? {
+                    Some(recovery) => recovery,
+                    None => self.recover_from_journal(&journal, None)?.ok_or(error)?,
+                };
+                Ok(Some((recovery, PointerSnapshot::Corrupt(bytes))))
             }
             ReadPointer::IoError(error) => Err(error.into()),
         }
     }
 
-    /// Readable roots in the vault whose id starts with the hex text left in
-    /// a malformed `CURRENT`.
-    ///
-    /// Only a non-empty run of hex digits shorter than a full id qualifies;
-    /// anything else carries no evidence about which root was published.
-    fn recover_from_prefix(&self, bytes: &[u8]) -> Prefix {
-        let Some(prefix) = std::str::from_utf8(bytes)
-            .ok()
-            .map(str::trim)
-            .filter(|text| {
-                !text.is_empty() && text.len() < 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
-            })
-            .map(str::to_ascii_lowercase)
-        else {
-            return Prefix::None;
-        };
-        let Ok(entries) = fs::read_dir(self.vault.root()) else {
-            return Prefix::None;
-        };
-        let mut found = None;
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else {
-                continue;
-            };
-            if !name.starts_with(prefix.as_str()) {
+    /// The root a corrupt `CURRENT` still names, or `None` to leave the choice
+    /// to the journal fallback.
+    fn root_named_by_corrupt_pointer(
+        &self,
+        bytes: &[u8],
+        journal: &[EpochId],
+    ) -> Result<Option<Recovery>, RootError> {
+        let digits = leading_hex_digits(bytes);
+        if digits.len() >= IDENTIFYING_DIGITS {
+            self.root_identified_by(&digits)
+        } else if digits.is_empty() {
+            Ok(None)
+        } else {
+            self.refuse_unjournaled_match(&digits, journal)
+                .map(|()| None)
+        }
+    }
+
+    /// The single intact root whose id starts with `digits`.
+    fn root_identified_by(&self, digits: &str) -> Result<Option<Recovery>, RootError> {
+        let mut identified = None;
+        for (id, root) in self.manifests_starting_with(digits)? {
+            if unless_damaged(self.verify(&root))?.is_none() {
                 continue;
             }
-            let Ok(id) = parse_hex(name).map(EpochId) else {
-                continue;
-            };
-            let Ok(root) = self.load(id) else {
-                continue;
-            };
-            if found.is_some() {
-                return Prefix::Ambiguous;
+            if identified.is_some() {
+                return Err(RootError::Decode("corrupt pointer matches several roots"));
             }
-            found = Some(Box::new(Recovery {
+            identified = Some(Recovery {
                 id,
                 root,
                 current: false,
                 superseded: None,
-            }));
+            });
         }
-        found.map_or(Prefix::None, Prefix::Unique)
+        Ok(identified)
     }
 
-    fn recover_from_journal(&self, superseded: Option<EpochId>) -> Option<Recovery> {
-        self.journal()
-            .into_iter()
-            .rev()
-            .filter(|id| Some(*id) != superseded)
-            .find_map(|id| {
-                self.load(id).ok().map(|root| Recovery {
+    /// Fails when `digits` match an intact root the journal may have missed,
+    /// because the journal fallback would roll that root back.
+    fn refuse_unjournaled_match(&self, digits: &str, journal: &[EpochId]) -> Result<(), RootError> {
+        let Some(&newest) = journal.last() else {
+            // Without a journal there is no fallback that could roll a root back.
+            return Ok(());
+        };
+        let journaled: std::collections::BTreeSet<EpochId> = journal.iter().copied().collect();
+        for (id, root) in self.manifests_starting_with(digits)? {
+            if !journaled.contains(&id)
+                && self.may_postdate_journal(&root, newest, &journaled)
+                && unless_damaged(self.verify(&root))?.is_some()
+            {
+                return Err(RootError::Decode(
+                    "corrupt pointer may name a root the journal lacks",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `root` descends from the newest journal entry without passing
+    /// an older journaled root, as a publish the journal missed would. An
+    /// ancestor that cannot be read leaves the question open.
+    fn may_postdate_journal(
+        &self,
+        root: &EpochRoot,
+        newest: EpochId,
+        journaled: &std::collections::BTreeSet<EpochId>,
+    ) -> bool {
+        let mut parent = root.parent;
+        while let Some(ancestor) = parent {
+            if ancestor == newest {
+                return true;
+            }
+            if journaled.contains(&ancestor) {
+                return false;
+            }
+            let Ok(manifest) = self.manifest(ancestor) else {
+                return true;
+            };
+            parent = manifest.parent;
+        }
+        false
+    }
+
+    /// Manifests in the vault whose id starts with `digits`, decoded but not
+    /// verified. Only files of a manifest's length are read, so the scan never
+    /// loads the member blobs that share the vault.
+    fn manifests_starting_with(
+        &self,
+        digits: &str,
+    ) -> Result<Vec<(EpochId, EpochRoot)>, RootError> {
+        let mut manifests = Vec::new();
+        for entry in fs::read_dir(self.vault.root())? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(Ok(bytes)) = name
+                .to_str()
+                .filter(|name| name.starts_with(digits))
+                .map(parse_hex)
+            else {
+                continue;
+            };
+            let length = usize::try_from(entry.metadata()?.len());
+            if !length.is_ok_and(|length| MANIFEST_LENGTHS.contains(&length)) {
+                continue;
+            }
+            let id = EpochId(bytes);
+            if let Some(root) = unless_damaged(self.manifest(id))? {
+                manifests.push((id, root));
+            }
+        }
+        Ok(manifests)
+    }
+
+    /// Newest journal entry other than `superseded` that still loads.
+    fn recover_from_journal(
+        &self,
+        journal: &[EpochId],
+        superseded: Option<EpochId>,
+    ) -> Result<Option<Recovery>, RootError> {
+        for &id in journal.iter().rev() {
+            if Some(id) == superseded {
+                continue;
+            }
+            if let Some(root) = unless_damaged(self.load(id))? {
+                return Ok(Some(Recovery {
                     id,
                     root,
                     current: false,
                     superseded,
-                })
-            })
+                }));
+            }
+        }
+        Ok(None)
     }
 
-    /// Rewrite `CURRENT` to the newest readable root when it is missing,
-    /// malformed, or names an unreadable manifest.
+    /// Rewrite `CURRENT` to the root [`Self::recover`] chose when it is
+    /// missing, corrupt, or names a damaged manifest.
     ///
     /// The repair is guarded by the lease and by the observed pointer state,
     /// so a concurrent successful publish yields [`RootError::Conflict`].
     ///
     /// # Errors
     ///
-    /// Returns [`RootError`] if reading `CURRENT` fails with an I/O error,
-    /// recovery fails, the lease is busy, a concurrent publish changed
-    /// `CURRENT`, or rewriting the pointer fails.
+    /// Returns [`RootError`] if [`Self::recover`] fails, the lease is busy, a
+    /// concurrent publish changed `CURRENT`, or rewriting the pointer fails.
     pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
         let Some((mut recovery, observed)) = self.recover_observed()? else {
             return Ok(None);
@@ -709,7 +808,9 @@ impl EpochStore {
             current: self.current()?,
             ..Audit::default()
         };
-        for id in self.journal() {
+        // An unreadable journal proves no root; the audit reports that through
+        // `current_journaled` instead of failing.
+        for id in self.journal().unwrap_or_default() {
             if !audit.roots.contains(&id) {
                 audit.roots.push(id);
             }
@@ -806,21 +907,41 @@ impl EpochStore {
         Ok(())
     }
 
-    fn journal(&self) -> Vec<EpochId> {
-        fs::read_to_string(self.directory.join(JOURNAL_FILE))
-            .map(|text| {
-                text.lines()
-                    .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
-                    .collect()
-            })
-            .unwrap_or_default()
+    /// Root ids in `JOURNAL`, oldest first. A missing journal is empty, and a
+    /// line that does not parse, such as a torn append, is skipped.
+    fn journal(&self) -> io::Result<Vec<EpochId>> {
+        let bytes = match fs::read(self.directory.join(JOURNAL_FILE)) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        Ok(String::from_utf8_lossy(&bytes)
+            .lines()
+            .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
+            .collect())
     }
 }
 
-enum Prefix {
-    None,
-    Unique(Box<Recovery>),
-    Ambiguous,
+/// Hex digits at the start of a corrupt `CURRENT`, lowercased: what remains of
+/// the published id when the pointer is cut short or its tail overwritten.
+fn leading_hex_digits(bytes: &[u8]) -> String {
+    bytes
+        .trim_ascii_start()
+        .iter()
+        .take_while(|byte| byte.is_ascii_hexdigit())
+        .take(ID_DIGITS)
+        .map(|byte| char::from(byte.to_ascii_lowercase()))
+        .collect()
+}
+
+/// `Ok(None)` when `result` failed because stored bytes are missing or
+/// corrupt; any other error propagates, since it says nothing about them.
+fn unless_damaged<T>(result: Result<T, RootError>) -> Result<Option<T>, RootError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.is_damage() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -977,7 +1098,7 @@ fn blob(bytes: &[u8], cursor: &mut usize) -> Result<BlobId, RootError> {
 }
 
 fn parse_hex(text: &str) -> Result<[u8; 32], RootError> {
-    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if text.len() != ID_DIGITS || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(RootError::Decode("pointer is not 64 hex digits"));
     }
     let mut out = [0_u8; 32];
