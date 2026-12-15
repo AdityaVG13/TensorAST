@@ -1,7 +1,4 @@
-use super::{
-    after_prefix, assert_token, cached_language_pair, choice, compile, lang_cache, pattern,
-    precedence, seq, string, symbol,
-};
+use super::{after_prefix, assert_token, cached_language_pair, choice, compile, lang_cache, pattern, precedence, seq, string, symbol};
 use serde_json::{json, Value};
 use tensor_engine::{lexer::next_token, Language};
 
@@ -142,7 +139,11 @@ fn assert_compound_context(
         "coadmitted={coadmitted} adjacent={adjacent}"
     );
     let (mode, pos) = after_prefix(language, b"x => y");
-    let (name, end) = if whole_operator { ("=>", 4) } else { ("=", 3) };
+    let (name, end) = if whole_operator {
+        ("=>", 4)
+    } else {
+        ("=", 3)
+    };
     assert_token(language, mode, b"x => y", pos, name, (2, end));
     for source in ["x=y", "@x=>y"] {
         let tree = tensor_engine::parse::parse(language, source.as_bytes());

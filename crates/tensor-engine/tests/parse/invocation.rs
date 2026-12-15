@@ -3,9 +3,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tensor_engine::control::{Invocation, Phase, Progress, RefusalKind};
 use tensor_engine::dump::dump2;
-use tensor_engine::parse::{
-    Endian, parse, parse_utf16_with_control, parse_with_control, parse_with_reader_and_control,
-};
+use tensor_engine::parse::{Endian, parse, parse_utf16_with_control, parse_with_control, parse_with_reader_and_control};
 
 #[test]
 fn invocation_refusal_is_private_sticky_and_retry_preserves_syntax_recovery() {
@@ -126,7 +124,8 @@ fn bounded_phase_callbacks_cannot_publish_even_after_recognition_succeeds() {
     let retry = Invocation::unlimited();
     assert_eq!(
         dump2(
-            &parse_with_control(language, source.as_bytes(), &[], Some(&retained), &retry).unwrap()
+            &parse_with_control(language, source.as_bytes(), &[], Some(&retained), &retry)
+                .unwrap()
         ),
         frozen
     );

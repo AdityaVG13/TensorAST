@@ -218,11 +218,7 @@ fn assert_fuel_monotone(lang: &Language, source: &[u8], label: &str) {
     let probe = Invocation::new(u64::MAX);
     let unlimited =
         parse_with_control(lang, source, &[], None, &probe).expect("unlimited must succeed");
-    assert_eq!(
-        dump2(&unlimited),
-        baseline,
-        "{label}: unlimited control mismatch"
-    );
+    assert_eq!(dump2(&unlimited), baseline, "{label}: unlimited control mismatch");
     let needed = probe.work();
     assert!(needed > 0, "{label}: expected non-zero work");
 
@@ -337,10 +333,7 @@ fn four_path_matrix_compiled_vs_loaded_tlang_x_control() {
                         .expect("loaded owned controlled"),
                     ),
                 ),
-                (
-                    "loaded borrowed .tlang",
-                    dump2(&parse(&loaded_borrowed, src)),
-                ),
+                ("loaded borrowed .tlang", dump2(&parse(&loaded_borrowed, src))),
             ];
             for (path, actual) in paths {
                 assert_eq!(compiled_dump, actual, "{name}[{i}]: compiled != {path}");

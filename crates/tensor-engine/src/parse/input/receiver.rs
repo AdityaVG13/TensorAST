@@ -1662,8 +1662,7 @@ impl Input<'_, '_, '_> {
         if matches!(alternative.symbol, END | ERROR)
             || alternative.symbol == token.symbol
             || other.after != entry.after
-            || alternative.start != token.start
-            || alternative.end != token.end
+            || (alternative.start, alternative.end) != (token.start, token.end)
             || !self.terminal_head(Some(alternative.symbol))
             || !language.table.actions(state, alternative.symbol).is_empty()
         {
