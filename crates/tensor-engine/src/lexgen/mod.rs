@@ -204,8 +204,10 @@ fn variant(
     let ranked = |index: usize| {
         let mut seed = seeds[index];
         if preferred.is_some() {
-            seed.preference =
-                facts::preference(grammar.tokens[index].immediate, context_rank_of(index));
+            seed.preference = facts::preference(
+                grammar.tokens[index].immediate,
+                context_rank_of(index),
+            );
         }
         seed
     };
@@ -542,7 +544,9 @@ fn portable_tokens(
         {
             for &other in &follow.punctuation {
                 let oid = u16::try_from(other).unwrap_or(u16::MAX);
-                if i == other || info.visible && coexists(sets.iter().copied(), tid, oid, budget)? {
+                if i == other
+                    || info.visible && coexists(sets.iter().copied(), tid, oid, budget)?
+                {
                     continue;
                 }
                 if facts.dfa.intersects(starts[i], starts[other])? {
@@ -1371,10 +1375,8 @@ fn build_with_unified_limits(
     unified_limits: unified_dfa::PartitionLimits,
     budget: &Budget,
 ) -> Result<ModeBuild, CompileError> {
-    let unconditional_scanning = scanner.map_or(
-        !grammar.externals.is_empty(),
-        crate::scan::ScannerConfig::unconditional,
-    );
+    let unconditional_scanning =
+        scanner.map_or(!grammar.externals.is_empty(), crate::scan::ScannerConfig::unconditional);
     let guarded = recovery::guarded_terminals(grammar, scanner, budget)?;
     let end = vocab
         .id(Sym::END)
@@ -1593,10 +1595,7 @@ fn mode_compatible_with_entry(
     for &eff in rx_eff {
         let ti = usize::from(eff);
         let rivals_t = &automaton.lexical_reuse_rivals[ti];
-        budget.work(
-            "lexgen",
-            1 + rivals_t.len().saturating_mul(base_log + rx_log),
-        )?;
+        budget.work("lexgen", 1 + rivals_t.len().saturating_mul(base_log + rx_log))?;
         if has_entry_only_rival(rivals_t, None) {
             return Ok(false);
         }
@@ -1618,10 +1617,7 @@ fn mode_compatible_with_entry(
         for &t in valid {
             if facts.keywords[usize::from(t)] && t != word {
                 let rivals_k = &automaton.lexical_reuse_rivals[usize::from(t)];
-                budget.work(
-                    "lexgen",
-                    1 + rivals_k.len().saturating_mul(base_log + rx_log),
-                )?;
+                budget.work("lexgen", 1 + rivals_k.len().saturating_mul(base_log + rx_log))?;
                 if has_entry_only_rival(rivals_k, Some(usize::from(word))) {
                     return Ok(false);
                 }
@@ -1676,9 +1672,7 @@ fn borrow_entry_eof_without_rivals(
     let scan_entries = scanner.entry_count();
     budget.work(
         "lexgen",
-        entry_external
-            .len()
-            .saturating_mul(scan_entries.saturating_add(1)),
+        entry_external.len().saturating_mul(scan_entries.saturating_add(1)),
     )?;
     budget.alloc("lexgen", entry_external.len(), size_of::<SymbolId>())?;
     let donor_eof_externals: Vec<SymbolId> = entry_external

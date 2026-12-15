@@ -1,7 +1,4 @@
-use super::{
-    after_prefix, assert_token, choice, compile, immediate, initial, lang_cache, pattern,
-    precedence, seq, string, symbol,
-};
+use super::{after_prefix, assert_token, choice, compile, immediate, initial, lang_cache, pattern, precedence, seq, string, symbol};
 use serde_json::json;
 use tensor_engine::{language::SymbolRole, lexer::next_token, Language};
 
@@ -341,12 +338,10 @@ fn an_accepted_separator_token_cannot_turn_into_a_different_token() {
 #[test]
 fn frozen_go_newline_comment_boundaries_match_the_complete_tree() {
     let go = lang_cache::cached_repo_pair("go");
-    let source =
-        include_bytes!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.go");
+    let source = include_bytes!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.go");
     assert_eq!(source.len(), 1173);
     let actual = tensor_engine::dump::dump2(&tensor_engine::parse::parse(&go.0, source));
-    let expected =
-        include_str!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.ts2");
+    let expected = include_str!("../../../../../corpora/kernel-go-heldout-v1/gh_os_rawconn_test.ts2");
     // Keep the entire frozen observation, not just the previously suspect leaves.
     assert_eq!(actual, expected);
 }
