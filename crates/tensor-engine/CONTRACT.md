@@ -147,6 +147,10 @@ immutable file bytes: exact, never serialized, never compared, empty after clone
 
 Feature `compiler` (default). Entry points `compile_grammar_json(grammar,
 scanner)` and `compile_grammar_json_with_limits(grammar, scanner, limits)`.
+`grammar::Generator::compile(grammar, scanner, limits)` and
+`Generator::vocabulary_of(grammar)` build for a chosen generator target instead
+of inferring it from `$schema` and `reserved`. The source digest still names the
+unmodified bytes.
 
 Stage order (`compile/control.rs::STAGES`): load, prepare, vocab, lr, resolve,
 lexgen, scan, assemble. `CompileLimits` fields and defaults:

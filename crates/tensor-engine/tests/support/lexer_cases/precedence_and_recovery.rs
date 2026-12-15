@@ -282,11 +282,9 @@ fn recovery_lexing_excludes_immediate_only_content() {
             let (mode, pos) = after_prefix(language, source);
             assert_token(language, mode, source, pos, "other", (1, 9));
             if with_comment {
-                assert!(
-                    !tensor_engine::parse::parse(language, br"/* */!abc\_def")
-                        .root()
-                        .has_error()
-                );
+                assert!(!tensor_engine::parse::parse(language, br"/* */!abc\_def")
+                    .root()
+                    .has_error());
             }
         }
     }
@@ -420,11 +418,9 @@ fn context_filters_before_length_modes_are_deduplicated_and_recovery_sees_all_to
             );
             let (mode, pos) = after_prefix(language, b"@#:a");
             assert_token(language, mode, b"@#:a", pos, "unit", (1, 2));
-            assert!(
-                !tensor_engine::parse::parse(language, b"@#:a")
-                    .root()
-                    .has_error()
-            );
+            assert!(!tensor_engine::parse::parse(language, b"@#:a")
+                .root()
+                .has_error());
         }
     }
 }
