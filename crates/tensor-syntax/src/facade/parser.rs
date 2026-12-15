@@ -169,18 +169,15 @@ impl Parser {
         dot_graph: Option<&mut std::fs::File>,
     ) -> Result<(), ParseFailure> {
         if let Some(output) = dot_graph {
-            let mut output = std::io::BufWriter::new(output);
-            Tree::write_dot_engine(parsed, &mut output)
-                .and_then(|()| std::io::Write::flush(&mut output))
-                .map_err(|_| {
-                    ParseFailure::Refused(Refusal {
-                        kind: tensor_engine::control::RefusalKind::Resource,
-                        phase: Phase::Publish,
-                        byte: 0,
-                        point: (0, 0),
-                        work: 0,
-                    })
-                })?;
+            Tree::append_dot_engine(parsed, output).map_err(|_| {
+                ParseFailure::Refused(Refusal {
+                    kind: tensor_engine::control::RefusalKind::Resource,
+                    phase: Phase::Publish,
+                    byte: 0,
+                    point: (0, 0),
+                    work: 0,
+                })
+            })?;
         }
         Ok(())
     }
@@ -486,22 +483,21 @@ impl Parser {
         self.logger.as_ref()
     }
 
-    /// Print the resulting syntax tree as DOT after each subsequent parse.
+    /// Print the resulting syntax tree as DOT after each subsequent parse,
+    /// appended to the end of a seekable file. A descriptor that refuses
+    /// writes, such as a read-only file, prints nothing, as in the reference.
     /// Writing starts only after the parse passes its final cancellation,
     /// timeout, progress and work check, so a refused parse writes nothing.
     /// Once writing starts it cannot be revoked. A write error refuses the
     /// parse but may leave partial output. Parsers sharing a destination must
     /// take turns if each graph has to stay contiguous.
     #[cfg(unix)]
-    pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsRawFd) {
-        self.dot_graph = filedescriptor::FileDescriptor::dup(file)
+    pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsFd) {
+        self.dot_graph = std::os::fd::AsFd::as_fd(file)
+            .try_clone_to_owned()
             .ok()
-            .and_then(|fd| {
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(format!("/dev/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&fd)))
-                    .ok()
-            });
+            .map(std::fs::File::from)
+            .filter(|output| std::io::Write::write(&mut &*output, &[]).is_ok());
     }
 
     /// Stop printing DOT graphs.
