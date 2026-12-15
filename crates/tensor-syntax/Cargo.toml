@@ -124,9 +124,6 @@ tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-engine = { version = "=0.1.0", path = "../tensor-engine", default-features = false }
 memmap2 = { version = "=0.9.12", optional = true }
 
-[target.'cfg(unix)'.dependencies]
-filedescriptor = "=0.8.3"
-
 [[bin]]
 name = "tensorast"
 path = "src/bin/tensorast.rs"
