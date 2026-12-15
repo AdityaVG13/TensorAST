@@ -431,7 +431,10 @@ fn project_ranges(
         let point = if control.is_some() {
             let p = source.original_point(range.start_byte);
             if let Some(c) = control {
-                ensure(c.charge_input(Phase::Ranges, range.start_byte, p, 1), c)?;
+                ensure(
+                    c.charge_input(Phase::Ranges, range.start_byte, p, 1),
+                    c,
+                )?;
             }
             Some(p)
         } else {
