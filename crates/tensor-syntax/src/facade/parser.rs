@@ -3,8 +3,8 @@ use super::types::{Point, Range};
 use super::{Language, LanguageActivationError, LanguageError, LanguageRef, Tree};
 use std::cell::RefCell;
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tensor_engine::control::{Invocation, Phase, Progress, Refusal};
 pub use tensor_engine::parse::Decode;
@@ -158,32 +158,39 @@ impl Parser {
     }
 
     fn is_uncontrolled(&self) -> bool {
-        self.cancellation.is_none() && self.timeout_micros == 0 && self.logger.as_ref().is_none()
+        self.cancellation.is_none()
+            && self.timeout_micros == 0
+            && self.logger.as_ref().is_none()
     }
 
     #[cfg(unix)]
-    fn dot_error(_: std::io::Error) -> ParseFailure {
-        ParseFailure::Refused(Refusal {
-            kind: tensor_engine::control::RefusalKind::Resource,
-            phase: Phase::Publish,
-            byte: 0,
-            point: (0, 0),
-            work: 0,
-        })
+    fn write_dot(
+        parsed: &EngineTree<'static>,
+        dot_graph: Option<&mut std::fs::File>,
+    ) -> Result<(), ParseFailure> {
+        if let Some(output) = dot_graph {
+            let mut output = std::io::BufWriter::new(output);
+            Tree::write_dot_engine(parsed, &mut output)
+                .and_then(|()| std::io::Write::flush(&mut output))
+                .map_err(|_| {
+                    ParseFailure::Refused(Refusal {
+                        kind: tensor_engine::control::RefusalKind::Resource,
+                        phase: Phase::Publish,
+                        byte: 0,
+                        point: (0, 0),
+                        work: 0,
+                    })
+                })?;
+        }
+        Ok(())
     }
 
     fn parse_target<'a, 'b>(
         language: Option<&Language>,
         engine: Option<&'b EngineParser<'static>>,
         old: Option<&'a Tree>,
-    ) -> Result<
-        (
-            Language,
-            &'b EngineParser<'static>,
-            Option<&'a EngineTree<'static>>,
-        ),
-        ParseFailure,
-    > {
+    ) -> Result<(Language, &'b EngineParser<'static>, Option<&'a EngineTree<'static>>), ParseFailure>
+    {
         let language = language
             .cloned()
             .ok_or(ParseFailure::Language(LanguageActivationError::MISSING))?;
@@ -194,14 +201,16 @@ impl Parser {
         Ok((language, engine, old))
     }
 
-    fn parse_utf8_fast(&mut self, src: &[u8], old: Option<&Tree>) -> Result<Tree, ParseFailure> {
+    fn parse_utf8_fast(
+        &mut self,
+        src: &[u8],
+        old: Option<&Tree>,
+    ) -> Result<Tree, ParseFailure> {
         let (language, engine, old) =
             Self::parse_target(self.language.as_ref(), self.engine.as_ref(), old)?;
         let parsed = engine.parse(src, old).map_err(ParseFailure::Refused)?;
         #[cfg(unix)]
-        if let Some(output) = self.dot_graph.as_mut() {
-            Tree::write_dot_engine(&parsed, output).map_err(Self::dot_error)?;
-        }
+        Self::write_dot(&parsed, self.dot_graph.as_mut())?;
         Ok(Tree::from_engine(language, parsed))
     }
 
@@ -286,14 +295,6 @@ impl Parser {
             control = control.with_parser_progress(&mut progress);
         }
         let parsed = run(engine, old, &control).map_err(ParseFailure::Refused)?;
-        #[cfg(unix)]
-        let dot = if let Some(output) = self.dot_graph.as_mut() {
-            let mut bytes = Vec::new();
-            Tree::write_dot_engine(&parsed, &mut bytes).map_err(Self::dot_error)?;
-            Some((output, bytes))
-        } else {
-            None
-        };
         let tree = Tree::from_engine(language, parsed);
         if !control.checkpoint_source_end()
             && let Some(failure) = control.failure()
@@ -301,9 +302,7 @@ impl Parser {
             return Err(ParseFailure::Refused(failure));
         }
         #[cfg(unix)]
-        if let Some((output, bytes)) = dot {
-            std::io::Write::write_all(output, &bytes).map_err(Self::dot_error)?;
-        }
+        Self::write_dot(tree.inner(), self.dot_graph.as_mut())?;
         Ok(tree)
     }
 
@@ -488,11 +487,11 @@ impl Parser {
     }
 
     /// Print the resulting syntax tree as DOT after each subsequent parse.
-    /// Controlled parses render privately. The final `Publish` check, including
-    /// any logger call, precedes the first write even if that write fails.
-    /// Once writing starts, cancellation and timeouts cannot revoke publication.
-    /// A write error refuses the parse but may leave partial output. Callers must
-    /// serialize writers sharing a destination if they need separate graphs.
+    /// Writing starts only after the parse passes its final cancellation,
+    /// timeout, progress and work check, so a refused parse writes nothing.
+    /// Once writing starts it cannot be revoked. A write error refuses the
+    /// parse but may leave partial output. Parsers sharing a destination must
+    /// take turns if each graph has to stay contiguous.
     #[cfg(unix)]
     pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsRawFd) {
         self.dot_graph = filedescriptor::FileDescriptor::dup(file)

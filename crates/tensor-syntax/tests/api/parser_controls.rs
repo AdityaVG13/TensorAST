@@ -39,17 +39,15 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
     assert!(parser.parse("[7]", Some(&old)).is_none());
     assert!(parser.parse_utf16_le([91, 55, 93], Some(&old)).is_none());
     let mut calls = 0;
-    assert!(
-        parser
-            .parse_with(
-                |offset, _| {
-                    calls += 1;
-                    &b"[7]"[offset..]
-                },
-                None
-            )
-            .is_none()
-    );
+    assert!(parser
+        .parse_with(
+            |offset, _| {
+                calls += 1;
+                &b"[7]"[offset..]
+            },
+            None
+        )
+        .is_none());
     assert_eq!(calls, 0, "cancelled input must not call the host");
     for at_eof in [false, true] {
         flag.store(0, Ordering::Relaxed);
@@ -64,11 +62,9 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
                 &b""[..]
             }
         };
-        assert!(
-            parser
-                .parse_with_options(&mut read, Some(&old), None)
-                .is_none()
-        );
+        assert!(parser
+            .parse_with_options(&mut read, Some(&old), None)
+            .is_none());
         for endian in [false, true] {
             flag.store(0, Ordering::Relaxed);
             let units: Vec<_> = "[7]"
@@ -101,17 +97,15 @@ fn public_cancellation_covers_acquisition_including_eof_and_keeps_old_tree() {
             &b""[..]
         }
     };
-    assert!(
-        parser
-            .parse_with_options(&mut delayed_eof, Some(&old), None)
-            .is_none()
-    );
+    assert!(parser
+        .parse_with_options(&mut delayed_eof, Some(&old), None)
+        .is_none());
 }
 
 #[test]
 fn public_logger_is_retained_and_observes_the_invocation() {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     fn assert_send_sync<T: Send + Sync>() {}
     // The reference `Parser` has no lifetime parameter; callers name it bare.
@@ -298,15 +292,13 @@ fn parser_accepts_owned_callbacks_for_bytes_and_custom_encodings() {
     // An owned callback refuses the whole call once a notification is due.
     let source = format!("[{}]", ["7"; 200].join(","));
     let mut progress = |_: &ParseState| ControlFlow::Break(());
-    assert!(
-        parser
-            .parse_with_options(
-                |offset, _| &source.as_bytes()[offset..],
-                None,
-                Some(ParseOptions::new().progress_callback(&mut progress)),
-            )
-            .is_none()
-    );
+    assert!(parser
+        .parse_with_options(
+            |offset, _| &source.as_bytes()[offset..],
+            None,
+            Some(ParseOptions::new().progress_callback(&mut progress)),
+        )
+        .is_none());
 }
 
 #[test]
@@ -346,10 +338,8 @@ fn included_ranges_report_the_first_invalid_window() {
         .expect_err("out-of-order window is invalid");
     let tensor_syntax::IncludedRangesError(index) = out_of_order;
     assert_eq!(index, 1);
-    assert!(
-        parser
-            .set_included_ranges(&[window(2, 4), window(4, 6)])
-            .is_ok()
-    );
+    assert!(parser
+        .set_included_ranges(&[window(2, 4), window(4, 6)])
+        .is_ok());
     assert_eq!(parser.included_ranges().len(), 2);
 }
