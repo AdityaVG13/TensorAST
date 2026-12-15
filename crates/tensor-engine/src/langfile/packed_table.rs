@@ -484,6 +484,7 @@ impl PackedTable {
             bad,
         }
     }
+    #[inline]
     pub(crate) fn actions(&self, state: StateId, key: SymbolId) -> &[Action] {
         let Some(id) = self
             .state_row(state, false)
@@ -493,6 +494,7 @@ impl PackedTable {
         };
         self.action_set(id as usize)
     }
+    #[inline]
     fn action_set(&self, id: usize) -> &[Action] {
         let chunk = self.chunks[id / CHUNK].get_or_init(|| Box::new(self.decode_chunk(id / CHUNK)));
         if chunk.bad & (1 << (id % CHUNK)) != 0 {
@@ -501,6 +503,7 @@ impl PackedTable {
         let (from, to) = self.span(id);
         &chunk.actions[from - chunk.first..to - chunk.first]
     }
+    #[inline]
     pub(crate) fn goto(&self, state: StateId, key: SymbolId) -> Option<StateId> {
         self.state_row(state, true)
             .and_then(|row| self.value(true, row, key))
