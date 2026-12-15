@@ -25,7 +25,7 @@ Ten of the fifteen workspace crates (`L0`, `L7-L12`, and `tensor-measure`) alrea
 - [ ] Replace `miniz_oxide` in `tensor-syntax` (`build.rs`, `.tlang.gz` loading, and tarball extraction) with a native DEFLATE/gzip decoder or native compressed framing (`crates/tensor-syntax/src/facade/gzip.rs`, `crates/tensor-syntax/src/store/tar.rs`).
 - [ ] Replace `bumpalo` in [`crates/tensor-syntax/src/facade/query.rs`](../crates/tensor-syntax/src/facade/query.rs) with a small native chunked bump arena for capture slices.
 - [ ] Replace `streaming-iterator` in [`crates/tensor-syntax`](../crates/tensor-syntax/CONTRACT.md) with a native streaming-iterator trait.
-- [ ] Replace `filedescriptor` on Unix DOT-graph export in `tensor-syntax` using `std::os::fd`.
+- [x] Replace `filedescriptor` on Unix DOT-graph export in `tensor-syntax` using `std::os::fd`.
 - [ ] Replace optional `memmap2` in [`crates/tensor-syntax/src/store/map.rs`](../crates/tensor-syntax/src/store/map.rs) with either a thin native OS file-mapping wrapper or pure `std` owned loading.
 - [ ] Replace `serde_json` across `tensor-engine` (`feature = "compiler"`), `tensor-adapter`, and `tensor-codemode` with one shared native JSON parser and serializer.
 - [ ] Replace `indexmap` in `tensor-engine` (`feature = "compiler"`) with a native insertion-ordered map preserving grammar rule order.
