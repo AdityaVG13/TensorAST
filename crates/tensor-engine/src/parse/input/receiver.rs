@@ -717,12 +717,7 @@ impl Input<'_, '_, '_> {
         })
     }
 
-    fn end_recovery_fallback(
-        &self,
-        state: StateId,
-        fallback: Buffered,
-        after: ProbeCursor,
-    ) -> Buffered {
+    fn end_recovery_fallback(&self, state: StateId, fallback: Buffered, after: ProbeCursor) -> Buffered {
         Buffered {
             token: Token {
                 symbol: self.language.lexer.end,
@@ -947,12 +942,7 @@ impl Input<'_, '_, '_> {
 
     /// The public row can observe a keyword through a split execution row
     /// that reduces on the word or has a single completed handle at END.
-    pub(super) fn public_keyword(
-        &self,
-        state: StateId,
-        public: PublicState,
-        token: Token,
-    ) -> Option<Token> {
+    pub(super) fn public_keyword(&self, state: StateId, public: PublicState, token: Token) -> Option<Token> {
         let language = self.language;
         let word = language.lexer.word?;
         if token.symbol != word {

@@ -138,15 +138,11 @@ fn shared_projected_reductions(machine: &Machine<'_>, cmp: &EofComparison) -> Op
     else {
         return None;
     };
-    let prev_j = cmp
-        .accepted_steps
-        .get(cmp.accepted_steps.len().checked_sub(2)?)?;
+    let prev_j = cmp.accepted_steps.get(cmp.accepted_steps.len().checked_sub(2)?)?;
     if !matches!(prev_j, Step::Return { .. }) {
         return None;
     }
-    let shared = cmp
-        .accepted_steps
-        .get(..cmp.accepted_steps.len().saturating_sub(2))?;
+    let shared = cmp.accepted_steps.get(..cmp.accepted_steps.len().saturating_sub(2))?;
     if !EofComparison::reduces_match_prefix(shared, &cmp.halted_steps) {
         return None;
     }
@@ -328,7 +324,8 @@ pub(super) fn keeps_unfinished_inner_group(
             return Ok(false);
         }
         let caller = slots[index - 1];
-        let Some(closer) = clean_shifted_opener(machine, caller.state, opener, false, false) else {
+        let Some(closer) = clean_shifted_opener(machine, caller.state, opener, false, false)
+        else {
             if machine.paired_closer(opener.symbol).is_some() {
                 return Ok(false);
             }
@@ -409,9 +406,7 @@ fn optional_body_terminator(
         && failed.span.1 == pos
         && failed.span.0 < failed.span.1
         && !machine.is_nonterminal_or_aux(failed.symbol)
-        && language
-            .lexer
-            .string_token_at(failed.symbol, pos as usize, work)
+        && language.lexer.string_token_at(failed.symbol, pos as usize, work)
     {
         let retry = input.recovery_error(cursor, true, Some(failed.state));
         work.require_checkpoint(pos as usize)?;
@@ -1110,13 +1105,7 @@ pub(super) fn after_inner_terminator(
                     work.require(pos as usize, 1)?;
                     for &act in cell {
                         work.require(pos as usize, 1)?;
-                        if matches!(
-                            act,
-                            Action::Reduce {
-                                child_count: 2..,
-                                ..
-                            }
-                        ) {
+                        if matches!(act, Action::Reduce { child_count: 2.., .. }) {
                             finishing = Some(act);
                             break;
                         }
@@ -1128,8 +1117,8 @@ pub(super) fn after_inner_terminator(
                 let Some(fin @ Action::Reduce { production, .. }) = finishing else {
                     return Ok(None);
                 };
-                let observed_end =
-                    top_non_extra(machine, cur.stack, pos, work)?.map_or(pos, |(_, _, v)| v.span.1);
+                let observed_end = top_non_extra(machine, cur.stack, pos, work)?
+                    .map_or(pos, |(_, _, v)| v.span.1);
                 let parent_pub = machine.arena.stack(cur.stack).value.public;
                 let pushed_pub = machine
                     .language()

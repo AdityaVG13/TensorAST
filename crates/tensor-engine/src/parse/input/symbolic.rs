@@ -81,7 +81,12 @@ impl Input<'_, '_, '_> {
         };
         work.require_checkpoint(from.pos as usize)?;
         Ok(Some(self.build_observation(
-            state, from, token, after, provenance, origin,
+            state,
+            from,
+            token,
+            after,
+            provenance,
+            origin,
         )))
     }
 
@@ -134,7 +139,8 @@ impl Input<'_, '_, '_> {
                 self.classify_buffered(state, origin, false, entry)
             } else {
                 work.require_checkpoint(from.pos as usize)?;
-                if let Some(entry) = self.error_observation(from, true, Some(state), Phase::Recover)
+                if let Some(entry) =
+                    self.error_observation(from, true, Some(state), Phase::Recover)
                     && (entry.token.symbol == END || entry.token.end >= from.pos)
                 {
                     let (raw_token, after, provenance) =
@@ -153,7 +159,12 @@ impl Input<'_, '_, '_> {
         }
         work.require_checkpoint(from.pos as usize)?;
         Ok(Some(self.build_observation(
-            state, from, token, after, provenance, origin,
+            state,
+            from,
+            token,
+            after,
+            provenance,
+            origin,
         )))
     }
 
@@ -251,7 +262,8 @@ impl Input<'_, '_, '_> {
             ending.then_some(state),
             Some(state),
             Phase::Recover,
-        ) && entry.token.symbol != END
+        )
+            && entry.token.symbol != END
         {
             let layout_progress = entry.after.snapshot != from.snapshot
                 && if ending {
@@ -281,8 +293,7 @@ impl Input<'_, '_, '_> {
         if let Some(probe) = self.recovery_word(after_sep)
             && probe.token.end > after_sep.pos
         {
-            let (tok, after) =
-                self.promote_public_word(state, after_sep, probe.token, probe.after, work)?;
+            let (tok, after) = self.promote_public_word(state, after_sep, probe.token, probe.after, work)?;
             return Ok((tok, after, ObsOrigin::ErrorLexer));
         }
         work.require_checkpoint(from.pos as usize)?;
@@ -507,12 +518,7 @@ impl Input<'_, '_, '_> {
         }
     }
 
-    fn keep_error_token(
-        &self,
-        state: StateId,
-        token: Token,
-        work: Work<'_>,
-    ) -> Result<bool, Refusal> {
+    fn keep_error_token(&self, state: StateId, token: Token, work: Work<'_>) -> Result<bool, Refusal> {
         if token.end <= token.start {
             return Ok(false);
         }
@@ -719,8 +725,7 @@ impl Input<'_, '_, '_> {
         let (token, obs_after) = observed;
         Ok(obs_after == after
             && (token.start, token.end) == (held.start, held.end)
-            && self.language.public_symbol(token.symbol)
-                == self.language.public_symbol(held.symbol)
+            && self.language.public_symbol(token.symbol) == self.language.public_symbol(held.symbol)
             && self
                 .language
                 .symbol(token.symbol)

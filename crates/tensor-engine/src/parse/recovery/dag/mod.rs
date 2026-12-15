@@ -582,12 +582,14 @@ pub(in crate::parse::recovery) fn better_exists_dag(
     {
         return Ok(true);
     }
-    let spread_limit =
-        if is_skip_check || self_missing > 0 || remaining_tokens < u32::from(LOOKAHEAD_CONFIRM) {
-            super::facts::MAX_COST_DIFFERENCE
-        } else {
-            MAX_PRUNE_SPREAD
-        };
+    let spread_limit = if is_skip_check
+        || self_missing > 0
+        || remaining_tokens < u32::from(LOOKAHEAD_CONFIRM)
+    {
+        super::facts::MAX_COST_DIFFERENCE
+    } else {
+        MAX_PRUNE_SPREAD
+    };
 
     for (k, other) in live.iter().enumerate() {
         if k == self_idx

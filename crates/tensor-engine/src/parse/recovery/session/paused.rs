@@ -89,8 +89,7 @@ pub(super) fn expand_first_paused(
     let mut seen_unpaused_at_eof = false;
     let mut i = 0;
     while i < state.live.len() {
-        env.work
-            .require(state.live[i].head.cursor.pos as usize, 1)?;
+        env.work.require(state.live[i].head.cursor.pos as usize, 1)?;
         if !matches!(state.live[i].head.phase, HeadPhase::PausedAtError) {
             if !has_eof_sub || state.live[i].head.cursor.pos < end_byte {
                 seen_unpaused_pre_eof = true;
@@ -115,11 +114,9 @@ pub(super) fn expand_first_paused(
         // Repair may resume either inside a nonterminal extra frame or in its caller
         // (`recover_versions_entry.rs:235-245`): fork a dissolved outside copy and expand it first.
         if state.live[i].head.in_extra()
-            && let RecoveryOutcome::Continue(mut dissolved) = env.machine.apply(
-                env.input,
-                state.live[i].head,
-                Operator::Extra(Extra::Dissolve),
-            )?
+            && let RecoveryOutcome::Continue(mut dissolved) =
+                env.machine
+                    .apply(env.input, state.live[i].head, Operator::Extra(Extra::Dissolve))?
         {
             dissolved.phase = HeadPhase::PausedAtError;
             dissolved.look = state.live[i].head.look;
@@ -280,10 +277,7 @@ fn prepare_midstream_insertions(
     let shiftless_fork =
         !machine.summary(root_st)?.can_shift() && machine.potential_reductions(root_st)?.len() > 1;
     let prefixes = if shiftless_fork {
-        ins_versions
-            .iter()
-            .map(|(_, chain)| chain.clone())
-            .collect()
+        ins_versions.iter().map(|(_, chain)| chain.clone()).collect()
     } else {
         Vec::new()
     };
@@ -411,8 +405,12 @@ fn collect_paused_pasts(
         let mut peer_head = peer.head;
         peer_head.look = entry.paused.head.look;
         if entry.at_end {
-            let _ =
-                complete_word_before_eof_literal(env.machine, env.input, env.work, &mut peer_head)?;
+            let _ = complete_word_before_eof_literal(
+                env.machine,
+                env.input,
+                env.work,
+                &mut peer_head,
+            )?;
         }
         let start_idx = pasts.len();
         if twin_seed_index == Some(seed_idx) {
@@ -748,9 +746,11 @@ fn transition_paused_to_error_mode(
         && let Some(lk) = state.live[i].head.look
         && !lk.at_end()
     {
-        let adj =
-            env.machine
-                .scanner_open_for_rejected_terminal(env.input, state.live[i].head, lk)?;
+        let adj = env.machine.scanner_open_for_rejected_terminal(
+            env.input,
+            state.live[i].head,
+            lk,
+        )?;
         if adj.token != lk.token || adj.after != lk.after {
             state.live[i].head.look = Some(adj);
             entry.paused.head.look = Some(adj);
@@ -1157,15 +1157,8 @@ fn matches_projected_leaf(
 ) -> Result<bool, Refusal> {
     let language = machine.language();
     let pos = raw.cursor.pos;
-    let (reached, chain) = journal_reduce_actions(
-        machine,
-        past.journal,
-        raw.journal,
-        MAX_UNIT_CHAIN,
-        false,
-        pos,
-        work,
-    )?;
+    let (reached, chain) =
+        journal_reduce_actions(machine, past.journal, raw.journal, MAX_UNIT_CHAIN, false, pos, work)?;
     if !reached || chain.is_empty() {
         return Ok(false);
     }
@@ -1335,14 +1328,8 @@ fn captured_error_leaf(
     let Some(initial_state) = table.goto(caller, rule.lhs) else {
         return Ok(None);
     };
-    let Some((wrappers, required)) = collect_captured_wrappers(
-        language,
-        caller,
-        initial_state,
-        look.token.symbol,
-        pos,
-        work,
-    )?
+    let Some((wrappers, required)) =
+        collect_captured_wrappers(language, caller, initial_state, look.token.symbol, pos, work)?
     else {
         return Ok(None);
     };

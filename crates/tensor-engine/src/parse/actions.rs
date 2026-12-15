@@ -9,11 +9,7 @@ use crate::states::PublicState;
 use crate::table::{Action, StateId};
 
 /// A compiled deferred marker is the only lawful multi-action resolution.
-pub(in crate::parse) fn action(
-    language: &Language,
-    state: StateId,
-    symbol: SymbolId,
-) -> Option<Action> {
+pub(in crate::parse) fn action(language: &Language, state: StateId, symbol: SymbolId) -> Option<Action> {
     match language.table.actions(state, symbol) {
         [action] => Some(*action),
         actions => actions
@@ -104,7 +100,8 @@ pub(super) fn observed_boundary_reduction(
         }
         if symbol == token.symbol {
             closed += 1;
-        } else if super::facts::paired_closer(language, symbol, pos, control) == Some(token.symbol)
+        } else if super::facts::paired_closer(language, symbol, pos, control)
+            == Some(token.symbol)
         {
             if closed == 0 {
                 return None;
@@ -173,10 +170,7 @@ fn completed_group_reduction(
 /// LR table may merge reductions that build the same node, and that merge
 /// must not change any recovered tree (zig `missing_paren.zig`). What a
 /// reduction pops is read off the stack (`popped`), not from the production.
-pub(in crate::parse) fn node(
-    language: &Language,
-    action: Action,
-) -> Option<(SymbolId, &[ChildInfo])> {
+pub(in crate::parse) fn node(language: &Language, action: Action) -> Option<(SymbolId, &[ChildInfo])> {
     let Action::Reduce { production, .. } = action else {
         return None;
     };
@@ -642,15 +636,7 @@ pub(in crate::parse) fn owned_error_unit(
             return None;
         }
         let caller = std::iter::once(head).chain(prefix.clone());
-        if projected_completed_unit_owner(
-            language,
-            lhs,
-            look.symbol,
-            caller,
-            look.start,
-            control,
-            phase,
-        )? {
+        if projected_completed_unit_owner(language, lhs, look.symbol, caller, look.start, control, phase)? {
             return Some(unit);
         }
         head = next_hidden_unit(

@@ -363,7 +363,8 @@ pub(in crate::parse::recovery) fn returned_frontier(
 
 /// Progress-weighted dominance predicate: `cheaper < cost` and `(cost - cheaper) * (nodes + 1) > 1800`.
 pub(in crate::parse) fn progress_dominates(cheaper: u32, nodes: u32, cost: u32) -> bool {
-    cheaper < cost && (cost - cheaper).saturating_mul(nodes.saturating_add(1)) > MAX_COST_DIFFERENCE
+    cheaper < cost
+        && (cost - cheaper).saturating_mul(nodes.saturating_add(1)) > MAX_COST_DIFFERENCE
 }
 
 /// Snapshot-evaluated, strictly acyclic dominance predicate over immutable round snapshots.
@@ -408,10 +409,7 @@ fn peer_prices_out_return(
     k: usize,
 ) -> Result<bool, Refusal> {
     if other.head.cursor.pos < query.pos
-        || matches!(
-            other.head.phase,
-            HeadPhase::Halted | HeadPhase::Finished { .. }
-        )
+        || matches!(other.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
     {
         return Ok(false);
     }
@@ -461,9 +459,7 @@ pub(in crate::parse::recovery) fn better_exists(
     }
     let query = ReturnPriceQuery {
         self_cursor: live[self_idx].head.cursor,
-        self_cost: live[self_idx]
-            .cost
-            .saturating_sub(live[self_idx].island_cost),
+        self_cost: live[self_idx].cost.saturating_sub(live[self_idx].island_cost),
         estimate,
         pos,
         insertion,
@@ -603,10 +599,7 @@ pub(super) fn prune_dominated_frontiers(
         in_error: false,
         effective_cost: 0,
         nodes: 0,
-        cursor: ProbeCursor {
-            pos: 0,
-            snapshot: 0,
-        },
+        cursor: ProbeCursor { pos: 0, snapshot: 0 },
         contained: false,
         complete: false,
     };

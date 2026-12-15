@@ -299,7 +299,11 @@ impl<'a> Machine<'a> {
             .lhs_can_end(self.language, lhs, self.work, pos as usize)
     }
 
-    pub(in crate::parse::recovery) fn set_frame_nodes(&mut self, frame: Option<usize>, nodes: u32) {
+    pub(in crate::parse::recovery) fn set_frame_nodes(
+        &mut self,
+        frame: Option<usize>,
+        nodes: u32,
+    ) {
         if let Some(id) = frame.and_then(|id| self.frames.get_mut(id)) {
             id.saved_nodes = nodes;
         }
@@ -333,9 +337,7 @@ impl<'a> Machine<'a> {
         head: Head,
         sym: SymbolId,
     ) -> Option<Option<Action>> {
-        self.deferred_cache
-            .get(&(head.stack, head.cursor, sym))
-            .copied()
+        self.deferred_cache.get(&(head.stack, head.cursor, sym)).copied()
     }
 
     pub(in crate::parse::recovery) fn cache_deferred(
@@ -1197,14 +1199,7 @@ impl<'a> Machine<'a> {
                 };
                 let extra = self.is_extra_token(top.state, look.token.symbol);
                 let island = self.open_island(&mut head, look.token.start)?;
-                self.record(
-                    &mut head,
-                    Step::Skip {
-                        look,
-                        island,
-                        extra,
-                    },
-                )?;
+                self.record(&mut head, Step::Skip { look, island, extra })?;
                 head.cursor = look.after;
                 head.look = None;
             }

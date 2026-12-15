@@ -173,10 +173,7 @@ fn discards_stalled_eof_insertion(machine: &Machine<'_>, cmp: &EofComparison) ->
             matches!(
                 s,
                 Step::Reduce {
-                    action: Action::Reduce {
-                        child_count: 1..,
-                        ..
-                    },
+                    action: Action::Reduce { child_count: 1.., .. },
                     ..
                 }
             )
@@ -275,10 +272,7 @@ fn keeps_unfinished_insertion_suffix(
         .unwrap_or(cmp.slots.len());
     for keep in (2..cmp.slots.len().min(clean.saturating_add(1))).rev() {
         if cmp.slots[keep].flags & FLAG_EXTRA != 0
-            || language
-                .table
-                .actions(cmp.slots[keep - 1].state, END)
-                .is_empty()
+            || language.table.actions(cmp.slots[keep - 1].state, END).is_empty()
         {
             continue;
         }

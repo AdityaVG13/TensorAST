@@ -144,10 +144,7 @@ fn flatten_error_wrappers(builder: &Builder, nodes: Vec<u32>) -> Vec<u32> {
         let trailing = builder.node(last);
         // Only an empty recovery placeholder can disappear. A raw ERROR leaf
         // with positive width owns source bytes, even at the end of the root.
-        if !(trailing.symbol == ERROR
-            && trailing.child_count == 0
-            && trailing.start == trailing.end)
-        {
+        if !(trailing.symbol == ERROR && trailing.child_count == 0 && trailing.start == trailing.end) {
             break;
         }
         let Some(&previous) = out.get(out.len().saturating_sub(2)) else {

@@ -160,15 +160,18 @@ impl PotentialFrontier {
         flags: PotentialAdvanceFlags,
         mut reduced: Vec<PotentialPast>,
     ) {
-        let multi_non_extra =
-            flags.complete_frame && machine.arena.stack(base_stack).depth_non_extra >= 3;
-        if multi_non_extra && reduced.len() == 1 && {
-            let only_node = machine.arena.stack(reduced[0].head.stack);
-            only_node.depth_non_extra == 2
-                && only_node.value.flags & FLAG_EXTRA == 0
-                && only_node.value.contained_err
-                && machine.is_visible_symbol(only_node.value.symbol)
-        } {
+        let multi_non_extra = flags.complete_frame
+            && machine.arena.stack(base_stack).depth_non_extra >= 3;
+        if multi_non_extra
+            && reduced.len() == 1
+            && {
+                let only_node = machine.arena.stack(reduced[0].head.stack);
+                only_node.depth_non_extra == 2
+                    && only_node.value.flags & FLAG_EXTRA == 0
+                    && only_node.value.contained_err
+                    && machine.is_visible_symbol(only_node.value.symbol)
+            }
+        {
             self.pasts[self.cursor] = reduced.swap_remove(0);
             self.cursor += 1;
         } else if flags.replace
@@ -448,21 +451,24 @@ fn next_potential_unowned(
     let mut next_unowned = base.unowned;
     if crate::parse::actions::hidden_unit_projection(language, action) {
         if let Some(look) = base.head.look {
-            next_unowned |=
-                !eof_alias_has_owner(machine, input, base.head, &base.chain, look, work)?;
+            next_unowned |= !eof_alias_has_owner(
+                machine,
+                input,
+                base.head,
+                &base.chain,
+                look,
+                work,
+            )?;
         }
     } else if next_unowned
         && multi_consumed
-        && language
-            .productions
-            .get(production as usize)
-            .is_some_and(|rule| {
-                language.is_visible(rule.lhs)
-                    || rule
-                        .children
-                        .iter()
-                        .any(|c| c.field != 0 || c.alias.is_some())
-            })
+        && language.productions.get(production as usize).is_some_and(|rule| {
+            language.is_visible(rule.lhs)
+                || rule
+                    .children
+                    .iter()
+                    .any(|c| c.field != 0 || c.alias.is_some())
+        })
     {
         next_unowned = false;
     }
@@ -961,28 +967,29 @@ pub(in crate::parse::recovery) fn expand_potential_pasts(
         projected_operand,
         is_projection,
         observed_handle,
-    ) = match init_potential_pasts(machine, input, work, seed, at_end, seed_origin)? {
-        SeedInit::Immediate(res) => return Ok(res),
-        SeedInit::Expand {
-            seed,
-            seed_floor,
-            top_state,
-            fresh_eof,
-            seed_missing,
-            projected_operand,
-            is_projection,
-            observed_handle,
-        } => (
-            seed,
-            seed_floor,
-            top_state,
-            fresh_eof,
-            seed_missing,
-            projected_operand,
-            is_projection,
-            observed_handle,
-        ),
-    };
+    ) =
+        match init_potential_pasts(machine, input, work, seed, at_end, seed_origin)? {
+            SeedInit::Immediate(res) => return Ok(res),
+            SeedInit::Expand {
+                seed,
+                seed_floor,
+                top_state,
+                fresh_eof,
+                seed_missing,
+                projected_operand,
+                is_projection,
+                observed_handle,
+            } => (
+                seed,
+                seed_floor,
+                top_state,
+                fresh_eof,
+                seed_missing,
+                projected_operand,
+                is_projection,
+                observed_handle,
+            ),
+        };
     let cap = limit.max(1);
     let mut pasts = Vec::with_capacity(cap);
     pasts.push(PotentialPast {

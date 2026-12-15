@@ -227,11 +227,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
         if !discard_trailing_prefix(self.language, self.builder, self.stack, keep, control) {
             return None;
         }
-        let mut nodes: Vec<_> = self
-            .stack
-            .drain(keep..)
-            .map(|e| (e.node, e.extra))
-            .collect();
+        let mut nodes: Vec<_> = self.stack.drain(keep..).map(|e| (e.node, e.extra)).collect();
         for item in resolved {
             match item {
                 Resolved::Leaf(symbol, unit) => {
@@ -290,7 +286,11 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
         Ok(applied)
     }
 
-    fn apply_builder_step(&mut self, step: Step, frames: &mut Vec<usize>) -> Result<bool, Refusal> {
+    fn apply_builder_step(
+        &mut self,
+        step: Step,
+        frames: &mut Vec<usize>,
+    ) -> Result<bool, Refusal> {
         let control = self.input.control();
         let origin = provenance::current(self.stack);
         let mut building = Building {
@@ -405,9 +405,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
                 true
             }
             Step::Skip { .. } | Step::Return { .. } => {
-                unreachable!(
-                    "Step::Skip and Step::Return return early in apply_step before builder execution"
-                )
+                unreachable!("Step::Skip and Step::Return return early in apply_step before builder execution")
             }
         })
     }
@@ -793,12 +791,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
                 if entry.node != NONE {
                     return Ok(None);
                 }
-                machine.push_initial_frame(
-                    &mut head,
-                    entry.state,
-                    entry.public_state,
-                    cursor.pos,
-                )?;
+                machine.push_initial_frame(&mut head, entry.state, entry.public_state, cursor.pos)?;
                 continue;
             }
             if entry.node == NONE {
@@ -863,7 +856,12 @@ fn keep_index_for_non_extra(stack: &[Entry], keep_non_extra: usize) -> usize {
     1
 }
 
-fn set_head_look(machine: &Machine<'_>, head: &mut Head, top_state: StateId, look: Observation) {
+fn set_head_look(
+    machine: &Machine<'_>,
+    head: &mut Head,
+    top_state: StateId,
+    look: Observation,
+) {
     head.look = Some(look);
     head.phase = if machine.actions(top_state, head.look).is_empty() {
         HeadPhase::PausedAtError

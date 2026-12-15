@@ -169,19 +169,15 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
             .table
             .action_cells(top.state)
             .filter_map(|(sym, cell)| match cell {
-                [
-                    Action::Shift {
-                        state,
-                        extra: false,
-                    },
-                ] if *state != top.state
-                    && !self.machine.is_nonterminal_or_aux(sym)
-                    && !self.machine.language().is_named(sym)
-                    && self.machine.language().lexer.string_token_at(
-                        sym,
-                        pos as usize,
-                        self.work,
-                    ) =>
+                [Action::Shift { state, extra: false }]
+                    if *state != top.state
+                        && !self.machine.is_nonterminal_or_aux(sym)
+                        && !self.machine.language().is_named(sym)
+                        && self
+                            .machine
+                            .language()
+                            .lexer
+                            .string_token_at(sym, pos as usize, self.work) =>
                 {
                     Some((sym, *state))
                 }
@@ -479,10 +475,7 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                 let symbol = state.symbols[state.sym_i];
                 state.sym_i += 1;
                 self.work.require(past.cursor.pos as usize, 1)?;
-                if state
-                    .enclosing_closer
-                    .is_some_and(|closer| closer != symbol)
-                {
+                if state.enclosing_closer.is_some_and(|closer| closer != symbol) {
                     continue;
                 }
                 let Some(psi) = try_insert_with_pre_shift(
@@ -559,12 +552,8 @@ pub(in crate::parse::recovery) fn nominate_missing(
     if at_end {
         ctx.run_pass(eof_roots, true)
     } else {
-        let indexed: Vec<(Head, usize)> = pasts
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(i, h)| (h, i))
-            .collect();
+        let indexed: Vec<(Head, usize)> =
+            pasts.iter().copied().enumerate().map(|(i, h)| (h, i)).collect();
         ctx.run_pass(&indexed, false)
     }
 }
@@ -576,12 +565,8 @@ pub(super) fn nominate_missing_for_symbol(
     pasts: &[Head],
     symbol: SymbolId,
 ) -> Result<Option<MissingCandidate>, Refusal> {
-    let indexed: Vec<(Head, usize)> = pasts
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(i, h)| (h, i))
-        .collect();
+    let indexed: Vec<(Head, usize)> =
+        pasts.iter().copied().enumerate().map(|(i, h)| (h, i)).collect();
     let mut aborted = false;
     MissingSearchCtx {
         machine,
@@ -874,8 +859,14 @@ pub(super) fn finish_missing_head(
         };
         for _ in 0..192 {
             let top_val = machine.arena.stack(head.stack).value;
-            let Some(action) =
-                next_missing_reduction(machine, input, work, head, top_val, &mut reduce_cursor)?
+            let Some(action) = next_missing_reduction(
+                machine,
+                input,
+                work,
+                head,
+                top_val,
+                &mut reduce_cursor,
+            )?
             else {
                 break;
             };
@@ -953,12 +944,7 @@ struct ReturnTargetCollector<'a, 'm> {
 }
 
 impl ReturnTargetCollector<'_, '_> {
-    fn push_past(
-        &mut self,
-        past: Head,
-        past_idx: usize,
-        floor_depth: usize,
-    ) -> Result<(), Refusal> {
+    fn push_past(&mut self, past: Head, past_idx: usize, floor_depth: usize) -> Result<(), Refusal> {
         let top_node = self.machine.arena.stack(past.stack);
         let top_depth = top_node.depth_non_extra;
         if self.allow_depth_zero {
@@ -1402,12 +1388,10 @@ mod tests {
     }
 
     #[test]
-    fn midstream_quote_closer_allows_same_line_punct_and_rejects_word_line_and_layout() -> TestResult
-    {
-        let compiled = crate::compile_grammar_json(
-            QUOTED_AND_LAYOUT_GRAMMAR,
-            Some(QUOTED_AND_LAYOUT_SCANNER),
-        )?;
+    fn midstream_quote_closer_allows_same_line_punct_and_rejects_word_line_and_layout()
+    -> TestResult {
+        let compiled =
+            crate::compile_grammar_json(QUOTED_AND_LAYOUT_GRAMMAR, Some(QUOTED_AND_LAYOUT_SCANNER))?;
         let bytes = compiled.to_bytes();
         let loaded = Language::from_bytes(&bytes)?;
 
@@ -1439,14 +1423,16 @@ mod tests {
         let bracket_tree = parse(&loaded, pos_bracket);
         let bracket_dump = dump2(&bracket_tree);
         assert!(
-            bracket_dump.contains("\tq_close\t") && bracket_dump.contains("\tbox_val\t"),
+            bracket_dump.contains("\tq_close\t")
+                && bracket_dump.contains("\tbox_val\t"),
             "same-line closer delimiter must still admit midstream quote closer:\n{bracket_dump}"
         );
 
         let colon_tree = parse(&loaded, pos_colon);
         let colon_dump = dump2(&colon_tree);
         assert!(
-            colon_dump.contains("\tq_close\t") && colon_dump.contains("\tpair_val\t"),
+            colon_dump.contains("\tq_close\t")
+                && colon_dump.contains("\tpair_val\t"),
             "same-line separator delimiter must still admit midstream quote closer:\n{colon_dump}"
         );
 
