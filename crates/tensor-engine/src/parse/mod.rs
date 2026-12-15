@@ -1141,7 +1141,7 @@ impl ParseDriver<'_, '_, '_, '_> {
             }
         }
         if let Some(follow) = chosen.and_then(|action| {
-            actions::ReductionFollow::direct(self.language, state, action, token)
+            actions::ReductionFollow::of(self.language, state, action, token)
         }) && let Some((first, end)) =
             reduction_span(self.stack, self.frames, follow.count, &|n| {
                 permit(self.control, Phase::Recognize, pos, n)

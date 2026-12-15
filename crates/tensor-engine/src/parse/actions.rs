@@ -194,7 +194,8 @@ pub(in crate::parse) struct ReductionFollow<'a> {
 }
 
 impl<'a> ReductionFollow<'a> {
-    pub(in crate::parse) fn direct(
+    /// A reduction of two or more children on a lookahead with bytes.
+    pub(in crate::parse) fn of(
         language: &'a Language,
         state: StateId,
         action: Action,
@@ -207,7 +208,7 @@ impl<'a> ReductionFollow<'a> {
         else {
             return None;
         };
-        if look.start >= look.end || language.table.actions(state, look.symbol) != [action] {
+        if look.start >= look.end {
             return None;
         }
         let (lhs, _) = node(language, action)?;
@@ -219,6 +220,20 @@ impl<'a> ReductionFollow<'a> {
             look,
             count,
         })
+    }
+
+    /// Such a reduction that is the only action for its lookahead.
+    pub(in crate::parse) fn direct(
+        language: &'a Language,
+        state: StateId,
+        action: Action,
+        look: Token,
+    ) -> Option<Self> {
+        Self::of(language, state, action, look).filter(Self::is_direct)
+    }
+
+    fn is_direct(&self) -> bool {
+        self.language.table.actions(self.state, self.look.symbol) == [self.action]
     }
 
     pub(in crate::parse) fn rejecting_target(&self, below: StateId) -> Option<StateId> {
@@ -236,12 +251,15 @@ impl<'a> ReductionFollow<'a> {
         phase: Phase,
     ) -> bool {
         let table = &self.language.table;
+        // Most receivers accept the lookahead, so the cell check of `direct`
+        // waits until this one does not. The recognizer starts from `of`.
         let Some(target) = self.rejecting_target(below) else {
             return false;
         };
-        if input
-            .keyword_as_word(self.state, target, self.look, None)
-            .is_some()
+        if !self.is_direct()
+            || input
+                .keyword_as_word(self.state, target, self.look, None)
+                .is_some()
         {
             return false;
         }
