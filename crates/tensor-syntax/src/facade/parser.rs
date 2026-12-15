@@ -3,8 +3,8 @@ use super::types::{Point, Range};
 use super::{Language, LanguageActivationError, LanguageError, LanguageRef, Tree};
 use std::cell::RefCell;
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tensor_engine::control::{Invocation, Phase, Progress, Refusal};
 pub use tensor_engine::parse::Decode;
@@ -158,7 +158,9 @@ impl Parser {
     }
 
     fn is_uncontrolled(&self) -> bool {
-        self.cancellation.is_none() && self.timeout_micros == 0 && self.logger.as_ref().is_none()
+        self.cancellation.is_none()
+            && self.timeout_micros == 0
+            && self.logger.as_ref().is_none()
     }
 
     #[cfg(unix)]
@@ -176,14 +178,8 @@ impl Parser {
         language: Option<&Language>,
         engine: Option<&'b EngineParser<'static>>,
         old: Option<&'a Tree>,
-    ) -> Result<
-        (
-            Language,
-            &'b EngineParser<'static>,
-            Option<&'a EngineTree<'static>>,
-        ),
-        ParseFailure,
-    > {
+    ) -> Result<(Language, &'b EngineParser<'static>, Option<&'a EngineTree<'static>>), ParseFailure>
+    {
         let language = language
             .cloned()
             .ok_or(ParseFailure::Language(LanguageActivationError::MISSING))?;
@@ -194,7 +190,11 @@ impl Parser {
         Ok((language, engine, old))
     }
 
-    fn parse_utf8_fast(&mut self, src: &[u8], old: Option<&Tree>) -> Result<Tree, ParseFailure> {
+    fn parse_utf8_fast(
+        &mut self,
+        src: &[u8],
+        old: Option<&Tree>,
+    ) -> Result<Tree, ParseFailure> {
         let (language, engine, old) =
             Self::parse_target(self.language.as_ref(), self.engine.as_ref(), old)?;
         let parsed = engine.parse(src, old).map_err(ParseFailure::Refused)?;
