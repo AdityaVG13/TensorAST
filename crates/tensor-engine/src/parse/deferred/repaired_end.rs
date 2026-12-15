@@ -1,7 +1,12 @@
+//! Rule-order ties at end of input after a repair: a direct row reduction
+//! against unit wrappers of the row's last value.
+
 use super::{Action, Control, DecisionPlan, Phase, StateId, permit};
 use crate::language::{END, Language, SymbolId};
 use crate::parse::facts::State;
 
+/// What a wrapper must reach from `caller`: the row rule `parent` with the
+/// direct reduction's `width` children.
 struct ReturnProof<'a> {
     language: &'a Language,
     control: Option<&'a dyn Control>,
@@ -12,6 +17,10 @@ struct ReturnProof<'a> {
 }
 
 impl ReturnProof<'_> {
+    /// Follow unit reductions at end of input from `start` until one reduces
+    /// `parent` with `width` children. Returns that state and whether any unit
+    /// step was needed first. `None` when the chain leaves unit reductions,
+    /// carries dynamic precedence or repeats a symbol.
     fn trace(&self, start: SymbolId) -> Option<(StateId, bool)> {
         let mut symbol = start;
         for depth in 0..self.language.table.state_count() {
@@ -43,6 +52,8 @@ impl ReturnProof<'_> {
         None
     }
 
+    /// Whether `state` accepts anything besides end of input and extras, so the
+    /// row could still grow.
     fn can_continue(&self, state: StateId) -> Option<bool> {
         for (symbol, actions) in self.language.table.action_cells(state) {
             if !permit(self.control, Phase::Recognize, self.pos, 1) {
@@ -55,6 +66,8 @@ impl ReturnProof<'_> {
         Some(false)
     }
 
+    /// The rule symbol when `action` wraps exactly `value` without dynamic
+    /// precedence.
     fn wrapper(&self, action: Action, value: SymbolId) -> Option<SymbolId> {
         let Action::Reduce {
             production,
@@ -67,6 +80,9 @@ impl ReturnProof<'_> {
         (rule.rhs.as_ref() == [value] && rule.dynamic_precedence == 0).then_some(rule.lhs)
     }
 
+    /// Pick among wrappers of `value`, starting from the last alternative. If a
+    /// wrapper cannot be followed back, or returns to a different state, keep
+    /// that last alternative.
     fn choose(
         &self,
         alternatives: &[Action],
@@ -112,6 +128,9 @@ struct Return {
 }
 
 impl Return {
+    /// A wrapper that needs unit steps of its own wins over one that does not.
+    /// Between two such wrappers of a clean value, the current one stays.
+    /// Otherwise `earlier` prefers the lower symbol id, else the higher one.
     fn preferred_to(&self, current: &Self, repaired: bool, earlier: bool) -> bool {
         if self.independent != current.independent {
             return self.independent;
@@ -128,6 +147,9 @@ impl Return {
 }
 
 impl DecisionPlan {
+    /// Choose between this plan's direct row reduction and unit wrappers of the
+    /// row's last value when a repaired stack meets end of input. `None` when
+    /// the case does not apply, so the ordinary rule-order winner stands.
     pub(super) fn repaired_end(
         &self,
         language: &Language,
