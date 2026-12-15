@@ -73,9 +73,7 @@ fn find_inner_closer_opener(
         scan = node.parent;
     }
     // Must have an observed non-extra header strictly below the opener (`root = 1, header = 2, opener >= 3`).
-    Ok(opener_depth
-        .filter(|&d| d > 2)
-        .map(|d| (expected_closer, d)))
+    Ok(opener_depth.filter(|&d| d > 2).map(|d| (expected_closer, d)))
 }
 
 fn wrap_eof_leaf_tail(
@@ -166,8 +164,14 @@ fn select_eof_return_closer(
         if !literal_boundary(machine, closer, pos, work)? {
             continue;
         }
-        let Some(site) =
-            try_insert_with_pre_shift(machine, input, work, search.clean_caller, closer, true)?
+        let Some(site) = try_insert_with_pre_shift(
+            machine,
+            input,
+            work,
+            search.clean_caller,
+            closer,
+            true,
+        )?
         else {
             continue;
         };
@@ -379,7 +383,8 @@ fn eof_closer_owns_group_and_accepts(
                 if !machine.language().grammar_is_visible(lhs) {
                     return Ok(false);
                 }
-                let Some((_, _, slice)) = machine.reduce_handle_summary(probe, child_count)? else {
+                let Some((_, _, slice)) = machine.reduce_handle_summary(probe, child_count)?
+                else {
                     return Ok(false);
                 };
                 let non_extra: Vec<StackValue> = slice

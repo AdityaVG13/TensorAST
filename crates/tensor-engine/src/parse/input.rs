@@ -1071,11 +1071,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         }
         let modes = self.language.table.modes(state)?;
 
-        if let Some(entry) = self
-            .buffers
-            .tokens
-            .get(from, modes, false, None, self.control)
-        {
+        if let Some(entry) = self.buffers.tokens.get(from, modes, false, None, self.control) {
             return Some(entry);
         }
         if self.refused() {
@@ -1630,10 +1626,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         let shareable_base = matches!(entry.acquisition, receiver::Acquisition::Scanner(..))
             || (has_fast_err
                 && has_fast_mode
-                && !self
-                    .language
-                    .lexer
-                    .is_external_arb_symbol(entry.token.symbol)
+                && !self.language.lexer.is_external_arb_symbol(entry.token.symbol)
                 && entry.token.symbol != self.language.lexer.end
                 && entry.token.start < entry.token.end
                 && self.local(entry.token.start) < bytes_len);
@@ -1643,9 +1636,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
             lex_state
         };
         entry.modes = base_modes;
-        self.buffers
-            .tokens
-            .insert(entry, cache_state, self.control)?;
+        self.buffers.tokens.insert(entry, cache_state, self.control)?;
         Some(entry)
     }
 
@@ -1699,11 +1690,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         self.decide_context(decision, start, caller, None, None, None)
     }
 
-    pub(super) fn probe_from(
-        &mut self,
-        state: StateId,
-        mut from: ProbeCursor,
-    ) -> Option<ProbeToken> {
+    pub(super) fn probe_from(&mut self, state: StateId, mut from: ProbeCursor) -> Option<ProbeToken> {
         let language = self.language;
         let mut extras = 0u16;
         for _ in 0..super::step_budget(language, self.bytes().len()) {
@@ -1940,7 +1927,9 @@ impl Input<'_, '_, '_> {
     }
 
     pub(in crate::parse) fn reuse_ready(&self) -> bool {
-        self.checkpoints.is_some() && self.prepared.is_empty() && !self.normal_path.pending()
+        self.checkpoints.is_some()
+            && self.prepared.is_empty()
+            && !self.normal_path.pending()
     }
 
     pub(in crate::parse) fn commit_reuse(
@@ -2035,13 +2024,8 @@ mod token_cache_tests {
             let entry_m1 = probe_input
                 .lex(base_lang.table.start(), probe_input.recovery_start(0))
                 .expect("lex m1");
-            let &[
-                Action::Shift {
-                    state: state_m1, ..
-                },
-            ] = base_lang
-                .table
-                .actions(base_lang.table.start(), entry_m1.token.symbol)
+            let &[Action::Shift { state: state_m1, .. }] =
+                base_lang.table.actions(base_lang.table.start(), entry_m1.token.symbol)
             else {
                 panic!("expected shift after m1");
             };
@@ -2050,18 +2034,13 @@ mod token_cache_tests {
             assert!(base_lang.table.actions(state_m1, quote_sym).is_empty());
 
             // Find a state expecting `'` after `m2`.
-            let mut probe_m2 = Input::with_ranges_and_control(&base_lang, b"m2 ' a '", &[], None)
-                .expect("input m2");
+            let mut probe_m2 =
+                Input::with_ranges_and_control(&base_lang, b"m2 ' a '", &[], None).expect("input m2");
             let entry_m2 = probe_m2
                 .lex(base_lang.table.start(), probe_m2.recovery_start(0))
                 .expect("lex m2");
-            let &[
-                Action::Shift {
-                    state: state_m2, ..
-                },
-            ] = base_lang
-                .table
-                .actions(base_lang.table.start(), entry_m2.token.symbol)
+            let &[Action::Shift { state: state_m2, .. }] =
+                base_lang.table.actions(base_lang.table.start(), entry_m2.token.symbol)
             else {
                 panic!("expected shift after m2");
             };
@@ -2070,10 +2049,7 @@ mod token_cache_tests {
         };
 
         let src = b"m1 ' ;";
-        let at = ProbeCursor {
-            pos: 3,
-            snapshot: 0,
-        };
+        let at = ProbeCursor { pos: 3, snapshot: 0 };
 
         // Bug 1 check: `lex_state = None` MUST NOT poison a subsequent `lex_state = Some(state_m1)`.
         {
@@ -2084,8 +2060,13 @@ mod token_cache_tests {
                 .expect("unmasked error mode matches isolated quote");
             assert_eq!(unmasked.token.symbol, quote_sym);
 
-            let masked =
-                input.error_observation_with_mode(at, true, None, Some(state_m1), Phase::Recover);
+            let masked = input.error_observation_with_mode(
+                at,
+                true,
+                None,
+                Some(state_m1),
+                Phase::Recover,
+            );
             assert!(
                 masked.is_none_or(|e| e.token.symbol != quote_sym),
                 "TokenCache poisoned: state_m1 received unfiltered quote from lex_state=None"
@@ -2096,8 +2077,13 @@ mod token_cache_tests {
         {
             let mut input =
                 Input::with_ranges_and_control(&base_lang, src, &[], None).expect("input");
-            let masked =
-                input.error_observation_with_mode(at, true, None, Some(state_m1), Phase::Recover);
+            let masked = input.error_observation_with_mode(
+                at,
+                true,
+                None,
+                Some(state_m1),
+                Phase::Recover,
+            );
             assert!(masked.is_none_or(|e| e.token.symbol != quote_sym));
 
             let unmasked = input
@@ -2131,14 +2117,20 @@ mod token_cache_tests {
 
         // Order 1: `Some(state_a)` then `Some(state_b)`.
         {
-            let mut input = Input::with_ranges_and_control(&lang, src, &[], None).expect("input");
+            let mut input =
+                Input::with_ranges_and_control(&lang, src, &[], None).expect("input");
             let obs_a = input
                 .error_observation_with_mode(at, true, None, Some(state_a), Phase::Recover)
                 .expect("state_a admits quote via direct_valid");
             assert_eq!(obs_a.token.symbol, quote_sym);
 
-            let obs_b =
-                input.error_observation_with_mode(at, true, None, Some(state_b), Phase::Recover);
+            let obs_b = input.error_observation_with_mode(
+                at,
+                true,
+                None,
+                Some(state_b),
+                Phase::Recover,
+            );
             assert!(
                 obs_b.is_none_or(|e| e.token.symbol != quote_sym),
                 "TokenCache cross-contaminated state_b from state_a sharing lex_mode"
@@ -2147,9 +2139,15 @@ mod token_cache_tests {
 
         // Order 2: `Some(state_b)` then `Some(state_a)`.
         {
-            let mut input = Input::with_ranges_and_control(&lang, src, &[], None).expect("input");
-            let obs_b =
-                input.error_observation_with_mode(at, true, None, Some(state_b), Phase::Recover);
+            let mut input =
+                Input::with_ranges_and_control(&lang, src, &[], None).expect("input");
+            let obs_b = input.error_observation_with_mode(
+                at,
+                true,
+                None,
+                Some(state_b),
+                Phase::Recover,
+            );
             assert!(obs_b.is_none_or(|e| e.token.symbol != quote_sym));
 
             let obs_a = input

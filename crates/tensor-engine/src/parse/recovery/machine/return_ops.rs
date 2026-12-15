@@ -8,9 +8,7 @@ use crate::control::{Phase, Refusal, Work};
 use crate::language::{ERROR, Language, SymbolId, SymbolRole};
 use crate::parse::deferred::ProbeCursor;
 use crate::parse::input::Input;
-use crate::parse::recovery::facts::{
-    LINE, RECOVERY_COST, State, TREE, count_lines, is_separator_fence,
-};
+use crate::parse::recovery::facts::{LINE, RECOVERY_COST, State, TREE, count_lines, is_separator_fence};
 use crate::table::{Action, StateId};
 use crate::tree::{FLAG_EXTRA, FLAG_HAS_ERROR};
 
@@ -123,11 +121,7 @@ impl<'a> Machine<'a> {
         state: StateId,
         look: Observation,
     ) -> bool {
-        !self
-            .language()
-            .table
-            .actions(state, look.token.symbol)
-            .is_empty()
+        !self.language().table.actions(state, look.token.symbol).is_empty()
     }
 
     /// True when, at the original failure byte with `depth == 1`, a word supplied by error
@@ -212,9 +206,7 @@ impl<'a> Machine<'a> {
             probe.after == target_after
                 && (probe.token.start, probe.token.end) == (target_tok.start, target_tok.end)
                 && matches!(
-                    self.language()
-                        .table
-                        .actions(target_state, probe.token.symbol),
+                    self.language().table.actions(target_state, probe.token.symbol),
                     [Action::Shift { extra: false, .. }]
                 )
         }))
@@ -940,12 +932,7 @@ impl<'a> Machine<'a> {
                 caller_state: caller_val.state,
             },
         )?;
-        Ok(Some((
-            head,
-            new_frontier_cost,
-            region.popped as u32,
-            err_start,
-        )))
+        Ok(Some((head, new_frontier_cost, region.popped as u32, err_start)))
     }
 
     /// A published ERROR carries no charge into a new session. Undoing the caller's closer or a
@@ -1311,8 +1298,7 @@ pub(in crate::parse::recovery) fn same_line_pop(
     if caller_node.parent.is_none() || caller_node.depth_non_extra <= 1 {
         return Ok(false);
     }
-    if usize::try_from(pos).is_ok_and(|p| p == source.len()) && kept_bare_terminal(machine, caller)
-    {
+    if usize::try_from(pos).is_ok_and(|p| p == source.len()) && kept_bare_terminal(machine, caller) {
         return Ok(false);
     }
     let mut earliest: Option<u32> = None;
@@ -1456,9 +1442,10 @@ pub(in crate::parse::recovery) fn complete_before_list_separator(
                 child_count: 2,
             } if steps > 0 => {
                 let item_sym = top_non_extra_symbol(machine, trial.stack);
-                if let (Some(rule), Some(item_sym)) =
-                    (language.productions.get(production as usize), item_sym)
-                    && rule.rhs.as_ref() == [fence.symbol, item_sym]
+                if let (Some(rule), Some(item_sym)) = (
+                    language.productions.get(production as usize),
+                    item_sym,
+                ) && rule.rhs.as_ref() == [fence.symbol, item_sym]
                     && (item_sym == previous.symbol || rule.lhs == previous.symbol)
                 {
                     *head = trial;

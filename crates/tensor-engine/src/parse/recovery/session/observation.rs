@@ -11,7 +11,9 @@ use super::super::machine::{
     Head, HeadPhase, JournalId, Machine, Observation, StackId, StackValue, Step,
 };
 use super::super::nominate::CohortPast;
-use super::context::{MAX_UNIT_CHAIN, collect_leading_skips, first_two_non_extra_states};
+use super::context::{
+    MAX_UNIT_CHAIN, collect_leading_skips, first_two_non_extra_states,
+};
 use crate::control::{Refusal, Work};
 use crate::language::{Language, ProductionInfo, SymbolId};
 use crate::lexer::Token;
@@ -567,8 +569,7 @@ mod parked_shift_tests {
             ObsOrigin::ErrorLexer,
             public,
         ));
-        let RecoveryOutcome::Continue(skipped) =
-            machine.apply(input, prepared, Operator::SkipUnit)?
+        let RecoveryOutcome::Continue(skipped) = machine.apply(input, prepared, Operator::SkipUnit)?
         else {
             return Err("skip rejected".into());
         };
@@ -600,8 +601,7 @@ mod parked_shift_tests {
             let obs = if head.look.is_some() {
                 head
             } else {
-                let RecoveryOutcome::Continue(obs) =
-                    machine.apply(input, head, Operator::Observe)?
+                let RecoveryOutcome::Continue(obs) = machine.apply(input, head, Operator::Observe)?
                 else {
                     return Err("observe in loop rejected".into());
                 };

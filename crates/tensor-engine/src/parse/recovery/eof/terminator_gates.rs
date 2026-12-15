@@ -140,15 +140,12 @@ fn self_nested_shiftless_caller(
         return Ok(false);
     };
     let language = machine.language();
-    Ok(machine
-        .potential_reductions(outer_close)?
-        .iter()
-        .any(|act| {
-            matches!(act, Action::Reduce { production, .. } if language
+    Ok(machine.potential_reductions(outer_close)?.iter().any(|act| {
+        matches!(act, Action::Reduce { production, .. } if language
             .productions
             .get(*production as usize)
             .is_some_and(|rule| rule.lhs == donor_lhs))
-        }))
+    }))
 }
 
 /// A borrowed closer can reduce its own group without taking the held EOF. In that case an
@@ -194,13 +191,12 @@ pub(super) fn earlier_eof_caller_accepts(
         if open.flags & FLAG_EXTRA != 0
             || open.span.0 >= open.span.1
             || !machine.is_paired_opener(open.symbol)
-            || !language
-                .table
-                .actions(caller.state, open.symbol)
-                .contains(&Action::Shift {
+            || !language.table.actions(caller.state, open.symbol).contains(
+                &Action::Shift {
                     state: open.state,
                     extra: false,
-                })
+                },
+            )
         {
             continue;
         }
@@ -242,7 +238,8 @@ pub(super) fn earlier_eof_caller_accepts(
             && after.pos == seen.end
             && after.pos <= failed.token.start
             && after.snapshot == from.snapshot
-            && machine.language().table.actions(caller.state, seen.symbol) == end_action.as_slice()
+            && machine.language().table.actions(caller.state, seen.symbol)
+                == end_action.as_slice()
             && input.shifted_line_break(seen.start, seen.end)
         {
             let second = input.observe_at(caller.state, after, Phase::Recover);
@@ -279,8 +276,7 @@ pub(super) fn walk_hidden_unit_owner(
     let owner_reduces = matches!(
         crate::parse::actions::action(machine.language(), owner, look_sym),
         Some(Action::Reduce { .. })
-    ) || (slot_kind.is_end_slot()
-        && machine.potential_reductions(owner)?.len() == 1);
+    ) || (slot_kind.is_end_slot() && machine.potential_reductions(owner)?.len() == 1);
     work.require_checkpoint(probe.cursor.pos as usize)?;
     Ok(owner_reduces)
 }
@@ -343,9 +339,7 @@ pub(super) fn scanner_continuation_accepts(
                     }
                     let mut stepped = None;
                     for alt in alts {
-                        if let Action::Reduce {
-                            child_count: 1.., ..
-                        } = alt
+                        if let Action::Reduce { child_count: 1.., .. } = alt
                             && let Some(next) = machine.apply_potential_reduce(probe, alt)?
                         {
                             stepped = Some(next);
@@ -658,9 +652,7 @@ fn same_closer_slot_simple(
         expected_head = receiver;
         projected_reduces = Some(proj_pre);
     }
-    let eff_alt_pre = projected_reduces
-        .as_deref()
-        .unwrap_or(check.alt_pre_reduces);
+    let eff_alt_pre = projected_reduces.as_deref().unwrap_or(check.alt_pre_reduces);
     let language = machine.language();
     let chosen = ctx.symbol;
     let goal_node = machine.arena.stack(expected_head.stack);
@@ -1070,13 +1062,12 @@ pub(in crate::parse::recovery) fn leaf_body_closer(
         || leaf.span.1 != pos
         || !machine.is_paired_opener(open.symbol)
         || machine.is_nonterminal_or_aux(leaf.symbol)
-        || !language
-            .table
-            .actions(open.state, leaf.symbol)
-            .contains(&Action::Shift {
+        || !language.table.actions(open.state, leaf.symbol).contains(
+            &Action::Shift {
                 state: leaf.state,
                 extra: false,
-            })
+            },
+        )
     {
         return Ok(None);
     }
@@ -1113,13 +1104,7 @@ pub(in crate::parse::recovery) fn leaf_body_closer(
         return Ok(None);
     }
     let target = machine.arena.stack(inserted.stack).value.state;
-    if !observes_held(
-        input,
-        target,
-        past.cursor,
-        (failed.token, failed.after),
-        work,
-    )? {
+    if !observes_held(input, target, past.cursor, (failed.token, failed.after), work)? {
         return Ok(None);
     }
     let Some(finish @ Action::Reduce { child_count: 3, .. }) =
@@ -1170,11 +1155,8 @@ pub(in crate::parse::recovery) fn leaf_body_closer(
             continue;
         };
         let alt_node = machine.arena.stack(alternate.stack);
-        if (
-            alt_node.value.state,
-            alt_node.value.symbol,
-            alt_node.value.span,
-        ) == (body.state, body.symbol, body.span)
+        if (alt_node.value.state, alt_node.value.symbol, alt_node.value.span)
+            == (body.state, body.symbol, body.span)
             && alt_node.parent == body_parent
         {
             return Ok(Some((closer, inserted)));
@@ -1307,11 +1289,7 @@ pub(super) fn try_optional_word_closer(
             .symbol(sym)
             .is_some_and(|info| info.role == SymbolRole::External);
         if (external || machine.is_closer_symbol(sym))
-            && let [
-                short @ Action::Reduce {
-                    child_count: 2.., ..
-                },
-            ] = actions
+            && let [short @ Action::Reduce { child_count: 2.., .. }] = actions
         {
             closers.push((sym, *short, external));
         }

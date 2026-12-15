@@ -109,10 +109,9 @@ pub(in crate::parse::recovery) fn layout_return_price(
     upto: u32,
     work: Work<'_>,
 ) -> Result<u32, Refusal> {
-    let (Some(&raw_past), Some(&raw_tag)) = (
-        frontier.pasts.get(past_idx),
-        frontier.past_tags.get(past_idx),
-    ) else {
+    let (Some(&raw_past), Some(&raw_tag)) =
+        (frontier.pasts.get(past_idx), frontier.past_tags.get(past_idx))
+    else {
         return Ok(price);
     };
     let strip = |mut cur: Option<JournalId>| -> Result<Option<JournalId>, Refusal> {
@@ -162,10 +161,7 @@ pub(in crate::parse::recovery) fn layout_return_price(
     let mut max_discount = 0u32;
     for (idx, &cand) in frontier.pasts.iter().enumerate() {
         work.require(upto as usize, 1)?;
-        let Some(&tag) = (idx != past_idx)
-            .then(|| frontier.past_tags.get(idx))
-            .flatten()
-        else {
+        let Some(&tag) = (idx != past_idx).then(|| frontier.past_tags.get(idx)).flatten() else {
             continue;
         };
         if tag.unowned_alias
@@ -176,9 +172,11 @@ pub(in crate::parse::recovery) fn layout_return_price(
             continue;
         }
         if is_fold(raw_past.journal, cand.journal)? {
-            max_discount = max_discount.max(raw_cost.saturating_sub(eof_forest_cost(
-                machine, source, frontier, cand.stack, upto, work,
-            )?));
+            max_discount = max_discount.max(
+                raw_cost.saturating_sub(eof_forest_cost(
+                    machine, source, frontier, cand.stack, upto, work,
+                )?),
+            );
         } else if is_fold(cand.journal, raw_past.journal)? {
             max_discount = max_discount.max(
                 eof_forest_cost(machine, source, frontier, cand.stack, upto, work)?

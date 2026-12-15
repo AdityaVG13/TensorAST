@@ -254,8 +254,14 @@ fn advance_one(
                 look_visible,
             )?;
         }
-        let refresh =
-            should_refresh_after_eager_reduce(env, &state.live, index, op, had_pending, state_id)?;
+        let refresh = should_refresh_after_eager_reduce(
+            env,
+            &state.live,
+            index,
+            op,
+            had_pending,
+            state_id,
+        )?;
         let leave_info = if matches!(op, Operator::Extra(Extra::Leave)) {
             env.machine.extra_leave_info(state.live[index].head)?
         } else {
@@ -358,9 +364,9 @@ fn resolve_normal_action(
         .stack(state.live[index].head.stack)
         .value
         .public;
-    let raw_table_action = env
-        .input
-        .action_for(state_id, top_public, look.token, Some(look.after));
+    let raw_table_action =
+        env.input
+            .action_for(state_id, top_public, look.token, Some(look.after));
     env.work
         .require_checkpoint(state.live[index].head.cursor.pos as usize)?;
     if let Some(Action::Deferred { decision }) = raw_table_action {
@@ -802,7 +808,14 @@ fn apply_normal_reduce_step(
     frontier.nodes = frontier
         .nodes
         .saturating_add(env.machine.visible_nodes_for(action));
-    record_origin_reduce(env.machine, frontier, *next, action, true, session_closed);
+    record_origin_reduce(
+        env.machine,
+        frontier,
+        *next,
+        action,
+        true,
+        session_closed,
+    );
     if refresh {
         let next_st = env.machine.arena.stack(next.stack).value.state;
         if crate::parse::actions::scanner_free(

@@ -3,7 +3,9 @@
 
 use super::super::memo::{Facts, Ids, Shapes};
 use super::super::version_law::Slot;
-use super::super::{Handle, ProbeCursor, ProbeToken, RepairWitness, permit};
+use super::super::{
+    Handle, ProbeCursor, ProbeToken, RepairWitness, permit,
+};
 use crate::control::{Control, Phase};
 use crate::fasthash::FastMap as HashMap;
 use crate::language::{END, Language, SymbolId};
