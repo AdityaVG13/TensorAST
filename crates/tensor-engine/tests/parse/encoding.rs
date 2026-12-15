@@ -191,8 +191,7 @@ fn included_windows_project_original_encoding_bytes_across_decoders() {
     let language = crate::parse::cached_language(crate::parse::Grammar::Json);
     let text = "zz[\r\n  \"μ🙂\", 7\r\n]zz";
     let units: Vec<u16> = text.encode_utf16().collect();
-    let at =
-        |ch: char| u32::try_from(text[..text.find(ch).unwrap()].encode_utf16().count()).unwrap();
+    let at = |ch: char| u32::try_from(text[..text.find(ch).unwrap()].encode_utf16().count()).unwrap();
     let (open, close) = (at('[') * 2, (at(']') + 1) * 2);
     let window = Range {
         start_byte: open,
