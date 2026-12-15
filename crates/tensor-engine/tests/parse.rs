@@ -9,12 +9,7 @@
 //! Repeated/UTF-8 root observations use `repeat.txt`/`unicode.txt` in `ta-e4-empty`.
 
 #![cfg(feature = "compiler")]
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::assert_is_empty
-)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 
 use crate::support::lang_cache;
 pub(crate) use lang_cache::compile_grammar_json;
