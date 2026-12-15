@@ -1,0 +1,63 @@
+name: Transfer checks
+
+# Slower checks that the per-PR CI does not run:
+# - the 100 pinned external grammar specifications (opt-in roster tests), and
+# - the shipped `.tlang.gz` language files against a fresh build of `grammars/`.
+# They run when the engine, the grammars or their fixtures change, weekly, and
+# on demand.
+
+on:
+  pull_request:
+    paths:
+      - "crates/tensor-engine/**"
+      - "crates/tensor-syntax/**"
+      - "grammars/**"
+      - "recipes/**"
+      - "corpora/engine-recovery-v1/external-*"
+      - "scripts/fetch_external_grammars.py"
+      - "scripts/check_language_files.sh"
+      - "scripts/regenerate-language-files.sh"
+      - ".github/workflows/transfer-checks.yml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  external-grammars:
+    name: External grammar transfer (100 specifications)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/grammar-cache
+          key: external-grammars-${{ hashFiles('corpora/engine-recovery-v1/external-10.tsv', 'corpora/engine-recovery-v1/external-90.sources.tsv') }}
+      - name: Fetch pinned grammar specifications (hash-checked)
+        run: python3 scripts/fetch_external_grammars.py ~/grammar-cache
+      - name: Replay the external panels
+        run: |
+          export TA_GRAMMAR_CACHE="$HOME/grammar-cache"
+          cargo test --locked -p tensor-syntax --profile test-fast --test roster \
+            -- --ignored --nocapture external_grammar_transfer extended_grammar_transfer
+
+  language-files:
+    name: Shipped language files match a fresh build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Rebuild every catalog image and compare raw digests
+        run: sh scripts/check_language_files.sh

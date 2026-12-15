@@ -94,7 +94,7 @@ Removing the error and its one child and undoing the byte offset preserves the c
 
 ### Blind holdout aggregate
 
-- [x] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. Keep the remaining rows isolated. The branch now scores `598 / 663` in aggregate, but prior diagnosis exposed individual cases. Use a fresh, isolated sample for a new blind claim.
+- [ ] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. The branch scores `598 / 663` on the existing set, but [earlier diagnosis inspected individual cases from it](../architecture/recovery-plan.md#which-value-belongs-to-the-rule), so that set now serves as regression coverage and cannot settle this item. Meet it on a fresh, isolated sample, and keep its rows isolated.
 
 ## Recent parity progress already settled
 

@@ -38,9 +38,10 @@ The SHA-256 of the ordered `shape<TAB>case<TAB>input<LF>` rows followed by all c
 
 [external-10.tsv](external-10.tsv) and [external-90.tsv](external-90.tsv) contain hand-written inputs, edit sites, grammar SHA-256s and reference SHA-256s. Neither includes grammar implementations. The original ten scanner-free specifications come from locally cached packages outside the shipped roster. The [90 additional sources](external-90.sources.tsv) pin raw specification data by repository revision and content hash, in groups of 30 and 60. These are test inputs, not new shipped languages.
 
-Set `TA_GRAMMAR_CACHE` to a directory containing `<package>/src/grammar.json` for each first-column package in the sample table. For the first ten this can be a Cargo registry source directory. For the extension, copy the JSON at each source URL into that layout using the manifest's package name. Only the JSON is needed. The opt-in tests verify the hashes and compile locally with TensorAST. They do not download anything or link any external language crate.
+Set `TA_GRAMMAR_CACHE` to a directory containing `<package>/src/grammar.json` for each first-column package in the sample table. [`scripts/fetch_external_grammars.py`](../../scripts/fetch_external_grammars.py) builds that directory: it takes the first ten from their published crates.io archives and the other 90 from their pinned source URLs, checks every file against its pinned SHA-256 and fails on any mismatch. Only the JSON is needed. The opt-in tests verify the hashes again and compile locally with TensorAST. They do not download anything or link any external language crate. The [transfer checks workflow](../../.github/workflows/transfer-checks.yml) runs both panels when the engine, syntax crate or fixtures change, weekly and on demand.
 
 ```sh
+python3 scripts/fetch_external_grammars.py /path/to/cache
 TA_GRAMMAR_CACHE=/path/to/packages cargo test --offline --locked -p tensor-syntax --profile test-fast --test roster external_grammar_transfer -- --ignored --nocapture
 TA_GRAMMAR_CACHE=/path/to/extension cargo test --offline --locked -p tensor-syntax --profile test-fast --test roster extended_grammar_transfer -- --ignored --nocapture
 ```
