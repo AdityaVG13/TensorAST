@@ -62,8 +62,10 @@ Publisher:
   chance, so they only guard the fallback: when they match an intact root the
   journal does not record, recovery fails closed instead of rolling that root
   back.
-- `repair()` rewrites `CURRENT` to the recovered root under the lease and the
-  observed pointer state.
+- `repair()` rewrites `CURRENT` to the recovered root under the lease. It
+  recovers again under the lease and yields `Conflict` when the pointer or the
+  recovered root changed since the first look, so a root a concurrent publisher
+  journaled in between is never rolled back.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
   forks, dangling parents and whether `CURRENT` is journaled.
 
@@ -181,6 +183,7 @@ None. The default feature set is the whole crate.
 - `short_truncated_pointer_never_rolls_back_a_root_published_after_a_repair`
 - `unreadable_journal_fails_closed_instead_of_reporting_an_empty_store`
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
+- `repair_never_rolls_back_a_root_journaled_after_it_looked` (`JOURNAL` FIFO forces the interleaving)
 - `corrupt_pointer_scan_reads_only_manifests`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`

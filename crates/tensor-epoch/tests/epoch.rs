@@ -785,6 +785,63 @@ fn unreadable_manifest_fails_closed_instead_of_rolling_back() {
     assert!(recovery.current);
 }
 
+/// A repair that read `JOURNAL` before a concurrent publisher appended its
+/// root must not roll that root back once it holds the lease. `JOURNAL` is a
+/// FIFO for the repair's first read, which forces the interleaving: the
+/// publisher's append lands while the repair is reading the older journal.
+#[cfg(unix)]
+#[test]
+fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
+    let root = directory("repair-stale-journal");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let journal = root.join(JOURNAL_FILE);
+    let before_append = fs::read(&journal).expect("journal of the first root");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("second commit");
+
+    fs::remove_file(root.join("CURRENT")).expect("pointer lost after the second rename");
+    let appended = root.join("JOURNAL.appended");
+    fs::rename(&journal, &appended).expect("set the second append aside");
+    let made = Command::new("mkfifo")
+        .arg(&journal)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+
+    let (path, fifo) = (root.clone(), journal.clone());
+    let racing = std::thread::spawn(move || {
+        let outcome = EpochStore::new(&path).expect("second handle").repair();
+        // Unblocks the writer below if the repair never opened the journal.
+        let _ = fs::OpenOptions::new().read(true).write(true).open(&fifo);
+        outcome.map(|found| found.map(|recovery| recovery.id))
+    });
+    let mut first_look = fs::OpenOptions::new()
+        .write(true)
+        .open(&journal)
+        .expect("the repair opens the journal");
+    fs::rename(&appended, &journal).expect("the second append lands");
+    first_look
+        .write_all(&before_append)
+        .expect("the repair reads the journal before the append");
+    drop(first_look);
+    let repaired = racing.join().expect("repair thread");
+
+    assert_ne!(
+        store.current().expect("current"),
+        Some(first_id),
+        "repair rolled back a journaled root"
+    );
+    assert!(matches!(repaired, Err(RootError::Conflict)), "{repaired:?}");
+    assert!(!root.join("CURRENT").exists());
+    let retried = store.repair().expect("retry").expect("repaired");
+    assert_eq!(retried.id, second_id);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+}
+
 #[cfg(unix)]
 #[test]
 fn corrupt_pointer_scan_reads_only_manifests() {

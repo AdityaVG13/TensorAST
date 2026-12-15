@@ -747,13 +747,16 @@ impl EpochStore {
     /// Rewrite `CURRENT` to the root [`Self::recover`] chose when it is
     /// missing, corrupt, or names a damaged manifest.
     ///
-    /// The repair is guarded by the lease and by the observed pointer state,
-    /// so a concurrent successful publish yields [`RootError::Conflict`].
+    /// The repair is guarded by the lease and by recovering again under it:
+    /// when `CURRENT` or the recovered root changed since the first look, as
+    /// when a concurrent publish renamed or journaled a root, it yields
+    /// [`RootError::Conflict`].
     ///
     /// # Errors
     ///
     /// Returns [`RootError`] if [`Self::recover`] fails, the lease is busy, a
-    /// concurrent publish changed `CURRENT`, or rewriting the pointer fails.
+    /// concurrent publish changed `CURRENT` or the recovered root, or
+    /// rewriting the pointer fails.
     pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
         let Some((mut recovery, observed)) = self.recover_observed()? else {
             return Ok(None);
@@ -762,7 +765,8 @@ impl EpochStore {
             return Ok(Some(recovery));
         }
         let _lease = Lease::acquire(&self.directory)?;
-        if self.read_pointer().try_into_snapshot()? != observed {
+        let again = self.recover_observed()?.map(|(fresh, now)| (fresh.id, now));
+        if again != Some((recovery.id, observed)) {
             return Err(RootError::Conflict);
         }
         self.write_pointer(recovery.id)?;
@@ -930,17 +934,6 @@ enum ReadPointer {
     Valid(EpochId),
     Corrupt { bytes: Vec<u8>, error: RootError },
     IoError(io::Error),
-}
-
-impl ReadPointer {
-    fn try_into_snapshot(self) -> Result<PointerSnapshot, RootError> {
-        match self {
-            Self::Missing => Ok(PointerSnapshot::Missing),
-            Self::Valid(id) => Ok(PointerSnapshot::Valid(id)),
-            Self::Corrupt { bytes, .. } => Ok(PointerSnapshot::Corrupt(bytes)),
-            Self::IoError(error) => Err(error.into()),
-        }
-    }
 }
 
 /// An exclusive publication lease: an OS advisory lock on `LEASE`.
