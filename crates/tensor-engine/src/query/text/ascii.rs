@@ -99,7 +99,7 @@ fn escape_set(escaped: u8) -> Option<u128> {
         b'n' => 1u128 << b'\n',
         b't' => 1u128 << b'\t',
         b'r' => 1u128 << b'\r',
-        byte if byte.is_ascii_punctuation() => 1u128 << byte,
+        byte if super::is_escaped_literal(byte) => 1u128 << byte,
         _ => return None,
     })
 }
@@ -403,7 +403,13 @@ fn parse_class(bytes: &[u8], open: usize) -> Option<(usize, u128, bool)> {
     let mut pending: Option<u8> = None;
     while index < items.len() {
         match items[index] {
+            // A `-` between two items is a range, and the reference rejects a
+            // range that starts or ends at a class such as `\d`.
             ClassItem::Dash => match (pending.take(), items.get(index + 1)) {
+                (Some(_), Some(ClassItem::Set(_))) => return None,
+                (None, Some(_)) if index > 0 && matches!(items[index - 1], ClassItem::Set(_)) => {
+                    return None;
+                }
                 (Some(lo), Some(ClassItem::Lit(hi))) => {
                     if lo > *hi {
                         return None;

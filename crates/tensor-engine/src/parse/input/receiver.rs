@@ -1323,10 +1323,8 @@ impl Input<'_, '_, '_> {
         head: Option<SymbolId>,
     ) -> Option<Buffered> {
         let entry = self.observation(state, from, Phase::Recover)?;
-        let first = state == self.language.table.start && from.pos == 0
-            && self.language.lexer.word.is_none();
-        let entry = if first || (self.terminal_head(head) && self.rechecks(entry.modes.0)) {
-            self.observe_rejected(state, entry, first)
+        let entry = if self.terminal_head(head) && self.rechecks(entry.modes.0) {
+            self.observe_rejected(state, entry)
         } else {
             entry
         };
@@ -1654,7 +1652,7 @@ impl Input<'_, '_, '_> {
             .is_some_and(|symbol| symbol.role == SymbolRole::Terminal)
     }
 
-    fn observe_rejected(&mut self, state: StateId, entry: Buffered, first: bool) -> Buffered {
+    fn observe_rejected(&mut self, state: StateId, entry: Buffered) -> Buffered {
         let language = self.language;
         let receiver = &language.lexer;
         let token = entry.token;
@@ -1671,19 +1669,11 @@ impl Input<'_, '_, '_> {
             return entry;
         };
         let alternative = other.token;
-        let longer_pattern = first && entry.literal && alternative.end > token.end;
-        if first && (!matches!(entry.acquisition, Acquisition::StateLexer(_))
-            || other.acquisition != Acquisition::ErrorLexer
-            || !language.is_named(alternative.symbol)
-            || other.literal || entry.after.snapshot != other.after.snapshot)
-        {
-            return entry;
-        }
         if matches!(alternative.symbol, END | ERROR)
             || alternative.symbol == token.symbol
-            || (!longer_pattern && other.after != entry.after)
+            || other.after != entry.after
             || alternative.start != token.start
-            || (!longer_pattern && alternative.end != token.end)
+            || alternative.end != token.end
             || !self.terminal_head(Some(alternative.symbol))
             || !language.table.actions(state, alternative.symbol).is_empty()
         {

@@ -752,27 +752,39 @@ fn padded_eof_recovery_uses_the_failed_caller() {
     );
 }
 
+// A repair keeps the enclosing expression and the original operand. One test
+// per grammar, so a failure names the language whose enclosure was lost.
 #[test]
-fn a_repair_keeps_the_enclosing_expression_and_the_original_operand() {
-    for (grammar, source, expected) in [
-        (
-            Grammar::Typescript,
+fn a_repair_keeps_the_enclosing_typescript_function() {
+    assert_cached_dumps(
+        Grammar::Typescript,
+        &[(
             "let v=a?function(){x():void\n}:b",
             "a83e3ba3ea9a73021253e4fd32431fc3f793acd692ba0615a3f2aef12ec04a93",
-        ),
-        (
-            Grammar::Scala,
+        )],
+    );
+}
+
+#[test]
+fn a_repair_keeps_the_enclosing_scala_parameter_list() {
+    assert_cached_dumps(
+        Grammar::Scala,
+        &[(
             "object A { def f(x: Int)  x + 1 }\n",
             "97b67d92508da67f759749c558b265e1f375ab8144443f44792a44744de3c4f3",
-        ),
-        (
-            Grammar::Perl,
+        )],
+    );
+}
+
+#[test]
+fn a_repair_keeps_the_enclosing_perl_list() {
+    assert_cached_dumps(
+        Grammar::Perl,
+        &[(
             "sub f { my ($x) = @_@; return $x+1; }\n",
             "fa3d877940ce1a0074388ea0a55681b8ff1319e1bd15ff5eb28ac2db227f0612",
-        ),
-    ] {
-        assert_cached_dumps(grammar, &[(source, expected)]);
-    }
+        )],
+    );
 }
 
 #[test]
