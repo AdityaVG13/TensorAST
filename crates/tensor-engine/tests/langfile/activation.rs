@@ -354,3 +354,34 @@ fn grouped_predicates_keep_their_boundaries_and_budget() {
         assert!(Regex::new(&pattern).is_err());
     }
 }
+
+#[test]
+fn escapes_the_reference_parses_as_syntax_are_refused() {
+    use tensor_engine::query::{Query, QueryCapture, Regex};
+    use tensor_engine::NodeRef;
+
+    for pattern in [r"\<p", r"p\>", r"[\<p]", r"[\d-z]", r"[p-\d]", r"[\n-\s]"] {
+        assert!(Regex::new(pattern).is_err(), "{pattern}");
+    }
+    let image = literal_langfile();
+    let language = Language::from_bytes(&image).unwrap();
+    let tree = parse(&language, b"x");
+    let capture = QueryCapture {
+        node: tree.root(),
+        index: 0,
+    };
+    for (pattern, cases) in [
+        (r"^[\d-]$", [("-", true), ("a", false)]),
+        (r"^[a-c-e]$", [("-", true), ("d", false)]),
+        (r"^[\--a]$", [("0", true), ("b", false)]),
+    ] {
+        let source = format!("((source) @s (#match? @s {pattern:?}))");
+        let query = Query::new(&language, &source).unwrap();
+        for (value, expected) in cases {
+            let mut bytes = |_: NodeRef<'_, '_>| Some(value.as_bytes().to_vec());
+            let actual =
+                query.satisfies_text_predicates(0, std::slice::from_ref(&capture), &mut bytes);
+            assert_eq!(actual, expected, "{value:?} against {pattern:?}");
+        }
+    }
+}

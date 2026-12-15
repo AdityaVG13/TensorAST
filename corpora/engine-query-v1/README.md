@@ -72,7 +72,9 @@ metadata and an empty result on its input, not a positive injected-content path.
 The shared std-only source-regex lowerer now supports ASCII classes and
 `*`/`+`/`?` concatenations, including overlap and optional text boundaries.
 Unsupported class algebra is not silently treated as a union: the full compiler
-handles it or the compiler-free subset refuses explicitly. Grouped alternation
+handles it or the compiler-free subset refuses explicitly. A class range that
+starts or ends at a class escape, such as `[\d-z]`, is refused because the
+reference rejects it. Grouped alternation
 and capture order are checked by the full corpus replay below. Exact native inputs,
 failure-first runs and semantic mutations are retained in external
 `query-observer/alias-native-20261101T100916Z/` artifacts.
@@ -172,8 +174,10 @@ lexer walker. The full compiler lowers richer syntax through its existing NFA/DF
 pipeline. The runtime can also compile all shipped query sources without
 those compiler dependencies. Its bounded subset covers literal search, classes,
 single-atom repetition, alternatives, nested optional groups, and scalar dots.
-Escaped punctuation stays literal. Each dot consumes one Unicode scalar except
-newline. A group can be optional as a unit; an empty branch, unsupported repeated
+Escaped punctuation stays literal, except `\<` and `\>`: the reference reads
+them as word boundaries, so both feature modes refuse them. Each dot consumes
+one Unicode scalar except newline. A group can be optional as a unit; an empty
+branch, unsupported repeated
 group or oversized expansion is refused rather than approximated.
 
 The ASCII parser caps input and expansion work at 1,024, group depth and branch
