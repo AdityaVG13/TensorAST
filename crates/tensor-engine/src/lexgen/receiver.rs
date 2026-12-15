@@ -170,7 +170,8 @@ fn donor_coadmits_double(
             externals == mask
         } else {
             (externals == mask
-                || (!mask.is_empty() && mask.iter().all(|id| externals.binary_search(id).is_ok())))
+                || (!mask.is_empty()
+                    && mask.iter().all(|id| externals.binary_search(id).is_ok())))
                 && {
                     budget.work("lexgen", (valid.len() + tokens.len()).saturating_mul(5))?;
                     donor_covers_without_conflict(facts, valid, valid_bytes, tokens, long)
@@ -444,12 +445,10 @@ impl Spellings {
         };
         budget.work("lexgen", (valid.len() + reserved.len()).saturating_mul(5))?;
         for &token in valid.iter().chain(reserved) {
-            for (mask, first) in occupied.iter_mut().zip(cached_first_bytes(
-                &mut first_bytes_cache,
-                facts,
-                token,
-                budget,
-            )?) {
+            for (mask, first) in occupied
+                .iter_mut()
+                .zip(cached_first_bytes(&mut first_bytes_cache, facts, token, budget)?)
+            {
                 *mask |= first;
             }
         }
@@ -468,9 +467,8 @@ impl Spellings {
                 }
                 budget.work(
                     "lexgen",
-                    (valid.len() + reserved.len() + donor_valid.len()).saturating_mul(
-                        donor_valid.len().checked_ilog2().unwrap_or(0) as usize + 5,
-                    ),
+                    (valid.len() + reserved.len() + donor_valid.len())
+                        .saturating_mul(donor_valid.len().checked_ilog2().unwrap_or(0) as usize + 5),
                 )?;
                 if !valid.iter().all(|t| donor_valid.binary_search(t).is_ok())
                     || !reserved.iter().all(|t| {
@@ -488,18 +486,17 @@ impl Spellings {
                     }
                     if occupied
                         .iter()
-                        .zip(cached_first_bytes(
-                            &mut first_bytes_cache,
-                            facts,
-                            token,
-                            budget,
-                        )?)
+                        .zip(cached_first_bytes(&mut first_bytes_cache, facts, token, budget)?)
                         .any(|(&admitted, extra)| admitted & extra != 0)
                     {
                         disjoint = false;
                         break;
                     }
-                    owns_pattern |= self.0.iter().flatten().any(|owner| owner.pattern == token);
+                    owns_pattern |= self
+                        .0
+                        .iter()
+                        .flatten()
+                        .any(|owner| owner.pattern == token);
                 }
                 if disjoint && owns_pattern {
                     best = Some(donor_valid);
@@ -521,8 +518,8 @@ impl Spellings {
                 continue;
             }
             if let Some(owner) = self.0[usize::from(*token)] {
-                let keep =
-                    superset.map_or(owner.shared_reduction, |dv| dv.binary_search(token).is_ok());
+                let keep = superset
+                    .map_or(owner.shared_reduction, |dv| dv.binary_search(token).is_ok());
                 if !keep
                     && occupied
                         .iter()
@@ -543,12 +540,10 @@ impl Spellings {
             let mut active = occupied;
             budget.work("lexgen", recognized.len().saturating_mul(5) + self.0.len())?;
             for &token in recognized.iter() {
-                for (mask, first) in active.iter_mut().zip(cached_first_bytes(
-                    &mut first_bytes_cache,
-                    facts,
-                    token,
-                    budget,
-                )?) {
+                for (mask, first) in active
+                    .iter_mut()
+                    .zip(cached_first_bytes(&mut first_bytes_cache, facts, token, budget)?)
+                {
                     *mask |= first;
                 }
             }
@@ -736,7 +731,9 @@ impl ModeProvenance {
         let mut closer_donors = Vec::new();
         for (idx, ((valid, _, externals), &observes)) in sets.iter().zip(observing).enumerate() {
             budget.work("lexgen", valid.len() + 1)?;
-            if observes && !externals.is_empty() && valid.iter().any(|&id| closers[usize::from(id)])
+            if observes
+                && !externals.is_empty()
+                && valid.iter().any(|&id| closers[usize::from(id)])
             {
                 budget.alloc("lexgen", 1, size_of::<usize>())?;
                 closer_donors.push(idx);
@@ -793,14 +790,16 @@ impl ModeProvenance {
             if other_reserved != reserved {
                 continue;
             }
-            let subset_donor = mask.len() < externals.len() && other.len() > valid.len() && {
-                budget.work(
-                    "lexgen",
-                    mask.len().saturating_mul(16) + valid.len().saturating_mul(16),
-                )?;
-                mask.iter().all(|id| externals.binary_search(id).is_ok())
-                    && valid.iter().all(|id| other.binary_search(id).is_ok())
-            };
+            let subset_donor = mask.len() < externals.len()
+                && other.len() > valid.len()
+                && {
+                    budget.work(
+                        "lexgen",
+                        mask.len().saturating_mul(16) + valid.len().saturating_mul(16),
+                    )?;
+                    mask.iter().all(|id| externals.binary_search(id).is_ok())
+                        && valid.iter().all(|id| other.binary_search(id).is_ok())
+                };
             let same_mask_donor = !subset_donor && mask == externals && {
                 budget.work(
                     "lexgen",
@@ -817,11 +816,12 @@ impl ModeProvenance {
             if !subset_donor && !same_mask_donor {
                 continue;
             }
-            let search = 1 + borrowed
-                .len()
-                .saturating_add(other.len())
-                .checked_ilog2()
-                .unwrap_or(0) as usize;
+            let search = 1
+                + borrowed
+                    .len()
+                    .saturating_add(other.len())
+                    .checked_ilog2()
+                    .unwrap_or(0) as usize;
             budget.work("lexgen", other.len().saturating_mul(search))?;
             for &id in other {
                 if self.closers[usize::from(id)] && !borrowed.contains(&id) {

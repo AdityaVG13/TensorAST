@@ -677,12 +677,10 @@ fn separator_shift(
     (symbol, actions): (Sym, &[LrAction]),
     budget: &Budget,
 ) -> Result<Option<(SymbolId, u32)>, CompileError> {
-    let [
-        LrAction::Shift {
-            state,
-            extra: false,
-        },
-    ] = actions
+    let [LrAction::Shift {
+        state,
+        extra: false,
+    }] = actions
     else {
         return Ok(None);
     };
@@ -729,10 +727,7 @@ fn successor_close(
         {
             continue;
         }
-        if closer
-            .replace(symbol.index)
-            .is_some_and(|seen| seen != symbol.index)
-        {
+        if closer.replace(symbol.index).is_some_and(|seen| seen != symbol.index) {
             return Ok(CloseEvidence::Blocked);
         }
     }
@@ -791,10 +786,7 @@ impl RestrictedAlphabet {
                 extras[usize::from(symbol.index)] = true;
             }
         }
-        budget.work(
-            "lexgen",
-            portable.len().saturating_add(grammar.externals.len()),
-        )?;
+        budget.work("lexgen", portable.len().saturating_add(grammar.externals.len()))?;
         for &id in portable {
             let i = usize::from(id);
             shared[i] = true;
@@ -822,10 +814,7 @@ fn independent_literal(
     budget: &Budget,
 ) -> Result<bool, CompileError> {
     for &contextual in restricted {
-        budget.work(
-            "lexgen",
-            1 + overlaps.len().checked_ilog2().unwrap_or(0) as usize,
-        )?;
+        budget.work("lexgen", 1 + overlaps.len().checked_ilog2().unwrap_or(0) as usize)?;
         let clash = match overlaps.entry((token, contextual)) {
             Entry::Occupied(e) => *e.get(),
             Entry::Vacant(e) => {
@@ -991,14 +980,7 @@ impl<'a> Restricted<'a> {
                 // A portable token can leave its restricted class only when none
                 // of the omitted lexical programs recognizes the same spelling.
                 let mask = donor_mask(&mut self.donors[0], external, shared.len(), budget)?;
-                lend_independent_literals(
-                    (valid, &key),
-                    shared,
-                    mask,
-                    facts,
-                    &mut overlaps,
-                    budget,
-                )?;
+                lend_independent_literals((valid, &key), shared, mask, facts, &mut overlaps, budget)?;
             }
             let class = self.intern_class(&mut keys, key, budget)?;
             self.classes.push(class);
@@ -1157,10 +1139,7 @@ impl<'a> Restricted<'a> {
             {
                 continue;
             }
-            budget.work(
-                "lexgen",
-                mask.len().saturating_mul(16) + valid.len().saturating_mul(16),
-            )?;
+            budget.work("lexgen", mask.len().saturating_mul(16) + valid.len().saturating_mul(16))?;
             if mask.iter().all(|id| external.binary_search(id).is_ok())
                 && valid.iter().all(|id| other.binary_search(id).is_ok())
             {
