@@ -662,6 +662,7 @@ struct ParseDriver<'a, 's, 'l, 'c> {
     stack: &'a mut Vec<Entry>,
     frames: &'a mut Vec<usize>,
     callers: &'a mut Vec<StateId>,
+    units: &'a mut actions::UnitRows,
     control: Option<&'c dyn Control>,
 }
 
@@ -1140,7 +1141,7 @@ impl ParseDriver<'_, '_, '_, '_> {
             }
         }
         if let Some(follow) = chosen.and_then(|action| {
-            actions::ReductionFollow::direct(self.language, state, action, token)
+            actions::ReductionFollow::of(self.language, state, action, token)
         }) && let Some((first, end)) =
             reduction_span(self.stack, self.frames, follow.count, &|n| {
                 permit(self.control, Phase::Recognize, pos, n)
@@ -1198,7 +1199,7 @@ impl ParseDriver<'_, '_, '_, '_> {
                 .filter(|entry| entry.node != NONE)
                 .map(|entry| self.builder.node(entry.node))
             && let Some(below) = prefix.next()
-            && !actions::caller_unit_continues(
+            && !self.units.caller_unit_continues(
                 self.language,
                 self.input,
                 state,
@@ -1211,7 +1212,6 @@ impl ParseDriver<'_, '_, '_, '_> {
                 },
                 token,
                 prefix.map(|entry| (entry.state, entry.public_state)),
-                Phase::Recognize,
             )
         {
             chosen = None;
@@ -1407,6 +1407,7 @@ fn parse_core<'l>(
     let mut stack = vec![Entry::base(language, language.table.start)];
     let mut frames = Vec::new();
     let mut callers: Vec<StateId> = Vec::new();
+    let mut units = actions::UnitRows::default();
     let mut pos = input.start_byte();
     let mut lookahead = provenance::PendingLookahead::default();
     let budget = step_budget(language, source.len());
@@ -1427,6 +1428,7 @@ fn parse_core<'l>(
             stack: &mut stack,
             frames: &mut frames,
             callers: &mut callers,
+            units: &mut units,
             control,
         };
         if driver.try_reuse(plan.as_mut(), pos, state, &mut lookahead, &mut pos, trace)? {
