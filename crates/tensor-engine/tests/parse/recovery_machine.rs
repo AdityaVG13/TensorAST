@@ -123,8 +123,7 @@ fn trailing_separator_after_unclosed_external_quote_observes_physical_eof() {
         }"#,
     );
     // Open quote at 0, newline at 1, second unclosed open quote at 2, trailing newline at 3 before EOF at 4.
-    let mut input =
-        Input::with_ranges_and_control(&language, b"\"\n\"\n", &[], None).expect("input");
+    let mut input = Input::with_ranges_and_control(&language, b"\"\n\"\n", &[], None).expect("input");
     let (mut machine, mut head) =
         Machine::start(&language, None, input.recovery_start(0)).expect("machine");
     for op in [Operator::Observe, Operator::Shift] {
@@ -201,10 +200,7 @@ fn trailing_separator_after_unclosed_external_quote_observes_physical_eof() {
             _ => panic!("unexpected outcome"),
         }
     }
-    assert!(
-        accepted,
-        "two-error quote chain must finish with CompleteDocument"
-    );
+    assert!(accepted, "two-error quote chain must finish with CompleteDocument");
 }
 
 #[test]
@@ -234,18 +230,17 @@ fn error_mode_observes_error_lexer_and_return_restores_normal_phase() {
     // Inside `< a`, `/` followed by `>` is lexed as `/>` in state mode,
     // whereas after skipping an unrecognized `!`, error mode observes `/` or `/>`
     // via the error lexer, and ReturnToCaller restores HeadPhase::Normal.
-    let mut input =
-        Input::with_ranges_and_control(&language, b"< a ! />", &[], None).expect("input");
+    let mut input = Input::with_ranges_and_control(&language, b"< a ! />", &[], None).expect("input");
     let (mut machine, mut head) =
         Machine::start(&language, None, input.recovery_start(0)).expect("machine");
     for op in [
         Operator::Observe,
         Operator::Shift, // <
         Operator::Observe,
-        Operator::Shift,    // a
-        Operator::Observe,  // ! (unrecognized)
+        Operator::Shift, // a
+        Operator::Observe, // ! (unrecognized)
         Operator::SkipUnit, // enters ErrorMode
-        Operator::Observe,  // must use error-mode observation
+        Operator::Observe, // must use error-mode observation
     ] {
         let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).expect("work")
         else {
@@ -253,10 +248,7 @@ fn error_mode_observes_error_lexer_and_return_restores_normal_phase() {
         };
         head = next;
     }
-    assert!(matches!(
-        head.phase,
-        super::machine::HeadPhase::ErrorMode(_)
-    ));
+    assert!(matches!(head.phase, super::machine::HeadPhase::ErrorMode(_)));
     let look = head.look.expect("error-mode observation");
     assert_eq!(look.provenance, super::machine::ObsOrigin::ErrorLexer);
 }

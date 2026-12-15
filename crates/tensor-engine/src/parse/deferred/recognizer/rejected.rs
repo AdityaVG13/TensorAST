@@ -35,10 +35,12 @@ impl Candidate {
         {
             return false;
         }
-        if let (Some((_, a)), Some((_, b))) =
-            (cache.shapes.get(self.shape), cache.shapes.get(peer.shape))
-        {
-            a == b && a.symbol == symbol && !a.extra && a.start < a.end && a.end == self.cursor.pos
+        if let (Some((_, a)), Some((_, b))) = (cache.shapes.get(self.shape), cache.shapes.get(peer.shape)) {
+            a == b
+                && a.symbol == symbol
+                && !a.extra
+                && a.start < a.end
+                && a.end == self.cursor.pos
         } else {
             let start = |candidate: &Self| candidate.marks.get(candidate.mark?)?.start;
             start(self)
@@ -1067,7 +1069,9 @@ impl Work {
         let Some(previous) = self.failed.as_ref() else {
             return true;
         };
-        if !compatible && let Some(before) = self.precedes_paused_family(dead, cache, control) {
+        if !compatible
+            && let Some(before) = self.precedes_paused_family(dead, cache, control)
+        {
             return before;
         }
         let shared_eof_shift = joined
@@ -1145,10 +1149,7 @@ impl Work {
                     })
                 })
                 .is_some_and(|look| probe.repair_joined_available(dead.cursor, look))
-            && self
-                .failed
-                .as_ref()
-                .is_some_and(|p| p.joined == dead.joined);
+            && self.failed.as_ref().is_some_and(|p| p.joined == dead.joined);
         let joined_prefix = joined
             && self
                 .failed
@@ -1169,8 +1170,9 @@ impl Work {
         }
         // A partial group is not a proof. Refusal stays sticky until a new
         // frontier replaces the preferred failure or ordinary parsing advances.
-        let shared =
-            compatible && !self.pasts_refused && self.pasts.len() + 2 <= crate::parse::facts::BASES;
+        let shared = compatible
+            && !self.pasts_refused
+            && self.pasts.len() + 2 <= crate::parse::facts::BASES;
         if compatible && !shared {
             self.pasts_refused = true;
             for past in self.pasts.drain(..) {

@@ -107,10 +107,7 @@ fn validate_sibling_raw_slots<'a>(
     {
         return Ok(None);
     }
-    let Some((projected, continuation)) = args
-        .accepted_steps
-        .split_at_checked(args.halted_steps.len())
-    else {
+    let Some((projected, continuation)) = args.accepted_steps.split_at_checked(args.halted_steps.len()) else {
         return Ok(None);
     };
     let [
@@ -401,16 +398,12 @@ pub(super) fn unfinished_sibling_caller(
         return Ok(false);
     };
     if cmp.halted_steps.len() < 2
-        || !cmp
-            .halted_steps
-            .iter()
-            .all(|s| matches!(s, Step::Reduce { .. }))
+        || !cmp.halted_steps.iter().all(|s| matches!(s, Step::Reduce { .. }))
         || !EofComparison::reduces_match_prefix(&cmp.halted_steps, &cmp.accepted_steps)
     {
         return Ok(false);
     }
-    let halted_reduced =
-        extract_states(machine, halted.head.stack, false, cmp.pos, machine.work())?;
+    let halted_reduced = extract_states(machine, halted.head.stack, false, cmp.pos, machine.work())?;
     let args = SiblingEofArgs {
         raw_stack,
         halted,
@@ -474,23 +467,8 @@ pub(in crate::parse::recovery) fn return_to_sibling_caller(
     let choice = sibling_eof_caller(machine, source, &args, |stack| {
         stack.len() == past_slots.len()
             && stack.iter().zip(&past_slots).all(|(a, b)| {
-                (
-                    a.state,
-                    a.symbol,
-                    a.start,
-                    a.end,
-                    a.extra,
-                    a.cost,
-                    a.has_error,
-                ) == (
-                    b.state,
-                    b.symbol,
-                    b.start,
-                    b.end,
-                    b.extra,
-                    b.cost,
-                    b.has_error,
-                )
+                (a.state, a.symbol, a.start, a.end, a.extra, a.cost, a.has_error)
+                    == (b.state, b.symbol, b.start, b.end, b.extra, b.cost, b.has_error)
             })
     })?;
     work.require_checkpoint(cursor.pos as usize)?;
@@ -631,7 +609,10 @@ pub(super) fn keeps_body_before_repeated_eof_closers(
                 }
             }
             Step::Missing {
-                symbol, at, after, ..
+                symbol,
+                at,
+                after,
+                ..
             } => {
                 return Ok(extra_only
                     && *at == pos
@@ -730,7 +711,9 @@ pub(in crate::parse::recovery) fn eof_terminator_completion(
                 extra: false,
                 ..
             } if shifted_look.token == token => {}
-            Step::Missing { symbol, after, .. } => {
+            Step::Missing {
+                symbol, after, ..
+            } => {
                 missing_step = Some((symbol, after));
                 break;
             }
@@ -750,15 +733,15 @@ pub(in crate::parse::recovery) fn eof_terminator_completion(
         return Ok(None);
     }
     let state = top.state;
-    let (outer, end_action) = if let Some(action) =
-        crate::parse::actions::action(language, state, END)
-    {
-        (None, action)
-    } else if let Some(action) = empty_group_end(machine, frontier.head, missing_sym, pos, work)? {
-        (Some(missing_sym), action)
-    } else {
-        return Ok(None);
-    };
+    let (outer, end_action) =
+        if let Some(action) = crate::parse::actions::action(language, state, END) {
+            (None, action)
+        } else if let Some(action) = empty_group_end(machine, frontier.head, missing_sym, pos, work)?
+        {
+            (Some(missing_sym), action)
+        } else {
+            return Ok(None);
+        };
     let Action::Reduce {
         production,
         child_count,
@@ -899,14 +882,8 @@ fn accepts_terminator_completion(
                     )?;
                     let close_states =
                         |m: &mut Machine<'_>, h: Head| -> Result<Option<Vec<StateId>>, Refusal> {
-                            let Some((
-                                cur,
-                                ReduceStop::Shift {
-                                    state: t,
-                                    extra: false,
-                                },
-                                _,
-                            )) = reduce_until_symbol(m, h, closer, 32, true, work)?
+                            let Some((cur, ReduceStop::Shift { state: t, extra: false }, _)) =
+                                reduce_until_symbol(m, h, closer, 32, true, work)?
                             else {
                                 return Ok(None);
                             };
@@ -937,17 +914,14 @@ fn accepts_terminator_completion(
 }
 
 fn is_visible_rule(language: &Language, production: u32) -> bool {
-    language
-        .productions
-        .get(production as usize)
-        .is_some_and(|rule| {
-            language.grammar_is_visible(rule.lhs)
-                || language.is_visible(language.public_symbol(rule.lhs))
-                || rule
-                    .children
-                    .iter()
-                    .any(|c| c.alias.is_some_and(|a| language.is_visible(a)))
-        })
+    language.productions.get(production as usize).is_some_and(|rule| {
+        language.grammar_is_visible(rule.lhs)
+            || language.is_visible(language.public_symbol(rule.lhs))
+            || rule
+                .children
+                .iter()
+                .any(|c| c.alias.is_some_and(|a| language.is_visible(a)))
+    })
 }
 
 fn eof_suffix_prefix_matches_return(
@@ -1034,11 +1008,7 @@ fn trace_closed_eof_handle(
     for (idx, step) in h_steps.iter().enumerate() {
         work.require(pos as usize, 1)?;
         let Step::Reduce {
-            action:
-                act @ Action::Reduce {
-                    production,
-                    child_count,
-                },
+            action: act @ Action::Reduce { production, child_count },
             ..
         } = *step
         else {
@@ -1119,11 +1089,7 @@ fn closer_reduces_before_shift(
     pos: u32,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
-    let mut trial: Vec<State> = slots[open..]
-        .iter()
-        .copied()
-        .map(stack_value_to_state)
-        .collect();
+    let mut trial: Vec<State> = slots[open..].iter().copied().map(stack_value_to_state).collect();
     Ok(!sim_reduces_to_shift_closer(
         language,
         &mut trial,
@@ -1267,7 +1233,10 @@ pub(super) fn eof_return_before_closer(
     let Some((open_id, open_depth, opener)) = found_open else {
         return Ok(None);
     };
-    if open_depth <= 1 || !facts.is_opener(opener.symbol) || opener.span.0 >= opener.span.1 {
+    if open_depth <= 1
+        || !facts.is_opener(opener.symbol)
+        || opener.span.0 >= opener.span.1
+    {
         return Ok(None);
     }
     let Some(closer) = machine.paired_closer(opener.symbol) else {
@@ -1341,8 +1310,8 @@ pub(super) fn eof_return_before_closer(
                     }
                     walk = n.parent;
                 }
-                let ok =
-                    first_id == Some(open_id) && observes_held(input, state, cursor, obs, work)?;
+                let ok = first_id == Some(open_id)
+                    && observes_held(input, state, cursor, obs, work)?;
                 return Ok(ok.then_some((returned, cost, popped, rstart)));
             }
             _ => return Ok(None),

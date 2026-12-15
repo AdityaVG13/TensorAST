@@ -2,8 +2,8 @@
 //! return keeps the active slot; additional returns are appended after all
 //! parked slots. A later split by the active return appends behind those peers.
 use super::super::{
-    DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor, ProbeToken, ProofUse, RepairWitness,
-    choose_with_control, compare_handles, permit, plan,
+    DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor, ProbeToken, ProofUse,
+    RepairWitness, choose_with_control, compare_handles, permit, plan,
     version_law::{self, Slot},
 };
 use super::model::{Cache, Candidate, Outcome, PENDING, Step, Work, ends_after_separators};
@@ -558,11 +558,7 @@ impl Work {
             } else {
                 winner
             };
-            let slot = indices
-                .iter()
-                .map(|&j| &self.candidates[j].slot)
-                .min()?
-                .clone();
+            let slot = indices.iter().map(|&j| &self.candidates[j].slot).min()?.clone();
             let kept = indices.iter().any(|&j| self.candidates[j].kept);
             changed |= indices.len() < n;
             self.candidates[selected].slot = slot;
@@ -644,9 +640,7 @@ impl Work {
         });
         for (rank, &index) in order.iter().enumerate() {
             #[allow(clippy::cast_possible_truncation)]
-            {
-                cs[index].slot[1] = rank as Slot;
-            }
+            { cs[index].slot[1] = rank as Slot; }
             cs[index].kept = rank == 0;
         }
         Some(())

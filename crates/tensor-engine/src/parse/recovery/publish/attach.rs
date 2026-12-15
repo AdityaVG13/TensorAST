@@ -141,15 +141,13 @@ fn node_is_observable(
             || language.lexer.word == Some(entry.symbol)
             || (shown_named(language, entry.symbol)
                 && input.ordinary_token(entry.symbol, entry.start, entry.end))
-            || language
-                .symbol(entry.symbol)
-                .is_some_and(|symbol| match symbol.role {
-                    SymbolRole::External => true,
-                    SymbolRole::Terminal | SymbolRole::NonTerminal | SymbolRole::Auxiliary => {
-                        entry.start < entry.end && !input.separator_span(entry.start, entry.end)
-                    }
-                    SymbolRole::End | SymbolRole::Alias => false,
-                }))
+            || language.symbol(entry.symbol).is_some_and(|symbol| match symbol.role {
+                SymbolRole::External => true,
+                SymbolRole::Terminal | SymbolRole::NonTerminal | SymbolRole::Auxiliary => {
+                    entry.start < entry.end && !input.separator_span(entry.start, entry.end)
+                }
+                SymbolRole::End | SymbolRole::Alias => false,
+            }))
         || recovered_error(builder, node)
 }
 
@@ -658,12 +656,7 @@ fn normalize_prefix(
     at_end: bool,
     control: Option<&dyn Control>,
 ) -> Option<(Vec<State>, Vec<Action>)> {
-    if !permit(
-        control,
-        Phase::Recover,
-        pos,
-        initial.len().saturating_add(1),
-    ) {
+    if !permit(control, Phase::Recover, pos, initial.len().saturating_add(1)) {
         return None;
     }
     let mut states = initial.to_vec();

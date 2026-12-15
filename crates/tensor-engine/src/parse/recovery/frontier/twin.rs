@@ -245,15 +245,13 @@ pub(in crate::parse::recovery) fn step_twin_non_reduce(
 
 /// True when both heads just shifted the exact same non-empty token from distinct LR callers
 /// (`recover_versions_owner::shift_caller`), so unequal dynamic precedence must stay unmerged.
-pub(in crate::parse::recovery) fn distinct_shift_callers(
-    machine: &Machine<'_>,
-    a: Head,
-    b: Head,
-) -> bool {
+pub(in crate::parse::recovery) fn distinct_shift_callers(machine: &Machine<'_>, a: Head, b: Head) -> bool {
     let shift_caller = |head: Head| -> Option<(StateId, Token)> {
         let jid = head.journal?;
         let Step::Shift {
-            look, extra: false, ..
+            look,
+            extra: false,
+            ..
         } = machine.arena.journal(jid).step
         else {
             return None;
@@ -835,7 +833,9 @@ fn has_unpriced_damage_outside(
     let right = collect_stack_values(machine, right_head, work)?;
     let common = left.iter().zip(&right).take_while(|(a, b)| a == b).count();
     let is_unpriced_outside = |s: &StackValue| {
-        s.contained_err && s.err_cost == 0 && (s.span.0 < origin_start || s.span.1 > origin_end)
+        s.contained_err
+            && s.err_cost == 0
+            && (s.span.0 < origin_start || s.span.1 > origin_end)
     };
     let shared_bad = left[..common].iter().any(|s| {
         let recognized_run = s.flags & FLAG_EXTRA != 0
@@ -934,10 +934,7 @@ pub(in crate::parse::recovery) fn absorb_reduced(
     let me = &live[index];
     if me.cost == 0
         || me.in_error()
-        || matches!(
-            me.head.phase,
-            HeadPhase::Halted | HeadPhase::Finished { .. }
-        )
+        || matches!(me.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
     {
         return Ok(false);
     }
@@ -950,10 +947,7 @@ pub(in crate::parse::recovery) fn absorb_reduced(
     let Some(host) = live.iter().enumerate().position(|(k, other)| {
         k != index
             && !other.in_error()
-            && !matches!(
-                other.head.phase,
-                HeadPhase::Halted | HeadPhase::Finished { .. }
-            )
+            && !matches!(other.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
             && other.alt.is_none()
             && (!separate_owners || other.owner == my_owner)
             && other.state(machine) == my_state

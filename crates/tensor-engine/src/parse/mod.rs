@@ -690,7 +690,7 @@ impl ParseDriver<'_, '_, '_, '_> {
                     e.public_state
                 }),
         );
-        if lookahead.token.is_none() {
+    if lookahead.token.is_none() {
             match self.try_eager_reduction(*pos, origin) {
                 EagerStep::Reduced => return StepLoopOutcome::Continue,
                 EagerStep::Stuck => return StepLoopOutcome::Break,
@@ -709,10 +709,7 @@ impl ParseDriver<'_, '_, '_, '_> {
                 return StepLoopOutcome::Refused;
             };
             if reused {
-                if self
-                    .control
-                    .is_some_and(|control| !control.advance_parse(*pos))
-                {
+                if self.control.is_some_and(|control| !control.advance_parse(*pos)) {
                     return StepLoopOutcome::Refused;
                 }
                 return StepLoopOutcome::Continue;
@@ -760,7 +757,11 @@ impl ParseDriver<'_, '_, '_, '_> {
 
     /// After a failed action: recover, or else skip a real lookahead into the
     /// adjacent ERROR. False halts the driver.
-    fn on_error(&mut self, pos: &mut u32, lookahead: Option<provenance::ObservedToken>) -> bool {
+    fn on_error(
+        &mut self,
+        pos: &mut u32,
+        lookahead: Option<provenance::ObservedToken>,
+    ) -> bool {
         self.input.normal_path = deferred::normal::Path::default();
         if self.control.is_some_and(|c| !c.advance_parse(*pos)) {
             return false;
@@ -926,12 +927,7 @@ impl ParseDriver<'_, '_, '_, '_> {
         let Some(target) = self.language.table.goto(self.stack[base].state, lhs) else {
             return EagerStep::NotReady;
         };
-        if !self
-            .language
-            .table
-            .actions(target, END)
-            .contains(&Action::Accept)
-        {
+        if !self.language.table.actions(target, END).contains(&Action::Accept) {
             return EagerStep::NotReady;
         }
         if !reduce(
@@ -967,7 +963,11 @@ impl ParseDriver<'_, '_, '_, '_> {
         }
     }
 
-    fn try_eager_reduction(&mut self, pos: u32, origin: crate::states::PublicState) -> EagerStep {
+    fn try_eager_reduction(
+        &mut self,
+        pos: u32,
+        origin: crate::states::PublicState,
+    ) -> EagerStep {
         let Some(&top) = self.stack.last() else {
             return EagerStep::NotReady;
         };
@@ -1307,9 +1307,12 @@ impl ParseDriver<'_, '_, '_, '_> {
         } else {
             None
         };
-        let selected =
-            self.input
-                .decide_with_stack(decision, token_end, self.callers, geometry.as_deref());
+        let selected = self.input.decide_with_stack(
+            decision,
+            token_end,
+            self.callers,
+            geometry.as_deref(),
+        );
         Ok(selected.or_else(|| {
             if self.input.refused()
                 || !self.frames.is_empty()

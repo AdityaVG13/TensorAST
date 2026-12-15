@@ -9,11 +9,7 @@ use crate::states::PublicState;
 use crate::table::{Action, StateId};
 
 /// A compiled deferred marker is the only lawful multi-action resolution.
-pub(in crate::parse) fn action(
-    language: &Language,
-    state: StateId,
-    symbol: SymbolId,
-) -> Option<Action> {
+pub(in crate::parse) fn action(language: &Language, state: StateId, symbol: SymbolId) -> Option<Action> {
     match language.table.actions(state, symbol) {
         [action] => Some(*action),
         actions => actions
@@ -104,7 +100,8 @@ pub(super) fn observed_boundary_reduction(
         }
         if symbol == token.symbol {
             closed += 1;
-        } else if super::facts::paired_closer(language, symbol, pos, control) == Some(token.symbol)
+        } else if super::facts::paired_closer(language, symbol, pos, control)
+            == Some(token.symbol)
         {
             if closed == 0 {
                 return None;
@@ -173,10 +170,7 @@ fn completed_group_reduction(
 /// LR table may merge reductions that build the same node, and that merge
 /// must not change any recovered tree (zig `missing_paren.zig`). What a
 /// reduction pops is read off the stack (`popped`), not from the production.
-pub(in crate::parse) fn node(
-    language: &Language,
-    action: Action,
-) -> Option<(SymbolId, &[ChildInfo])> {
+pub(in crate::parse) fn node(language: &Language, action: Action) -> Option<(SymbolId, &[ChildInfo])> {
     let Action::Reduce { production, .. } = action else {
         return None;
     };
@@ -327,23 +321,6 @@ pub(in crate::parse) fn caller_unit_continues(
         );
     }
     let allowed = || input.charge(phase, token.start, 1);
-    let mut competing = false;
-    let mut shifts = false;
-    for (_, cell) in table.action_cells(from) {
-        if !allowed() {
-            return false;
-        }
-        shifts |= matches!(cell, [Action::Shift { extra: false, .. }]);
-        competing |= matches!(cell, [other] if transparent_unit(language, *other)
-            && !same_node(language, *other, first)
-            && node(language, *other).is_some_and(|(lhs, _)| table.goto(below.0, lhs).is_some()));
-        if shifts && competing {
-            break;
-        }
-    }
-    if !shifts || !competing {
-        return true;
-    }
     let mut caller = below;
     let mut crossed = false;
     let mut returning = false;
@@ -380,8 +357,17 @@ pub(in crate::parse) fn caller_unit_continues(
         let public = language.public_states.transition(caller.1, lhs);
         if matches!(public, PublicState::INVALID | PublicState::ERROR)
             || language.public_states.transition(public, token.symbol) != PublicState::INVALID
-            || input.fallback_word(target, token).symbol != token.symbol
         {
+            return true;
+        }
+        // Only this branch can reject the projection, so the row scan waits
+        // until the walk reaches it instead of running before every unit.
+        match competing_unit_beside_shift(language, from, below.0, first, allowed) {
+            None => return false,
+            Some(false) => return true,
+            Some(true) => {}
+        }
+        if input.fallback_word(target, token).symbol != token.symbol {
             return true;
         }
         // Only a direct shift of the held token after the shorter return is
@@ -393,6 +379,31 @@ pub(in crate::parse) fn caller_unit_continues(
         returning = true;
     }
     true
+}
+
+/// Whether `from` offers a plain shift and another transparent unit that the
+/// caller `below` can also receive. `None` when the scan is refused.
+fn competing_unit_beside_shift(
+    language: &Language,
+    from: StateId,
+    below: StateId,
+    first: Action,
+    allowed: impl Fn() -> bool,
+) -> Option<bool> {
+    let table = &language.table;
+    let mut competing = false;
+    let mut shifts = false;
+    for (_, cell) in table.action_cells(from) {
+        allowed().then_some(())?;
+        shifts |= matches!(cell, [Action::Shift { extra: false, .. }]);
+        competing |= matches!(cell, [other] if transparent_unit(language, *other)
+            && !same_node(language, *other, first)
+            && node(language, *other).is_some_and(|(lhs, _)| table.goto(below, lhs).is_some()));
+        if shifts && competing {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn projection_exit(
@@ -642,15 +653,7 @@ pub(in crate::parse) fn owned_error_unit(
             return None;
         }
         let caller = std::iter::once(head).chain(prefix.clone());
-        if projected_completed_unit_owner(
-            language,
-            lhs,
-            look.symbol,
-            caller,
-            look.start,
-            control,
-            phase,
-        )? {
+        if projected_completed_unit_owner(language, lhs, look.symbol, caller, look.start, control, phase)? {
             return Some(unit);
         }
         head = next_hidden_unit(

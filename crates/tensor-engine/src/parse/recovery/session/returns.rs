@@ -727,7 +727,7 @@ fn prepare_return_targets(
         && !pasts_slice
             .iter()
             .any(|p| env.machine.arena.stack(p.stack).value.state == current_top_state))
-    .then_some(ctx.current_head);
+        .then_some(ctx.current_head);
     let mut targets = collect_return_targets(
         env.machine,
         pasts_slice,
@@ -860,7 +860,8 @@ pub(super) fn run_error_return_phase(
             insertion.pre_stack,
             ctx.look,
             env.work,
-        )? {
+        )?
+    {
         Some((insertion.pre_stack, opener))
     } else {
         None
@@ -926,8 +927,7 @@ fn should_skip_return_target(
                 .actions(item.target.state, ctx.look.token.symbol)
                 .is_empty()
         {
-            env.work
-                .require_checkpoint(ctx.current_cursor.pos as usize)?;
+            env.work.require_checkpoint(ctx.current_cursor.pos as usize)?;
             return Ok(true);
         }
         let padding = env.input.common_padding(
@@ -935,8 +935,7 @@ fn should_skip_return_target(
             ctx.look.token.start,
             [goal_st, item.target.state].into_iter(),
         );
-        env.work
-            .require_checkpoint(ctx.current_cursor.pos as usize)?;
+        env.work.require_checkpoint(ctx.current_cursor.pos as usize)?;
         if padding == Some(true) {
             return Ok(true);
         }
@@ -1199,7 +1198,8 @@ fn process_return_target(
     )? {
         return Ok(TargetStepAction::Continue);
     }
-    let Some(acceptance) = assess_return_acceptance(env, &state.live, pass, base_past, target)?
+    let Some(acceptance) =
+        assess_return_acceptance(env, &state.live, pass, base_past, target)?
     else {
         return Ok(TargetStepAction::Continue);
     };
@@ -1266,7 +1266,13 @@ fn process_return_target(
         && !ctx.is_layout_end()
         && pass.pasts_slice.len() > 1
     {
-        arbitrate_sibling_past_return(env, &state.live[index], pass, &item, &mut candidate)?;
+        arbitrate_sibling_past_return(
+            env,
+            &state.live[index],
+            pass,
+            &item,
+            &mut candidate,
+        )?;
     }
     if has_live_popped_err {
         pricing_cost = if acceptance.accepts_direct() {
@@ -1328,8 +1334,7 @@ fn assess_return_acceptance(
         && env.input.quote_in_progress(ctx.current_cursor)
         && {
             let probe = env.input.recovery_token(target.state, ctx.current_cursor);
-            env.work
-                .require_checkpoint(ctx.current_cursor.pos as usize)?;
+            env.work.require_checkpoint(ctx.current_cursor.pos as usize)?;
             probe.is_some_and(|p| {
                 let language = env.machine.language();
                 p.token.start == p.token.end
@@ -1391,8 +1396,7 @@ fn assess_return_acceptance(
         let resumed = env
             .input
             .observe_at(target.state, ctx.current_cursor, Phase::Recover);
-        env.work
-            .require_checkpoint(ctx.current_cursor.pos as usize)?;
+        env.work.require_checkpoint(ctx.current_cursor.pos as usize)?;
         if resumed != Some((ctx.look.token, ctx.look.after))
             && !(ctx.at_end() && target.is_empty_root)
         {
@@ -2331,8 +2335,9 @@ fn passes_post_return_guards(
             }
             cur = node.parent;
         }
-        pricing_cost
-            .saturating_add(TREE.saturating_mul(popped_weight.saturating_sub(target.depth as u32)))
+        pricing_cost.saturating_add(TREE.saturating_mul(
+            popped_weight.saturating_sub(target.depth as u32),
+        ))
     } else {
         pricing_cost
     };
@@ -2959,17 +2964,11 @@ mod wave3_s3_gemini_tests {
             let fallback = parse(language, no_semi);
             let fallback_first = fallback.root().child(0).ok_or("fallback err missing")?;
             assert!(fallback_first.is_error());
-            assert_eq!(
-                (fallback_first.start_byte(), fallback_first.end_byte()),
-                (0, 6)
-            );
+            assert_eq!((fallback_first.start_byte(), fallback_first.end_byte()), (0, 6));
             let fallback_second = fallback.root().child(1).ok_or("fallback stmt missing")?;
             assert_eq!(fallback_second.kind(), "stmt");
             assert!(!fallback_second.has_error());
-            assert_eq!(
-                (fallback_second.start_byte(), fallback_second.end_byte()),
-                (7, 13)
-            );
+            assert_eq!((fallback_second.start_byte(), fallback_second.end_byte()), (7, 13));
         }
 
         let fuel = Invocation::new(1);
@@ -3016,8 +3015,8 @@ mod wave3_s3_gemini_tests {
         use crate::tree::FLAG_EXTRA;
 
         let source = b"v w v w v";
-        let mut input = Input::with_ranges_and_control(language, source, &[], None)
-            .ok_or("input init failed")?;
+        let mut input =
+            Input::with_ranges_and_control(language, source, &[], None).ok_or("input init failed")?;
         let (mut machine, start) = Machine::start(
             language,
             None,
@@ -3210,14 +3209,7 @@ mod wave3_s3_gemini_tests {
             stats: SessionStats::default(),
             next_birth: 1,
         };
-        try_arbitrate_alt_past(
-            &mut env,
-            &frontier,
-            &pass,
-            &item,
-            (1, sibling_past),
-            &mut cand,
-        )?;
+        try_arbitrate_alt_past(&mut env, &frontier, &pass, &item, (1, sibling_past), &mut cand)?;
         Ok((init_cost, cand.cost, cand.alt.is_some()))
     }
 
@@ -3571,10 +3563,7 @@ mod literal_reopen_tests {
             };
             admit_literal_reopen(&mut env, &frontier, &ctx, &mut targets, 1)?;
             assert_eq!(targets.len(), 3);
-            assert_eq!(
-                (targets[0].depth, targets[0].caller),
-                (0, concat_past.stack)
-            );
+            assert_eq!((targets[0].depth, targets[0].caller), (0, concat_past.stack));
             assert_eq!((targets[1].depth, targets[1].caller), (1, caller));
             assert_eq!((targets[2].depth, targets[2].caller), (1, prefix_caller));
 
@@ -3582,25 +3571,16 @@ mod literal_reopen_tests {
             let root = tree.root();
             assert_eq!(root.named_child_count(), 1);
             let chain = root.named_child(0).ok_or("chain missing")?;
-            assert_eq!(
-                (chain.kind(), chain.start_byte(), chain.end_byte()),
-                ("chain", 1, 7)
-            );
+            assert_eq!((chain.kind(), chain.start_byte(), chain.end_byte()), ("chain", 1, 7));
             assert_eq!(chain.named_child_count(), 3);
             let first = chain.named_child(0).ok_or("first unit missing")?;
             let err = chain.named_child(1).ok_or("error node missing")?;
             let second = chain.named_child(2).ok_or("second unit missing")?;
-            assert_eq!(
-                (first.kind(), first.start_byte(), first.end_byte()),
-                ("unit", 1, 3)
-            );
+            assert_eq!((first.kind(), first.start_byte(), first.end_byte()), ("unit", 1, 3));
             assert!(!first.has_error());
             assert!(err.is_error());
             assert_eq!((err.start_byte(), err.end_byte()), (3, 4));
-            assert_eq!(
-                (second.kind(), second.start_byte(), second.end_byte()),
-                ("unit", 4, 7)
-            );
+            assert_eq!((second.kind(), second.start_byte(), second.end_byte()), ("unit", 4, 7));
             assert!(!second.has_error());
         }
 

@@ -198,19 +198,14 @@ pub(in crate::parse::recovery) fn eof_completion(
             .map(|s| s.symbol);
         if short.dynamic_precedence < 0
             || (observed
-                && crate::parse::actions::eof_unit_has_leaf(
-                    language,
-                    *action,
-                    slot.symbol,
-                    prev_sym,
-                ))
+                && crate::parse::actions::eof_unit_has_leaf(language, *action, slot.symbol, prev_sym))
         {
             return Ok(EofCompletion::ProjectOperand(None));
         }
     }
     if observed
-        && let Some(caller) = previous
-            .filter(|s| s.flags & FLAG_EXTRA == 0 && !machine.is_nonterminal_or_aux(s.symbol))
+        && let Some(caller) =
+            previous.filter(|s| s.flags & FLAG_EXTRA == 0 && !machine.is_nonterminal_or_aux(s.symbol))
         && let Some(action) = crate::parse::actions::eof_operand_projection(
             language,
             reds,
@@ -332,11 +327,11 @@ pub(in crate::parse::recovery) fn filter_eof_potential_pasts(
                 }))
                 || chain.iter().any(|&action| {
                     matches!(action, Action::Reduce { production, child_count: 2.. }
-                    if language.productions.get(production as usize).is_some_and(|rule| {
-                        language.is_visible(rule.lhs)
-                            || past.dynamic < initial_dynamic
-                            || rule.children.iter().any(|c| c.field != 0 || c.alias.is_some())
-                    }))
+                        if language.productions.get(production as usize).is_some_and(|rule| {
+                            language.is_visible(rule.lhs)
+                                || past.dynamic < initial_dynamic
+                                || rule.children.iter().any(|c| c.field != 0 || c.alias.is_some())
+                        }))
                 });
             if keep {
                 kept.push(past);
@@ -366,10 +361,10 @@ pub(in crate::parse::recovery) fn filter_eof_potential_pasts(
                         })
                         && chain.iter().any(|&a| {
                             matches!(a, Action::Reduce { production, .. }
-                            if language.productions.get(production as usize).is_some_and(|r| {
-                                language.is_visible(r.lhs)
-                                    || r.children.iter().any(|c| c.field != 0 || c.alias.is_some())
-                            }))
+                                if language.productions.get(production as usize).is_some_and(|r| {
+                                    language.is_visible(r.lhs)
+                                        || r.children.iter().any(|c| c.field != 0 || c.alias.is_some())
+                                }))
                         })
                 });
             if keep {
@@ -398,8 +393,8 @@ pub(in crate::parse::recovery) fn empty_suffix_completion(
     if short.rhs.is_empty() {
         return Ok(false);
     }
-    let transparent =
-        !language.is_visible(short.lhs) && short.children.iter().all(|c| c.alias.is_none());
+    let transparent = !language.is_visible(short.lhs)
+        && short.children.iter().all(|c| c.alias.is_none());
     let grouping = if transparent {
         None
     } else {
@@ -513,10 +508,7 @@ pub(in crate::parse::recovery) fn retain_eof_reachable(
         }
         let node = machine.arena.stack(past.stack);
         let (len, st) = (node.height, node.value.state);
-        if keys
-            .iter()
-            .any(|&(_, klen, kst, _)| klen == len && kst == st)
-        {
+        if keys.iter().any(|&(_, klen, kst, _)| klen == len && kst == st) {
             kept.push(past);
             continue;
         }

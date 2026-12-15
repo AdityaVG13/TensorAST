@@ -76,17 +76,16 @@ pub(super) fn step_error(
         state.live[index].head.phase = HeadPhase::Halted;
         return Ok(());
     }
-    let skip_estimate =
-        state.live[index]
-            .cost
-            .saturating_add(TREE)
-            .saturating_add(span_price_or_zero(
-                env.source,
-                ctx.current_cursor.pos,
-                ctx.look.token.end,
-                ctx.current_cursor.pos,
-                env.work,
-            )?);
+    let skip_estimate = state.live[index]
+        .cost
+        .saturating_add(TREE)
+        .saturating_add(span_price_or_zero(
+            env.source,
+            ctx.current_cursor.pos,
+            ctx.look.token.end,
+            ctx.current_cursor.pos,
+            env.work,
+        )?);
     let priced_out = dag::better_exists(
         env.machine,
         env.input,
@@ -300,12 +299,10 @@ fn peer_repaired_boundary(
     }
     let language = env.machine.language();
     let peer_state = env.machine.arena.stack(peer.head.stack).value.state;
-    let [
-        Action::Shift {
-            state: target,
-            extra: false,
-        },
-    ] = language.table.actions(peer_state, skipped.token.symbol)
+    let [Action::Shift {
+        state: target,
+        extra: false,
+    }] = language.table.actions(peer_state, skipped.token.symbol)
     else {
         return Ok(None);
     };
@@ -317,8 +314,8 @@ fn peer_repaired_boundary(
         match node.step {
             Step::Reduce { .. } => jcur = node.parent,
             Step::Missing { after, .. } => {
-                inserted_here =
-                    after == peer.head.cursor && after.snapshot == frontier.island_origin.snapshot;
+                inserted_here = after == peer.head.cursor
+                    && after.snapshot == frontier.island_origin.snapshot;
                 break;
             }
             _ => break,
@@ -330,7 +327,8 @@ fn peer_repaired_boundary(
     let obs = env
         .input
         .observe_at(peer_state, peer.head.cursor, Phase::Recover);
-    env.work.require_checkpoint(peer.head.cursor.pos as usize)?;
+    env.work
+        .require_checkpoint(peer.head.cursor.pos as usize)?;
     if obs != Some((skipped.token, cursor)) {
         return Ok(None);
     }
@@ -403,7 +401,8 @@ fn repaired_layout_boundary(
     let mut boundary: Option<(Token, ProbeCursor)> = None;
     for peer in live {
         env.work.require(cursor.pos as usize, 1)?;
-        let Some(candidate) = peer_repaired_boundary(env, frontier, peer, cursor, skipped, raw)?
+        let Some(candidate) =
+            peer_repaired_boundary(env, frontier, peer, cursor, skipped, raw)?
         else {
             continue;
         };
@@ -473,8 +472,13 @@ fn finish_error_at_eof(
     } else {
         ctx.current_cursor.pos
     };
-    let (halted_head, halted_tag, halted_cost) =
-        best_halted_past(env.machine, env.source, &state.live[index], upto, env.work)?;
+    let (halted_head, halted_tag, halted_cost) = best_halted_past(
+        env.machine,
+        env.source,
+        &state.live[index],
+        upto,
+        env.work,
+    )?;
     if let RecoveryOutcome::HaltedForest(halted) =
         env.machine
             .apply(env.input, halted_head, Operator::Finish(Finish::Halt))?
@@ -569,10 +573,7 @@ fn apply_error_skip_mode(
     frontier.head = skipped;
     let crossed_layout = is_crossed_layout(env.machine, current_cursor, look);
     if skipped.cursor.pos > current_cursor.pos
-        || (crossed_layout
-            && env
-                .input
-                .closes_scanner_scope(current_cursor, skipped.cursor))
+        || (crossed_layout && env.input.closes_scanner_scope(current_cursor, skipped.cursor))
     {
         frontier.stalls = 0;
     } else {
@@ -582,7 +583,9 @@ fn apply_error_skip_mode(
         }
     }
     if charge_non_extra {
-        let is_extra = env.machine.is_extra_token(current_state, look.token.symbol);
+        let is_extra = env
+            .machine
+            .is_extra_token(current_state, look.token.symbol);
         if !is_extra {
             let (new_span, span_delta) = extend_span(
                 env.source,
@@ -591,12 +594,13 @@ fn apply_error_skip_mode(
                 look.token.end,
                 env.work,
             )?;
-            let tree_delta =
-                if look.token.symbol != ERROR && env.machine.is_visible_symbol(look.token.symbol) {
-                    TREE
-                } else {
-                    0
-                };
+            let tree_delta = if look.token.symbol != ERROR
+                && env.machine.is_visible_symbol(look.token.symbol)
+            {
+                TREE
+            } else {
+                0
+            };
             let skip_cost = tree_delta.saturating_add(span_delta);
             frontier.island_span = Some(new_span);
             frontier.island_cost = frontier.island_cost.saturating_add(skip_cost);
@@ -611,7 +615,11 @@ fn apply_error_skip_mode(
     frontier.island_skips = frontier.island_skips.saturating_add(1);
     frontier.island_crossings.layout = crossed_layout;
     if let ObsOrigin::ExternalScanner { row: Some(row), .. } = look.provenance
-        && crate::scan::is_recovery_run(&env.machine.language().scanner, row, look.token.symbol)
+        && crate::scan::is_recovery_run(
+            &env.machine.language().scanner,
+            row,
+            look.token.symbol,
+        )
     {
         frontier.island_crossings.recovery_run = true;
     }
