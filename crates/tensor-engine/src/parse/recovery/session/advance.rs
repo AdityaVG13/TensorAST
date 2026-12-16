@@ -165,6 +165,7 @@ pub(super) fn advance_normal(
             session_closed: None,
             eof_reach: None,
             cohort: Vec::new(),
+            eof_display: Vec::new(),
         };
         let mut horizon = *last;
         for (i, missed) in expected.into_iter().enumerate() {

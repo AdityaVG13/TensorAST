@@ -9,8 +9,8 @@ use super::super::dag;
 use super::super::dag::ReturnProgress;
 use super::super::dag::budget::overflow_room;
 use super::super::eof::{
-    best_halted_past, closer_padding_cursor, record_finished, retain_physical_end,
-    return_before_optional_body,
+    EofCompletion, best_halted_past, closer_padding_cursor, eof_completion, record_finished,
+    retain_physical_end, return_before_optional_body, top_non_extra,
 };
 use super::super::facts::{RECOVERY_COST, TREE};
 use super::super::frontier::{Frontier, returned_frontier, save_error_frame};
@@ -472,17 +472,26 @@ fn finish_error_at_eof(
     } else {
         ctx.current_cursor.pos
     };
-    let (halted_head, halted_tag, halted_cost) = best_halted_past(
+    let complete_handle = eof_complete_handle(env, state.live[index].head)?;
+    let (halted_head, halted_tag, halted_cost, display) = best_halted_past(
         env.machine,
         env.source,
         &state.live[index],
         upto,
+        complete_handle,
         env.work,
     )?;
     if let RecoveryOutcome::HaltedForest(halted) =
         env.machine
             .apply(env.input, halted_head, Operator::Finish(Finish::Halt))?
     {
+        if let Some(display) = display
+            && let RecoveryOutcome::HaltedForest(shown) =
+                env.machine
+                    .apply(env.input, display, Operator::Finish(Finish::Halt))?
+        {
+            state.eof_display.push((halted.journal, shown));
+        }
         let mut fin = state.live[index].clone();
         fin.head = halted;
         fin.owner = halted_tag.owner;
@@ -504,6 +513,29 @@ fn finish_error_at_eof(
     }
     state.live[index].head.phase = HeadPhase::Halted;
     Ok(())
+}
+
+/// Whether the raw EOF head is a fresh terminal leaf classified `CompleteHandle`.
+fn eof_complete_handle(
+    env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
+    head: Head,
+) -> Result<bool, Refusal> {
+    let top = env.machine.arena.stack(head.stack).value;
+    let leaf = top_non_extra(env.machine, head.stack, head.cursor.pos, env.work)?
+        .map_or(top, |(_, _, v)| v);
+    if top.contained_err
+        || env
+            .machine
+            .language()
+            .symbol(leaf.symbol)
+            .is_none_or(|s| s.role != SymbolRole::Terminal)
+    {
+        return Ok(false);
+    }
+    Ok(matches!(
+        eof_completion(env.machine, env.input, head, env.work)?,
+        EofCompletion::CompleteHandle(_)
+    ))
 }
 
 /// A resumed past owns a scanner-checkpoint-changing external token or a full table;

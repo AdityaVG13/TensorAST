@@ -61,6 +61,67 @@ fn a_hidden_choice_can_supply_the_last_value_but_not_a_second_missing_token() {
 }
 
 #[test]
+fn an_eof_error_publishes_the_equal_cost_unit_reduction_of_its_last_leaf() {
+    // Complete dumps from tree-sitter 0.25.10. The leaf state still shifts
+    // '.', so the raw leaf and its `name` reduction share the EOF error; at
+    // equal cost the reference keeps the later, reduced path.
+    let grammar = r#"{
+        "name":"hold",
+        "word":"identifier",
+        "extras":[{"type":"PATTERN","value":"\\s"}],
+        "rules":{
+            "source":{"type":"SEQ","members":[
+                {"type":"STRING","value":"project"},
+                {"type":"SYMBOL","name":"name"},
+                {"type":"STRING","value":"is"},
+                {"type":"STRING","value":"end"}
+            ]},
+            "name":{"type":"SEQ","members":[
+                {"type":"SYMBOL","name":"identifier"},
+                {"type":"REPEAT","content":{"type":"SEQ","members":[
+                    {"type":"STRING","value":"."},
+                    {"type":"SYMBOL","name":"identifier"}
+                ]}}
+            ]},
+            "identifier":{"type":"PATTERN","value":"[a-z]+"}
+        }
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "project a",
+                "801132251bd77ed1d049a1e0f63f495af4d3555896fa4ab870eccdcb8bde2187",
+            ),
+            (
+                "project a ",
+                "1caf6455fa4e4c991eb7b49cdf87c678ffc06d042a280aa658c204d7a75f42a3",
+            ),
+            (
+                "project a.",
+                "1df1902b51b697b5936625a0b21996be94aa80495c6e932a3aee296acfc2d843",
+            ),
+            (
+                "project a.b",
+                "2fad26f8cef1e7c5fad97907a09e54af275dd75b9d75fab8bc70e86b0eaa8870",
+            ),
+            (
+                "project a.b ",
+                "2d10317a7874f2cb1f00b987d0a34883607df4c5f559f06353dd8b9dffaa3187",
+            ),
+            (
+                "project",
+                "90a285b262ba9017a1379d22827e95262914a08c9c020400a73f436c0b4db60c",
+            ),
+            (
+                "project a is end",
+                "2a84ffe179e8588f72b441cb7b68cf0c13a97bf326f516f6c72274618ec53373",
+            ),
+        ],
+    );
+}
+
+#[test]
 fn a_shared_end_belongs_to_the_repeat_not_its_hidden_spelling() {
     let form = json!({"type":"CHOICE", "members":[
         {"type":"SYMBOL", "name":"letter"},

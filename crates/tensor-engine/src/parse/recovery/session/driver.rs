@@ -87,6 +87,7 @@ pub(in crate::parse::recovery) fn run_seeds(
         session_closed: None,
         eof_reach: None,
         cohort: Vec::new(),
+        eof_display: Vec::new(),
     };
     let mut settled_owner: Option<usize> = None;
     let mut open_quote: Option<(StackId, Token)> = None;
@@ -159,8 +160,12 @@ pub(in crate::parse::recovery) fn run_seeds(
             pops_emitted: env.stats.pops_emitted,
         });
     }
+    let eof_display = state.eof_display;
     Ok(state.finished.map(|(fin, eof_halt)| SessionResult {
-        winner: fin.head,
+        winner: eof_display
+            .iter()
+            .find(|&&(journal, _)| eof_halt && journal == fin.head.journal)
+            .map_or(fin.head, |&(_, shown)| shown),
         owner: fin.owner,
         cost: fin.cost,
         eof_halt: Some(eof_halt),

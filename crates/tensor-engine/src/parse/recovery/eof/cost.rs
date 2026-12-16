@@ -308,14 +308,77 @@ fn same_eof_lineage(
     Ok(true)
 }
 
-/// Choose the lowest-cost completed past for `Finish::Halt` at EOF, returning `(head, tag, cost)`.
+/// Return the visible unit reduction of a raw EOF handle leaf when the reference would publish it:
+/// `recover_eof` keeps the leaf beside its reduction inside one ERROR, and `select_tree` takes the
+/// later (reduced) path at equal cost and dynamic precedence.
+fn eof_unit_display(
+    machine: &mut Machine<'_>,
+    source: &[u8],
+    frontier: &Frontier,
+    raw: Head,
+    raw_cost: u32,
+    upto: u32,
+    work: Work<'_>,
+) -> Result<Option<Head>, Refusal> {
+    let pos = frontier.head.cursor.pos;
+    let Some((_, _, leaf)) = top_non_extra(machine, raw.stack, pos, work)? else {
+        return Ok(None);
+    };
+    let state = machine.arena.stack(raw.stack).value.state;
+    let mut non_empty = machine
+        .potential_reductions(state)?
+        .iter()
+        .copied()
+        .filter(|a| matches!(a, Action::Reduce { child_count, .. } if *child_count > 0));
+    let (
+        Some(
+            unit @ Action::Reduce {
+                production,
+                child_count: 1,
+            },
+        ),
+        None,
+    ) = (non_empty.next(), non_empty.next())
+    else {
+        return Ok(None);
+    };
+    let language = machine.language();
+    if !language
+        .productions
+        .get(production as usize)
+        .is_some_and(|rule| language.is_visible(rule.lhs))
+        || crate::parse::actions::aliases_visible_leaf(language, unit, leaf.symbol)
+    {
+        return Ok(None);
+    }
+    let Some(wrapped) = machine.apply_potential_reduce(raw, unit)? else {
+        return Ok(None);
+    };
+    let wrapped_state = machine.arena.stack(wrapped.stack).value.state;
+    if wrapped.dynamic < raw.dynamic
+        || completes_accepting_document(machine, wrapped.stack)?
+        || !machine.state_has_shift(wrapped_state)?
+        || machine
+            .potential_reductions(wrapped_state)?
+            .iter()
+            .any(|a| matches!(a, Action::Reduce { child_count, .. } if *child_count > 0))
+    {
+        return Ok(None);
+    }
+    let cost = eof_forest_cost(machine, source, frontier, wrapped.stack, upto, work)?;
+    Ok((cost == raw_cost).then_some(wrapped))
+}
+
+/// Choose the lowest-cost completed past for `Finish::Halt` at EOF, returning `(head, tag, cost)`
+/// and, for a raw `CompleteHandle` leaf, the equal-cost unit reduction to publish instead.
 pub(in crate::parse::recovery) fn best_halted_past(
     machine: &mut Machine<'_>,
     source: &[u8],
     frontier: &Frontier,
     upto: u32,
+    complete_handle: bool,
     work: Work<'_>,
-) -> Result<(Head, PastTag, u32), Refusal> {
+) -> Result<(Head, PastTag, u32, Option<Head>), Refusal> {
     let default_tag = PastTag {
         owner: frontier.owner,
         origin: frontier.origin,
@@ -369,7 +432,12 @@ pub(in crate::parse::recovery) fn best_halted_past(
             }
         }
         if let Some((_, head, tag, cost)) = best {
-            return Ok((head, tag, cost));
+            let display = if complete_handle && head.stack == frontier.head.stack {
+                eof_unit_display(machine, source, frontier, head, cost, upto, work)?
+            } else {
+                None
+            };
+            return Ok((head, tag, cost, display));
         }
     }
     let best_head = frontier.head;
@@ -394,5 +462,5 @@ pub(in crate::parse::recovery) fn best_halted_past(
         cur = reduced;
     }
     let cost = eof_forest_cost(machine, source, frontier, cur.stack, upto, work)?;
-    Ok((cur, best_tag, cost))
+    Ok((cur, best_tag, cost, None))
 }
