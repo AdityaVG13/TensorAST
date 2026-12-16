@@ -461,12 +461,10 @@ tree-sitter runtime.
 
 ## Build and regenerate
 
-Regenerate every language file from `grammars/` data, then its recipe
-(`python3 scripts/generate-recipes.py [names]`: inputs located by SHA-256 in
-the pinned tarballs and `grammars/`, written to top-level
-`recipes/<name>.recipe`). The catalog is the
-authority: one command per row, validated before embedding, `gzip -9 -n` so the
-payload is reproducible, with a checked target-usage budget:
+When grammar, scanner or query inputs change, first refresh the affected recipes
+with `python3 scripts/generate-recipes.py [names]`. The recipes pin the input
+SHA-256s. Then regenerate the language files from the same inputs. The script
+validates each image and updates both the compressed file and its receipt:
 
 ```sh
 sh scripts/regenerate-language-files.sh            # all 40 rows
@@ -474,15 +472,7 @@ sh scripts/regenerate-language-files.sh rust json  # named rows only
 ```
 
 The gzip *bytes* are reproducible only on the same gzip implementation; across
-hosts move the raw `target/langfile/<name>.tlang` files instead.
-
-One row by hand, same steps:
-
-```sh
-TENSOR_ENGINE_COMPILE_SECS=1800 cargo run --release -p tensor-engine --features compiler --example dump -- \
-  GRAMMAR /dev/null target/NAME.tlang >/dev/null
-gzip -9 -n -c target/NAME.tlang > crates/tensor-syntax/src/languages/NAME.tlang.gz
-```
+hosts compare the raw `target/langfile/<name>.tlang` SHA-256s.
 
 Examples: `cargo run -p tensor-syntax --example parse_query` (selection, parse,
 query), `cargo run -p tensor-syntax --example sexp -- FILE` (prints FILE's tree

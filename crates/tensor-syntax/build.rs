@@ -416,6 +416,11 @@ fn load_receipts(manifest: &Path, dir: &Path) -> Option<Receipts> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) => {
+            // Only an absent file opts an override directory out of checks.
+            // Invalid UTF-8 or an I/O error must not disable stale-image detection.
+            if error.kind() != std::io::ErrorKind::NotFound {
+                fail(&format!("{}: {error}", path.display()));
+            }
             let checkout = manifest.join("src/languages");
             if !matches!(
                 (fs::canonicalize(dir), fs::canonicalize(&checkout)),

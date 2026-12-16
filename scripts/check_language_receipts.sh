@@ -11,6 +11,7 @@
 #   image payload changed, receipt kept          refuses: names the raw SHA-256
 #   receipts.tsv removed from src/languages      refuses
 #   TENSORAST_LANG_DIR with <name>.tlang.gz only builds (header check alone)
+#   override dir with invalid UTF-8 receipts      refuses
 #   TENSORAST_LANG_DIR with <recipe key>.tlang   builds (keyed by construction)
 #
 # The recipe update stands in for scripts/generate-recipes.py, which rewrites
@@ -60,6 +61,29 @@ sha256() {
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# Exercise full regeneration with no retired names, without compiling grammars.
+(
+    mkdir -p "$work/regenerate"
+    cd "$work/regenerate"
+    src=crates/tensor-syntax/src
+    mkdir -p "$src/facade" "$src/languages" recipes grammars/a scripts
+    cp "$root/rust-toolchain.toml" .
+    cp "$root/scripts/regenerate-language-files.sh" scripts/
+    printf 'A "a" "a"\n' >"$src/facade/catalog.rs"
+    : >recipes/a.recipe
+    : >grammars/a/grammar.json
+    printf 'a\tkey\t%064d\n' 1 >expected
+    printf '#!/bin/sh\nif [ "$#" -eq 3 ]; then printf a >"$3"; else test -s "$1"; fi\n' >dump
+    printf '#!/bin/sh\ncat expected\n' >receipt
+    chmod +x dump receipt
+    TENSORAST_DUMP="$PWD/dump" TENSORAST_RECEIPTS="$PWD/receipt" CARGO_TARGET_DIR="$PWD/target" \
+        sh scripts/regenerate-language-files.sh >/dev/null
+    sed '/^#/d' "$src/languages/receipts.tsv" >actual
+    diff -u expected actual
+    printf 'ok    full regeneration preserves receipts when no rows retire\n'
+)
+
 copy="$work/checkout"
 mkdir -p "$copy" "$work/store" "$work/override"
 tar -cf - Cargo.toml Cargo.lock rust-toolchain.toml .cargo crates recipes grammars |
@@ -146,6 +170,12 @@ cp "$packed" "$work/override/$name.tlang.gz"
 expect "override dir with $name.tlang.gz, no receipts" builds \
     TENSORAST_LANG_DIR="$work/override"
 rm "$work/override/$name.tlang.gz"
+
+mkdir "$work/invalid-receipts"
+cp "$packed" "$work/invalid-receipts/$name.tlang.gz"
+printf '\377\n' >"$work/invalid-receipts/receipts.tsv"
+needle="receipts.tsv: "
+expect "override dir with invalid UTF-8 receipts" refuses TENSORAST_LANG_DIR="$work/invalid-receipts"
 
 key=$(awk -F '\t' -v name="$name" '$1 == name && $2 == "key" { print $3 }' "$languages/receipts.tsv")
 cp "$work/raw.tlang" "$work/override/$key.tlang"
