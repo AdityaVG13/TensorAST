@@ -98,6 +98,13 @@ check_storage() {
 check_storage
 images="$target/langfile"
 mkdir -p "$images"
+if [ "${1:-}" = "--stage-images" ]; then
+    # Verification compares the fresh manifest, never files left by an
+    # earlier run or a partially completed write to the checkout.
+    languages="$images/staged"
+    mkdir -p "$languages"
+    shift
+fi
 manifest="$images/manifest.tsv"
 manifest_tmp="$manifest.tmp"
 
