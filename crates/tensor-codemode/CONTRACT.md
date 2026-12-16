@@ -152,7 +152,12 @@ values.
 
 ## Feature flags
 
-None. Dependencies: `serde_json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
+- `embed-compressed` (off by default): enables `tensor-syntax/embed-compressed`,
+  so the `tensor-codemode` binary embeds every language file gzip-compressed
+  and inflates each once, on its first activation. A library that depends on
+  this crate leaves it off.
+
+Dependencies: `serde_json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
 `tensor-identity`, `tensor-lens`, `tensor-vault`, and `tensor-syntax` with
 `default-features = false` (compiler-free). `tensor-receipt` is a dev-dependency
 used by the tests to verify receipts independently.

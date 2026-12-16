@@ -87,7 +87,11 @@ conversion, whose range proof is written next to it.
 
 ## Feature flags
 
-None. Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
+- `embed-compressed` (off by default): enables `tensor-syntax/embed-compressed`,
+  so the module embeds every language file gzip-compressed and inflates each
+  once, on its first activation, instead of embedding the raw files.
+
+Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
 `napi-build` (build), `tensor-codemode`, and `tensor-syntax` with
 `default-features = false` (no grammar compiler in the shipped module).
 

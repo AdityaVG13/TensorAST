@@ -442,6 +442,15 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
+Cargo unifies features across the dependency graph, so one crate that enables
+`embed-compressed` compresses every language file embedded in that build. Only
+final binaries and host packages enable it; a library leaves it off and never
+turns it on by default. The workspace end products forward it as their own
+opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
+`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
+`identity-reopen` never activates a language, so it links no language file
+and has no such feature.
+
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `tensor-engine` (the only syntax authority), optional
 `memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
