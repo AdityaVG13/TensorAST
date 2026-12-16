@@ -423,3 +423,74 @@ fn no_matching_token_returns_a_finite_error_covering_the_input() {
         );
     }
 }
+
+#[test]
+fn hidden_single_token_rules_keep_literal_wrappers() {
+    // Oracle: CLI 0.25.10 `generate --abi 14` and the 0.25.10 runtime. A hidden
+    // rule that is one literal token (`token`, `token.immediate`, `token(prec)`
+    // included) stays a wrapper around the visible anonymous token, also when
+    // aliased; hidden pattern and `token(seq)` rules become hidden terminals.
+    // Mutants: promote `_sep` or `_end`; publish `_p` or `_tq`; drop `semi`.
+    const G: &str = r#"{
+      "$schema":"https://tree-sitter.github.io/tree-sitter/assets/schemas/grammar.schema.json",
+      "name":"hidden_tokens",
+      "rules":{
+        "source":{"type":"REPEAT","content":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"s1"},{"type":"SYMBOL","name":"s2"},{"type":"SYMBOL","name":"s3"},{"type":"SYMBOL","name":"s4"},{"type":"SYMBOL","name":"s5"},{"type":"SYMBOL","name":"s6"}]}},
+        "s1":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"_sep"}]},
+        "s2":{"type":"SEQ","members":[{"type":"SYMBOL","name":"num"},{"type":"STRING","value":"."},{"type":"SYMBOL","name":"num"},{"type":"SYMBOL","name":"_end"}]},
+        "s3":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"_p"}]},
+        "s4":{"type":"SEQ","members":[{"type":"STRING","value":"@"},{"type":"ALIAS","content":{"type":"SYMBOL","name":"_comma"},"named":false,"value":"semi"},{"type":"ALIAS","content":{"type":"SYMBOL","name":"_comma"},"named":true,"value":"term"}]},
+        "s5":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"_tk"},{"type":"SYMBOL","name":"_im"}]},
+        "s6":{"type":"SEQ","members":[{"type":"SYMBOL","name":"num"},{"type":"SYMBOL","name":"_tq"},{"type":"SYMBOL","name":"_tp"}]},
+        "word":{"type":"PATTERN","value":"[a-z]+"},
+        "num":{"type":"PATTERN","value":"[0-9]+"},
+        "_sep":{"type":"STRING","value":";"},
+        "_end":{"type":"STRING","value":"."},
+        "_p":{"type":"PATTERN","value":":+"},
+        "_comma":{"type":"STRING","value":","},
+        "_tk":{"type":"TOKEN","content":{"type":"STRING","value":"++"}},
+        "_im":{"type":"IMMEDIATE_TOKEN","content":{"type":"STRING","value":"!"}},
+        "_tq":{"type":"TOKEN","content":{"type":"SEQ","members":[{"type":"STRING","value":"<"},{"type":"PATTERN","value":"[0-9]"}]}},
+        "_tp":{"type":"TOKEN","content":{"type":"PREC","value":1,"content":{"type":"STRING","value":"%"}}}
+      },
+      "extras":[{"type":"PATTERN","value":"\\s"}],
+      "reserved":{}
+    }"#;
+    assert_dump(
+        G,
+        b"a;;@,b ++!",
+        "TSDUMP/2\n\
+0\tsource\t0\t10\t0\t0\t0\t10\t-\tn\t-\t-\t-\t+\t4\n\
+0.0\ts1\t0\t2\t0\t0\t0\t2\t-\tn\t-\t-\t-\t-\t2\n\
+0.0.0\tword\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t;\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\tERROR\t2\t3\t0\t2\t0\t3\t-\tn\t+\t-\t+\t+\t1\n\
+0.1.0\t;\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.2\ts4\t3\t5\t0\t3\t0\t5\t-\tn\t-\t-\t-\t+\t3\n\
+0.2.0\t@\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0\n\
+0.2.1\tsemi\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t1\n\
+0.2.1.0\t,\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0\n\
+0.2.2\tterm\t5\t5\t0\t5\t0\t5\t-\tn\t-\t-\t-\t+\t1\n\
+0.2.2.0\t,\t5\t5\t0\t5\t0\t5\t-\ta\t-\t+\t-\t+\t0\n\
+0.3\ts5\t5\t10\t0\t5\t0\t10\t-\tn\t-\t-\t-\t-\t3\n\
+0.3.0\tword\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0\n\
+0.3.1\t++\t7\t9\t0\t7\t0\t9\t-\ta\t-\t-\t-\t-\t0\n\
+0.3.2\t!\t9\t10\t0\t9\t0\t10\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+    assert_dump(
+        G,
+        b"1.2. b:: 3<4%",
+        "TSDUMP/2\n\
+0\tsource\t0\t13\t0\t0\t0\t13\t-\tn\t-\t-\t-\t-\t3\n\
+0.0\ts2\t0\t4\t0\t0\t0\t4\t-\tn\t-\t-\t-\t-\t4\n\
+0.0.0\tnum\t0\t1\t0\t0\t0\t1\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t.\t1\t2\t0\t1\t0\t2\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tnum\t2\t3\t0\t2\t0\t3\t-\tn\t-\t-\t-\t-\t0\n\
+0.0.3\t.\t3\t4\t0\t3\t0\t4\t-\ta\t-\t-\t-\t-\t0\n\
+0.1\ts3\t5\t8\t0\t5\t0\t8\t-\tn\t-\t-\t-\t-\t1\n\
+0.1.0\tword\t5\t6\t0\t5\t0\t6\t-\tn\t-\t-\t-\t-\t0\n\
+0.2\ts6\t9\t13\t0\t9\t0\t13\t-\tn\t-\t-\t-\t-\t2\n\
+0.2.0\tnum\t9\t10\t0\t9\t0\t10\t-\tn\t-\t-\t-\t-\t0\n\
+0.2.1\t%\t12\t13\t0\t12\t0\t13\t-\ta\t-\t-\t-\t-\t0\n",
+    );
+}
