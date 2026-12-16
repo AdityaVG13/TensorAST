@@ -179,6 +179,8 @@ jobs:
         run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
       - name: Syntax facade tests (gzip-embedded language files)
         run: cargo test -p tensor-syntax --no-default-features --features embed-compressed,all-languages --lib --test api --test native --profile test-fast
+      - name: Language store tests (store::add, read-only installs)
+        run: cargo test -p tensor-syntax --features add,all-languages --test store --profile test-fast
 
   cross-platform-check:
     name: Compile Check (${{ matrix.os }})
@@ -215,6 +217,8 @@ jobs:
           cache-workspace-crates: true
       - name: Workspace tests (excluding engine integration suite)
         run: cargo test --workspace --exclude tensor-engine --profile test-fast
+      - name: Language store tests (store::add, read-only installs)
+        run: cargo test -p tensor-syntax --features add,all-languages --test store --profile test-fast
       - name: Engine library, small integration and doc tests
         shell: python
         run: |
