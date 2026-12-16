@@ -33,7 +33,7 @@ Before picking up any item below, check a few workflow constraints that save hou
 
 ### Public API parity and distribution gaps
 
-- [ ] Align `Language::subtypes_for_supertype` with declared `node-types` supertypes across all 40 recipes ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
+- [x] Align `Language::supertypes` and `Language::subtypes_for_supertype` with the reference runtime across all 40 recipes. `node-types.json` also lists inlined supertypes that have no runtime symbol ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Resolve `Tree::changed_ranges` mismatches seen on the 489-case multi-language reference sweep (`38` mismatches on the current rule) ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Investigate windowed directive query filtering (`emit_directives` vs `cursor.admits_start`) without breaking frozen query rows ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Decide reference compatibility rules for public parser-state graph IDs, non-monotonic lookahead ordering, and progress-callback cadence ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
