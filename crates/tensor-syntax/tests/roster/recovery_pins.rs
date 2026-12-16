@@ -84,9 +84,8 @@ fn repeated_joined_proofs_fit_a_fixed_recovery_budget() {
     let mut source = corpus[..12_486].to_vec();
     source.insert(8_356, b')');
     let shipped = shipped_file_bytes("moonbit", None);
-    let image = if shipped.starts_with(&[0x1f, 0x8b]) {
-        miniz_oxide::inflate::decompress_to_vec(&shipped[10..shipped.len() - 8])
-            .expect("inflate shipped moonbit.tlang.gz")
+    let image = if crate::gzip::is_gzip(&shipped) {
+        crate::gzip::inflate_gzip(&shipped).expect("inflate shipped moonbit.tlang.gz")
     } else {
         shipped
     };
