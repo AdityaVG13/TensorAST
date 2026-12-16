@@ -23,7 +23,10 @@
     "index.d.ts",
     "tensor-node.darwin-arm64.node",
     "tensor-node.linux-x64-gnu.node",
-    "CONTRACT.md"
+    "CONTRACT.md",
+    "licenses/LICENSE",
+    "licenses/NOTICE.md",
+    "licenses/THIRD-PARTY-GRAMMARS.md"
   ],
   "os": [
     "darwin",
@@ -37,6 +40,7 @@
     "node": "^18.17.0 || >=20.3.0"
   },
   "scripts": {
+    "prepack": "node scripts/stage-notices.js",
     "test": "node tests/node_core.js \"$PWD\" && node tests/package_surface.js"
   },
   "napi": {

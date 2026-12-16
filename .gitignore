@@ -3,6 +3,7 @@ __MACOSX/
 /target
 /crates/tensor-node/*.node
 /crates/tensor-node/*.tgz
+/crates/tensor-node/licenses/
 __pycache__/
 *.pyc
 

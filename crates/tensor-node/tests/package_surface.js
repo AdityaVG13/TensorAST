@@ -91,7 +91,15 @@ async function main() {
   console.log(`tensor-node package surface ok: ${declared.size} exports via ${path.basename(native[0])}`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[2] === "--pack-list") {
+  const [packed] = JSON.parse(fs.readFileSync(0, "utf8"));
+  const files = new Set(packed.files.map(({ path }) => path));
+  for (const notice of ["LICENSE", "NOTICE.md", "THIRD-PARTY-GRAMMARS.md"]) {
+    assert(files.has(`licenses/${notice}`), `packed artifact lacks ${notice}`);
+  }
+} else {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

@@ -13,6 +13,7 @@ watcher, background thread or autonomous commit.
 
 - [`src/lib.rs`](src/lib.rs): N-API `cdylib` entrypoint exporting 7 synchronous JavaScript functions (`languageNames`, `parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`, `execute`) with checked `f64 -> usize`/`u64` parameter validation.
 - [`package.json`](package.json): dependency-free npm manifest (`main`, `types`, `exports`, `files`, `os`/`cpu`, `engines` from the N-API 9 floor). Binary names follow the napi-rs `<binaryName>.<platform>-<arch>[-<abi>].node` convention, recorded in its `napi` block.
+- [`scripts/stage-notices.js`](scripts/stage-notices.js): the pack-time hook stages the repository license, notice and grammar terms under `licenses/`. If the notice cites the vendored iterator license, its text is included in the staged notice. Pack from the source checkout with lifecycle scripts enabled. No install hook is needed.
 - [`index.js`](index.js): platform loader. It requires `tensor-node.darwin-arm64.node` or `tensor-node.linux-x64-gnu.node` from the package directory and refuses any other host, a missing binary or a failed load with an error naming the host or target and the path. It exports the native module object itself, with static named exports so ESM `import { parseSexp } from "tensor-node"` works.
 - [`index.d.ts`](index.d.ts): strict declarations for the 7 exports and the JSON payloads they return (`LensView`, `CapsuleView`, `View`, `ExecuteRequest` and `ExecuteResponse<Op>`, `CoreRequest` and `CoreResponse<Op>`, `Failure`), derived from `src/lib.rs` and the `tensor-codemode` serializers.
 
@@ -104,7 +105,7 @@ None. Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
   ingest/capsule/rename/commit/reopen journey including a refused request that
   must leave the candidate unchanged. Run it as
   `node tests/node_core.js <built library or package directory>`.
-- [`tests/package_surface.js`](tests/package_surface.js) loads the package through `index.js` and fails when the native exports, the ESM named exports and the `index.d.ts` declarations differ, or when the loader stops refusing unsupported hosts and a missing binary.
+- [`tests/package_surface.js`](tests/package_surface.js) loads the package through `index.js` and fails when the native exports, the ESM named exports and the `index.d.ts` declarations differ, or when the loader stops refusing unsupported hosts and a missing binary. The CI pack check passes `--pack-list` to verify that the tarball includes the three redistribution notices.
 - [`tests/types/`](tests/types/consumer.ts) is a strict TypeScript consumer that calls every export, narrows the payload types and keeps `@ts-expect-error` controls for wrong lens names, modes, argument types and missing arguments: `npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types`.
 - Package run: copy the built `libtensor_node.dylib` or `libtensor_node.so` to `tensor-node.darwin-arm64.node` or `tensor-node.linux-x64-gnu.node` here, then `npm test` (runs `node_core.js` through the loader, then `package_surface.js`). CI job `node-package` in [`pr.yml`](../../.github/workflows/pr.yml) does this on Linux `x86_64` with Node 22 and 24.
 - Clippy on the crate with warnings denied, as a targeted check.

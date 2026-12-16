@@ -75,7 +75,7 @@ jobs:
         run: |
           npm test
           npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types
-          npm pack --dry-run
+          npm pack --silent --dry-run --json | node tests/package_surface.js --pack-list
 
   workspace-tests:
     name: Workspace Tests (Linux)
