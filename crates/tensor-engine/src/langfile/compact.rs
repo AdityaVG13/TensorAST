@@ -1,5 +1,4 @@
 //! Safe byte views and build-time row displacement, shared by parser and lexer.
-#[cfg(feature = "compiler")]
 use super::wire::Writer;
 use super::{
     wire::{u16_at, u32_at, Reader},
@@ -83,7 +82,6 @@ impl Numbers {
     }
 }
 
-#[cfg(feature = "compiler")]
 pub(crate) fn numbers(w: &mut Writer, values: &[u32]) {
     let maximum = values.iter().copied().max().unwrap_or(0);
     let width = match maximum {
@@ -178,12 +176,10 @@ fn max_le<const W: usize>(bytes: &[u8]) -> u32 {
     max
 }
 
-#[cfg(feature = "compiler")]
 pub(crate) struct Rows {
     pub(crate) rows: Vec<Vec<(u16, u32)>>,
     ids: std::collections::BTreeMap<Vec<(u16, u32)>, u32>,
 }
-#[cfg(feature = "compiler")]
 impl Rows {
     pub(crate) fn new() -> Self {
         Self {
@@ -253,7 +249,6 @@ impl Rows {
 /// lowest clear bit is the first fit. The key that last saturated the mask
 /// is tried first, so dense regions cost one window per 64 bases. Bases
 /// below `start` are known to fail.
-#[cfg(feature = "compiler")]
 fn fit(row: &[(u16, u32)], used: &[u64], occupied: &[u64], start: usize) -> usize {
     let (mut base, mut hot) = (start, 0);
     loop {
@@ -275,7 +270,6 @@ fn fit(row: &[(u16, u32)], used: &[u64], occupied: &[u64], start: usize) -> usiz
 }
 
 /// Bits `start..start + 64` of `bits` (bits past the end are clear).
-#[cfg(feature = "compiler")]
 fn window(bits: &[u64], start: usize) -> u64 {
     let (word, shift) = (start / 64, start % 64);
     let low = bits.get(word).copied().unwrap_or(0);
@@ -285,7 +279,6 @@ fn window(bits: &[u64], start: usize) -> u64 {
     (low >> shift) | (bits.get(word + 1).copied().unwrap_or(0) << (64 - shift))
 }
 
-#[cfg(feature = "compiler")]
 fn set_bit(bits: &mut Vec<u64>, index: usize) {
     if bits.len() <= index / 64 {
         bits.resize(index / 64 + 1, 0);

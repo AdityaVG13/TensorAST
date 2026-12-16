@@ -221,9 +221,8 @@ pub fn assert_deferred_plans_match(compiled: &Language, check: &Language) {
 /// languages. `table`, `lexer`, `scanner` (which embeds `Regex::tables: LexTables`),
 /// and `deferred` (eager `DecisionPlan`s vs lazy `WirePlans`) differ by storage layout
 /// between compiler output and packed `.tlang` images, so they are verified by parse,
-/// controlled-parse, and query behavior instead of structural equality.
-/// `prepared_identity` is excluded for the same reason: `langfile::{lexer,parse_table}::feed_identity`
-/// currently hash dense vs packed forms differently; canonicalizing it is tracked separately.
+/// controlled-parse, and query behavior instead of structural equality. Both owners
+/// still bind one `prepared_identity`: tables feed it in their canonical wire form.
 pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     let name = &compiled.name;
     assert_eq!(loaded.name, compiled.name, "name {name}");
@@ -240,6 +239,11 @@ pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     assert_eq!(loaded.productions, compiled.productions, "productions {name}");
     assert_eq!(loaded.public_states, compiled.public_states, "public_states {name}");
     assert_eq!(loaded.queries, compiled.queries, "queries {name}");
+    assert_eq!(
+        loaded.prepared_identity(),
+        compiled.prepared_identity(),
+        "prepared_identity {name}"
+    );
 }
 
 /// Wire round trip: re-encoding the loaded owner reproduces the image exactly, and

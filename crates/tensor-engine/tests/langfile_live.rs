@@ -4,11 +4,17 @@
 //! Covers deterministic writes, every pinned corpus file, nested scanner DFAs
 //! and the all-external (empty internal DFA) encoding.
 #![cfg(feature = "compiler")]
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::assert_is_empty
+)]
 
+use std::path::Path;
 use tensor_engine::{Language, compile_grammar_json, dump::dump2, parse::parse};
 
-use crate::support::wire;
+use crate::support::{lang_cache, par, wire};
 use wire::{accepts_lexer_poison, array, numbers, rejects_poison, section};
 
 const GRAMMAR: &str = r#"{"name":"live_langfile","extras":[{"type":"PATTERN","value":"\\s"}],
@@ -112,7 +118,6 @@ fn independent_compilation_is_deterministic_and_preserves_provenance() {
     assert_eq!(loaded.metadata(), Some([1, 2, 3]));
     assert_eq!(loaded.to_bytes(), direct.to_bytes());
 }
-
 
 #[test]
 #[allow(clippy::too_many_lines)]
@@ -246,4 +251,160 @@ fn all_external_dfa_langfile_loads_and_parses_like_direct() {
     let expected = dump2(&parse(&direct, b""));
     assert_eq!(expected, dump2(&parse(&loaded, b"")));
     assert_eq!(expected, dump2(&parse(&owned, b"")));
+}
+
+const CONFLICT_GRAMMAR: &str = r#"{"name":"identity_conflict","extras":[],"conflicts":[["a","b"]],"rules":{
+ "s":{"type":"CHOICE","members":[
+   {"type":"SEQ","members":[{"type":"SYMBOL","name":"a"},{"type":"STRING","value":"x"},{"type":"STRING","value":"1"}]},
+   {"type":"SEQ","members":[{"type":"SYMBOL","name":"b"},{"type":"STRING","value":"x"},{"type":"STRING","value":"2"}]}]},
+ "a":{"type":"STRING","value":"("},"b":{"type":"STRING","value":"("}}}"#;
+
+const ASSOCIATIVE_GRAMMAR: &str = r#"{"name":"identity_assoc","extras":[],"rules":{
+ "e":{"type":"CHOICE","members":[
+   {"type":"PREC_LEFT","value":1,"content":{"type":"SEQ","members":[
+     {"type":"SYMBOL","name":"e"},{"type":"STRING","value":"-"},{"type":"SYMBOL","name":"e"}]}},
+   {"type":"STRING","value":"n"}]}}}"#;
+
+fn wire_owners(compiled: &Language) -> [Language; 3] {
+    let bytes = compiled.to_bytes();
+    [
+        Language::from_bytes(&bytes).expect("borrowed load"),
+        Language::from_owned_bytes(bytes.clone()).expect("owned load"),
+        Language::from_static_bytes(Box::leak(bytes.into_boxed_slice())).expect("static load"),
+    ]
+}
+
+#[test]
+fn compiled_and_loaded_owners_bind_one_prepared_identity() {
+    // Parse rows with a deferred plan, keyword lexing, a nested scanner DFA and
+    // the all-external dummy lexer row: every loader binds the compiled identity.
+    let cases = [
+        (GRAMMAR, None),
+        (CONFLICT_GRAMMAR, None),
+        (
+            r#"{"name":"identity_scanner","extras":[],"externals":[{"type":"SYMBOL","name":"word"}],"rules":{"source":{"type":"SEQ","members":[{"type":"SYMBOL","name":"word"},{"type":"STRING","value":"!"}]}}}"#,
+            Some(
+                r#"{"version":1,"tokens":[{"external":"word","primitive":"pattern","pattern":"[a-z]+"}]}"#,
+            ),
+        ),
+        (
+            r#"{"name":"identity_external_only","externals":[{"type":"SYMBOL","name":"word"}],"rules":{"source":{"type":"SYMBOL","name":"word"}}}"#,
+            Some(r#"{"version":1,"tokens":[{"external":"word","primitive":"never"}]}"#),
+        ),
+    ];
+    for (grammar, scanner) in cases {
+        let compiled = compile_grammar_json(grammar, scanner).expect("identity case compiles");
+        let identity = compiled.prepared_identity();
+        for loaded in wire_owners(&compiled) {
+            assert_eq!(loaded.prepared_identity(), identity, "{}", compiled.name);
+        }
+    }
+    let conflict = compile_grammar_json(CONFLICT_GRAMMAR, None).expect("conflict compiles");
+    assert!(
+        !conflict.deferred.is_empty(),
+        "the conflict case carries a deferred plan"
+    );
+}
+
+#[test]
+fn a_parse_table_change_moves_the_prepared_identity_on_every_owner() {
+    // Same vocabulary, productions and provenance; only the associativity in
+    // the parse rows differs, and both owners of each table see it.
+    let right = ASSOCIATIVE_GRAMMAR.replace("PREC_LEFT", "PREC_RIGHT");
+    let mut owners = [ASSOCIATIVE_GRAMMAR, right.as_str()].map(|grammar| {
+        let compiled = compile_grammar_json(grammar, None).expect("associative compiles");
+        let [loaded, ..] = wire_owners(&compiled);
+        (compiled, loaded)
+    });
+    for (compiled, loaded) in &mut owners {
+        compiled.grammar_digest = [0; 32];
+        loaded.grammar_digest = [0; 32];
+        assert_eq!(loaded.prepared_identity(), compiled.prepared_identity());
+    }
+    let [(left, left_loaded), (right, right_loaded)] = &owners;
+    assert_eq!(left.symbols, right.symbols);
+    assert_eq!(left.productions, right.productions);
+    assert_ne!(
+        dump2(&parse(left, b"n-n-n")),
+        dump2(&parse(right, b"n-n-n")),
+        "associativity changes the parse"
+    );
+    assert_ne!(left.prepared_identity(), right.prepared_identity());
+    assert_ne!(
+        left_loaded.prepared_identity(),
+        right_loaded.prepared_identity()
+    );
+}
+
+fn grammar_dirs(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .expect("grammar directory")
+        .map(|entry| entry.expect("grammar entry").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.join("grammar.json").is_file() {
+            let rel = path.strip_prefix(root).expect("under grammars");
+            out.push(rel.to_string_lossy().into_owned());
+        }
+        grammar_dirs(root, &path, out);
+    }
+}
+
+#[test]
+#[ignore = "compiles every repo grammar; run via -- --ignored every_repo_grammar"]
+fn every_repo_grammar_binds_one_prepared_identity() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../grammars");
+    let mut dirs = Vec::new();
+    grammar_dirs(&root, &root, &mut dirs);
+    assert!(dirs.len() > 40, "every roster grammar and the mini grammar");
+    let mismatched: Vec<String> = par::map(&dirs, |dir| {
+        let (grammar, scanner) = lang_cache::load_repo_grammar(dir);
+        let compiled = compile_grammar_json(&grammar, scanner.as_deref()).expect(dir);
+        let identity = compiled.prepared_identity();
+        let loaded = Language::from_owned_bytes(compiled.to_bytes()).expect(dir);
+        (loaded.prepared_identity() != identity).then(|| dir.clone())
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    assert!(
+        mismatched.is_empty(),
+        "identity differs after load: {mismatched:?}"
+    );
+}
+
+#[test]
+fn incremental_reuse_crosses_compiled_and_loaded_owners() {
+    // An old tree from one owner reuses under the other exactly as under its
+    // own owner: both bind one prepared identity.
+    use tensor_engine::{parse::parse_with_old_tree_and_trace, tree::InputEdit};
+    let grammar = r#"{"name":"identity_reuse","extras":[{"type":"PATTERN","value":"\\s"}],"rules":{
+     "document":{"type":"SEQ","members":[{"type":"SYMBOL","name":"item"},
+       {"type":"REPEAT","content":{"type":"SEQ","members":[{"type":"STRING","value":","},{"type":"SYMBOL","name":"item"}]}}]},
+     "item":{"type":"SYMBOL","name":"word"},
+     "word":{"type":"TOKEN","content":{"type":"PATTERN","value":"[a-z]+"}}}}"#;
+    let compiled = compile_grammar_json(grammar, None).expect("reuse grammar compiles");
+    let [loaded, ..] = wire_owners(&compiled);
+    let edit = InputEdit {
+        start_byte: 4,
+        old_end_byte: 6,
+        new_end_byte: 6,
+        start_position: (0, 4),
+        old_end_position: (0, 6),
+        new_end_position: (0, 6),
+    };
+    let changed = b"aa, cc";
+    for (from, to) in [(&compiled, &loaded), (&loaded, &compiled)] {
+        let mut old = parse(from, b"aa, bb");
+        assert!(!old.root().has_error());
+        old.edit(&edit);
+        let (own, own_trace) = parse_with_old_tree_and_trace(from, changed, Some(&old));
+        let (cross, cross_trace) = parse_with_old_tree_and_trace(to, changed, Some(&old));
+        assert!(!own_trace.reused.is_empty(), "same-owner reuse");
+        assert_eq!(cross_trace.reused, own_trace.reused, "cross-owner reuse");
+        assert_eq!(dump2(&cross), dump2(&own));
+        assert_eq!(dump2(&cross), dump2(&parse(to, changed)));
+    }
 }

@@ -11,7 +11,6 @@
 //! An invalid row, set, action or mode reads as absent; it cannot authorize a
 //! transition. Concurrent readers derive the same proof from the same bytes.
 use crate::fasthash::{mix64, GOLDEN};
-#[cfg(feature = "compiler")]
 use crate::langfile::wire::Writer;
 use crate::langfile::{
     compact::{Bytes, Numbers},
@@ -20,6 +19,7 @@ use crate::langfile::{
 };
 use crate::language::{ProductionInfo, SymbolId};
 use crate::table::{Action, EndBorrowClass, MaterializedEndCell, ParseTable, StateId};
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::OnceLock;
 
@@ -616,7 +616,6 @@ impl Iterator for Keys<'_> {
     }
 }
 
-#[cfg(feature = "compiler")]
 fn action_key(a: Action) -> (u8, u16, u32) {
     match a {
         Action::Shift { state, extra } => (u8::from(extra), 0, state),
@@ -629,11 +628,6 @@ fn action_key(a: Action) -> (u8, u16, u32) {
     }
 }
 
-/// Version-4 writer. Wire order: start, 0, states (action row, goto row, lex,
-/// external), action rows, goto rows (first, default, mask, exceptions),
-/// masks, mask words, action values, goto values, set offsets (empty =
-/// identity), actions, external-valid sets. Loaded rows are copied verbatim.
-#[cfg(feature = "compiler")]
 fn u32_len(len: usize) -> u32 {
     u32::try_from(len).unwrap_or(u32::MAX)
 }
@@ -687,10 +681,9 @@ fn write_v11_tail(w: &mut Writer, table: &ParseTable, state_count: usize) {
     w.align();
 }
 
+/// Loaded rows are copied verbatim; compiled rows go through [`write_rows`].
 #[cfg(feature = "compiler")]
-#[allow(clippy::too_many_lines, clippy::cast_possible_truncation)]
 pub(crate) fn encode(table: &ParseTable) -> Vec<u8> {
-    use std::collections::BTreeMap;
     if let Some(p) = table.packed_rows() {
         if p.has_v11_tail() {
             return p.wire_slice().to_vec();
@@ -702,6 +695,41 @@ pub(crate) fn encode(table: &ParseTable) -> Vec<u8> {
         write_v11_tail(&mut w, table, p.state_count());
         return w.finish();
     }
+    let mut w = Writer::new();
+    write_rows(&mut w, table);
+    write_v11_tail(&mut w, table, table.states.len());
+    w.finish()
+}
+
+/// The base rows in canonical wire form (no v11 tail): a language file's
+/// bytes as loaded, compiled rows as `Language::to_bytes` writes them.
+pub(crate) fn canonical_rows(table: &ParseTable) -> Cow<'_, [u8]> {
+    if let Some(p) = table.packed_rows() {
+        return Cow::Borrowed(p.base_wire_slice());
+    }
+    let mut w = Writer::new();
+    write_rows(&mut w, table);
+    Cow::Owned(w.finish())
+}
+
+/// Raw `lex, external` mode bytes of each 12-byte state record in canonical
+/// rows; the records follow `start`, a zero word and their count.
+pub(crate) fn mode_fields(rows: &[u8], states: usize) -> impl Iterator<Item = &[u8]> {
+    rows.get(16..16 + states * 12)
+        .unwrap_or_default()
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|record| &record[8..])
+}
+
+/// Version-4 writer. Wire order: start, 0, states (action row, goto row, lex,
+/// external), action rows, goto rows (first, default, mask, exceptions),
+/// masks, mask words, action values, goto values, set offsets (empty =
+/// identity), actions, external-valid sets.
+#[allow(clippy::too_many_lines, clippy::cast_possible_truncation)]
+fn write_rows(w: &mut Writer, table: &ParseTable) {
+    use std::collections::BTreeMap;
     let mut sets = BTreeMap::<Vec<(u8, u16, u32)>, u32>::new();
     let mut actions = Vec::new();
     let mut offsets = vec![0_u32];
@@ -762,7 +790,6 @@ pub(crate) fn encode(table: &ParseTable) -> Vec<u8> {
         }
         states.push((ids, state.lex_mode, state.external_mode));
     }
-    let mut w = Writer::new();
     w.u32(table.start);
     w.u32(0);
     w.count(states.len());
@@ -796,7 +823,7 @@ pub(crate) fn encode(table: &ParseTable) -> Vec<u8> {
     }
     w.list(&words, |w, &word| w.u64(word));
     for lane in &values {
-        crate::langfile::compact::numbers(&mut w, lane);
+        crate::langfile::compact::numbers(w, lane);
     }
     let identity = offsets.windows(2).all(|p| p[1] == p[0] + 1);
     w.list(if identity { &[][..] } else { &offsets[..] }, |w, &o| {
@@ -812,8 +839,6 @@ pub(crate) fn encode(table: &ParseTable) -> Vec<u8> {
     w.list(&table.external_valid, |w, row| {
         w.list(row, |w, &v| w.bool(v));
     });
-    write_v11_tail(&mut w, table, table.states.len());
-    w.finish()
 }
 
 /// Structural load: counts, truncation, alignment, padding, masks (range,

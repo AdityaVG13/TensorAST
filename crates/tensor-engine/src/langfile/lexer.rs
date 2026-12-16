@@ -1,6 +1,4 @@
-#[cfg(feature = "compiler")]
 use super::compact::{Rows, numbers};
-#[cfg(feature = "compiler")]
 use super::wire::Writer;
 use super::{
     LangFileError, Result,
@@ -12,9 +10,10 @@ use crate::derived::Derived;
 use crate::language::{ERROR, MAX_IDS};
 use crate::lexer::Eof;
 use crate::lexer::{
-    Accept, DEAD, DfaRows, ExternalArb, LexTables, Mode, PackedRows, UnifiedAccept, Walk, walk,
-    walk_exact,
+    Accept, DEAD, DfaRows, ExternalArb, LexTables, Mode, PackedRows, UnifiedAccept,
+    UnifiedDfaPartition, Walk, walk, walk_exact,
 };
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -31,26 +30,7 @@ fn write_v11_tail(w: &mut Writer, t: &LexTables) {
         w.u32(part.after_separator);
         w.u32(part.mode_bitset_id);
         w.u32(part.state_count);
-        let mut rows = Rows::new();
-        let state_count = part.state_count as usize;
-        let mut row_ids = Vec::with_capacity(state_count);
-        for state in 0..state_count {
-            let mut row = Vec::new();
-            for class in 0..t.class_count {
-                let idx = state * t.class_count + class;
-                let target = part.transitions.get(idx).copied().unwrap_or(DEAD);
-                let skip = part.skips.get(idx).copied().unwrap_or(false);
-                if target != DEAD {
-                    row.push((
-                        u16::try_from(class).unwrap_or(u16::MAX),
-                        ((target + 1) << 1) | u32::from(skip),
-                    ));
-                }
-            }
-            row_ids.push(rows.intern(row));
-        }
-        numbers(w, &row_ids);
-        rows.write(w);
+        write_partition_rows(w, t.class_count, part);
         numbers(w, &part.accept_index);
         w.count(part.accepts.len());
         for a in &part.accepts {
@@ -64,6 +44,29 @@ fn write_v11_tail(w: &mut Writer, t: &LexTables) {
         }
         w.align();
     }
+}
+
+fn write_partition_rows(w: &mut Writer, class_count: usize, part: &UnifiedDfaPartition) {
+    let mut rows = Rows::new();
+    let state_count = part.state_count as usize;
+    let mut row_ids = Vec::with_capacity(state_count);
+    for state in 0..state_count {
+        let mut row = Vec::new();
+        for class in 0..class_count {
+            let idx = state * class_count + class;
+            let target = part.transitions.get(idx).copied().unwrap_or(DEAD);
+            let skip = part.skips.get(idx).copied().unwrap_or(false);
+            if target != DEAD {
+                row.push((
+                    u16::try_from(class).unwrap_or(u16::MAX),
+                    ((target + 1) << 1) | u32::from(skip),
+                ));
+            }
+        }
+        row_ids.push(rows.intern(row));
+    }
+    numbers(w, &row_ids);
+    rows.write(w);
 }
 
 #[cfg(feature = "compiler")]
@@ -85,6 +88,35 @@ pub(crate) fn encode(t: &LexTables) -> Vec<u8> {
         }
     }
     let mut w = Writer::new();
+    write_rows(&mut w, t);
+    write_v11_tail(&mut w, t);
+    w.finish()
+}
+
+/// The base DFA rows in canonical wire form (no v11 tail): a language file's
+/// bytes as loaded, compiled rows as `Language::to_bytes` writes them.
+fn canonical_rows(t: &LexTables) -> Cow<'_, [u8]> {
+    if let Some(p) = &t.packed {
+        return Cow::Borrowed(p.base_wire_slice());
+    }
+    let mut w = Writer::new();
+    write_rows(&mut w, t);
+    Cow::Owned(w.finish())
+}
+
+/// A unified partition's transition rows in canonical wire form.
+fn canonical_partition_rows(t: &LexTables, partition: usize) -> Cow<'_, [u8]> {
+    if let Some(p) = &t.packed {
+        return Cow::Borrowed(p.unified_transitions_wire_slice(partition));
+    }
+    let mut w = Writer::new();
+    if let Some(part) = t.unified.partitions.get(partition) {
+        write_partition_rows(&mut w, t.class_count, part);
+    }
+    Cow::Owned(w.finish())
+}
+
+fn write_rows(w: &mut Writer, t: &LexTables) {
     w.u32(u32::try_from(t.class_count).unwrap_or(u32::MAX));
     w.u32(t.separator_start);
     w.u16(t.word.unwrap_or(ERROR));
@@ -126,8 +158,8 @@ pub(crate) fn encode(t: &LexTables) -> Vec<u8> {
     if row_ids.is_empty() {
         row_ids.push(rows.intern(Vec::new()));
     }
-    numbers(&mut w, &row_ids);
-    rows.write(&mut w);
+    numbers(w, &row_ids);
+    rows.write(w);
     let mut pool = Vec::<Accept>::new();
     let mut accept_ids = Vec::new();
     for &accept in &t.accepts {
@@ -141,7 +173,7 @@ pub(crate) fn encode(t: &LexTables) -> Vec<u8> {
         accept_ids.push(id);
     }
     accept_ids.resize(row_ids.len(), 0);
-    numbers(&mut w, &accept_ids);
+    numbers(w, &accept_ids);
     w.count(pool.len());
     for a in pool {
         w.u16(a.symbol);
@@ -151,8 +183,6 @@ pub(crate) fn encode(t: &LexTables) -> Vec<u8> {
         w.u8(0);
         w.u16(0);
     }
-    write_v11_tail(&mut w, t);
-    w.finish()
 }
 
 fn eof(r: &mut Reader<'_>) -> Result<Eof> {
@@ -196,6 +226,10 @@ pub(crate) fn validate(t: &LexTables, symbols: usize) -> Result<()> {
     Ok(())
 }
 
+/// DFA rows feed in their canonical wire form, so compiled tables and the
+/// language file `Language::to_bytes` writes for them bind one identity. The
+/// stream is the one loaded tables always fed, so a language file keeps its
+/// identity.
 pub(crate) fn feed_identity(t: &LexTables, h: &mut super::IdentityHasher) {
     h.usizele(t.class_count);
     h.u32le(t.separator_start);
@@ -214,32 +248,8 @@ pub(crate) fn feed_identity(t: &LexTables, h: &mut super::IdentityHasher) {
         h.flag(m.separators);
         h.flag(m.recheck_rejected);
     }
-    if let Some(p) = &t.packed {
-        h.byte(1);
-        h.blob(p.base_wire_slice());
-    } else {
-        h.byte(0);
-        h.usizele(t.transitions.len());
-        for &s in &t.transitions {
-            h.u32le(s);
-        }
-        h.usizele(t.skips.len());
-        for &s in &t.skips {
-            h.flag(s);
-        }
-        h.usizele(t.accepts.len());
-        for a in &t.accepts {
-            if let Some(a) = a {
-                h.byte(1);
-                h.u16le(a.symbol);
-                h.u16le(a.order);
-                h.i32le(a.precedence);
-                h.flag(a.from_string);
-            } else {
-                h.byte(0);
-            }
-        }
-    }
+    h.byte(1);
+    h.blob(&canonical_rows(t));
     feed_unified_identity(t, h);
 }
 
@@ -285,21 +295,8 @@ fn feed_unified_identity(t: &LexTables, h: &mut super::IdentityHasher) {
             h.u32le(mode_bitset_id);
             h.u32le(state_count);
         }
-        if let Some(p) = &t.packed {
-            h.byte(1);
-            h.blob(p.unified_transitions_wire_slice(pi));
-        } else {
-            h.byte(0);
-            let part = &t.unified.partitions[pi];
-            h.usizele(part.transitions.len());
-            for &tr in &part.transitions {
-                h.u32le(tr);
-            }
-            h.usizele(part.skips.len());
-            for &sk in &part.skips {
-                h.flag(sk);
-            }
-        }
+        h.byte(1);
+        h.blob(&canonical_partition_rows(t, pi));
         if let Some((_, _, _, state_count)) = t.unified_partition_meta(pi) {
             for s in 0..=state_count as usize {
                 h.u32le(t.unified_accept_index_at(pi, s).unwrap_or(0));
