@@ -790,7 +790,11 @@ fn earlier(left: Length, right: Length) -> Length {
     if left.0 < right.0 { left } else { right }
 }
 
-fn included_differences(old: &[Range], new: &[Range]) -> Vec<Range> {
+fn included_differences(
+    old: &[Range],
+    new: &[Range],
+    control: Option<&dyn Control>,
+) -> Option<Vec<Range>> {
     let mut differences = Vec::new();
     let (mut old_index, mut new_index) = (0, 0);
     let (mut in_old, mut in_new) = (false, false);
@@ -801,6 +805,11 @@ fn included_differences(old: &[Range], new: &[Range]) -> Vec<Range> {
         None => (u32::MAX, (u32::MAX, u32::MAX)),
     };
     while old_index < old.len() || new_index < new.len() {
+        // A single token can span arbitrarily many windows. RawOrder's
+        // node and fence charges cannot cover this independent boundary walk.
+        if !charge(control, Phase::Reconcile, current.0, 1) {
+            return None;
+        }
         let next_old = bound(old, old_index, in_old);
         let next_new = bound(new, new_index, in_new);
         let next = earlier(next_old, next_new);
@@ -817,7 +826,7 @@ fn included_differences(old: &[Range], new: &[Range]) -> Vec<Range> {
         }
         current = next;
     }
-    differences
+    Some(differences)
 }
 
 /// Port of the reference `ts_subtree_get_changed_ranges`: walk both trees in
@@ -830,7 +839,11 @@ fn collect_changed_ranges(
 ) -> Option<Vec<Range>> {
     let old_raw = RawOrder::new(old, control)?;
     let new_raw = RawOrder::new(new, control)?;
-    let differences = included_differences(&old.body.included_ranges, &new.body.included_ranges);
+    let differences = included_differences(
+        &old.body.included_ranges,
+        &new.body.included_ranges,
+        control,
+    )?;
     let mut old_walk = Walker::new(&old_raw);
     let mut new_walk = Walker::new(&new_raw);
     let mut result = Vec::new();
@@ -850,13 +863,20 @@ fn collect_changed_ranges(
         if !charge(control, Phase::Reconcile, position.0, 1) {
             return None;
         }
+        while differences
+            .get(difference)
+            .is_some_and(|range| range.end_byte <= position.0)
+        {
+            if !charge(control, Phase::Reconcile, position.0, 1) {
+                return None;
+            }
+            difference += 1;
+        }
         let mut comparison = compare(&old_walk, &new_walk);
         let old_end = old_walk.end().0;
         if comparison == Comparison::Matches
             && differences
-                .iter()
-                .skip(difference)
-                .find(|range| range.end_byte > position.0)
+                .get(difference)
                 .is_some_and(|range| range.start_byte < old_end)
         {
             comparison = Comparison::MayDiffer;
@@ -897,12 +917,6 @@ fn collect_changed_ranges(
             add_range(&mut result, position, next);
         }
         position = next;
-        while differences
-            .get(difference)
-            .is_some_and(|range| range.end_byte <= position.0)
-        {
-            difference += 1;
-        }
         if old_walk.done() || new_walk.done() {
             break;
         }

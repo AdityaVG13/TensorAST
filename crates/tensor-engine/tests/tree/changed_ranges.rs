@@ -230,3 +230,50 @@ fn changed_ranges_see_a_hidden_extra_before_an_aliased_child_like_the_reference(
         ],
     );
 }
+
+#[test]
+fn changed_ranges_charge_included_boundaries_even_for_one_token() {
+    use tensor_engine::control::{Phase, Progress, RefusalKind};
+    use tensor_engine::parse::parse_with_ranges;
+
+    let grammar = r#"{
+        "name": "range_work",
+        "rules": {"source": {"type":"PATTERN","value":"[a-z]+"}}
+    }"#;
+    let (compiled, loaded) = compile_pair(grammar, None);
+    let source = [b'a'; 511];
+    let windows: Vec<_> = (0..511)
+        .step_by(2)
+        .map(|i| super::range(i, i + 1, 0, i, 0, i + 1))
+        .collect();
+
+    for language in [&compiled, &loaded] {
+        let whole = parse(language, &source);
+        let split = parse_with_ranges(language, &source, &windows).unwrap();
+        assert_eq!(split.included_ranges(), windows);
+        assert_eq!(dump2(&whole), dump2(&split));
+        let small = Invocation::new(64);
+        assert!(whole.changed_ranges_with_control(&whole, &small).is_ok());
+        for (old, new) in [(&whole, &split), (&split, &whole)] {
+            let limited = Invocation::new(64);
+            let Err(failure) = old.changed_ranges_with_control(new, &limited) else {
+                panic!("a small tree does not imply a small window comparison");
+            };
+            assert_eq!(failure.kind, RefusalKind::Fuel);
+            assert_eq!(failure.phase, Phase::Reconcile);
+
+            let mut stop = |progress: &Progress| progress.work < 256;
+            let interrupted = Invocation::unlimited().with_progress(&mut stop);
+            let Err(failure) = old.changed_ranges_with_control(new, &interrupted) else {
+                panic!("a callback can interrupt the boundary scan");
+            };
+            assert_eq!(failure.kind, RefusalKind::Callback);
+            assert_eq!(failure.phase, Phase::Reconcile);
+
+            let permitted = Invocation::new(4_096);
+            let ranges = old.changed_ranges_with_control(new, &permitted).unwrap();
+            assert!(ranges.eq(old.changed_ranges(new)));
+            assert!(permitted.work() >= windows.len() as u64);
+        }
+    }
+}

@@ -79,7 +79,8 @@ Source tree by layer; each row is a real directory or file.
   `language`, `included_ranges`, `with_offset`, `source_len`,
   `canonical_source`, `original_byte`, `is_retained_source`,
   `tree_source_bytes`, `canonical_byte_range`, `edit(&InputEdit)`,
-  `changed_ranges(&Tree)`. Each `Node` carries `index`, `id` (opaque
+  `changed_ranges(&Tree)` and `changed_ranges_with_control(&Tree, &dyn Control)`.
+  Each `Node` carries `index`, `id` (opaque
   process-local identity), `symbol`, `next_parse_state` (execution state, reuse
   only), `public_states` (`states::NodeStates`: entry/exit `PublicState`, never
   used to execute actions) and `field`. `NodeRef` is the borrowed public view:
@@ -267,6 +268,9 @@ Every operation is a call with a named caller:
   ranges, lexing, scanning, recognition, recovery, publication, reconciliation
   and query traversal share that one permission. Helpers receive a sealed view
   and cannot reset it.
+- Controlled changed-range comparison charges included-window boundaries in
+  `Phase::Reconcile` as well as tree traversal. Refusal leaves both trees
+  unchanged and returns no partial range list.
 - Reader callbacks may split scalars across chunks; permission is checked after
   callback return, including at EOF.
 - Compilation has its own `CompileLimits` budget; encoding a language file is a

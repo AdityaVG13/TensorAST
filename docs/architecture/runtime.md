@@ -60,6 +60,8 @@ Declared LR conflicts never fork the main parser stack:
 - **Linear public-view pass:** `Builder::finish` splices hidden nodes, propagates `FLAG_NESTED`, resolves `ChildInfo` aliases and fields (including inherited field paths and `SearchFence` positions for unexposed raw leaves), reshapes `ERROR` spans, and emits a flat `Tree` whose stored `Node` children are directly the public view.
 - **`Node` & `NodeRef` (`tree.rs`):** Every `Node` stores `symbol`, `grammar_symbol`, `parse_state`, `next_parse_state`, `public_states: states::NodeStates` (`entry`, `exit`, `completion` `PublicState` provenance, never executed), `field`, `flags` (`FLAG_EXTRA`, `FLAG_MISSING`, `FLAG_HAS_ERROR`, `FLAG_HAS_CHANGES`, `FLAG_NESTED`), `start`/`end`, `first_child`/`child_count`, and `parent`.
 - **Coordinates & Edits (`tree/ranges.rs`, `tree/edit.rs`):** `NodeRef` exposes byte offsets, UTF-8 `(row, column)` `Point`s, `_utf16` variants, `to_sexp`, `TreeCursor` (`tree/cursor.rs`), `Tree::edit(&InputEdit)`, and `Tree::changed_ranges(&Tree)`.
+  `Tree::changed_ranges_with_control` charges included-window boundaries and the
+  tree comparison to the same `Reconcile` permission before publishing ranges.
 
 ## Bounded Incremental Reuse (`parse/reuse.rs`)
 
