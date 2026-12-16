@@ -399,6 +399,9 @@ pub fn missing(
     if !work.finish(0) {
         return false;
     }
+    if config.missing_stateless {
+        return !work.denied() && work.finish(0);
+    }
     let Some(entry) = work.rows(&config.entries, 0).find(|e| e.symbol == symbol) else {
         return !work.denied() && work.finish(0);
     };

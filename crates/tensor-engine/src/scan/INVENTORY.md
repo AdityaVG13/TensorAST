@@ -26,6 +26,16 @@ empty. This is scanner state data, not a recovery preference: snapshot equality,
 hashing and compiled/loaded behavior preserve the distinction. Failed or
 discarded observations never initialize the committed scanner.
 
+Root `missing_stateless: true` keeps the scanner state unchanged across a
+synthesized `MISSING` external. The reference builds a missing leaf without
+running the scanner, so it carries no external scanner state and the next token
+is scanned from the last real one's state. Default false applies the closer's
+source-independent effect (`missing` below). It is bit 1 of the checkpoint flags
+word; older readers reject it. HCL needs it: its scanner serializes one context
+stack (quoted template, interpolation, directive, heredoc) that only scanned
+tokens push and pop, and a popped stack would let an inserted directive closer
+relex `;}` as template text.
+
 Any entry may set `recovery: true`: the row answers in the error lexing mode.
 The reference lexes ERROR with every external valid, so the answer is the
 scanner's own and is per-row data (no grammar property predicts it). Only

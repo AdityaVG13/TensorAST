@@ -497,6 +497,8 @@ pub struct ScannerConfig {
     pub(super) longest: bool,
     /// Successful scans retain a checkpoint even when its payload is neutral.
     pub(super) neutral_checkpoint: bool,
+    /// A synthesized `MISSING` external leaves the scanner state unchanged.
+    pub(super) missing_stateless: bool,
     pub(super) sentinel: Option<usize>,
     pub(super) tab: u16,
     pub(super) layout_comment: Box<[u8]>,
