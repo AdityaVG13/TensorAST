@@ -104,6 +104,8 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
   `use tensor_syntax::StreamingIterator;` replaces
   `use tree_sitter::StreamingIterator;`. Code that names the external
   `streaming_iterator` crate instead imports `tensor_syntax::streaming_iterator`.
+  Once `fuse()` reaches the end, its size hint is exactly zero even if the
+  source could resume.
 
 The safe API is the compatibility target. This crate does not expose
 tree-sitter's raw C ABI, opaque parser pointers or generator interfaces.

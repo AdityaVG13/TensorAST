@@ -471,6 +471,37 @@ fn pinned_consumer_streaming_iterators_keep_the_reference_surface() {
     assert_eq!(second, Some(14));
 }
 
+#[test]
+fn pinned_consumer_fused_stream_reports_no_remaining_items() {
+    // A valid streaming source may yield new items after None. It knows the
+    // exact length of each run.
+    struct Pulse(Option<u8>);
+
+    impl StreamingIterator for Pulse {
+        type Item = u8;
+
+        fn advance(&mut self) {
+            self.0 = self.0.is_none().then_some(7);
+        }
+
+        fn get(&self) -> Option<&u8> {
+            self.0.as_ref()
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            let remaining = usize::from(self.0.is_none());
+            (remaining, Some(remaining))
+        }
+    }
+
+    let mut items = Pulse(None).fuse().copied();
+    assert_eq!(items.size_hint(), (1, Some(1)));
+    assert_eq!(items.next(), Some(7));
+    assert_eq!(items.next(), None);
+    assert_eq!(items.size_hint(), (0, Some(0)));
+    assert_eq!(items.count(), 0);
+}
+
 fn assert_query_pattern_flags(language: &Language, query: &Query) {
     let step = QueryCursorState::default();
     assert_eq!(step.current_byte_offset(), 0);

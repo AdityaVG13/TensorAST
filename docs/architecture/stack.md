@@ -23,6 +23,8 @@ While [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) (`L1`) owns gram
 - **Pack & Tags Sharing (`facade/langfiles.rs`, `facade/tags.rs`, `facade/strip.rs`):** `static PACKS` caches per-language activated `TagsConfiguration` and builtin query packs in `OnceLock` slots so repeated `Tree::tags()` / `Language::query_pack()` calls pay zero redundant compilation. `tags` implements the `tree-sitter-tags` 0.27.1 surface (`TagsConfiguration`, `TagsContext`, `Tag`, `#strip!`, `#select-adjacent!`, `#is-not? local`) without regex crate coupling in compiler-free builds.
 - **Audited `unsafe` Leaves (`tensor-syntax`):** `tensor-engine` enforces `#![forbid(unsafe_code)]`; `tensor-syntax` isolates exactly 3 audited primitives outside its `#[forbid(unsafe_code)]` facade module: `LoggerSlot` (`Send + 'static` `unsafe impl Sync`), `capture_names` (erased-lifetime immutable array view held alongside `Arc` owners), and `store::map` (`memmap2::Mmap` over read-only unrewritable files).
 
+- **Streaming adapters:** The native `StreamingIterator::fuse()` adapter is terminal after exhaustion, including its size hint.
+
 ## 3. Semantic, Evidence & Cache Stack (`L7..L12`)
 
 ```
