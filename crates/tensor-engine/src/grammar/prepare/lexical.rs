@@ -36,8 +36,21 @@ pub(super) fn key(rule: &Rule, budget: &Budget) -> Result<Rule, CompileError> {
     Ok(rule.clone())
 }
 
-pub(super) fn wraps_token(rule: &Rule) -> bool {
-    matches!(rule, Rule::Token { content, .. } if matches!(**content, Rule::Token { .. }))
+/// Metadata between token wrappers does not expose the inner token as a literal.
+pub(super) fn wraps_token(rule: &Rule, budget: &Budget) -> Result<bool, CompileError> {
+    let Rule::Token { content, .. } = rule else {
+        return Ok(false);
+    };
+    let mut child = content.as_ref();
+    while let Rule::Field { content, .. }
+    | Rule::Alias { content, .. }
+    | Rule::Prec { content, .. }
+    | Rule::DynamicPrec { content, .. } = child
+    {
+        budget.work("prepare", 1)?;
+        child = content;
+    }
+    Ok(matches!(child, Rule::Token { .. }))
 }
 
 /// A token rule reduced to its lexical leaf and the facts stated around it.
