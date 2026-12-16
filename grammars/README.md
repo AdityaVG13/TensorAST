@@ -491,6 +491,52 @@ not exist in `tree-sitter-perl/tree-sitter-perl`, a different grammar whose
 `v1.1.2` tag ships `queries/highlights.scm` against another `grammar.json`.
 The perl recipe's `source git` line now names `ganezdragon/tree-sitter-perl`.
 
+### Closing the gap (2026-12-16, owner-approved)
+
+Since no pinned source ships the eight packs, the owner approved filling them
+as follows. Every pack below compiles with the reference runtime
+(tree-sitter 0.27.1 `Query::new` on the pinned grammar), and its observations
+are frozen from that reference (`corpora/engine-tags-v1`,
+`corpora/engine-query-v1/packs.tsv`).
+
+- `yaml/v0.5.0/queries/highlights.scm` is byte-identical to
+  `yaml/queries/highlights.scm`, upstream `queries/highlights.scm` of
+  tree-sitter-grammars/tree-sitter-yaml v0.7.2
+  (`https://github.com/tree-sitter-grammars/tree-sitter-yaml/blob/v0.7.2/queries/highlights.scm`,
+  the crate 0.7.2 member pinned by `recipes/yaml.recipe`), MIT. Every named
+  node, field and anonymous token it uses exists in `yaml/v0.5.0/grammar.json`
+  and it compiles against v0.5.0, so it is unedited; 2 of its 15 patterns match
+  nothing in the v0.5.0 tree corpus. Its copyright holders (2024
+  tree-sitter-grammars contributors, 2019-2021 Ika) differ from v0.5.0's, so
+  `yaml/v0.5.0/LICENSE` is now the v0.5.0 `LICENSE` (SHA-256 `b727eee9…`), an
+  empty line, then the v0.7.2 `LICENSE` (`2d181298…`), and the recipe pins that
+  combined text as its licence input (`@LICENSE`).
+- `hcl/queries/highlights.scm`, `kotlin/queries/highlights.scm` and
+  `perl/queries/highlights.scm` are authored by TensorAST from each grammar's
+  own node types, with capture names already used by shipped highlights
+  packs. Every pattern matches the language's clean tree corpus except the hcl
+  `(comment)` pattern: no hcl corpus file has a comment, so its evidence is the
+  `focus/hcl/labels.hcl` observation.
+- `hcl/queries/tags.scm` (labelled blocks define their last label; traversal
+  roots and function calls are references) and `css/queries/tags.scm` (custom
+  property declarations and `@keyframes` names define; `var(--x)` and
+  non-keyword `animation`/`animation-name` values refer) are authored by
+  TensorAST and use only `#match?` and `#not-any-of?`.
+- `html` and `json` get no `tags.scm`: neither language has definitions or
+  references in the tags sense, and no upstream grammar ships one. They are
+  the `TAGS_NOT_APPLICABLE` languages of `scripts/update_readme_graphics.py`,
+  so the tags meter counts the other 38.
+
+| Landed file under grammars/ | SHA-256 | Physical lines |
+|---|---|---:|
+| `yaml/v0.5.0/queries/highlights.scm` | `2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0` | 79 |
+| `yaml/v0.5.0/LICENSE` | `ff216334f31d1de66cb2e59fd02e6605ab757dd73d7c36b79780944f30f7126b` | 42 |
+| `hcl/queries/highlights.scm` | `d4a5066cb7c5b80825811f8500fa6643fad428b8287c6a900a144f8ae53b91ed` | 98 |
+| `hcl/queries/tags.scm` | `927e9ef40763f8fa44c0e859439c7976b0b3a57a4f04d29bc3d6070ccd5d3b36` | 35 |
+| `kotlin/queries/highlights.scm` | `4f777887529237df72e0d8bf7af5fdefb2cb241c7636deada021fddba02b34fe` | 215 |
+| `perl/queries/highlights.scm` | `a5759d8ff0e449cfb2d502b17403f04bdc0506b3fc77a02efbac89ce825f8fe6` | 153 |
+| `css/queries/tags.scm` | `55d685c68ffcc419bbe692c8042d1f8c3bd6c092ec0e2fcaddf735cfb292e89a` | 32 |
+
 ## MoonBit mbtp query data (ta-rc81.9)
 
 `moonbit/mbtp/queries/` carries the four query files shipped by the mbtp

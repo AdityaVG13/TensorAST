@@ -66,7 +66,7 @@ Adding a language requires zero per-language Rust parser or recovery code: suppl
 - [ ] Expand the catalog with widely used programming and ecosystem languages not yet in the 40-row roster (for example: `sql`, `markdown`, `dockerfile`, `protobuf`, `graphql`, `nix`, `vue`, `svelte`, `clojure`, `erlang`, `objective_c`, `powershell`, `cmake`), plus specialized formats contributed through [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml).
 - [ ] Add build-time staleness checks in [`crates/tensor-syntax/build.rs`](../crates/tensor-syntax/build.rs) so edits to `scanner.json` or query packs cannot leave stale `.tlang.gz` artifacts embedded without warning.
 - [ ] Keep pinned upstream grammar recipes fresh and add reusable declarative scanner primitives under `crates/tensor-engine/src/scan/` only when a new language family genuinely requires one.
-- [ ] Author the query packs no pinned upstream source ships (`tags.scm` for `css`, `hcl`, `html`, `json`; `highlights.scm` for `hcl`, `kotlin`, `perl`, `yaml_v0_5_0`) so every shipped language participates uniformly in `Tree::tags` and structural indexing.
+- [x] Author the query packs no pinned upstream source ships (`tags.scm` for `css`, `hcl`; `highlights.scm` for `hcl`, `kotlin`, `perl`; `yaml_v0_5_0` takes tree-sitter-yaml v0.7.2's `highlights.scm`; `html` and `json` have no tags) so every shipped language participates uniformly in `Tree::tags` and structural indexing.
 
 ## Drop-in syntax and query API
 

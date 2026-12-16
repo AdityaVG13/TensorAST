@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+TAGS_NOT_APPLICABLE = ("html", "json")
+
 
 @dataclass(frozen=True)
 class Theme:
@@ -160,9 +162,11 @@ def gather_metrics(root: Path) -> dict[str, object]:
         "Drop-in platform and registry readiness", (0, 0)
     )
 
-    recipe_texts = [p.read_text(encoding="utf-8") for p in sorted((root / "recipes").glob("*.recipe"))]
-    tags_packs = sum(1 for txt in recipe_texts if "file query tags " in txt)
-    highlights_packs = sum(1 for txt in recipe_texts if "file query highlights " in txt)
+    recipes = {p.stem: p.read_text(encoding="utf-8") for p in sorted((root / "recipes").glob("*.recipe"))}
+    tags_recipes = {name: txt for name, txt in recipes.items() if name not in TAGS_NOT_APPLICABLE}
+    tags_applicable = len(tags_recipes)
+    tags_packs = sum(1 for txt in tags_recipes.values() if "file query tags " in txt)
+    highlights_packs = sum(1 for txt in recipes.values() if "file query highlights " in txt)
 
     # 5. Benchmark & latency metrics with verified defaults
     bench = (root / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
@@ -217,7 +221,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
     assert dist_done + dist_open > 0, "missing section: Drop-in platform and registry readiness"
 
     recovery_pct = (nh_pct + ho_pct) / 2.0
-    query_pack_pct = 100.0 * (tags_packs + highlights_packs) / (2.0 * recipe_count)
+    query_pack_pct = 50.0 * (tags_packs / tags_applicable + highlights_packs / recipe_count)
     safe_api_done = safe_shipped_done + api_gaps_done
     safe_api_total = max(1, safe_shipped_done + safe_shipped_open + api_gaps_done + api_gaps_open)
     safe_api_pct = 100.0 * safe_api_done / safe_api_total
@@ -230,6 +234,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
         "zero_dep_crates": zero_dep_crates,
         "recipe_count": recipe_count,
         "tags_packs": tags_packs,
+        "tags_applicable": tags_applicable,
         "highlights_packs": highlights_packs,
         "clean_pct": clean_pct,
         "nh_pct": nh_pct,
@@ -736,6 +741,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
 
     recipes = int(m["recipe_count"])
     tags_packs = int(m["tags_packs"])
+    tags_applicable = int(m["tags_applicable"])
     highlights_packs = int(m["highlights_packs"])
     clean_pct = float(m["clean_pct"])
     nh_pct = float(m["nh_pct"])
@@ -778,7 +784,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
         ),
         (
             "Query Packs (Tags & Highlights)",
-            f"{query_pack_pct:.1f}% · {tags_packs}/{recipes} tags · {highlights_packs}/{recipes} highlights",
+            f"{query_pack_pct:.1f}% · {tags_packs}/{tags_applicable} tags · {highlights_packs}/{recipes} highlights",
             query_pack_pct / 100.0,
             theme.blue,
             "0.42s",
