@@ -490,7 +490,7 @@ fn finish_error_at_eof(
                 env.machine
                     .apply(env.input, display, Operator::Finish(Finish::Halt))?
         {
-            state.eof_display.push((halted.journal, shown));
+            state.eof_display.push(((halted.stack, halted.journal), shown));
         }
         let mut fin = state.live[index].clone();
         fin.head = halted;

@@ -52,8 +52,8 @@ pub(super) struct RoundState {
     pub(super) session_closed: Option<ClosedPrefix>,
     pub(super) eof_reach: Option<u32>,
     pub(super) cohort: Vec<super::super::nominate::CohortPast>,
-    /// Halted EOF forests (keyed by journal) published through an equal-cost unit reduction.
-    pub(super) eof_display: Vec<(Option<JournalId>, Head)>,
+    /// Halted EOF forests (keyed by stack and journal) published through an equal-cost unit reduction.
+    pub(super) eof_display: Vec<((StackId, Option<JournalId>), Head)>,
 }
 
 /// Entry parameters for stepping an `ErrorMode` frontier (either directly from the round
