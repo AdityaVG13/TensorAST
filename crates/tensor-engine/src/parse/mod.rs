@@ -1228,42 +1228,51 @@ impl ParseDriver<'_, '_, '_, '_> {
         if self.input.refused() {
             return None;
         }
-        chosen.or_else(|| {
-            let subject = self.stack[base..]
+        chosen.or_else(|| self.owned_error_unit(state, base, pos, token))
+    }
+
+    #[inline(never)]
+    fn owned_error_unit(
+        &mut self,
+        state: StateId,
+        base: usize,
+        pos: u32,
+        token: crate::lexer::Token,
+    ) -> Option<Action> {
+        let subject = self.stack[base..]
+            .iter()
+            .rev()
+            .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
+            .find(|entry| !entry.extra && entry.node != NONE)?;
+        let subject = self.builder.node(subject.node);
+        actions::owned_error_unit(
+            self.language,
+            self.input,
+            state,
+            crate::lexer::Token {
+                symbol: subject.symbol,
+                start: subject.start,
+                end: subject.end,
+            },
+            token,
+            self.stack[base..]
                 .iter()
                 .rev()
                 .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .find(|entry| !entry.extra && entry.node != NONE)?;
-            let subject = self.builder.node(subject.node);
-            actions::owned_error_unit(
-                self.language,
-                self.input,
-                state,
-                crate::lexer::Token {
-                    symbol: subject.symbol,
-                    start: subject.start,
-                    end: subject.end,
-                },
-                token,
-                self.stack[base..]
-                    .iter()
-                    .rev()
-                    .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                    .filter(|entry| !entry.extra)
-                    .map(|entry| {
-                        (
-                            entry.state,
-                            if entry.node == NONE {
-                                END
-                            } else {
-                                self.builder.node(entry.node).symbol
-                            },
-                        )
-                    }),
-                self.control,
-                Phase::Recognize,
-            )
-        })
+                .filter(|entry| !entry.extra)
+                .map(|entry| {
+                    (
+                        entry.state,
+                        if entry.node == NONE {
+                            END
+                        } else {
+                            self.builder.node(entry.node).symbol
+                        },
+                    )
+                }),
+            self.control,
+            Phase::Recognize,
+        )
     }
 
     fn resolve_deferred_action(
