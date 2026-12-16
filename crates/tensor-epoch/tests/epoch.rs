@@ -12,14 +12,45 @@ use tensor_digest::sha256;
 use tensor_epoch::{Catalog, EpochId, EpochRoot, EpochStore, RootError, JOURNAL_FILE, LEASE_FILE};
 use tensor_vault::BlobId;
 
-fn directory(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // A failing test keeps its store on disk so it can be inspected.
+        if !std::thread::panicking() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<std::ffi::OsStr> for Scratch {
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.0.as_os_str()
+    }
+}
+
+fn directory(label: &str) -> Scratch {
+    Scratch(std::env::temp_dir().join(format!(
         "ta-epoch-{label}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos())
-    ))
+    )))
 }
 
 fn root_with(store: &EpochStore, parent: Option<EpochId>, marker: &[u8]) -> EpochRoot {
@@ -75,7 +106,8 @@ impl Drop for RestorePermissions<'_> {
 
 #[test]
 fn commits_publish_catalogs_and_parent_chain_is_immutable() {
-    let store = EpochStore::new(directory("commit")).expect("store");
+    let root = directory("commit");
+    let store = EpochStore::new(&root).expect("store");
     let first = root_with(&store, None, b"first segment");
     assert_eq!(first.parent(), None);
     let segments = Catalog::decode(&store.vault().get(first.segment_catalog()).expect("catalog"))
@@ -106,7 +138,8 @@ fn commits_publish_catalogs_and_parent_chain_is_immutable() {
 
 #[test]
 fn catalogs_are_all_or_nothing_and_reject_damage() {
-    let store = EpochStore::new(directory("catalog")).expect("store");
+    let root = directory("catalog");
+    let store = EpochStore::new(&root).expect("store");
     let segment = store.vault().put(b"segment").expect("segment");
     let packs = Catalog::new(Vec::new()).expect("packs");
 
