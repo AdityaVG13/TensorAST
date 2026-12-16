@@ -862,25 +862,26 @@ fn inserted_end_with_a_possible_next_row_keeps_the_first_return() {
     );
 }
 
+const NOTE_EXTRA: &str = r#"{
+    "name":"vx",
+    "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"note"}],
+    "rules":{
+        "source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"word"}},
+        "word":{"type":"PATTERN","value":"[a-z]+"},
+        "note":{"type":"SEQ","members":[
+            {"type":"STRING","value":"!"},
+            {"type":"SYMBOL","name":"word"}
+        ]}
+    }
+}"#;
+
 #[test]
 fn a_missing_token_inside_an_extra_keeps_its_error_cost() {
     // Complete dumps from tree-sitter 0.25.10. The missing word that would
     // finish the `note` extra costs 610, so wrapping its '!' in an ERROR
     // (601) wins at EOF.
-    let grammar = r#"{
-        "name":"vx",
-        "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"note"}],
-        "rules":{
-            "source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"word"}},
-            "word":{"type":"PATTERN","value":"[a-z]+"},
-            "note":{"type":"SEQ","members":[
-                {"type":"STRING","value":"!"},
-                {"type":"SYMBOL","name":"word"}
-            ]}
-        }
-    }"#;
     assert_caller_recovery(
-        grammar,
+        NOTE_EXTRA,
         &[
             (
                 "a !",
@@ -909,6 +910,26 @@ fn a_missing_token_inside_an_extra_keeps_its_error_cost() {
             (
                 "! a b",
                 "2b57b8b22ca65611f260c7fc275e9f060084340b0de13e761ebcec175fbf35d9",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn an_end_inside_an_unfinished_extra_halts_once() {
+    // Complete dumps from tree-sitter 0.25.10. The reference halts the
+    // paused note once, before its equal-cost return to the root accepts,
+    // so the later return wins the tie.
+    assert_caller_recovery(
+        NOTE_EXTRA,
+        &[
+            (
+                "!",
+                "7afd2eb5ec1840a9b92973ea948c2112c9adc38e2104b75f576fe039fd4dfe95",
+            ),
+            (
+                "! a",
+                "9d02bd9b55d0bbbb53129dcac9a34883213399338ca21b936be690c48119fb6c",
             ),
         ],
     );

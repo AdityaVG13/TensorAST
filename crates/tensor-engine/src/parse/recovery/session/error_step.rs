@@ -45,8 +45,15 @@ pub(super) fn step_error(
     else {
         return Ok(());
     };
-    let Some((current_head, look)) =
-        try_error_preempt(env, state, index, current_head, current_state, look)?
+    let Some((current_head, look)) = try_error_preempt(
+        env,
+        state,
+        index,
+        current_head,
+        current_state,
+        look,
+        entry.outside_forked,
+    )?
     else {
         return Ok(());
     };
@@ -209,13 +216,16 @@ fn try_error_preempt(
     mut current_head: Head,
     current_state: StateId,
     mut look: Observation,
+    outside_forked: bool,
 ) -> Result<Option<(Head, Observation)>, Refusal> {
     // 0a. EOF inside an unfinished nonterminal extra frame dissolves the extra frames back to
-    //     the outer stack (`recover_versions_error::abandon_extras`).
+    //     the outer stack (`recover_versions_error::abandon_extras`), unless the paused entry
+    //     already forked that dissolved copy.
     if look.at_end() && current_head.in_extra() {
-        if let RecoveryOutcome::Continue(dissolved) =
-            env.machine
-                .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
+        if !outside_forked
+            && let RecoveryOutcome::Continue(dissolved) =
+                env.machine
+                    .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
         {
             if state.live[index].island_skips == 0 && state.live[index].island_cost == 0 {
                 state.live[index].cost = state.live[index].cost.saturating_sub(RECOVERY_COST);

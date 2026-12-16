@@ -113,6 +113,7 @@ pub(super) fn expand_first_paused(
         }
         // Repair may resume either inside a nonterminal extra frame or in its caller
         // (`recover_versions_entry.rs:235-245`): fork a dissolved outside copy and expand it first.
+        let mut outside_forked = false;
         if state.live[i].head.in_extra()
             && let RecoveryOutcome::Continue(mut dissolved) =
                 env.machine
@@ -127,11 +128,12 @@ pub(super) fn expand_first_paused(
             outside.birth = env.alloc_birth();
             let out_idx = state.live.len();
             state.live.push(outside);
-            if expand_single_paused(env, state, out_idx, retired_paused)? {
+            if expand_single_paused(env, state, out_idx, retired_paused, false)? {
                 return Ok(true);
             }
+            outside_forked = true;
         }
-        return expand_single_paused(env, state, i, retired_paused);
+        return expand_single_paused(env, state, i, retired_paused, outside_forked);
     }
     Ok(false)
 }
@@ -141,6 +143,7 @@ fn expand_single_paused(
     state: &mut RoundState,
     i: usize,
     retired_paused: RetiredPauses,
+    outside_forked: bool,
 ) -> Result<bool, Refusal> {
     let mut paused = state.live[i].clone();
     let mut joined_seeds = std::mem::take(&mut state.live[i].joined_seeds);
@@ -220,6 +223,7 @@ fn expand_single_paused(
             eof_owners: missing_eof_owners.as_ref(),
             inserted_peer,
             admission: (entry.retired_paused.count, inserted_count),
+            outside_forked,
         },
     )?;
     Ok(false)
