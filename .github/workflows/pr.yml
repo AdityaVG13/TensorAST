@@ -46,6 +46,37 @@ jobs:
       - name: Clippy (gzip-embedded syntax facade)
         run: cargo clippy -p tensor-syntax --no-default-features --features embed-compressed,all-languages --all-targets -- -D warnings
 
+  node-package:
+    name: Node Package (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - name: Build the N-API addon
+        run: |
+          cargo build-napi
+          cp target/release/libtensor_node.so crates/tensor-node/tensor-node.linux-x64-gnu.node
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Loader smoke test (Node 22)
+        working-directory: crates/tensor-node
+        run: npm test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Loader smoke test, types and pack (Node 24)
+        working-directory: crates/tensor-node
+        run: |
+          npm test
+          npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types
+          npm pack --dry-run
+
   workspace-tests:
     name: Workspace Tests (Linux)
     runs-on: ubuntu-latest
