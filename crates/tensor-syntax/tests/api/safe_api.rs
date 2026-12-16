@@ -529,3 +529,57 @@ fn pinned_safe_api_dot_graphs_append_like_the_reference() {
     assert!(text.starts_with("kept\ndigraph tree {"));
     assert_eq!(text.matches("digraph tree {").count(), 2);
 }
+
+/// The parser, not a preceding Tree write, must seek to EOF. A final refusal
+/// must not move the shared cursor, even by seeking to the append position.
+#[cfg(any(unix, windows))]
+#[test]
+fn parser_dot_publication_preserves_seed_and_cursor_on_cancellation() {
+    use std::io::Seek;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut parser = parser_for(&Language::JSON);
+    let cancelled = Arc::new(AtomicUsize::new(0));
+    parser.set_cancellation_flag(Some(Arc::clone(&cancelled)));
+    let polls = Arc::new(AtomicUsize::new(0));
+    let stop_at = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&polls);
+    let target = Arc::clone(&stop_at);
+    let flag = Arc::clone(&cancelled);
+    parser.set_logger(Some(Box::new(move |_, message| {
+        if message.starts_with("Publish ")
+            && seen.fetch_add(1, Ordering::Relaxed) + 1 == target.load(Ordering::Relaxed)
+        {
+            flag.store(1, Ordering::Relaxed);
+        }
+    })));
+    parser.parse("[7]", None).expect("count publication checks");
+    let last = polls.swap(0, Ordering::Relaxed);
+    assert!(last > 0);
+    stop_at.store(last, Ordering::Relaxed);
+
+    let path = dot_output_path("parser-publication");
+    std::fs::write(&path, "kept\n").expect("seed output");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open at offset zero, not in append mode");
+    parser.print_dot_graphs(&file);
+    assert_eq!(file.stream_position().unwrap(), 0);
+    assert!(parser.parse("[7]", None).is_none());
+    assert_eq!(polls.load(Ordering::Relaxed), last);
+    assert_eq!(cancelled.swap(0, Ordering::Relaxed), 1);
+    assert_eq!(file.stream_position().unwrap(), 0);
+    assert_eq!(std::fs::read(&path).unwrap(), b"kept\n");
+
+    stop_at.store(0, Ordering::Relaxed);
+    parser.parse("[7]", None).expect("accepted retry");
+    parser.stop_printing_dot_graphs();
+    drop(file);
+    let output = std::fs::read_to_string(&path).expect("read output");
+    std::fs::remove_file(&path).expect("remove output");
+    assert!(output.starts_with("kept\ndigraph tree {"));
+    assert!(output.ends_with("}\n"));
+    assert_eq!(output.matches("digraph tree {").count(), 1);
+}

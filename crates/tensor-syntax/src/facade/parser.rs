@@ -292,14 +292,14 @@ impl Parser {
             control = control.with_parser_progress(&mut progress);
         }
         let parsed = run(engine, old, &control).map_err(ParseFailure::Refused)?;
-        #[cfg(any(unix, windows))]
-        Self::write_dot(&parsed, self.dot_graph.as_mut())?;
         let tree = Tree::from_engine(language, parsed);
         if !control.checkpoint_source_end()
             && let Some(failure) = control.failure()
         {
             return Err(ParseFailure::Refused(failure));
         }
+        #[cfg(any(unix, windows))]
+        Self::write_dot(tree.inner(), self.dot_graph.as_mut())?;
         Ok(tree)
     }
 
@@ -459,7 +459,7 @@ impl Parser {
             .collect()
     }
 
-    /// Retain a shared flag, polled throughout the whole invocation. A nonzero
+    /// Retain a shared flag, polled through the final publication check. A nonzero
     /// value cancels the parse. Extension: the reference has no such method.
     pub fn set_cancellation_flag(&mut self, flag: Option<Arc<AtomicUsize>>) {
         self.cancellation = flag;
@@ -486,6 +486,11 @@ impl Parser {
     /// Print the resulting syntax tree as DOT after each subsequent parse,
     /// appended to the end of a seekable file. A descriptor that refuses
     /// writes, such as a read-only file, prints nothing, as in the reference.
+    /// Writing starts only after the parse passes its final cancellation,
+    /// timeout, progress and work check, so a refused parse writes nothing.
+    /// Once writing starts it cannot be revoked. A write error refuses the
+    /// parse but may leave partial output. Parsers sharing a destination must
+    /// take turns if each graph has to stay contiguous.
     #[cfg(unix)]
     pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsFd) {
         self.dot_graph = std::os::fd::AsFd::as_fd(file)
@@ -498,6 +503,11 @@ impl Parser {
     /// Print the resulting syntax tree as DOT after each subsequent parse,
     /// appended to the end of a seekable file. A handle that refuses writes,
     /// such as a read-only file, prints nothing, as in the reference.
+    /// Writing starts only after the parse passes its final cancellation,
+    /// timeout, progress and work check, so a refused parse writes nothing.
+    /// Once writing starts it cannot be revoked. A write error refuses the
+    /// parse but may leave partial output. Parsers sharing a destination must
+    /// take turns if each graph has to stay contiguous.
     #[cfg(windows)]
     pub fn print_dot_graphs(&mut self, file: &impl std::os::windows::io::AsHandle) {
         self.dot_graph = std::os::windows::io::AsHandle::as_handle(file)
