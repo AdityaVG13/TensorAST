@@ -855,6 +855,63 @@ fn mode_start_prefers_empty(tables: &LexTables, mode_id: u16) -> Option<u32> {
     (!tables.transitions.contains(&mode.start)).then_some(mode.start)
 }
 
+/// Walk length from which a masked walk checks, at each power of two, that an
+/// admitted accept is still reachable. Shorter tokens pay nothing.
+const LONG_WALK: usize = 256;
+
+/// Whether `state` may still reach a non-separator, non-keyword accept for
+/// `ctx_flag` whose modes meet `mask`: a superset of the accepts a masked walk
+/// keeps. Breadth-first over every live transition, charged per visited state;
+/// a search that would spend more than `budget` units answers true, so a check
+/// costs at most a fixed multiple of the walk it may end.
+#[allow(clippy::too_many_arguments)]
+fn accept_reachable(
+    tables: &LexTables,
+    pi: usize,
+    state: u32,
+    ctx_flag: u8,
+    mask: u32,
+    budget: usize,
+    byte: usize,
+    work: Work<'_>,
+) -> Option<bool> {
+    let states = tables.unified_partition_meta(pi).map_or(0, |meta| meta.3);
+    let row = 1 + tables.class_count;
+    if state >= states || budget < row {
+        return Some(true);
+    }
+    let mut spent = 0;
+    let mut seen = vec![0_u64; (states as usize).div_ceil(64)];
+    seen[state as usize / 64] |= 1 << (state % 64);
+    let mut pending = std::collections::VecDeque::from([state]);
+    while let Some(cur) = pending.pop_front() {
+        let cost = row + tables.unified_accept_len(pi, cur);
+        spent += cost;
+        if spent > budget {
+            return Some(true);
+        }
+        work.ticks(byte, cost)?;
+        if unified_state_best_non_kw(tables, pi, cur, ctx_flag, mask, None, None).is_some() {
+            return Some(true);
+        }
+        for class in 0..tables.class_count {
+            let next = tables.unified_cell(pi, cur, class).0;
+            if next == DEAD {
+                continue;
+            }
+            if next >= states {
+                return Some(true);
+            }
+            let (slot, flag) = (next as usize / 64, 1 << (next % 64));
+            if seen[slot] & flag == 0 {
+                seen[slot] |= flag;
+                pending.push_back(next);
+            }
+        }
+    }
+    Some(false)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn walk_unified_mask_outliving(
     tables: &LexTables,
@@ -937,6 +994,14 @@ fn walk_unified_mask_outliving(
                     end,
                     state,
                 });
+            }
+            let walked = end - token_start;
+            let budget = walked.saturating_mul(8);
+            if walked >= LONG_WALK
+                && walked.is_power_of_two()
+                && !accept_reachable(tables, pi, state, ctx_flag, mask_bitset, budget, end, work)?
+            {
+                break;
             }
         }
         if work.denied() {
