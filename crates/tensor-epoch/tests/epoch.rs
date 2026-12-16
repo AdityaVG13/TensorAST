@@ -209,8 +209,9 @@ fn crash_child(root: &Path) -> ! {
     let staged = store
         .stage(&root_with(&store, Some(current), b"second segment"))
         .expect("stage");
-    fs::write(root.join("STAGED.tmp"), staged.hex()).expect("marker");
-    fs::rename(root.join("STAGED.tmp"), root.join("STAGED")).expect("publish marker");
+    let pending = root.join("STAGED.tmp");
+    fs::write(&pending, staged.hex()).expect("write marker");
+    fs::rename(pending, root.join("STAGED")).expect("publish marker");
     for _ in 0..120 {
         std::thread::sleep(Duration::from_secs(1));
     }
