@@ -44,6 +44,13 @@ observers (a `target-new` over the 0.23.2 crate) rewrote all 64 existing
 transcripts of those specs (266 tag rows, focus included) and their
 `MANIFEST.tsv` rows byte-identically.
 
+2026-12-16: `css` (old pin) and `hcl` (new pin) added with their
+TensorAST-authored packs, plus `focus/hcl/labels.hcl` for bare identifier
+labels and comments, which the hcl tree corpus lacks. The observer was rebuilt
+once more with the css 0.20.0 and hcl 1.1.0 sources linked in; it first
+rewrote the 64 `typescript_v0_20_3`, `tsx` and `typescript` transcripts and
+their `MANIFEST.tsv` rows byte-identically.
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input
