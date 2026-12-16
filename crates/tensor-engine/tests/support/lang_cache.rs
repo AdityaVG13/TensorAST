@@ -315,11 +315,21 @@ pub fn with_repo_scanner<T>(rel_dir: &str, f: impl FnOnce(&str, &str) -> T) -> T
     f(grammar, scanner)
 }
 
-/// Compiler-vs-loaded pair cached per process under `key`, in a map of its own so a
-/// key shared with a repo fixture can never return the repo fixture's pair.
+/// Runtime pair cached per process under `key`, in a map of its own so a key shared
+/// with a repo fixture can never return the repo fixture's pair: like
+/// [`cached_repo_pair`], the fingerprinted wire-cached owner of `grammar` and its
+/// reloaded twin, or with `TENSOR_TEST_LIVE_COMPILER` set the real compiler output
+/// and its wire twin ([`compile_pair`]).
 pub fn cached_pair(key: &str, grammar: &str, scanner: Option<&str>) -> LanguagePair {
     static PAIRS: Slots<LanguagePair> = OnceLock::new();
-    Arc::clone(slot(&PAIRS, key).get_or_init(|| Arc::new(compile_pair(grammar, scanner))))
+    Arc::clone(slot(&PAIRS, key).get_or_init(|| {
+        if std::env::var_os("TENSOR_TEST_LIVE_COMPILER").is_some() {
+            return Arc::new(compile_pair(grammar, scanner));
+        }
+        let runtime = compile_grammar_json(grammar, scanner).expect("grammar compiles");
+        let loaded = wire_twin(&runtime, &runtime.to_bytes());
+        Arc::new((runtime, loaded))
+    }))
 }
 
 /// The real in-memory compiler output of a repo grammar, compiled at most once per
