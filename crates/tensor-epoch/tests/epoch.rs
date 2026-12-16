@@ -183,16 +183,16 @@ fn kill_between_stage_and_publish_keeps_previous_root() {
     }
     let staged = parse_hex(&fs::read_to_string(&marker).expect("marker"));
 
-    let killed = Command::new("kill")
-        .args(["-9", &child.id().to_string()])
-        .status()
-        .expect("kill");
-    assert!(killed.success());
+    child.kill().expect("kill");
     let status = child.wait().expect("wait");
-    assert!(
-        status.code().is_none(),
-        "publisher was not killed by a signal"
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(9),
+        "publisher was not killed by SIGKILL"
     );
+    #[cfg(not(unix))]
+    assert!(!status.success(), "publisher was not killed");
 
     assert_eq!(store.current().expect("current"), Some(first_id));
     assert_eq!(store.load(first_id).expect("old root"), first);
