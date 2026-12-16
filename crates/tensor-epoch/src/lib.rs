@@ -878,17 +878,26 @@ impl EpochStore {
     /// trailing newline; it gets one first, so this id never joins that
     /// fragment in a line the journal reader skips.
     fn append_journal(&self, id: EpochId) -> Result<(), RootError> {
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .read(true)
-            .append(true)
-            .open(self.directory.join(JOURNAL_FILE))?;
+        let path = self.directory.join(JOURNAL_FILE);
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        let (mut file, readable) = match options.read(true).open(&path) {
+            Ok(file) => (file, true),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                // An append-only publisher cannot inspect the last byte. A
+                // spare blank line is ignored by journal(), a joined id is not.
+                (options.read(false).open(&path)?, false)
+            }
+            Err(error) => return Err(error.into()),
+        };
         let mut line = Vec::with_capacity(ID_DIGITS + 2);
         if file.metadata()?.len() > 0 {
             let mut last = [0_u8];
-            file.seek(io::SeekFrom::End(-1))?;
-            file.read_exact(&mut last)?;
-            if last != *b"\n" {
+            if readable {
+                file.seek(io::SeekFrom::End(-1))?;
+                file.read_exact(&mut last)?;
+            }
+            if !readable || last != *b"\n" {
                 line.push(b'\n');
             }
         }

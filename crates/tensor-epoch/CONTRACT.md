@@ -105,7 +105,10 @@ produce the same bytes, so the digest is a stable name.
 - `JOURNAL` is evidence, not authority. A failed append does not undo a
   published pointer; `audit().current_journaled` reports the degraded journal.
   Each id is appended in one write, after a newline that ends any torn earlier
-  append, so a torn line never hides a later root.
+  append, so a torn line never hides a later root. If the publisher only has
+  append access, it adds the separator unconditionally to a nonempty journal;
+  readers ignore blank lines. Recovery still requires read access when it
+  needs the journal.
 - `Audit::is_chain` requires: no unreadable entry, no fork, no dangling parent,
   `CURRENT` present in the journal, and `CURRENT` equal to the last distinct
   journaled root.
@@ -187,6 +190,7 @@ None. The default feature set is the whole crate.
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
 - `repair_never_rolls_back_a_root_journaled_after_it_looked` (`JOURNAL` FIFO forces the interleaving)
 - `a_torn_journal_append_does_not_hide_later_roots`
+- `write_only_journal_preserves_publishes_with_or_without_a_torn_line` (Unix)
 - `corrupt_pointer_scan_reads_only_manifests`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`

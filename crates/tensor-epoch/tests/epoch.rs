@@ -1006,3 +1006,46 @@ fn parse_hex(text: &str) -> EpochId {
     }
     EpochId::from(BlobId::from_bytes(bytes))
 }
+
+#[cfg(unix)]
+#[test]
+fn write_only_journal_preserves_publishes_with_or_without_a_torn_line() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for (label, tail) in [("write-only", ""), ("write-only-torn", "01234567")] {
+        let root = directory(label);
+        let store = EpochStore::new(&root).expect("store");
+        let first = root_with(&store, None, b"first");
+        let first_id = store.commit(&first, None).expect("publish first");
+        let journal = root.join(JOURNAL_FILE);
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&journal)
+            .expect("journal")
+            .write_all(tail.as_bytes())
+            .expect("set journal tail");
+        let restore = RestorePermissions(&journal);
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o200)).expect("write only");
+        if fs::read(&journal).is_ok() {
+            // Effective user can read a write-only file.
+            return;
+        }
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&journal)
+            .expect("publisher has append access");
+        let second = root_with(&store, Some(first_id), b"second");
+        let second_id = store
+            .commit(&second, Some(first_id))
+            .expect("publish second");
+        assert_eq!(store.current().unwrap(), Some(second_id));
+        fs::remove_file(root.join("CURRENT")).expect("lose pointer");
+        assert!(matches!(store.recover(), Err(RootError::Io(_))));
+        assert!(matches!(store.repair(), Err(RootError::Io(_))));
+        assert!(!root.join("CURRENT").exists());
+        drop(restore);
+        assert_eq!(store.recover().unwrap().unwrap().id, second_id, "{label}");
+        assert_eq!(store.repair().unwrap().unwrap().id, second_id);
+        assert!(store.audit().unwrap().is_chain());
+    }
+}
