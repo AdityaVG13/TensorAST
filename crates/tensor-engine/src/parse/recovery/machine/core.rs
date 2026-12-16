@@ -706,7 +706,7 @@ impl<'a> Machine<'a> {
                 empty_end,
             },
         )?;
-        head.stack = self.push_tail_onto(stack, Some((target, public, 0, false)))?;
+        head.stack = self.push_tail_onto(stack, Some((target, public, 0)))?;
         head.dynamic = head.dynamic.saturating_add(rule.dynamic_precedence);
         let origin = head.look.map_or(top.public, |look| look.origin);
         self.record(
@@ -1679,17 +1679,16 @@ impl<'a> Machine<'a> {
     fn push_tail_onto(
         &mut self,
         mut stack: StackId,
-        rebind: Option<(StateId, PublicState, u8, bool)>,
+        rebind: Option<(StateId, PublicState, u8)>,
     ) -> Result<StackId, Refusal> {
         let tail = std::mem::take(&mut self.tail);
         let res = (|| {
             for &entry in tail.iter().rev() {
                 let value = match rebind {
-                    Some((state, public, extra_flag, zero_err)) => StackValue {
+                    Some((state, public, extra_flag)) => StackValue {
                         state,
                         public,
                         flags: entry.flags | extra_flag,
-                        err_cost: if zero_err { 0 } else { entry.err_cost },
                         ..entry
                     },
                     None => entry,
@@ -1743,8 +1742,9 @@ impl<'a> Machine<'a> {
             return Ok(false);
         };
         let value = self.arena.stack(caller).value;
-        head.stack =
-            self.push_tail_onto(caller, Some((value.state, value.public, FLAG_EXTRA, true)))?;
+        // Rebinding marks the extra, not a free repair. EOF forest scoring
+        // still needs any damage inside it, even after this frame is gone.
+        head.stack = self.push_tail_onto(caller, Some((value.state, value.public, FLAG_EXTRA)))?;
         head.frame = frame.previous;
         head.phase = frame.saved_phase;
         self.record(head, Step::LeaveExtra)?;

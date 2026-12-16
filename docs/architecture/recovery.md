@@ -109,6 +109,10 @@ A leading comment is not a parent rule. For a document that can finish now or af
 
 ## Session, EOF Arbitration, and Publication (`eof/`, `nominate/`, `session/`, `publish.rs`)
 
+When a nonterminal extra returns, its stack entries are rebound to the caller.
+The existing repair cost survives this rebind, so EOF comparisons include
+damage inside the extra.
+
 - **`eof/`:** Evaluates `ExhaustedOutcome` (`resolve_exhausted_layout`), `EofMissingOutcome` (`slot_viability.rs`), `eof_return_with_closer`, `eof_terminator_completion`, and tie-breaking (`arbitration.rs`).
   - **Missing tokens at end of input:** [Slot selection](../../crates/tensor-engine/src/parse/recovery/eof/slot_viability.rs) checks whether the caller can finish, independently of which names appear in the output. The same hidden-rule walk is used during and at the end of input. A real continuation (including a separately parsed extra) can keep the original word in contention. A repeated item needs evidence from its own caller before borrowing an ending. A speculative suffix cannot displace an existing close that reduces the same rule with the same child roles.
   - **How much input would be lost:** [Recovery costs](../../crates/tensor-engine/src/parse/recovery/eof/cost.rs) count bytes and lines from the first parsed node, including a leading comment or earlier error. Those nodes add no separate deletion charge. Whitespace before the first node does not count. When a repair keeps a completed prefix, both comparisons subtract that prefix using the same starting point. See the [boundary cases](../../crates/tensor-engine/tests/parse/encoding.rs).

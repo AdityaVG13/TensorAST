@@ -245,6 +245,8 @@ Three separate channels, never conflated:
 
 Malformed but validly encoded source is *not* an error channel: it produces
 `ERROR`/`MISSING` nodes in a complete tree.
+During recovery, returning from a nonterminal extra does not erase repair
+cost from the candidate tree.
 
 ## Determinism
 

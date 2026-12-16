@@ -934,3 +934,31 @@ fn an_end_inside_an_unfinished_extra_halts_once() {
         ],
     );
 }
+
+#[test]
+fn leaving_an_extra_keeps_its_damage_in_the_end_forest() {
+    // Full tree-sitter 0.25.10 dumps. An extra with an inserted word
+    // still contributes damage after returning to its caller. Compare
+    // two unfinished notes with a completed second (or first) note.
+    assert_caller_recovery(
+        NOTE_EXTRA,
+        &[
+            (
+                "!!",
+                "f51f400bab72e5b0f9e5ec56b56441a2dca5999322269bbe11a110969a0d1d4e",
+            ),
+            (
+                "! !",
+                "a216a262f6c6ffddf63c1617a897ac3846edf3634b2b5baac677f2a04d6b72c6",
+            ),
+            (
+                "!!a",
+                "658f58cf49cec798b2d5a3183632d79ca7908d97c477d578f9c6906ca7694b0e",
+            ),
+            (
+                "!a!",
+                "151bfd28c05904d8c599ddfde01e570728ef15f067cca6af91e7cd7cfb6d9fa6",
+            ),
+        ],
+    );
+}
