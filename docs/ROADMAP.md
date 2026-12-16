@@ -71,7 +71,7 @@ Adding a language requires zero per-language Rust parser or recovery code: suppl
 ## Drop-in syntax and query API
 
 - [ ] Match upstream `Language::subtypes_for_supertype` declarations across all catalog recipes (`crates/tensor-engine/src/compile/assemble/subtypes.rs`, `language.rs`).
-- [ ] Close `Tree::changed_ranges` discrepancies seen on multi-language edit sweeps in [`crates/tensor-engine/src/tree/edit.rs`](../crates/tensor-engine/src/tree/edit.rs).
+- [ ] Close the last `Tree::changed_ranges` reference class (an extra inheriting the next child's alias, `1 / 14,909` edits) in [`crates/tensor-engine/src/tree/edit.rs`](../crates/tensor-engine/src/tree/edit.rs).
 - [ ] Define and implement windowed `cursor.admits_start` filtering for directive-only query patterns in `emit_directives` ([`crates/tensor-engine/src/query/exec/run.rs`](../crates/tensor-engine/src/query/exec/run.rs)).
 - [ ] Resolve progress/cancellation callback cadence differences on tiny inputs and remaining non-frozen edge probes (`bash` heredoc body/prefix handling, `r`/`go`/`js` edit edge cases).
 

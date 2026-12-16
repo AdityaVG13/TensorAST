@@ -1,0 +1,160 @@
+//! `Tree::changed_ranges` rows pinned against the tree-sitter 0.25.10 runtime
+//! (`ts_tree_get_changed_ranges`) on parsers generated from the grammars below
+//! by the 0.25.10 CLI: parse, edit, reparse with the edited tree, compare.
+
+use super::edited_clone;
+use crate::support::lang_cache::compile_pair;
+use serde_json::{Value, json};
+use tensor_engine::control::Invocation;
+use tensor_engine::dump::dump2;
+use tensor_engine::parse::{parse, parse_with_old_tree};
+
+type Expected = &'static [(u32, u32, (u32, u32), (u32, u32))];
+
+fn lists() -> Value {
+    json!({
+        "name": "i13_lists",
+        "extras": [{"type": "PATTERN", "value": "\\s"}],
+        "rules": {
+            "source": {"type": "REPEAT", "content": {"type": "SEQ", "members": [
+                {"type": "SYMBOL", "name": "_item"},
+                {"type": "CHOICE", "members": [{"type": "SYMBOL", "name": "_sep"}, {"type": "BLANK"}]}]}},
+            "_item": {"type": "CHOICE", "members": [
+                {"type": "SYMBOL", "name": "call"}, {"type": "SYMBOL", "name": "group"},
+                {"type": "SYMBOL", "name": "word"}, {"type": "SYMBOL", "name": "num"}]},
+            "call": {"type": "SEQ", "members": [
+                {"type": "SYMBOL", "name": "word"}, {"type": "STRING", "value": "("},
+                {"type": "CHOICE", "members": [{"type": "SEQ", "members": [
+                    {"type": "SYMBOL", "name": "_item"},
+                    {"type": "REPEAT", "content": {"type": "SEQ", "members": [
+                        {"type": "STRING", "value": ","}, {"type": "SYMBOL", "name": "_item"}]}}]},
+                    {"type": "BLANK"}]},
+                {"type": "STRING", "value": ")"}]},
+            "group": {"type": "SEQ", "members": [
+                {"type": "STRING", "value": "["},
+                {"type": "REPEAT", "content": {"type": "SYMBOL", "name": "_item"}},
+                {"type": "STRING", "value": "]"}]},
+            "word": {"type": "PATTERN", "value": "[a-z]+"},
+            "num": {"type": "PATTERN", "value": "[0-9]+"},
+            "_sep": {"type": "PATTERN", "value": ";"}
+        }
+    })
+}
+
+fn pairs() -> Value {
+    json!({
+        "name": "i13_pairs",
+        "extras": [{"type": "PATTERN", "value": "\\s"}],
+        "rules": {
+            "source": {"type": "REPEAT", "content": {"type": "SYMBOL", "name": "pair"}},
+            "pair": {"type": "SEQ", "members": [
+                {"type": "SYMBOL", "name": "key"}, {"type": "SYMBOL", "name": "_colon"},
+                {"type": "SYMBOL", "name": "_value"},
+                {"type": "CHOICE", "members": [{"type": "SYMBOL", "name": "_semi"}, {"type": "BLANK"}]}]},
+            "_value": {"type": "CHOICE", "members": [
+                {"type": "SYMBOL", "name": "num"}, {"type": "SYMBOL", "name": "list"}]},
+            "list": {"type": "SEQ", "members": [
+                {"type": "STRING", "value": "["},
+                {"type": "CHOICE", "members": [{"type": "SEQ", "members": [
+                    {"type": "SYMBOL", "name": "_value"},
+                    {"type": "REPEAT", "content": {"type": "SEQ", "members": [
+                        {"type": "STRING", "value": ","}, {"type": "SYMBOL", "name": "_value"}]}}]},
+                    {"type": "BLANK"}]},
+                {"type": "STRING", "value": "]"}]},
+            "key": {"type": "PATTERN", "value": "[a-z]+"},
+            "num": {"type": "PATTERN", "value": "[0-9]+"},
+            "_colon": {"type": "PATTERN", "value": ":"},
+            "_semi": {"type": "PATTERN", "value": ";"}
+        }
+    })
+}
+
+fn assert_reference_ranges(grammar: &Value, cases: &[(&str, &str, u32, u32, &str, Expected)]) {
+    let (compiled, loaded) = compile_pair(&grammar.to_string(), None);
+    for language in [&compiled, &loaded] {
+        for &(label, source, start, end, replacement, expected) in cases {
+            let old = parse(language, source.as_bytes());
+            let (edited, changed) =
+                edited_clone(&old, source.as_bytes(), start, end, replacement.as_bytes());
+            let new = parse_with_old_tree(language, &changed, Some(&edited));
+            assert_eq!(dump2(&new), dump2(&parse(language, &changed)), "{label}");
+            let collect = |ranges: &mut dyn Iterator<Item = tensor_engine::tree::Range>| {
+                ranges
+                    .map(|r| (r.start_byte, r.end_byte, r.start_point, r.end_point))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                collect(&mut edited.changed_ranges(&new)),
+                expected,
+                "{label}"
+            );
+            assert!(
+                edited
+                    .changed_ranges_with_control(&new, &Invocation::new(0))
+                    .is_err(),
+                "{label}"
+            );
+            for fuel in [1, 2, 4, 8, 16, 64, 256] {
+                if let Ok(mut ranges) =
+                    edited.changed_ranges_with_control(&new, &Invocation::new(fuel))
+                {
+                    assert_eq!(collect(&mut ranges), expected, "{label} fuel {fuel}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn changed_ranges_follow_hidden_separators_and_padding_like_the_reference() {
+    assert_reference_ranges(
+        &lists(),
+        &[
+            (
+                "a separator splitting a word changes the separator and the new word",
+                "foo  \n",
+                1,
+                1,
+                ";",
+                &[(1, 4, (0, 1), (0, 4))],
+            ),
+            (
+                "a resynchronized suffix after a shortened item stays unchanged",
+                "a\na \n (   )\nab ",
+                1,
+                4,
+                "",
+                &[(0, 1, (0, 0), (0, 1))],
+            ),
+            (
+                "a deleted closer changes only the padding left in its place",
+                "ab ; \n [ \n [ab]\n]\n   [[  \n] [\n1\n] \n ] \n \n",
+                26,
+                29,
+                "",
+                &[(26, 27, (5, 0), (6, 0))],
+            ),
+        ],
+    );
+    assert_reference_ranges(
+        &pairs(),
+        &[
+            (
+                "a hidden colon ends the change where both trees resynchronize",
+                "ab:[\n22]x:1;\n",
+                8,
+                10,
+                "1",
+                &[(8, 10, (1, 3), (1, 5))],
+            ),
+            (
+                "a deletion that reparses to the same shape reports no change",
+                "a :[ 7, \n [  ]] \n x\n:7foo: \n 1 \n",
+                19,
+                22,
+                "",
+                &[],
+            ),
+        ],
+    );
+}

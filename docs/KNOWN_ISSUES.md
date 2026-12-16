@@ -35,7 +35,7 @@ Before picking up any item below, check a few workflow constraints that save hou
 ### Public API parity and distribution gaps
 
 - [ ] Align `Language::subtypes_for_supertype` with declared `node-types` supertypes across all 40 recipes ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
-- [ ] Resolve `Tree::changed_ranges` mismatches seen on the 489-case multi-language reference sweep (`38` mismatches on the current rule) ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
+- [ ] Express the last `Tree::changed_ranges` reference class, an extra that inherits the next child's alias (`1 / 14,909` comparable edits on the 16,880-edit sweep, `0` on the 786- and 5,446-edit sweeps) ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Investigate windowed directive query filtering (`emit_directives` vs `cursor.admits_start`) without breaking frozen query rows ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Decide reference compatibility rules for public parser-state graph IDs, non-monotonic lookahead ordering, and progress-callback cadence ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 - [ ] Test remaining unexercised `tensor-syntax::store` paths: `build.rs` auto-bootstrap downloads, native Windows host verification for store/LSP path handling, and staleness detection when `scanner.json` or query packs change without a wire bump ([details](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification)).

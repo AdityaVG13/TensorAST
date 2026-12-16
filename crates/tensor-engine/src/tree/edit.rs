@@ -432,187 +432,457 @@ impl Tree<'_> {
     }
 }
 
-type Signature = (u16, u16, u16, bool, bool, bool);
+type Length = (u32, Point);
 
-#[derive(Clone, Copy)]
-struct Cover {
-    syntax: Signature,
-    identity: usize,
-    start: u32,
-    edited_spine: bool,
-    changed: bool,
-}
-#[derive(Clone, Copy)]
-struct Event {
-    at: u32,
-    side: usize,
-    begin: bool,
-    key: (u32, u32),
-    signature: Cover,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Comparison {
+    Differs,
+    MayDiffer,
+    Matches,
 }
 
+/// One raw child: a public node, a hidden leaf kept as its search fence, or
+/// the hidden end-of-input token that closes the root and owns its trailing
+/// padding.
+#[derive(Clone, Copy)]
+enum Slot {
+    Node(u32),
+    Fence(usize),
+    Eof,
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    slot: Slot,
+    child_index: usize,
+}
+
+/// Raw sibling order of a published tree. Hidden rules stay flattened, but
+/// every hidden leaf returns as its search fence in front of the public child
+/// it preceded, so the reference walk stops at the same leaf ends.
+struct RawOrder<'a, 'l> {
+    tree: &'a Tree<'l>,
+    offsets: Vec<usize>,
+    slots: Vec<Slot>,
+}
+
+impl<'a, 'l> RawOrder<'a, 'l> {
+    fn new(tree: &'a Tree<'l>, control: Option<&dyn Control>) -> Option<Self> {
+        let body = &tree.body;
+        let fences = &body.search_fences;
+        let at = tree.root().start_byte();
+        if !charge(
+            control,
+            Phase::Reconcile,
+            at,
+            body.nodes.len().saturating_add(fences.len()),
+        ) {
+            return None;
+        }
+        let key = |&i: &usize| (fences[i].parent, fences[i].before_child);
+        let mut order: Vec<usize> = (0..fences.len()).collect();
+        if !sort_charged(&mut order, key, control, Phase::Reconcile, at) {
+            return None;
+        }
+        let mut offsets = Vec::with_capacity(body.nodes.len().saturating_add(1));
+        let mut slots = Vec::with_capacity(body.children.len().saturating_add(fences.len()));
+        let mut pending = order.into_iter().peekable();
+        for (index, node) in body.nodes.iter().enumerate() {
+            offsets.push(slots.len());
+            for offset in 0..=node.child_count {
+                while let Some(&fence) = pending.peek() {
+                    let (parent, before) = key(&fence);
+                    if parent as usize > index || parent as usize == index && before > offset {
+                        break;
+                    }
+                    if parent as usize == index {
+                        slots.push(Slot::Fence(fence));
+                    }
+                    pending.next();
+                }
+                if offset < node.child_count {
+                    slots.push(Slot::Node(
+                        body.children[(node.first_child + offset) as usize],
+                    ));
+                }
+            }
+            if index == body.root as usize {
+                slots.push(Slot::Eof);
+            }
+        }
+        offsets.push(slots.len());
+        Some(Self {
+            tree,
+            offsets,
+            slots,
+        })
+    }
+
+    fn children(&self, node: u32) -> &[Slot] {
+        let index = node as usize;
+        match (self.offsets.get(index), self.offsets.get(index + 1)) {
+            (Some(&from), Some(&to)) => &self.slots[from..to],
+            _ => &[],
+        }
+    }
+
+    fn node(&self, index: u32) -> NodeRef<'a, 'l> {
+        NodeRef {
+            tree: self.tree,
+            index,
+            projection: None,
+        }
+    }
+
+    fn start(&self, slot: Slot) -> Length {
+        match slot {
+            Slot::Node(index) => {
+                let node = self.node(index);
+                (node.start_byte(), node.start_point())
+            }
+            Slot::Fence(fence) => {
+                let range = self.tree.body.search_fences[fence].range;
+                (range.start_byte, range.start_point)
+            }
+            Slot::Eof => self.end(slot),
+        }
+    }
+
+    fn end(&self, slot: Slot) -> Length {
+        match slot {
+            Slot::Node(index) => {
+                let node = self.node(index);
+                (node.end_byte(), node.end_point())
+            }
+            Slot::Fence(fence) => {
+                let range = self.tree.body.search_fences[fence].range;
+                (range.end_byte, range.end_point)
+            }
+            Slot::Eof => self.end(Slot::Node(self.tree.body.root)),
+        }
+    }
+
+    fn position(&self, node: u32) -> u32 {
+        self.tree.body.edit.facts(node).padding_start
+    }
+}
+
+/// The reference changed-range iterator over one raw order.
+struct Walker<'r, 'a, 'l> {
+    raw: &'r RawOrder<'a, 'l>,
+    stack: Vec<Entry>,
+    visible_depth: usize,
+    in_padding: bool,
+}
+
+impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
+    fn new(raw: &'r RawOrder<'a, 'l>) -> Self {
+        Self {
+            raw,
+            stack: vec![Entry {
+                slot: Slot::Node(raw.tree.body.root),
+                child_index: 0,
+            }],
+            visible_depth: 1,
+            in_padding: false,
+        }
+    }
+
+    fn done(&self) -> bool {
+        self.stack.is_empty()
+    }
+
+    fn top_visible(&self) -> bool {
+        matches!(
+            self.stack.last(),
+            Some(Entry {
+                slot: Slot::Node(_),
+                ..
+            })
+        )
+    }
+
+    fn end(&self) -> Length {
+        match self.stack.last() {
+            Some(entry) if self.in_padding => self.raw.start(entry.slot),
+            Some(entry) => self.raw.end(entry.slot),
+            None => (u32::MAX, (u32::MAX, u32::MAX)),
+        }
+    }
+
+    fn visible_state(&self) -> Option<(NodeRef<'a, 'l>, u32)> {
+        let top = self.stack.len().checked_sub(1)?;
+        let top = if self.in_padding {
+            top.checked_sub(1)?
+        } else {
+            top
+        };
+        self.stack[..=top]
+            .iter()
+            .rev()
+            .find_map(|entry| match entry.slot {
+                Slot::Node(index) => Some((self.raw.node(index), self.raw.position(index))),
+                Slot::Fence(_) | Slot::Eof => None,
+            })
+    }
+
+    fn ascend(&mut self) {
+        let Some(entry) = self.stack.last() else {
+            return;
+        };
+        if matches!(entry.slot, Slot::Node(_)) && !self.in_padding {
+            self.visible_depth = self.visible_depth.saturating_sub(1);
+        }
+        if entry.child_index > 0 {
+            self.in_padding = false;
+        }
+        self.stack.pop();
+    }
+
+    fn descend(&mut self, goal: u32, control: Option<&dyn Control>) -> Option<bool> {
+        if self.in_padding {
+            return Some(false);
+        }
+        while let Some(&Entry {
+            slot: Slot::Node(parent),
+            ..
+        }) = self.stack.last()
+        {
+            if !charge(control, Phase::Reconcile, goal, 1) {
+                return None;
+            }
+            let children = self.raw.children(parent);
+            let child_index = children.partition_point(|&slot| self.raw.end(slot).0 <= goal);
+            let Some(&slot) = children.get(child_index) else {
+                return Some(false);
+            };
+            self.stack.push(Entry { slot, child_index });
+            if let Slot::Node(_) = slot {
+                if self.raw.start(slot).0 > goal {
+                    self.in_padding = true;
+                } else {
+                    self.visible_depth += 1;
+                }
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+
+    fn advance(&mut self, control: Option<&dyn Control>) -> Option<()> {
+        if self.in_padding {
+            self.in_padding = false;
+            if self.top_visible() {
+                self.visible_depth += 1;
+            } else {
+                self.descend(0, control)?;
+            }
+            return Some(());
+        }
+        loop {
+            if self.top_visible() {
+                self.visible_depth = self.visible_depth.saturating_sub(1);
+            }
+            let Some(entry) = self.stack.pop() else {
+                return Some(());
+            };
+            let Some(&Entry {
+                slot: Slot::Node(parent),
+                ..
+            }) = self.stack.last()
+            else {
+                return Some(());
+            };
+            if !charge(control, Phase::Reconcile, self.raw.end(entry.slot).0, 1) {
+                return None;
+            }
+            let child_index = entry.child_index + 1;
+            if let Some(&slot) = self.raw.children(parent).get(child_index) {
+                self.stack.push(Entry { slot, child_index });
+                match slot {
+                    Slot::Node(index) if self.raw.start(slot).0 > self.raw.position(index) => {
+                        self.in_padding = true;
+                    }
+                    Slot::Node(_) => self.visible_depth += 1,
+                    Slot::Fence(_) | Slot::Eof => {
+                        self.descend(0, control)?;
+                    }
+                }
+                return Some(());
+            }
+        }
+    }
+}
+
+fn compare(old: &Walker<'_, '_, '_>, new: &Walker<'_, '_, '_>) -> Comparison {
+    let ((old_node, old_start), (new_node, new_start)) =
+        match (old.visible_state(), new.visible_state()) {
+            (None, None) => return Comparison::Matches,
+            (Some(old), Some(new)) => (old, new),
+            _ => return Comparison::Differs,
+        };
+    if old_node.kind_id() != new_node.kind_id() || old_node.grammar_id() != new_node.grammar_id() {
+        return Comparison::Differs;
+    }
+    let size = |node: &NodeRef<'_, '_>| node.end_byte().saturating_sub(node.start_byte());
+    if old_start != new_start
+        || old_node.is_error()
+        || size(&old_node) != size(&new_node)
+        || old_node.has_error()
+        || new_node.has_error()
+        || old_node.has_changes()
+    {
+        Comparison::MayDiffer
+    } else {
+        Comparison::Matches
+    }
+}
+
+fn add_range(ranges: &mut Vec<Range>, start: Length, end: Length) {
+    if let Some(last) = ranges.last_mut()
+        && start.0 <= last.end_byte
+    {
+        last.end_byte = end.0;
+        last.end_point = end.1;
+        return;
+    }
+    if start.0 < end.0 {
+        ranges.push(Range {
+            start_byte: start.0,
+            end_byte: end.0,
+            start_point: start.1,
+            end_point: end.1,
+        });
+    }
+}
+
+fn earlier(left: Length, right: Length) -> Length {
+    if left.0 < right.0 { left } else { right }
+}
+
+fn included_differences(old: &[Range], new: &[Range]) -> Vec<Range> {
+    let mut differences = Vec::new();
+    let (mut old_index, mut new_index) = (0, 0);
+    let (mut in_old, mut in_new) = (false, false);
+    let mut current: Length = (0, (0, 0));
+    let bound = |ranges: &[Range], index: usize, inside: bool| match ranges.get(index) {
+        Some(range) if inside => (range.end_byte, range.end_point),
+        Some(range) => (range.start_byte, range.start_point),
+        None => (u32::MAX, (u32::MAX, u32::MAX)),
+    };
+    while old_index < old.len() || new_index < new.len() {
+        let next_old = bound(old, old_index, in_old);
+        let next_new = bound(new, new_index, in_new);
+        let next = earlier(next_old, next_new);
+        if in_old != in_new {
+            add_range(&mut differences, current, next);
+        }
+        if next_old.0 <= next_new.0 {
+            old_index += usize::from(in_old);
+            in_old = !in_old;
+        }
+        if next_new.0 <= next_old.0 {
+            new_index += usize::from(in_new);
+            in_new = !in_new;
+        }
+        current = next;
+    }
+    differences
+}
+
+/// Port of the reference `ts_subtree_get_changed_ranges`: walk both trees in
+/// lockstep by position, descending where subtrees may differ and recording
+/// the spans where the visible nodes at the same position differ.
 fn collect_changed_ranges(
     old: &Tree<'_>,
     new: &Tree<'_>,
     control: Option<&dyn Control>,
 ) -> Option<Vec<Range>> {
-    // Compare the grammatical ancestry covering each byte interval, not
-    // corresponding child indices. One edited token can cover several new
-    // tokens: json insert-comma changes only the comma, not the following
-    // number. Endpoints from both trees partition all such intervals.
-    let mut events = Vec::new();
-    events_for(old.root(), 0, &mut events, control)?;
-    events_for(new.root(), 1, &mut events, control)?;
-    let sort_byte = events.first().map_or(0, |event| event.at);
-    // Equal-`at` events touch distinct (side, key) slots, so sort stability
-    // cannot change the sweep below.
-    if !sort_charged(&mut events, |e| e.at, control, Phase::Reconcile, sort_byte) {
-        return None;
+    let old_raw = RawOrder::new(old, control)?;
+    let new_raw = RawOrder::new(new, control)?;
+    let differences = included_differences(&old.body.included_ranges, &new.body.included_ranges);
+    let mut old_walk = Walker::new(&old_raw);
+    let mut new_walk = Walker::new(&new_raw);
+    let mut result = Vec::new();
+    let old_root = Slot::Node(old.body.root);
+    let new_root = Slot::Node(new.body.root);
+    let mut position = old_raw.start(old_root);
+    let mut next = new_raw.start(new_root);
+    if position.0 < next.0 {
+        add_range(&mut result, position, next);
+        position = next;
+    } else if position.0 > next.0 {
+        add_range(&mut result, next, position);
+        next = position;
     }
-    let mut active = [
-        std::collections::BTreeMap::new(),
-        std::collections::BTreeMap::new(),
-    ];
-    let mut result: Vec<Range> = Vec::new();
-    let mut i = 0;
-    while i < events.len() {
-        let start = events[i].at;
-        // A changed old node ending here absorbed the edit into a visible
-        // token (`[1` insert `9` at 1: `[` ends at 2). A new node that merely
-        // starts earlier than its old pair is then still the same continuation.
-        let mut absorbed = false;
-        while i < events.len() && events[i].at == start {
-            if !charge(control, Phase::Reconcile, start, 1) {
-                return None;
-            }
-            let e = events[i];
-            if !e.begin && e.side == 0 && e.signature.changed {
-                absorbed = true;
-            }
-            if e.begin {
-                active[e.side].insert(e.key, e.signature);
-            } else {
-                active[e.side].remove(&e.key);
-            }
-            i += 1;
-        }
-        let Some(next) = events.get(i) else { break };
-        if signatures_equal(&active[0], &active[1], control, start, absorbed)? {
-            continue;
-        }
-        let end = next.at;
-        if !charge(control, Phase::Reconcile, end, 1) {
+    let mut difference = 0;
+    loop {
+        if !charge(control, Phase::Reconcile, position.0, 1) {
             return None;
         }
-        let end_point = if end > new.root().end_byte() && end == old.root().end_byte() {
-            old.root().end_point()
-        } else {
-            new.coordinate(end, true)
-        };
-        if let Some(last) = result.last_mut().filter(|r| r.end_byte == start) {
-            last.end_byte = end;
-            last.end_point = end_point;
-        } else {
-            result.push(Range {
-                start_byte: start,
-                end_byte: end,
-                start_point: new.coordinate(start, false),
-                end_point,
-            });
+        let mut comparison = compare(&old_walk, &new_walk);
+        let old_end = old_walk.end().0;
+        if comparison == Comparison::Matches
+            && differences
+                .iter()
+                .skip(difference)
+                .find(|range| range.end_byte > position.0)
+                .is_some_and(|range| range.start_byte < old_end)
+        {
+            comparison = Comparison::MayDiffer;
         }
+        let mut changed = false;
+        match comparison {
+            Comparison::Matches => next = old_walk.end(),
+            Comparison::MayDiffer => {
+                if old_walk.descend(position.0, control)? {
+                    if !new_walk.descend(position.0, control)? {
+                        changed = true;
+                        next = old_walk.end();
+                    }
+                } else if new_walk.descend(position.0, control)? {
+                    changed = true;
+                    next = new_walk.end();
+                } else {
+                    next = earlier(old_walk.end(), new_walk.end());
+                }
+            }
+            Comparison::Differs => {
+                changed = true;
+                next = earlier(old_walk.end(), new_walk.end());
+            }
+        }
+        for walk in [&mut old_walk, &mut new_walk] {
+            while !walk.done() && walk.end().0 <= next.0 {
+                walk.advance(control)?;
+            }
+        }
+        while old_walk.visible_depth > new_walk.visible_depth && !old_walk.done() {
+            old_walk.ascend();
+        }
+        while new_walk.visible_depth > old_walk.visible_depth && !new_walk.done() {
+            new_walk.ascend();
+        }
+        if changed {
+            add_range(&mut result, position, next);
+        }
+        position = next;
+        while differences
+            .get(difference)
+            .is_some_and(|range| range.end_byte <= position.0)
+        {
+            difference += 1;
+        }
+        if old_walk.done() || new_walk.done() {
+            break;
+        }
+    }
+    let old_size = old_raw.end(old_root);
+    let new_size = new_raw.end(new_root);
+    if old_size.0 < new_size.0 {
+        add_range(&mut result, old_size, new_size);
+    } else if new_size.0 < old_size.0 {
+        add_range(&mut result, new_size, old_size);
     }
     Some(result)
-}
-
-fn signatures_equal(
-    old: &std::collections::BTreeMap<(u32, u32), Cover>,
-    new: &std::collections::BTreeMap<(u32, u32), Cover>,
-    control: Option<&dyn Control>,
-    byte: u32,
-    absorbed: bool,
-) -> Option<bool> {
-    if old.len() != new.len() {
-        return Some(false);
-    }
-    for (left, right) in old.values().zip(new.values()) {
-        if !charge(control, Phase::Reconcile, byte, 1) {
-            return None;
-        }
-        // Overlap within the same relocated subtree is not a synchronization
-        // point. The edited leading spine can still cover the shared prefix.
-        // A new node that starts before the old node has swallowed the edit
-        // only when neither cover is the edited spine that already owns that
-        // shift. The spine's earlier start is the insertion in front of it
-        // (`x = 1\n` + `z` at 0 stays `0..1`); a non-spine node that starts
-        // earlier has taken a byte it does not own (`x <- 1\n` + `z` at 7
-        // stays changed through the statement). A changed old token ending
-        // here already owns the bytes (`[1` + `9` at 1 stays `1..2`).
-        let swallowed = !(right.start >= left.start
-            || left.edited_spine
-            || right.edited_spine
-            || absorbed && left.start == byte);
-        if left.syntax != right.syntax
-            || left.identity == right.identity
-                && left.start != right.start
-                && !left.edited_spine
-                && !right.edited_spine
-            || swallowed
-        {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
-
-fn events_for(
-    root: NodeRef<'_, '_>,
-    side: usize,
-    events: &mut Vec<Event>,
-    control: Option<&dyn Control>,
-) -> Option<()> {
-    let mut work = vec![(root, 0_u32)];
-    let mut order = 0_u32;
-    while let Some((node, depth)) = work.pop() {
-        if !charge(control, Phase::Reconcile, node.start_byte(), 1) {
-            return None;
-        }
-        let key = (depth, order);
-        order = order.saturating_add(1);
-        if node.start_byte() < node.end_byte() {
-            let signature = (
-                node.kind_id(),
-                node.grammar_id(),
-                node.field_id(),
-                node.is_named(),
-                node.is_extra(),
-                node.is_missing(),
-            );
-            for (at, begin) in [(node.start_byte(), true), (node.end_byte(), false)] {
-                if !charge(control, Phase::Reconcile, at, 1) {
-                    return None;
-                }
-                events.push(Event {
-                    at,
-                    side,
-                    begin,
-                    key,
-                    signature: Cover {
-                        syntax: signature,
-                        identity: node.id(),
-                        start: node.start_byte(),
-                        edited_spine: node.has_changes()
-                            && node.tree.body.edit.facts(node.index()).spine,
-                        changed: node.has_changes(),
-                    },
-                });
-            }
-        }
-        for child in node.children().rev() {
-            if !charge(control, Phase::Reconcile, child.start_byte(), 1) {
-                return None;
-            }
-            work.push((child, depth.saturating_add(1)));
-        }
-    }
-    Some(())
 }
