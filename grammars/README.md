@@ -513,15 +513,20 @@ are frozen from that reference (`corpora/engine-tags-v1`,
   combined text as its licence input (`@LICENSE`).
 - `hcl/queries/highlights.scm`, `kotlin/queries/highlights.scm` and
   `perl/queries/highlights.scm` are authored by TensorAST from each grammar's
-  own node types, with capture names already used by shipped highlights
-  packs. Every pattern matches the language's clean tree corpus except the hcl
-  `(comment)` pattern: no hcl corpus file has a comment, so its evidence is the
-  `focus/hcl/labels.hcl` observation.
+  own vocabulary, with capture names already used by shipped highlights
+  packs. Every visible keyword, operator and punctuation token and every named
+  leaf of `grammar.json` is highlighted, either directly or through a
+  highlighted parent (string and regex delimiters, sigils, modifier words);
+  the rest are containers whose children carry the captures. A pattern need
+  not match the clean corpus; the `focus/hcl` files and one inline kotlin and
+  perl source in `engine-query-v1/packs.tsv` reach what the corpora lack.
 - `hcl/queries/tags.scm` (labelled blocks define their last label; traversal
-  roots and function calls are references) and `css/queries/tags.scm` (custom
-  property declarations and `@keyframes` names define; `var(--x)` and
-  non-keyword `animation`/`animation-name` values refer) are authored by
-  TensorAST and use only `#match?` and `#not-any-of?`.
+  roots, variable operands and function calls are references) and
+  `css/queries/tags.scm` (custom property declarations, `@property` rules,
+  `@keyframes` names and `@namespace` prefixes define; `var(--x)`, non-keyword
+  `animation`/`animation-name` values, vendor-prefixed or not, and `ns|tag`
+  prefixes refer) are authored by TensorAST and use only `#match?` and
+  `#not-any-of?`.
 - `html` and `json` get no `tags.scm`: neither language has definitions or
   references in the tags sense, and no upstream grammar ships one. They are
   the `TAGS_NOT_APPLICABLE` languages of `scripts/update_readme_graphics.py`,
@@ -531,11 +536,11 @@ are frozen from that reference (`corpora/engine-tags-v1`,
 |---|---|---:|
 | `yaml/v0.5.0/queries/highlights.scm` | `2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0` | 79 |
 | `yaml/v0.5.0/LICENSE` | `ff216334f31d1de66cb2e59fd02e6605ab757dd73d7c36b79780944f30f7126b` | 42 |
-| `hcl/queries/highlights.scm` | `d4a5066cb7c5b80825811f8500fa6643fad428b8287c6a900a144f8ae53b91ed` | 98 |
-| `hcl/queries/tags.scm` | `927e9ef40763f8fa44c0e859439c7976b0b3a57a4f04d29bc3d6070ccd5d3b36` | 35 |
-| `kotlin/queries/highlights.scm` | `4f777887529237df72e0d8bf7af5fdefb2cb241c7636deada021fddba02b34fe` | 215 |
-| `perl/queries/highlights.scm` | `a5759d8ff0e449cfb2d502b17403f04bdc0506b3fc77a02efbac89ce825f8fe6` | 153 |
-| `css/queries/tags.scm` | `55d685c68ffcc419bbe692c8042d1f8c3bd6c092ec0e2fcaddf735cfb292e89a` | 32 |
+| `hcl/queries/highlights.scm` | `518fe59b85bdabf2e3e14bf0968a9376886f68989b659fa382b62f396e8d5de2` | 112 |
+| `hcl/queries/tags.scm` | `42908eb1a30821cdbe34fe034f9c58456f0f9396297c5a5755f1f852a5209841` | 48 |
+| `kotlin/queries/highlights.scm` | `f157223134df20e078360e318e5aa2088371dcb1413d33d77ea8f68a3282ef4d` | 273 |
+| `perl/queries/highlights.scm` | `fc68b99264835d116b661ff6e9b4b22ebe8e8bf9a2e58d8d88af649a99a9af89` | 272 |
+| `css/queries/tags.scm` | `168d0dd8957c5cf05811a68dc9d2d9dce3202e0d74df17d6ad58aa5c5f54d731` | 50 |
 
 ## MoonBit mbtp query data (ta-rc81.9)
 
