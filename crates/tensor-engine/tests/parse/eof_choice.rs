@@ -861,3 +861,55 @@ fn inserted_end_with_a_possible_next_row_keeps_the_first_return() {
         ],
     );
 }
+
+#[test]
+fn a_missing_token_inside_an_extra_keeps_its_error_cost() {
+    // Complete dumps from tree-sitter 0.25.10. The missing word that would
+    // finish the `note` extra costs 610, so wrapping its '!' in an ERROR
+    // (601) wins at EOF.
+    let grammar = r#"{
+        "name":"vx",
+        "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"note"}],
+        "rules":{
+            "source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"word"}},
+            "word":{"type":"PATTERN","value":"[a-z]+"},
+            "note":{"type":"SEQ","members":[
+                {"type":"STRING","value":"!"},
+                {"type":"SYMBOL","name":"word"}
+            ]}
+        }
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "a !",
+                "cb4ef1633c4816f82b34a72c4b6aa67f5015ff797a110e58be0b477e8bd8c892",
+            ),
+            (
+                "a ! ",
+                "da533098c87c0a5cf3b4d41464fb7f10fc90031269fac43236b1f27c76426336",
+            ),
+            (
+                "a ! b c !",
+                "1ae148eeb43d0d01305a732e41680060f7022a5fe9d367221fa609db01ded0c9",
+            ),
+            (
+                "a ! b",
+                "9574f3382477e3930d17ed4bb7774ad41ee76b0041594559fd567611fd6f34be",
+            ),
+            (
+                "a ! !",
+                "b433d59c819469cde063ad0345dce18b93a7472ef539bb4dc551337db2f1eec4",
+            ),
+            (
+                "a !!",
+                "7b512d27d454b63a44a03d4091b54fa797e3998e9291d2e2112a8196700e8ae8",
+            ),
+            (
+                "! a b",
+                "2b57b8b22ca65611f260c7fc275e9f060084340b0de13e761ebcec175fbf35d9",
+            ),
+        ],
+    );
+}

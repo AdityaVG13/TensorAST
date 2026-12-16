@@ -309,26 +309,23 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// Return `(saved_nodes, inner_err_cost)` for the active extra frame before `Extra::Leave`.
+    /// Return the saved node count of the active extra frame before `Extra::Leave`.
     pub(in crate::parse::recovery) fn extra_leave_info(
         &self,
         head: Head,
-    ) -> Result<Option<(u32, u32)>, Refusal> {
+    ) -> Result<Option<u32>, Refusal> {
         let Some(frame) = head.frame.map(|id| self.frames[id]) else {
             return Ok(None);
         };
-        let mut err_cost = 0u32;
         let mut next = head.stack;
         while next != frame.base {
             self.work.require(head.cursor.pos as usize, 1)?;
-            let node = self.arena.stack(next);
-            err_cost = err_cost.saturating_add(node.value.err_cost);
-            let Some(parent) = node.parent else {
+            let Some(parent) = self.arena.stack(next).parent else {
                 return Ok(None);
             };
             next = parent;
         }
-        Ok(Some((frame.saved_nodes, err_cost)))
+        Ok(Some(frame.saved_nodes))
     }
 
     #[allow(clippy::option_option)]
