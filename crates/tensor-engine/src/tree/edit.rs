@@ -3,7 +3,7 @@
 use super::ranges::{add_point, sub_point};
 use super::{
     FLAG_EXTRA, FLAG_HAS_CHANGES, FieldId, InputEdit, Node, NodeRef, Point, Projection, Range,
-    Tree, ref_add_point, ref_sub_point,
+    SymbolId, Tree, ref_add_point, ref_sub_point,
 };
 use crate::control::{Control, Phase, charge, sort_charged};
 
@@ -565,6 +565,41 @@ impl<'a, 'l> RawOrder<'a, 'l> {
     fn position(&self, node: u32) -> u32 {
         self.tree.body.edit.facts(node).padding_start
     }
+
+    /// Where a slot's leading padding begins: a node records it, any other
+    /// slot follows the previous raw sibling directly.
+    fn padding_start(&self, slot: Slot, previous: Slot) -> u32 {
+        match slot {
+            Slot::Node(index) => self.position(index),
+            Slot::Fence(_) | Slot::Eof => self.end(previous).0,
+        }
+    }
+
+    /// The reference walk also sees an extra hidden leaf as visible when the
+    /// next structural sibling is aliased: the extra shares its child index.
+    fn visible(&self, slot: Slot) -> bool {
+        match slot {
+            Slot::Node(_) => true,
+            Slot::Fence(fence) => self.tree.body.search_fences[fence].alias.is_some(),
+            Slot::Eof => false,
+        }
+    }
+
+    /// Public and grammar symbol of a visible slot, compared as the reference
+    /// compares alias and symbol.
+    fn identity(&self, slot: Slot) -> (SymbolId, SymbolId) {
+        match slot {
+            Slot::Node(index) => {
+                let node = self.node(index);
+                (node.kind_id(), node.grammar_id())
+            }
+            Slot::Fence(fence) => {
+                let fence = &self.tree.body.search_fences[fence];
+                (fence.alias.unwrap_or(fence.symbol), fence.symbol)
+            }
+            Slot::Eof => (0, 0),
+        }
+    }
 }
 
 /// The reference changed-range iterator over one raw order.
@@ -593,13 +628,9 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
     }
 
     fn top_visible(&self) -> bool {
-        matches!(
-            self.stack.last(),
-            Some(Entry {
-                slot: Slot::Node(_),
-                ..
-            })
-        )
+        self.stack
+            .last()
+            .is_some_and(|entry| self.raw.visible(entry.slot))
     }
 
     fn end(&self) -> Length {
@@ -610,7 +641,7 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
         }
     }
 
-    fn visible_state(&self) -> Option<(NodeRef<'a, 'l>, u32)> {
+    fn visible_slot(&self) -> Option<Slot> {
         let top = self.stack.len().checked_sub(1)?;
         let top = if self.in_padding {
             top.checked_sub(1)?
@@ -620,17 +651,15 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
         self.stack[..=top]
             .iter()
             .rev()
-            .find_map(|entry| match entry.slot {
-                Slot::Node(index) => Some((self.raw.node(index), self.raw.position(index))),
-                Slot::Fence(_) | Slot::Eof => None,
-            })
+            .map(|entry| entry.slot)
+            .find(|&slot| self.raw.visible(slot))
     }
 
     fn ascend(&mut self) {
         let Some(entry) = self.stack.last() else {
             return;
         };
-        if matches!(entry.slot, Slot::Node(_)) && !self.in_padding {
+        if self.raw.visible(entry.slot) && !self.in_padding {
             self.visible_depth = self.visible_depth.saturating_sub(1);
         }
         if entry.child_index > 0 {
@@ -657,7 +686,7 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
                 return Some(false);
             };
             self.stack.push(Entry { slot, child_index });
-            if let Slot::Node(_) = slot {
+            if self.raw.visible(slot) {
                 if self.raw.start(slot).0 > goal {
                     self.in_padding = true;
                 } else {
@@ -699,14 +728,12 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
             let child_index = entry.child_index + 1;
             if let Some(&slot) = self.raw.children(parent).get(child_index) {
                 self.stack.push(Entry { slot, child_index });
-                match slot {
-                    Slot::Node(index) if self.raw.start(slot).0 > self.raw.position(index) => {
-                        self.in_padding = true;
-                    }
-                    Slot::Node(_) => self.visible_depth += 1,
-                    Slot::Fence(_) | Slot::Eof => {
-                        self.descend(0, control)?;
-                    }
+                if !self.raw.visible(slot) {
+                    self.descend(0, control)?;
+                } else if self.raw.start(slot).0 > self.raw.padding_start(slot, entry.slot) {
+                    self.in_padding = true;
+                } else {
+                    self.visible_depth += 1;
                 }
                 return Some(());
             }
@@ -715,17 +742,20 @@ impl<'r, 'a, 'l> Walker<'r, 'a, 'l> {
 }
 
 fn compare(old: &Walker<'_, '_, '_>, new: &Walker<'_, '_, '_>) -> Comparison {
-    let ((old_node, old_start), (new_node, new_start)) =
-        match (old.visible_state(), new.visible_state()) {
-            (None, None) => return Comparison::Matches,
-            (Some(old), Some(new)) => (old, new),
-            _ => return Comparison::Differs,
-        };
-    if old_node.kind_id() != new_node.kind_id() || old_node.grammar_id() != new_node.grammar_id() {
+    let (old_slot, new_slot) = match (old.visible_slot(), new.visible_slot()) {
+        (None, None) => return Comparison::Matches,
+        (Some(old), Some(new)) => (old, new),
+        _ => return Comparison::Differs,
+    };
+    if old.raw.identity(old_slot) != new.raw.identity(new_slot) {
         return Comparison::Differs;
     }
+    let (Slot::Node(old_index), Slot::Node(new_index)) = (old_slot, new_slot) else {
+        return Comparison::MayDiffer;
+    };
+    let (old_node, new_node) = (old.raw.node(old_index), new.raw.node(new_index));
     let size = |node: &NodeRef<'_, '_>| node.end_byte().saturating_sub(node.start_byte());
-    if old_start != new_start
+    if old.raw.position(old_index) != new.raw.position(new_index)
         || old_node.is_error()
         || size(&old_node) != size(&new_node)
         || old_node.has_error()

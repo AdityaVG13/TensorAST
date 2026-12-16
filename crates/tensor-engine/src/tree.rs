@@ -75,6 +75,10 @@ struct SearchFence {
     parent: u32,
     before_child: u32,
     range: Range,
+    symbol: SymbolId,
+    /// For an extra, the alias of the next structural sibling, which the
+    /// reference changed-range walk lends it.
+    alias: Option<SymbolId>,
 }
 
 /// Grammar retained by a tree: a caller borrow, or the shared owner a
@@ -527,11 +531,14 @@ impl<'l> Tree<'l> {
         self.body.query_steps = steps;
     }
 
-    pub(crate) fn set_search_fences(&mut self, entries: Vec<(u32, u32, u32, u32)>) {
+    pub(crate) fn set_search_fences(
+        &mut self,
+        entries: Vec<(u32, u32, u32, u32, SymbolId, Option<SymbolId>)>,
+    ) {
         let mut row = 0;
         let fences = entries
             .into_iter()
-            .map(|(parent, before_child, start_byte, end_byte)| SearchFence {
+            .map(|(parent, before_child, start_byte, end_byte, symbol, alias)| SearchFence {
                 parent,
                 before_child,
                 range: Range {
@@ -540,6 +547,8 @@ impl<'l> Tree<'l> {
                     start_point: self.coordinate_near(start_byte, false, &mut row),
                     end_point: self.coordinate_near(end_byte, true, &mut row),
                 },
+                symbol,
+                alias,
             })
             .collect();
         self.body.search_fences = fences;

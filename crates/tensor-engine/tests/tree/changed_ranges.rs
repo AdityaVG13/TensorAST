@@ -4,7 +4,7 @@
 
 use super::edited_clone;
 use crate::support::lang_cache::compile_pair;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tensor_engine::control::Invocation;
 use tensor_engine::dump::dump2;
 use tensor_engine::parse::{parse, parse_with_old_tree};
@@ -65,6 +65,29 @@ fn pairs() -> Value {
             "num": {"type": "PATTERN", "value": "[0-9]+"},
             "_colon": {"type": "PATTERN", "value": ":"},
             "_semi": {"type": "PATTERN", "value": ";"}
+        }
+    })
+}
+
+fn extras() -> Value {
+    json!({
+        "name": "i13_extras",
+        "extras": [
+            {"type": "PATTERN", "value": "\\s"},
+            {"type": "SYMBOL", "name": "_bang"}, {"type": "SYMBOL", "name": "_tilde"}],
+        "rules": {
+            "source": {"type": "REPEAT", "content": {"type": "SYMBOL", "name": "block"}},
+            "block": {"type": "SEQ", "members": [
+                {"type": "STRING", "value": "{"},
+                {"type": "CHOICE", "members": [
+                    {"type": "ALIAS", "content": {"type": "SYMBOL", "name": "_items"},
+                        "named": true, "value": "content"},
+                    {"type": "BLANK"}]},
+                {"type": "STRING", "value": "}"}]},
+            "_items": {"type": "REPEAT1", "content": {"type": "SYMBOL", "name": "word"}},
+            "word": {"type": "PATTERN", "value": "[a-z]+"},
+            "_bang": {"type": "PATTERN", "value": "!"},
+            "_tilde": {"type": "PATTERN", "value": "~"}
         }
     })
 }
@@ -153,6 +176,55 @@ fn changed_ranges_follow_hidden_separators_and_padding_like_the_reference() {
                 19,
                 22,
                 "",
+                &[],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn changed_ranges_see_a_hidden_extra_before_an_aliased_child_like_the_reference() {
+    assert_reference_ranges(
+        &extras(),
+        &[
+            (
+                "a swapped extra in front of an aliased child changes",
+                "{!ab}\n",
+                1,
+                2,
+                "~",
+                &[(1, 2, (0, 1), (0, 2))],
+            ),
+            (
+                "an extra losing its aliased sibling changes",
+                "{!ab}\n",
+                2,
+                4,
+                "",
+                &[(1, 2, (0, 1), (0, 2))],
+            ),
+            (
+                "a padded extra in a later block changes after its padding",
+                "{ab}\n{ !cd}\n",
+                7,
+                8,
+                "~",
+                &[(7, 8, (1, 2), (1, 3))],
+            ),
+            (
+                "a swapped extra in front of a plain closer does not change",
+                "{!}\n",
+                1,
+                2,
+                "~",
+                &[],
+            ),
+            (
+                "a swapped extra after the aliased child does not change",
+                "{ab!}\n",
+                3,
+                4,
+                "~",
                 &[],
             ),
         ],
