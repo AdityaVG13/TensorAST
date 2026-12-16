@@ -8,7 +8,7 @@ Tracked against [`crates/tensor-syntax/CONTRACT.md`](../../crates/tensor-syntax/
 
 - [x] Core `Language`, `Parser`, `Tree`, `Node`, `TreeCursor`, `Node::to_sexp`, child/named/field iteration, and `LANGUAGE_VERSION = 15` (`MIN_COMPATIBLE_LANGUAGE_VERSION = 13`) support
 - [x] Input encodings and slicing: UTF-8 (`&str` / `&[u8]`), UTF-16 LE/BE, chunked `parse_with`, custom `Decode` adapters, and `Parser::set_included_ranges`
-- [x] Synchronous execution controls and diagnostics: `Parser::set_timeout_micros`, `ParseOptions` / `Invocation` fuel bounds, `set_cancellation_flag`, `set_logger`, and `print_dot_graphs` on Unix (`print_dot_graph` / `print_dot_graphs` take `&impl AsFd` where the reference takes `&impl AsRawFd`, so a bare `RawFd` does not compile; see the syntax contract)
+- [x] Synchronous execution controls and diagnostics: `Parser::set_timeout_micros`, `ParseOptions` / `Invocation` fuel bounds, `set_cancellation_flag`, `set_logger`, and `print_dot_graphs` on Unix and Windows (`print_dot_graph` / `print_dot_graphs` take `&impl AsFd` / `&impl AsHandle` where the reference takes `&impl AsRawFd` / `&impl AsRawHandle`, so a bare `RawFd` or `RawHandle` does not compile; see the syntax contract)
 - [x] Incremental edits and tree delta primitives: `InputEdit` (`edit_point`, `edit_range`), `Tree::edit`, `Tree::reparse`, and `Tree::try_reparse`
 - [x] S-expression query engine: `Query`, `QueryCursor`, `QueryMatches`, `QueryCaptures`, quantifiers, predicates, `set_match_limit`, `set_max_start_depth`, `TextProvider`, and compiler-free ASCII subset
 - [x] `tree-sitter-tags` compatible `tags` module (`TagsConfiguration`, `TagsContext`, `Tag`, `#strip!`, `#select-adjacent!`, `#is-not? local`)

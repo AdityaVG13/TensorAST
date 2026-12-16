@@ -446,13 +446,20 @@ fn pinned_safe_api_chunked_callbacks_and_parse_options() {
     assert_eq!(big_tree.root_node().to_sexp(), root.to_sexp());
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
     struct FdOnly<'a>(&'a std::fs::File);
+    #[cfg(unix)]
     impl std::os::fd::AsFd for FdOnly<'_> {
         fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
             std::os::fd::AsFd::as_fd(self.0)
+        }
+    }
+    #[cfg(windows)]
+    impl std::os::windows::io::AsHandle for FdOnly<'_> {
+        fn as_handle(&self) -> std::os::windows::io::BorrowedHandle<'_> {
+            std::os::windows::io::AsHandle::as_handle(self.0)
         }
     }
     let language = Language::RUST.activate().expect("rust language file");
@@ -478,12 +485,12 @@ fn pinned_safe_api_prints_tree_and_parser_dot_graphs() {
     let _ = std::fs::remove_file(&path);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn dot_output_path(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("tensor-syntax-{}-{name}.dot", std::process::id()))
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn pinned_safe_api_dot_graphs_skip_a_read_only_descriptor() {
     let (language, tree) = rust_tree();
@@ -500,7 +507,7 @@ fn pinned_safe_api_dot_graphs_skip_a_read_only_descriptor() {
     assert_eq!(text, "kept\n");
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn pinned_safe_api_dot_graphs_append_like_the_reference() {
     let (language, tree) = rust_tree();
