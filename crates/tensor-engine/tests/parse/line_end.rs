@@ -151,15 +151,17 @@ fn eof_return_recovers_declared_group_boundaries_with_other_spellings() {
     let grammar = include_str!("../../../../grammars/hcl/grammar.json")
         .replace("\"value\": \"{\"", "\"value\": \"@\"")
         .replace("\"value\": \"}\"", "\"value\": \"~\"");
-    let (compiled, loaded) = crate::parse::compile_pair(
+    let pair = crate::support::lang_cache::cached_pair(
+        "hcl respelled group delimiters",
         &grammar,
         Some(include_str!("../../../../grammars/hcl/scanner.json")),
     );
+    let (compiled, loaded) = (&pair.0, &pair.1);
     // Equal-width delimiter substitutions preserve the byte and point
     // coordinates of the HCL 1.1.0 oracle trees.
     crate::parse::assert_pair_dumps_mapped(
-        &compiled,
-        &loaded,
+        compiled,
+        loaded,
         &[
             (
                 "component \"r\" @ port = 80 ~",
@@ -412,8 +414,9 @@ fn quote_recovery_retains_the_mapping_with_a_renamed_separator() {
     // and required key and optional value stay the same.
     let renamed = grammar.replace(r#""value": ":""#, r#""value": "binding-marker""#);
     let expected = expected.replace("\t:\t", "\tbinding-marker\t");
-    let (compiled, loaded) = crate::parse::compile_pair(&renamed, Some(scanner));
-    for language in [&compiled, &loaded] {
+    let pair =
+        crate::support::lang_cache::cached_pair("yaml renamed separator", &renamed, Some(scanner));
+    for language in [&pair.0, &pair.1] {
         assert_eq!(dump2(&parse(language, source)), expected);
 
         // An explicit key attaches its field through a hidden production.

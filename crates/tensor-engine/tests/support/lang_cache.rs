@@ -345,6 +345,18 @@ pub fn live_repo_compiled(rel_dir: &str) -> Arc<Language> {
     }))
 }
 
+/// A repo grammar's owner for runtime fixtures that adjust it before taking its wire
+/// twin: the fingerprinted wire-cached owner, or with `TENSOR_TEST_LIVE_COMPILER` set
+/// the real compiler output ([`live_repo_compiled`]).
+pub fn repo_owner(rel_dir: &str) -> Language {
+    if std::env::var_os("TENSOR_TEST_LIVE_COMPILER").is_some() {
+        return (*live_repo_compiled(rel_dir)).clone();
+    }
+    let fixture = repo_fixture(rel_dir);
+    let (grammar, scanner) = fixture.source(rel_dir);
+    compile_grammar_json(grammar, scanner.as_deref()).expect("grammar compiles")
+}
+
 /// Runtime repo fixture: the cached wire-loaded owner and its reloaded twin, so the
 /// full-size repo grammars are not recompiled on every run. With
 /// `TENSOR_TEST_LIVE_COMPILER` set it is the real compiler output and its wire twin

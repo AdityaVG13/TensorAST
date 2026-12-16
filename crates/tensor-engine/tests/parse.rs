@@ -162,7 +162,7 @@ pub(crate) fn cached_pair(
             if grammar != Grammar::PythonV0_20_4 {
                 return lang_cache::cached_repo_pair(grammar.dir());
             }
-            let mut compiled = (*lang_cache::live_repo_compiled(grammar.dir())).clone();
+            let mut compiled = lang_cache::repo_owner(grammar.dir());
             compiled.grammar_abi = std::num::NonZeroU16::new(14);
             let loaded = lang_cache::wire_twin(&compiled, &compiled.to_bytes());
             Arc::new((compiled, loaded))
