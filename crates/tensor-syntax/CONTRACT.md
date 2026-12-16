@@ -432,6 +432,15 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
 
 ## Feature flags
 
+Cargo unifies features across the dependency graph, so one crate that enables
+`embed-compressed` compresses every language file embedded in that build. Only
+final binaries and host packages enable it; a library leaves it off and never
+turns it on by default. The workspace end products forward it as their own
+opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
+`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
+`identity-reopen` never activates a language, so it links no language file
+and has no such feature.
+
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
   predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
   and ocaml highlight packs need them).
@@ -441,15 +450,6 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
   `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
-
-Cargo unifies features across the dependency graph, so one crate that enables
-`embed-compressed` compresses every language file embedded in that build. Only
-final binaries and host packages enable it; a library leaves it off and never
-turns it on by default. The workspace end products forward it as their own
-opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
-`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
-`identity-reopen` never activates a language, so it links no language file
-and has no such feature.
 
 Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `tensor-engine` (the only syntax authority), optional
