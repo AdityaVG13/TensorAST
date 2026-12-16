@@ -301,7 +301,12 @@ disagrees with that trailer is refused as malformed.
   online; `TENSORAST_BOOTSTRAP=1` and `DOCS_RS` embed nothing). Every file's
   header and embedded `grammar_digest` are verified on every build, and
   `.cargo/config.toml` points `TENSORAST_LANG_DIR` at `src/languages` so
-  checkout builds never fetch. Feature `embed-compressed` keeps resolved
+  checkout builds never fetch. A `<name>.tlang(.gz)` from a directory holding
+  `receipts.tsv` (required in the checkout's `src/languages`, written by
+  `scripts/regenerate-language-files.sh`) must also match its receipt: the
+  recipe key it was built for and its raw SHA-256, so a scanner or query pack
+  change refuses the stale file, naming the changed inputs. Other directories
+  keep the header check alone. Feature `embed-compressed` keeps resolved
   `.tlang.gz` files compressed in the binary (and deterministically gzips raw
   store `.tlang` files at build time) instead of inflating them into `OUT_DIR`.
 - **Failure**: one paragraph naming the languages, the store,

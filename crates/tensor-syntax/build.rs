@@ -8,6 +8,12 @@
 //! Language files are header-checked against their recipe's `grammar` SHA-256
 //! at build time so stale grammar builds fail early; full wire-format validation
 //! stays at load time so `tests/roster.rs` reports wire-version drift cleanly.
+//!
+//! A `<name>.tlang(.gz)` from a `TENSORAST_LANG_DIR` holding `receipts.tsv`
+//! (always the checkout's `src/languages`) must also match its receipt: the
+//! recipe key it was built for and its raw SHA-256, written by
+//! `scripts/regenerate-language-files.sh`. A scanner or query change refuses the
+//! stale file by name; `<key>.tlang` and store files are keyed by construction.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -57,6 +63,13 @@ struct Found {
     path: PathBuf,
     digest: [u8; 32],
     license: Option<PathBuf>,
+}
+
+/// `receipts.tsv`: `<name>\t<field>\t<sha256>` rows, where field is `key`
+/// (the recipe key), `image` (raw SHA-256) or a key input role.
+struct Receipts {
+    path: PathBuf,
+    rows: BTreeMap<String, BTreeMap<String, [u8; 32]>>,
 }
 
 fn var(name: &str) -> Option<OsString> {
@@ -273,11 +286,15 @@ fn resolve(
         println!("cargo:rerun-if-changed={}", dir.display());
     }
     let store = root::root_from(var);
+    let receipts = lang_dir
+        .as_deref()
+        .and_then(|dir| load_receipts(manifest, dir));
     let locate = |name: &'static str| {
         locate(
             name,
             &recipes[name],
             lang_dir.as_deref(),
+            receipts.as_ref(),
             store.as_deref(),
             out_dir,
             embed_compressed,
@@ -321,6 +338,7 @@ fn locate(
     name: &'static str,
     loaded: &LoadedRecipe,
     lang_dir: Option<&Path>,
+    receipts: Option<&Receipts>,
     store: Option<&Path>,
     out_dir: &Path,
     embed_compressed: bool,
@@ -328,18 +346,15 @@ fn locate(
     let hex = recipe::hex(&loaded.key);
     let mut candidates = Vec::new();
     if let Some(dir) = lang_dir {
-        for file in [
-            format!("{hex}.tlang"),
-            format!("{name}.tlang.gz"),
-            format!("{name}.tlang"),
-        ] {
-            candidates.push(dir.join(file));
+        candidates.push((dir.join(format!("{hex}.tlang")), None));
+        for file in [format!("{name}.tlang.gz"), format!("{name}.tlang")] {
+            candidates.push((dir.join(file), receipts));
         }
     }
     if let Some(store) = store {
-        candidates.push(root::language_file(store, &hex));
+        candidates.push((root::language_file(store, &hex), None));
     }
-    let path = candidates.into_iter().find(|path| path.is_file())?;
+    let (path, receipts) = candidates.into_iter().find(|(path, _)| path.is_file())?;
     println!("cargo:rerun-if-changed={}", path.display());
     let bytes =
         fs::read(&path).unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
@@ -369,6 +384,9 @@ fn locate(
         ));
     }
     let actual = tensor_digest::sha256(&payload);
+    if let Some(receipts) = receipts {
+        check_receipt(name, loaded, &path, &actual, receipts);
+    }
     let embedded = if embed_compressed {
         if was_gzip {
             path
@@ -391,6 +409,114 @@ fn locate(
         digest: actual,
         license: license(name, &loaded.parsed, &hex, lang_dir, store),
     })
+}
+
+fn load_receipts(manifest: &Path, dir: &Path) -> Option<Receipts> {
+    let path = dir.join("receipts.tsv");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => {
+            let checkout = manifest.join("src/languages");
+            if !matches!(
+                (fs::canonicalize(dir), fs::canonicalize(&checkout)),
+                (Ok(dir), Ok(checkout)) if dir == checkout
+            ) {
+                return None;
+            }
+            fail(&format!(
+                "{}: {error}: the checkout's language files are checked against their \
+                 receipts; rerun scripts/regenerate-language-files.sh",
+                path.display()
+            ));
+        }
+    };
+    let mut rows: BTreeMap<String, BTreeMap<String, [u8; 32]>> = BTreeMap::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut fields = line.split('\t');
+        let (Some(name), Some(field), Some(digest), None) = (
+            fields.next(),
+            fields.next(),
+            fields.next().and_then(recipe::parse_sha256),
+            fields.next(),
+        ) else {
+            fail(&format!(
+                "{}:{}: write `<name>\\t<field>\\t<sha256>` with a lowercase hex SHA-256",
+                path.display(),
+                index + 1
+            ));
+        };
+        let row = rows.entry(name.to_owned()).or_default();
+        if row.insert(field.to_owned(), digest).is_some() {
+            fail(&format!(
+                "{}:{}: repeats {name} {field}",
+                path.display(),
+                index + 1
+            ));
+        }
+    }
+    Some(Receipts { path, rows })
+}
+
+fn check_receipt(
+    name: &str,
+    loaded: &LoadedRecipe,
+    path: &Path,
+    raw: &[u8; 32],
+    receipts: &Receipts,
+) {
+    let rerun = format!("rerun scripts/regenerate-language-files.sh {name}");
+    let Some(row) = receipts.rows.get(name) else {
+        fail(&format!(
+            "{} has no receipt in {}: {rerun}",
+            path.display(),
+            receipts.path.display()
+        ));
+    };
+    if row.get("key") != Some(&loaded.key) {
+        let inputs = loaded.parsed.key_files();
+        let mut changes: Vec<String> = inputs
+            .iter()
+            .filter_map(|file| match row.get(&file.role.to_string()) {
+                Some(digest) if digest == &file.sha256 => None,
+                Some(_) => Some(format!("{} {file}", file.role)),
+                None => Some(format!("added {} {file}", file.role)),
+            })
+            .collect();
+        changes.extend(
+            row.keys()
+                .filter(|field| {
+                    !matches!(field.as_str(), "key" | "image")
+                        && !inputs.iter().any(|file| file.role.to_string() == **field)
+                })
+                .map(|field| format!("removed {field}")),
+        );
+        let what = if changes.is_empty() {
+            format!(
+                "the recipe key of {name} changed with the same inputs (crate version, \
+                 language file version, or the recipe's abi or version line)"
+            )
+        } else {
+            format!("recipes/{name}.recipe changed {}", changes.join(", "))
+        };
+        fail(&format!(
+            "{} is stale: {what} since {} was written; {rerun}",
+            path.display(),
+            receipts.path.display()
+        ));
+    }
+    if row.get("image") != Some(raw) {
+        fail(&format!(
+            "{} has raw SHA-256 {}, but {} records {} for {name}: {rerun}",
+            path.display(),
+            recipe::hex(raw),
+            receipts.path.display(),
+            row.get("image")
+                .map_or_else(|| "none".to_owned(), recipe::hex)
+        ));
+    }
 }
 
 fn license(

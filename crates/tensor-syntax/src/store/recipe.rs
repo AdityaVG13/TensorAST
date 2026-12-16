@@ -143,17 +143,11 @@ impl Recipe {
             }
             None => out.extend_from_slice(&[0; 4]),
         }
-        let mut inputs: Vec<(&Role, &[u8; 32])> = self
-            .files
-            .iter()
-            .filter(|file| file.role != Role::License)
-            .map(|file| (&file.role, &file.sha256))
-            .collect();
-        inputs.sort_by(|a, b| a.0.cmp(b.0));
+        let inputs = self.key_files();
         let count = u32::try_from(inputs.len()).unwrap_or(u32::MAX);
         out.extend_from_slice(&count.to_le_bytes());
-        for (role, digest) in inputs {
-            match role {
+        for file in inputs {
+            match &file.role {
                 Role::Grammar => put(&mut out, "grammar"),
                 Role::Scanner => put(&mut out, "scanner"),
                 Role::Query(pack) => {
@@ -162,9 +156,22 @@ impl Recipe {
                 }
                 Role::License => {}
             }
-            out.extend_from_slice(digest);
+            out.extend_from_slice(&file.sha256);
         }
         out
+    }
+
+    /// The inputs [`Self::key_input`] binds, sorted by role: every file but
+    /// the licence.
+    #[must_use]
+    pub fn key_files(&self) -> Vec<&File> {
+        let mut files: Vec<&File> = self
+            .files
+            .iter()
+            .filter(|file| file.role != Role::License)
+            .collect();
+        files.sort_by(|a, b| a.role.cmp(&b.role));
+        files
     }
 
     /// Parse recipe text.
@@ -327,16 +334,32 @@ impl fmt::Display for Recipe {
             }
         }
         for file in &self.files {
-            let at = if file.bundled { "@" } else { "" };
-            match &file.role {
-                Role::Grammar => write!(f, "file grammar ")?,
-                Role::Scanner => write!(f, "file scanner ")?,
-                Role::License => write!(f, "file license ")?,
-                Role::Query(pack) => write!(f, "file query {pack} ")?,
-            }
-            writeln!(f, "{at}{} {}", file.path, hex(&file.sha256))?;
+            writeln!(f, "file {} {file} {}", file.role, hex(&file.sha256))?;
         }
         Ok(())
+    }
+}
+
+/// The recipe spelling of a role: `grammar`, `scanner`, `license` or
+/// `query <pack>`.
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Grammar => f.write_str("grammar"),
+            Self::Scanner => f.write_str("scanner"),
+            Self::License => f.write_str("license"),
+            Self::Query(pack) => write!(f, "query {pack}"),
+        }
+    }
+}
+
+/// The recipe spelling of a file's path: `@name` when bundled.
+impl fmt::Display for File {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.bundled {
+            f.write_str("@")?;
+        }
+        f.write_str(&self.path)
     }
 }
 
