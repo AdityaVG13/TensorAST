@@ -13,7 +13,10 @@
   (heredoc_identifier)
 ] @punctuation.delimiter
 
-(numeric_lit) @number
+[
+  (numeric_lit)
+  (legacy_index)
+] @number
 
 (bool_lit) @boolean
 
@@ -66,9 +69,16 @@
 [
   "!"
   "*"
+  "/"
+  "%"
   "+"
+  "-"
   "=="
   "!="
+  "<"
+  "<="
+  ">"
+  ">="
   "&&"
   "||"
   "?"
@@ -95,4 +105,8 @@
   ":"
 ] @punctuation.delimiter
 
-"[*]" @punctuation.special
+[
+  "[*]"
+  ".*"
+  (ellipsis)
+] @punctuation.special

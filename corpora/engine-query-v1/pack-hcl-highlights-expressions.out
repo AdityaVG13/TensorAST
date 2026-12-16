@@ -21,39 +21,39 @@ P	1	82	166
 Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
 P	2	166	235
 Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	3	235	258
+P	3	235	281
 Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	4	258	279
+P	4	281	302
 Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	5	279	309
+P	5	302	332
 Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	6	309	472
+P	6	332	495
 Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	7	472	519
+P	7	495	542
 Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	8	519	571
+P	8	542	594
 Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	9	571	618
+P	9	594	641
 Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
-P	10	618	652
+P	10	641	675
 Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
-P	11	652	690
+P	11	675	713
 Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
-P	12	690	774
+P	12	713	797
 Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
-P	13	774	818
+P	13	797	841
 Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
-P	14	818	856
+P	14	841	879
 Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
-P	15	856	898
+P	15	879	921
 Q	15	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
-P	16	898	978
+P	16	921	1045
 Q	16	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
-P	17	978	1120
+P	17	1045	1187
 Q	17	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
-P	18	1120	1166
+P	18	1187	1233
 Q	18	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
-P	19	1166	1193
+P	19	1233	1286
 Q	19	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
 M	0	10	10	type	identifier	0	6
 M	1	17	15	punctuation.bracket	block_start	7	8

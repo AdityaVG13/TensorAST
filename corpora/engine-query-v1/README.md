@@ -44,9 +44,11 @@ Use an external output directory when replaying, not the checked-in golden path.
 literal tabs. Backslash escapes in the last two columns are `\\`, `\n`, `\r`,
 `\t`; applying them once reconstructs the exact source/query bytes.
 
-`packs.tsv` has 59 observations. The last nine (2026-12-16) run the
+`packs.tsv` has 62 observations. The last twelve (2026-12-16) run the
 `highlights.scm` packs added for issue #8 (yaml_v0_5_0 `old`; hcl, kotlin and
-perl `new`) over clean corpus files and `engine-tags-v1/focus/hcl/labels.hcl`.
+perl `new`) over clean corpus files, `engine-tags-v1/focus/hcl/labels.hcl` and
+`operations.hcl`, and one inline kotlin and perl source each that reaches the
+keywords, operators and modifiers their clean corpora lack.
 Their outputs come from a rebuilt public-API observer (tree-sitter 0.27.1, the
 pinned grammar sources) that first reproduced all eight CSS/JSON/HTML pack
 outputs below byte for byte. The original 19 cover shipped packs: unchanged JSON/CSS/HTML

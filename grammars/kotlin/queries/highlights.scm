@@ -33,10 +33,35 @@
 ((identifier) @constant.builtin
   (#eq? @constant.builtin "null"))
 
+((identifier) @keyword.repeat
+  (#any-of? @keyword.repeat "break" "continue"))
+
 [
   (this_expression)
   (super_expression)
+  "this"
+  "super"
 ] @variable.builtin
+
+"dynamic" @type.builtin
+
+(use_site_target
+  [
+    "field"
+    "property"
+    "get"
+    "set"
+    "receiver"
+    "param"
+    "setparam"
+    "delegate"
+  ] @attribute)
+
+(file_annotation
+  [
+    "@"
+    "file"
+  ] @attribute)
 
 [
   "package"
@@ -76,7 +101,10 @@
   "do"
 ] @keyword.repeat
 
-"return" @keyword.return
+[
+  "return"
+  "return@"
+] @keyword.return
 
 [
   "try"
@@ -93,7 +121,16 @@
   (function_modifier)
   (property_modifier)
   (parameter_modifier)
+  (platform_modifier)
+  (reification_modifier)
+  "suspend"
 ] @keyword.modifier
+
+(variance_modifier
+  [
+    "in"
+    "out"
+  ] @keyword.modifier)
 
 [
   "in"
@@ -112,6 +149,15 @@
     (identifier) @attribute))
 
 (annotation
+  (constructor_invocation
+    (user_type
+      (identifier) @attribute)))
+
+(file_annotation
+  (user_type
+    (identifier) @attribute))
+
+(file_annotation
   (constructor_invocation
     (user_type
       (identifier) @attribute)))
@@ -149,6 +195,9 @@
 (enum_entry
   (identifier) @constant)
 
+(type_parameter
+  (identifier) @type)
+
 (user_type
   (identifier) @type)
 
@@ -174,10 +223,17 @@
 [
   "="
   "+="
+  "-="
+  "*="
+  "/="
+  "%="
   "=="
   "!="
+  "==="
+  "!=="
   "<"
   ">"
+  "<="
   ">="
   "+"
   "-"
@@ -196,6 +252,8 @@
   "->"
   "?."
   "::"
+  "?"
+  "&"
 ] @operator
 
 [

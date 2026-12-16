@@ -6,7 +6,15 @@
 
 (data_not_for_compiler) @comment
 
+(keywords_in_hash_key
+  [
+    "sub"
+    "state"
+    "for"
+  ] @property)
+
 [
+  (module_name)
   (string_single_quoted)
   (string_double_quoted)
   (string_q_quoted)
@@ -32,17 +40,49 @@
   (transliteration_tr_or_y)
 ] @string.regexp
 
-(integer) @number
+[
+  (integer)
+  (hexadecimal)
+  (octal)
+  (version)
+] @number
 
-(floating_point) @number.float
+[
+  (floating_point)
+  (scientific_notation)
+] @number.float
 
-(special_literal) @constant.builtin
+[
+  (true)
+  (false)
+] @boolean
 
-"use" @keyword.import
+[
+  (special_literal)
+  "__SUB__"
+] @constant.builtin
 
-"package" @keyword
+[
+  "use"
+  "no"
+  "require"
+] @keyword.import
 
-"sub" @keyword.function
+[
+  "package"
+  "goto"
+  "BEGIN"
+  "UNITCHECK"
+  "CHECK"
+  "INIT"
+  "END"
+] @keyword
+
+[
+  "sub"
+  "method"
+  "func"
+] @keyword.function
 
 (scope) @keyword.modifier
 
@@ -51,6 +91,7 @@
   "elsif"
   "else"
   "unless"
+  "when"
 ] @keyword.conditional
 
 [
@@ -58,6 +99,7 @@
   "until"
   "for"
   "foreach"
+  "continue"
 ] @keyword.repeat
 
 (loop_control_keyword) @keyword.repeat
@@ -65,8 +107,17 @@
 "return" @keyword.return
 
 [
+  "and"
   "or"
+  "xor"
+  "not"
+  "isa"
   "eq"
+  "ne"
+  "lt"
+  "gt"
+  "le"
+  "ge"
   "cmp"
 ] @keyword.operator
 
@@ -75,6 +126,23 @@
 
 (use_no_statement
   package_name: (_) @module)
+
+(require_statement
+  package_name: (_) @module)
+
+[
+  "feature"
+  "subs"
+] @module
+
+(super) @module.builtin
+
+[
+  (no_require)
+  "prototype"
+] @attribute
+
+(prototype) @punctuation.special
 
 (use_parent_statement
   "parent" @module)
@@ -97,27 +165,70 @@
 (method_invocation
   package_name: (_) @type)
 
-(bless) @function.builtin
+(bareword_import
+  module: (identifier) @type)
+
+"import" @function.method.call
+
+"bless" @function.builtin
 
 [
   (scalar_variable)
   (array_variable)
   (hash_variable)
+  (typeglob)
 ] @variable
 
-(special_scalar_variable) @variable.builtin
+[
+  (special_scalar_variable)
+  (standard_input)
+  (file_handle)
+] @variable.builtin
 
 (label) @label
+
+(scalar_dereference
+  "$" @operator)
+
+(to_reference
+  "\\" @operator)
+
+(for_statement_2
+  "\\" @operator)
 
 [
   "="
   "+="
+  "-="
+  "*="
+  "/="
+  ".="
+  "%="
+  "**="
+  "X="
+  "&="
+  "|="
+  "^="
+  "&.="
+  "|.="
+  "^.="
+  "<<="
+  ">>="
+  "&&="
+  "||="
+  "//="
   "=="
+  "!="
   "<"
   ">"
+  "<="
+  ">="
   "<=>"
+  "~~"
   "=~"
   "!~"
+  "!"
+  "~"
   "+"
   "-"
   "*"
@@ -125,6 +236,10 @@
   "%"
   "**"
   "."
+  "<<"
+  ">>"
+  "|"
+  "^"
   "++"
   "--"
   "&&"
@@ -133,6 +248,10 @@
   "?"
   ":"
   ".."
+  "..."
+  "->"
+  "@"
+  "$#"
   (arrow_operator)
   (fat_comma)
 ] @operator
