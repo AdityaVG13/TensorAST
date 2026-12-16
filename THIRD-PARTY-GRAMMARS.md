@@ -36,9 +36,9 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `json` | `grammars/json` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `html` | `grammars/html` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `css` | `grammars/css` | MIT | Copyright (c) 2018 Max Brunsfeld |
-| `yaml` | `grammars/yaml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
+| `yaml` | `grammars/yaml` | MIT | Copyright (c) 2024 tree-sitter-grammars contributors; Copyright (c) 2019-2021 Ika |
 | `toml` | `grammars/toml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
-| `yaml_v0_5_0` | `grammars/yaml/v0.5.0` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
+| `yaml_v0_5_0` | `grammars/yaml/v0.5.0` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang); `highlights.scm` from tree-sitter-yaml v0.7.2: Copyright (c) 2024 tree-sitter-grammars contributors; Copyright (c) 2019-2021 Ika |
 | `go_v0_20_0` | `grammars/go/v0.20.0` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `javascript_v0_20_1` | `grammars/javascript/v0.20.1` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `typescript_v0_20_3` | `grammars/typescript/v0.20.3` | MIT | Copyright (c) 2017 GitHub |
