@@ -520,7 +520,7 @@ impl<'a> Invocation<'a> {
     }
     pub(crate) fn charge_input(&self, phase: Phase, byte: u32, point: Point, work: usize) -> bool {
         self.charge_at(
-            Progress {
+            || Progress {
                 phase,
                 byte,
                 point,
@@ -532,7 +532,7 @@ impl<'a> Invocation<'a> {
     }
     pub(crate) fn checkpoint_input(&self, phase: Phase, byte: u32, point: Point) -> bool {
         self.charge_at(
-            Progress {
+            || Progress {
                 phase,
                 byte,
                 point,
@@ -559,14 +559,15 @@ impl<'a> Invocation<'a> {
             },
         )
     }
-    fn charge_at(&self, mut progress: Progress, work: usize, force: bool) -> bool {
+    /// `progress` reports the current work; it is evaluated only to poll or fail.
+    fn charge_at(&self, progress: impl Fn() -> Progress, work: usize, force: bool) -> bool {
         const WORK_PER_PERMISSION_POLL: usize = 256;
         if self.failure.get().is_some() {
             return false;
         }
         let work64 = u64::try_from(work).unwrap_or(u64::MAX);
         if self.remaining.get() < work64 {
-            return self.fail(RefusalKind::Fuel, progress);
+            return self.fail(RefusalKind::Fuel, progress());
         }
         let mut left = work;
         while left != 0 {
@@ -577,16 +578,14 @@ impl<'a> Invocation<'a> {
             left -= step;
             if self.since_poll.get() == WORK_PER_PERMISSION_POLL {
                 self.since_poll.set(0);
-                progress.work = self.spent.get();
-                if !self.poll(progress) {
+                if !self.poll(progress()) {
                     return false;
                 }
             }
         }
         if force {
             self.since_poll.set(0);
-            progress.work = self.spent.get();
-            self.poll(progress)
+            self.poll(progress())
         } else {
             true
         }
@@ -637,14 +636,14 @@ impl Control for Invocation<'_> {
             self.charge_work(work);
             return true;
         }
-        self.charge_at(self.progress(phase, byte), work, false)
+        self.charge_at(|| self.progress(phase, byte), work, false)
     }
     fn checkpoint(&self, phase: Phase, byte: u32) -> bool {
         if self.unobserved() {
             self.charge_work(1);
             return true;
         }
-        self.charge_at(self.progress(phase, byte), 1, true)
+        self.charge_at(|| self.progress(phase, byte), 1, true)
     }
     fn failure(&self) -> Option<Refusal> {
         self.failure.get()

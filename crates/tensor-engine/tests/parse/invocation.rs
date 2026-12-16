@@ -205,3 +205,44 @@ fn callback_chunks_and_utf16_decode_report_original_bytes_and_refuse_after_eof()
     assert_eq!(refusal.phase, Phase::Decode);
     assert!(refusal.byte < 768);
 }
+
+#[test]
+fn observed_parse_matches_unobserved_tree_and_half_fuel_refuses() {
+    let grammar = r#"{
+        "name": "probe_long_rival",
+        "extras": [{ "type": "PATTERN", "value": "[ \\n]+" }],
+        "rules": {
+            "prog": { "type": "REPEAT", "content": { "type": "SYMBOL", "name": "item" } },
+            "item": { "type": "CHOICE", "members": [
+                { "type": "SEQ", "members": [{ "type": "STRING", "value": "a" }, { "type": "SYMBOL", "name": "id" }] },
+                { "type": "SEQ", "members": [{ "type": "STRING", "value": "b" }, { "type": "SYMBOL", "name": "blob" }] }
+            ] },
+            "id": { "type": "PATTERN", "value": "[x-z]+" },
+            "blob": { "type": "PATTERN", "value": "x[^;]*;" }
+        }
+    }"#;
+    let compiled = super::compile_grammar_json(grammar, None).expect("compile");
+    let reloaded = tensor_engine::Language::from_bytes(&compiled.to_bytes()).expect("reload");
+    let clean = "a x\n".repeat(2000);
+    let broken = format!("{}a a x\n{}", "a x\n".repeat(1000), "a x\n".repeat(1000));
+    for language in [&compiled, &reloaded] {
+        for source in [&clean, &broken] {
+            let expected = dump2(&parse(language, source.as_bytes()));
+            let metered = Invocation::unlimited()
+                .with_deadline(std::time::Instant::now() + std::time::Duration::from_secs(600));
+            let tree = parse_with_control(language, source.as_bytes(), &[], None, &metered)
+                .expect("an observed parse publishes");
+            assert_eq!(dump2(&tree), expected);
+            assert!(
+                metered.work() < 400 * source.len() as u64,
+                "work {} for {} bytes",
+                metered.work(),
+                source.len()
+            );
+            let starved = Invocation::new(metered.work() / 2);
+            let refusal = parse_with_control(language, source.as_bytes(), &[], None, &starved)
+                .expect_err("half the measured work refuses");
+            assert_eq!(refusal.kind, RefusalKind::Fuel);
+        }
+    }
+}
