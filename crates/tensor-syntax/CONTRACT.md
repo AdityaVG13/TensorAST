@@ -456,9 +456,9 @@ under Miri the third, and `tests/store.rs` with `mmap` the fourth.
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
-Dependencies: `miniz_oxide` (inflate gzip and tarballs), `tensor-engine` (the
-only syntax authority), optional
-`memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
+Dependencies: `tensor-engine` (the only syntax authority), optional `memmap2`
+(`mmap`); gzip language files and tarballs inflate natively
+(`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
 type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
 call duplicates the descriptor with `BorrowedFd::try_clone_to_owned`, keeping
