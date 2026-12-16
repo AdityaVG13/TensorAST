@@ -1156,16 +1156,18 @@ impl ReachMemo {
                 seen[ni] = true;
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
-                    let map = self.entries();
-                    map.insert((pi, st, ctx_flag, mask), true);
-                    map.insert((pi, nxt, ctx_flag, mask), true);
+                    // The accepting state itself bypasses the cache on every lookup.
+                    self.entries().insert((pi, st, ctx_flag, mask), true);
                     return true;
                 }
                 visited_list.push(nxt);
             }
         }
         let map = self.entries();
-        for v in visited_list {
+        // One failed search can visit a whole partition. Cache the queried
+        // state first and stop at the cap, not at the next cache miss.
+        let room = Self::MAX_ENTRIES - map.len();
+        for v in visited_list.into_iter().take(room) {
             map.insert((pi, v, ctx_flag, mask), false);
         }
         false
@@ -2501,3 +2503,7 @@ pub(crate) fn next_token_with_word_boundary(
         accept.from_string,
     ))
 }
+
+#[cfg(all(test, feature = "compiler"))]
+#[path = "../../tests/lexer/reach_memo.rs"]
+mod reach_memo_tests;
