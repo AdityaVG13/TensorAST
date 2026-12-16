@@ -494,3 +494,128 @@ fn hidden_single_token_rules_keep_literal_wrappers() {
 0.2.1\t%\t12\t13\t0\t12\t0\t13\t-\ta\t-\t-\t-\t-\t0\n",
     );
 }
+
+const HIDDEN_LITERAL_EXTRA: &str = r##"{"$schema":"https://tree-sitter.github.io/tree-sitter/assets/schemas/grammar.schema.json","name":"he","rules":{
+  "source":{"type":"REPEAT","content":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"pair"}]}},
+  "pair":{"type":"SEQ","members":[{"type":"SYMBOL","name":"num"},{"type":"STRING","value":"%"},{"type":"SYMBOL","name":"num"}]},
+  "word":{"type":"PATTERN","value":"[a-z]+"},
+  "num":{"type":"PATTERN","value":"[0-9]+"},
+  "_cm":{"type":"STRING","value":"#"},
+  "_dash":{"type":"PATTERN","value":"-+"},
+  "_pc":{"type":"STRING","value":"%"}},
+  "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"_cm"},{"type":"SYMBOL","name":"_dash"},{"type":"SYMBOL","name":"_pc"}],"reserved":{}}"##;
+
+const HIDDEN_SEQ_EXTRA: &str = r##"{"$schema":"https://tree-sitter.github.io/tree-sitter/assets/schemas/grammar.schema.json","name":"hx","rules":{
+  "source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"word"}},
+  "word":{"type":"PATTERN","value":"[a-z]+"},
+  "_blk":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"SYMBOL","name":"word"}]},
+  "note":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"SYMBOL","name":"word"}]},
+  "_one":{"type":"STRING","value":"@"},
+  "_two":{"type":"SEQ","members":[{"type":"STRING","value":"<"},{"type":"STRING","value":">"}]}},
+  "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"_blk"},{"type":"SYMBOL","name":"note"},{"type":"SYMBOL","name":"_one"},{"type":"SYMBOL","name":"_two"}],"reserved":{}}"##;
+
+const HIDDEN_FIELD_EXTRA: &str = r##"{"$schema":"https://tree-sitter.github.io/tree-sitter/assets/schemas/grammar.schema.json","name":"hf","rules":{
+  "source":{"type":"REPEAT","content":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"word"},{"type":"SYMBOL","name":"item"}]}},
+  "item":{"type":"SEQ","members":[{"type":"FIELD","name":"k","content":{"type":"SYMBOL","name":"word"}},{"type":"STRING","value":"="},{"type":"FIELD","name":"v","content":{"type":"SYMBOL","name":"num"}}]},
+  "word":{"type":"PATTERN","value":"[a-z]+"},
+  "num":{"type":"PATTERN","value":"[0-9]+"},
+  "_blk":{"type":"SEQ","members":[{"type":"STRING","value":"#"},{"type":"FIELD","name":"name","content":{"type":"SYMBOL","name":"word"}}]},
+  "note":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"FIELD","name":"x","content":{"type":"SYMBOL","name":"word"}},{"type":"FIELD","name":"h","content":{"type":"SYMBOL","name":"_h"}}]},
+  "_h":{"type":"SEQ","members":[{"type":"STRING","value":":"},{"type":"SYMBOL","name":"num"}]},
+  "_rep":{"type":"SEQ","members":[{"type":"STRING","value":"$"},{"type":"REPEAT1","content":{"type":"FIELD","name":"r","content":{"type":"SYMBOL","name":"num"}}},{"type":"STRING","value":"$"}]},
+  "_nest":{"type":"SEQ","members":[{"type":"STRING","value":"<"},{"type":"FIELD","name":"o","content":{"type":"SYMBOL","name":"_inner"}},{"type":"STRING","value":">"}]},
+  "_inner":{"type":"SEQ","members":[{"type":"FIELD","name":"in","content":{"type":"SYMBOL","name":"word"}},{"type":"CHOICE","members":[{"type":"SYMBOL","name":"num"},{"type":"BLANK"}]}]}},
+  "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"_blk"},{"type":"SYMBOL","name":"note"},{"type":"SYMBOL","name":"_rep"},{"type":"SYMBOL","name":"_nest"}],"reserved":{}}"##;
+
+/// sha256 of the 0.25.10 runtime's TSDUMP/2 for each input.
+const HIDDEN_EXTRA_ORACLE: [(&str, &[u8], &str); 18] = [
+    (HIDDEN_LITERAL_EXTRA, b"a # b -- c", "df9040e12547e9bff60c836e1e222fabf30481327a43e0cff7b038f20b7a6356"),
+    (HIDDEN_LITERAL_EXTRA, b"#a-b", "c50f0a1a21e61a4ba4ff2606578ea5b2efec63b5a5cb90a44474567ce963c12e"),
+    (HIDDEN_LITERAL_EXTRA, b"1 % 2 %", "04adc76216d4af1aa15ceed4e85aae6585f0a70800eee519db37407664e5a3f6"),
+    (HIDDEN_LITERAL_EXTRA, b"1 # % 2", "6d2e93410804c4858bbd84682562ce7684cbcbc41bb2ea4981688cf8f7a21fbe"),
+    (HIDDEN_LITERAL_EXTRA, b"-#-", "f060eedbd0a4a2fb0da09a645dcdc07f097781540fe3eb0e3a4cb5ea0ccb9b6d"),
+    (HIDDEN_SEQ_EXTRA, b"a #b c", "1c72f3a7d711ea11b2e4edaebfed5fdc0f63649a02ab6137334fb67ac2e4fa9e"),
+    (HIDDEN_SEQ_EXTRA, b"a !b c", "0df27695788bfeaade3fc2bea9972976585ecc9d6d5c3148edb5141d07489eef"),
+    (HIDDEN_SEQ_EXTRA, b"a @ c", "b4d3e641d6117db649ed316eb5b60d2638adf5f760e334cb3663b0f42e06bea5"),
+    (HIDDEN_SEQ_EXTRA, b"#a !b @ <>", "f04d08c6f3989611ecbe8f6638a947829dd71219699e6025f8658e8ff20d983f"),
+    (HIDDEN_FIELD_EXTRA, b"a #b = 1", "59d49a6fb3712b0aef641afeffa22d57472c2a5ea559ddede734b34aa39ad509"),
+    (HIDDEN_FIELD_EXTRA, b"a = #b 1 !c:2", "3a09fc56a804a1c252e5c29fcb36e63d5071165ab141c9b059145f7e875eb052"),
+    (HIDDEN_FIELD_EXTRA, b"$1 2$ a = 3", "90535ec446872eff1fd9629d032b2b810eb716a24562931eef6bdc750ffa98ce"),
+    (HIDDEN_FIELD_EXTRA, b"a <b 2> = 1", "b3114653278b06c8a7246bc8e1628e1b011e4d634b74dbedb7f08854636bee1b"),
+    (HIDDEN_FIELD_EXTRA, b"!c:1 a = 2", "a9e5e944d157e8544bee0b294ae89f30733eaf97140442492300970069a97427"),
+    (HIDDEN_FIELD_EXTRA, b"a # = 1", "957bf930cd49673e1f3c0eee9ebe7e85214c884aff6a4ae2f2a5daa653c5b072"),
+    (HIDDEN_FIELD_EXTRA, b"a <b = 1", "fbd0ae26df40d5355ecb1b0492b726bed3658c9695d82ef5b6e74b7246fa1a21"),
+    (HIDDEN_FIELD_EXTRA, b"#b <c> $3$", "250c3239326c1266a3203ca7da44728180cc828fb2d58d59be5120ac6a057626"),
+    (HIDDEN_FIELD_EXTRA, b"x = 1 $", "7dc4c662054f1a006affefaf8cb9f656f7d2d4bd90d21f5a8943a8279625da7f"),
+];
+
+fn assert_oracle_tree(language: &tensor_engine::Language, source: &[u8], sha: &str) {
+    let expected = dump2(&parse(language, source));
+    assert_eq!(crate::parse::sha256_hex(&expected), sha, "{}", String::from_utf8_lossy(source));
+    let mut refused = false;
+    for budget in [0, 1, 2, 5, 10, 25, 100, 1_000, 10_000] {
+        match parse_with_control(language, source, &[], None, &Invocation::new(budget)) {
+            Ok(tree) => assert_eq!(dump2(&tree), expected),
+            Err(refusal) => {
+                assert_eq!(refusal.kind, tensor_engine::control::RefusalKind::Fuel);
+                refused = true;
+            }
+        }
+    }
+    assert!(refused);
+    let at = |end: usize| u32::try_from(end).unwrap();
+    for k in 0..source.len() {
+        let mut shorter = source.to_vec();
+        shorter.remove(k);
+        for (before, after, grow) in [(&shorter[..], source, true), (source, &shorter[..], false)] {
+            let mut old = parse(language, before);
+            let (old_end, new_end) = if grow { (k, k + 1) } else { (k + 1, k) };
+            old.edit(&tensor_engine::tree::InputEdit {
+                start_byte: at(k),
+                old_end_byte: at(old_end),
+                new_end_byte: at(new_end),
+                start_position: (0, at(k)),
+                old_end_position: (0, at(old_end)),
+                new_end_position: (0, at(new_end)),
+            });
+            let edited = parse_with_control(language, after, &[], Some(&old), &Invocation::unlimited());
+            assert_eq!(dump2(&edited.unwrap()), dump2(&parse(language, after)));
+        }
+    }
+}
+
+#[test]
+fn hidden_extra_rules_publish_ordinary_children_with_their_own_fields() {
+    // Oracle: CLI 0.25.10 `generate --abi 14` and the 0.25.10 runtime. A
+    // non-terminal extra marks only its own root, so the visible children of a
+    // hidden one (`_cm`, `_blk`, `_one`, `_rep`, `_nest`) are not extra. The
+    // extra's own fields label the cursor; the parent's lookups skip it. Each
+    // input also holds under caller fuel and after a one-byte edit.
+    // Mutants: inherit the extra bit below a hidden extra; drop its fields;
+    // let `item` look up `name`.
+    assert_dump(
+        HIDDEN_FIELD_EXTRA,
+        b"a #b = 1",
+        "TSDUMP/2\n\
+0\tsource\t0\t8\t0\t0\t0\t8\t-\tn\t-\t-\t-\t-\t1\n\
+0.0\titem\t0\t8\t0\t0\t0\t8\t-\tn\t-\t-\t-\t-\t5\n\
+0.0.0\tword\t0\t1\t0\t0\t0\t1\tk\tn\t-\t-\t-\t-\t0\n\
+0.0.1\t#\t2\t3\t0\t2\t0\t3\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.2\tword\t3\t4\t0\t3\t0\t4\tname\tn\t-\t-\t-\t-\t0\n\
+0.0.3\t=\t5\t6\t0\t5\t0\t6\t-\ta\t-\t-\t-\t-\t0\n\
+0.0.4\tnum\t7\t8\t0\t7\t0\t8\tv\tn\t-\t-\t-\t-\t0\n",
+    );
+    for (grammar, source, sha) in HIDDEN_EXTRA_ORACLE {
+        let (compiled, loaded) = compile_pair(grammar, None);
+        assert_oracle_tree(&compiled, source, sha);
+        assert_oracle_tree(&loaded, source, sha);
+    }
+    let (compiled, _) = compile_pair(HIDDEN_FIELD_EXTRA, None);
+    let tree = parse(&compiled, b"a #b = 1");
+    let item = tree.root().child(0).unwrap();
+    assert_eq!(item.child_by_field_name("k").map(|n| n.start_byte()), Some(0));
+    assert!(item.child_by_field_name("name").is_none());
+    let named: Vec<_> = item.children_by_field_name("name").map(|n| n.start_byte()).collect();
+    assert_eq!(named, [3]);
+    assert_eq!(item.field_name_for_child(2), Some("name"));
+}

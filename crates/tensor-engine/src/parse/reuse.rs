@@ -621,8 +621,9 @@ fn certify_units<'t, 'l>(
         if let Some(parent) = stack.last_mut() {
             parent.clean &= proof.clean;
             // Without side tables, any direct child field would add a lookup entry.
-            parent.kept &=
-                proof.kept && (reproducible.is_some() || node.field_id() == 0 || node.is_extra());
+            parent.kept &= proof.kept
+                && !node.extra_scoped()
+                && (reproducible.is_some() || node.field_id() == 0 || node.is_extra());
             parent.deterministic &= proof.deterministic;
             if let Some(before) = parent.last {
                 // Different states between adjacent leaves imply unrecorded

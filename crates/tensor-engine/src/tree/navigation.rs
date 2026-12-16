@@ -334,6 +334,9 @@ impl<'t, 'l> NodeRef<'t, 'l> {
         }
         let mut work: Vec<_> = self.children().rev().map(|child| (child, true)).collect();
         while let Some((child, hidden_fields)) = work.pop() {
+            if child.extra_scoped() {
+                continue;
+            }
             // Test direct results at their position in the public child order,
             // retaining earlier inherited lookups through alias-visible nodes.
             if let Ok(at) = self
