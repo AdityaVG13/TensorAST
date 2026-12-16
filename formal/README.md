@@ -52,8 +52,8 @@ Invariants: `TypeOK`, `LeaseExclusive`, `JournalOnlyPublished`,
 | `journal_before_rename` | `JOURNAL` is appended before `CURRENT` is renamed | `JournalOnlyPublished` |
 
 `stale_repair` is a real defect TLC found in the shipped code, fixed in
-a05a749d (`fix(epoch): recover again under the lease before repair rewrites
-CURRENT`). A repair read `CURRENT` (missing) and `JOURNAL` (`[r1]`) while a
+#29 (a05a749d, `fix(epoch): recover again under the lease before repair
+rewrites CURRENT`). A repair read `CURRENT` (missing) and `JOURNAL` (`[r1]`) while a
 publisher held `LEASE` between renaming `CURRENT` to `r2` and appending `r2`
 to `JOURNAL`, with `CURRENT` lost in that window. The publisher appended
 and released `LEASE`; the repair took it, saw `CURRENT` still missing and
