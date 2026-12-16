@@ -25,6 +25,8 @@ fn assert_scanner_recovery(grammar: &str, scanner: Option<&str>, cases: &[(&str,
 mod contained_words;
 #[path = "eof_choice.rs"]
 mod eof_choice;
+#[path = "error_row_extras.rs"]
+mod error_row_extras;
 #[path = "quote_tail.rs"]
 mod quote_tail;
 #[path = "recovery_boundaries.rs"]

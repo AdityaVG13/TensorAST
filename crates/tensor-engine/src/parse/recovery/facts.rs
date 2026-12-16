@@ -135,9 +135,19 @@ impl BitSet {
     }
 }
 
+/// The reference error row's extra action for a token: a terminal extra
+/// shifts in place and a nonterminal extra's first token enters its frame,
+/// whatever ordinary action the stacked state has for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ErrorExtra {
+    Token,
+    Entry(StateId),
+}
+
 #[derive(Debug)]
 pub(crate) struct RecoveryIndex {
     rows: Box<[OnceLock<Row>]>,
+    error_extras: Derived<Box<[Option<ErrorExtra>]>>,
     slots: Box<[SlotRole]>,
     word_can_end: OnceLock<bool>,
     by_lhs: Derived<Box<[Box<[u32]>]>>,
@@ -169,6 +179,7 @@ impl RecoveryIndex {
         work.require_checkpoint(position)?;
         Ok(Self {
             rows: rows.into_boxed_slice(),
+            error_extras: Derived::default(),
             slots,
             word_can_end: OnceLock::new(),
             by_lhs: Derived::default(),
@@ -234,6 +245,51 @@ impl RecoveryIndex {
             .map_or(&[][..], |ids| &ids[..])
             .iter()
             .filter_map(|&id| language.productions.get(id as usize)))
+    }
+
+    pub(crate) fn error_extra(
+        &self,
+        language: &Language,
+        symbol: SymbolId,
+        work: Work<'_>,
+        pos: u32,
+    ) -> Result<Option<ErrorExtra>, Refusal> {
+        let row = self.error_extras.get_or_try_init(|| {
+            let table = &language.table;
+            work.require(pos as usize, language.symbols.len().div_ceil(64))?;
+            let mut row = vec![None; language.symbols.len()];
+            for state_idx in 0..table.state_count() {
+                work.require(pos as usize, 1)?;
+                let Ok(state) = StateId::try_from(state_idx) else {
+                    break;
+                };
+                for (symbol, actions) in table.action_cells(state) {
+                    work.require(pos as usize, actions.len() + 1)?;
+                    let [
+                        Action::Shift {
+                            extra: true,
+                            state: target,
+                        },
+                    ] = actions
+                    else {
+                        continue;
+                    };
+                    let Some(slot) = row.get_mut(usize::from(symbol)) else {
+                        continue;
+                    };
+                    if *target != state {
+                        if !matches!(slot, Some(ErrorExtra::Entry(_))) {
+                            *slot = Some(ErrorExtra::Entry(*target));
+                        }
+                    } else if slot.is_none() {
+                        *slot = Some(ErrorExtra::Token);
+                    }
+                }
+            }
+            work.require_checkpoint(pos as usize)?;
+            Ok::<_, Refusal>(row.into_boxed_slice())
+        })?;
+        Ok(row.get(usize::from(symbol)).copied().flatten())
     }
 
     pub(super) fn end_states(
