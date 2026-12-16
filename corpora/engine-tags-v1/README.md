@@ -51,6 +51,13 @@ once more with the css 0.20.0 and hcl 1.1.0 sources linked in; it first
 rewrote the 64 `typescript_v0_20_3`, `tsx` and `typescript` transcripts and
 their `MANIFEST.tsv` rows byte-identically.
 
+Later on 2026-12-16 both packs were extended from their grammars and every
+`css` and `hcl` transcript was re-frozen. `focus/hcl/operations.hcl` holds
+operands whose traversal the grammar attaches outside their operation;
+`focus/css/names.css` holds `@namespace`, `@property` and a vendor-prefixed
+`animation`. The tree corpora gained 3 `@namespace` definitions
+(`css/v1/up_statements_002`) and 7 operand references (hcl).
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input

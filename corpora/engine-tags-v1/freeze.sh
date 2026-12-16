@@ -65,6 +65,7 @@ lua grammars/lua/queries/tags.scm grammars/lua/queries/locals.scm NEW lua
 typescript grammars/typescript/queries/tags.scm grammars/typescript/queries/locals.scm NEW typescript
 rust grammars/rust/queries/tags.scm - NEW rust
 python grammars/python/queries/tags.scm - NEW python
+css grammars/css/queries/tags.scm - OLD css
 hcl grammars/hcl/queries/tags.scm - NEW hcl'
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 [ -f $OUT/MANIFEST.tsv ] || printf 'spec\tsuffix\tstem\tinput\tinput_sha256\tpack_sha256\ttags_sha256\toracle\n' > $OUT/MANIFEST.tsv
