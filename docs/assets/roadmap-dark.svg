@@ -224,7 +224,7 @@
   <text x="42" y="208" fill="#e6edf3" font-size="12" font-weight="700" letter-spacing="0.6">ACTIVE ROADMAP TRACKS</text>
   <text class="mono" x="450" y="208" text-anchor="end" fill="#8d96a0" font-size="11">6 track groups</text>
   <text x="42" y="232" fill="#e6edf3" font-size="12" font-weight="600">Zero-Dep Native Rust</text>
-  <text class="mono" x="450" y="232" text-anchor="end" fill="#8d96a0" font-size="11">10/15 crates · 6 open</text>
+  <text class="mono" x="450" y="232" text-anchor="end" fill="#8d96a0" font-size="11">10/15 crates · 5 open</text>
   <line x1="42" y1="241" x2="450" y2="241" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />
   <line class="barL-0" x1="42" y1="241" x2="314.0" y2="241" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="272.0" />
   <circle class="bar-tip" cx="314.0" cy="241" r="3.4" fill="#58a6ff" />
