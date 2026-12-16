@@ -1090,6 +1090,10 @@ impl ReachMemo {
                 if nxt == DEAD || skip {
                     continue;
                 }
+                let ni = nxt as usize;
+                if ni < seen.len() && seen[ni] {
+                    continue;
+                }
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
                     let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
@@ -1097,8 +1101,7 @@ impl ReachMemo {
                     map.insert((pi, nxt, ctx_flag, mask), true);
                     return true;
                 }
-                let ni = nxt as usize;
-                if ni < seen.len() && !seen[ni] {
+                if ni < seen.len() {
                     seen[ni] = true;
                     visited_list.push(nxt);
                     queue.push_back(nxt);
