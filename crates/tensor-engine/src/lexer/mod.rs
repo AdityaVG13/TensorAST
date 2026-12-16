@@ -240,6 +240,7 @@ pub(crate) trait PackedRows: DfaRows + std::fmt::Debug + Send + Sync {
     fn unified_mode_words(&self) -> usize;
     fn unified_bitset_count(&self) -> usize;
     fn unified_bitset_word(&self, bitset_id: u32, word: usize) -> u64;
+    fn unified_bitsets_intersect(&self, a: u32, b: u32) -> bool;
     fn unified_direct_masks_len(&self) -> usize;
     fn unified_direct_mask(&self, mode: usize) -> Option<u32>;
     fn unified_recovery_masks_len(&self) -> usize;
@@ -568,6 +569,9 @@ impl LexTables {
     }
 
     fn unified_bitsets_intersect(&self, a: u32, b: u32) -> bool {
+        if let Some(p) = &self.packed {
+            return p.unified_bitsets_intersect(a, b);
+        }
         let count = self.unified_bitset_count();
         if (a as usize) >= count || (b as usize) >= count {
             return false;
