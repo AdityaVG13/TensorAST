@@ -58,6 +58,13 @@ operands whose traversal the grammar attaches outside their operation;
 `animation`. The tree corpora gained 3 `@namespace` definitions
 (`css/v1/up_statements_002`) and 7 operand references (hcl).
 
+The CSS longhand/shorthand split adds `focus/css/animation_names.css`.
+A CSS-only `ta-tags-observer` rebuild (tree-sitter and tree-sitter-tags
+0.27.1, parser and scanner from the pinned tree-sitter-css 0.20.0 crate)
+first reproduced all 45 existing CSS transcripts byte-for-byte. Re-freezing
+with the split pack leaves those transcripts unchanged. The new fixture
+requires `linear` and `reverse` references in the longhand only.
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input

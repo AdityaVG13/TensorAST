@@ -24,8 +24,8 @@
   (#match? @definition.variable "^@property[ \t\r\n]")
   (#match? @name "^--"))
 
-; `@keyframes fade` defines `fade`; `animation-name` and `animation` values,
-; vendor-prefixed or not, that are not animation keywords refer to it.
+; The longhand accepts names like "linear" and "reverse". Those words are
+; timing and direction keywords in the shorthand, not reserved names here.
 
 (keyframes_statement
   (keyframes_name) @name) @definition.keyframes
@@ -33,7 +33,15 @@
 ((declaration
   (property_name)
   (plain_value) @name) @reference.keyframes
-  (#match? @reference.keyframes "^(-[a-z]+-)?animation(-name)?[ \t\r\n]*:")
+  (#match? @reference.keyframes "^(-[a-z]+-)?animation-name[ \t\r\n]*:")
+  (#not-any-of? @name
+    "none" "initial" "inherit" "unset" "revert" "revert-layer" "default"))
+
+; Keep the shorthand conservative when the same word has another meaning.
+((declaration
+  (property_name)
+  (plain_value) @name) @reference.keyframes
+  (#match? @reference.keyframes "^(-[a-z]+-)?animation[ \t\r\n]*:")
   (#not-any-of? @name
     "none" "initial" "inherit" "unset" "revert" "revert-layer"
     "linear" "ease" "ease-in" "ease-out" "ease-in-out" "step-start" "step-end"

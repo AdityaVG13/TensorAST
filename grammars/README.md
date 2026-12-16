@@ -523,8 +523,8 @@ are frozen from that reference (`corpora/engine-tags-v1`,
 - `hcl/queries/tags.scm` (labelled blocks define their last label; traversal
   roots, variable operands and function calls are references) and
   `css/queries/tags.scm` (custom property declarations, `@property` rules,
-  `@keyframes` names and `@namespace` prefixes define; `var(--x)`, non-keyword
-  `animation`/`animation-name` values, vendor-prefixed or not, and `ns|tag`
+  `@keyframes` names and `@namespace` prefixes define; `var(--x)`, `animation-name`
+  identifiers (including `linear`), unambiguous `animation` names and `ns|tag`
   prefixes refer) are authored by TensorAST and use only `#match?` and
   `#not-any-of?`.
 - `html` and `json` get no `tags.scm`: neither language has definitions or
@@ -540,7 +540,7 @@ are frozen from that reference (`corpora/engine-tags-v1`,
 | `hcl/queries/tags.scm` | `42908eb1a30821cdbe34fe034f9c58456f0f9396297c5a5755f1f852a5209841` | 48 |
 | `kotlin/queries/highlights.scm` | `f157223134df20e078360e318e5aa2088371dcb1413d33d77ea8f68a3282ef4d` | 273 |
 | `perl/queries/highlights.scm` | `fc68b99264835d116b661ff6e9b4b22ebe8e8bf9a2e58d8d88af649a99a9af89` | 272 |
-| `css/queries/tags.scm` | `168d0dd8957c5cf05811a68dc9d2d9dce3202e0d74df17d6ad58aa5c5f54d731` | 50 |
+| `css/queries/tags.scm` | `fa134a451d2068c8f82b589c0eae956a1833d88b7cde84cb45303329a95a0249` | 58 |
 
 ## MoonBit mbtp query data (ta-rc81.9)
 
