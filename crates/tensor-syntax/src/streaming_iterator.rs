@@ -5,8 +5,12 @@
 //! adapters of the `streaming-iterator` 0.1.9 traits that `tree-sitter`
 //! re-exports (default features, so no `owned`, and no `rev` because no
 //! double-ended streaming trait exists here). Both traits are re-exported at
-//! the crate root. Loop with `while let Some(item) = iter.next()` over an
-//! existing iterator, or consume it with an adapter:
+//! the crate root. The code is adapted from `streaming-iterator` 0.1.9,
+//! Copyright (c) 2016 Steven Fackler, used under its MIT license, whose notice
+//! is in `streaming_iterator.LICENSE` next to this file.
+//!
+//! Loop with `while let Some(item) = iter.next()` over an existing iterator,
+//! or consume it with an adapter:
 //!
 //! ```
 //! use tensor_syntax::StreamingIterator;
