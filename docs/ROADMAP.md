@@ -79,7 +79,8 @@ Adding a language requires zero per-language Rust parser or recovery code: suppl
 
 Bindings are thin language wrappers around the Rust core so tools written in other languages can parse, query, and use workspaces natively without reimplementing the engine.
 
-- [ ] Harden the existing Node.js native module ([`crates/tensor-node`](../crates/tensor-node/CONTRACT.md)) across Linux, macOS `aarch64`, and Windows, add an npm `package.json` plus TypeScript `.d.ts` definitions, and evaluate async N-API ergonomics alongside synchronous calls.
+- [ ] Harden the existing Node.js native module ([`crates/tensor-node`](../crates/tensor-node/CONTRACT.md)) across Linux, macOS `aarch64`, and Windows, publish it to npm with prebuilt binaries, and evaluate async N-API ergonomics alongside synchronous calls.
+- [x] Stage the npm package layout for [`crates/tensor-node`](../crates/tensor-node/CONTRACT.md): `package.json`, strict `index.d.ts` types for all 7 exports and their JSON payloads, and a dependency-free loader for `linux-x64-gnu` and `darwin-arm64`, smoke-tested through the loader on macOS `aarch64` and by the `node-package` CI job on Linux `x86_64`.
 - [ ] Build first-party bindings for Python, Go, C ABI, and WebAssembly (WASM), with clean FFI patterns so more language bindings can be added later.
 - [x] Qualify macOS `aarch64` native compiles, clippy, `tensor-syntax`/`tensor-adapter`/`tensor-codemode` tests, N-API module (`node_core.js`), live `tensorast add --all` recipe fetches, and downloadable Alpha SDK archive verification (`scripts/verify-native.sh --run`, `scripts/build-sdk-archive.sh`, and `scripts/verify-sdk.sh --run`).
 - [ ] Qualify Windows (`x86_64-pc-windows-msvc`) native compiles, tests, `tensor-node` N-API builds, live `store::add` fetches, `build.rs` auto-bootstrap, Windows store/URI paths, refreshed Linux Alpha SDK archive verification, and `crates.io` publication prep.
