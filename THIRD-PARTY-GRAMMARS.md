@@ -26,8 +26,8 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `scala` | `grammars/scala` | MIT | Copyright (c) 2018 Max Brunsfeld and GitHub |
 | `haskell` | `grammars/haskell` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `elixir` | `grammars/elixir` | Apache-2.0 | (none in the license text) |
-| `julia` | `grammars/julia` | MIT (declared in package metadata; the package ships no license text) | Max Brunsfeld (package metadata, tree-sitter-julia 0.23.1) |
-| `perl` | `grammars/perl` | MIT (declared in package metadata; the package ships no license text) | ganezdragon (package metadata, tree-sitter-perl 1.1.2) |
+| `julia` | `grammars/julia` | MIT | Copyright (c) 2018 Max Brunsfeld, GitHub |
+| `perl` | `grammars/perl` | MIT | Copyright (c) 2020 Ganesan |
 | `r` | `grammars/r` | MIT | Copyright (c) 2025 tree-sitter-r authors |
 | `hcl` | `grammars/hcl` | Apache-2.0 | (none in the license text) |
 | `ocaml` | `grammars/ocaml/ocaml` | MIT | Copyright (c) 2020 Max Brunsfeld and Pieter Goetschalckx |
@@ -45,8 +45,8 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `tsx_v0_20_3` | `grammars/tsx/v0.20.3` | MIT | Copyright (c) 2017 Max Brunsfeld |
 | `python_v0_20_4` | `grammars/python/v0.20.4` | MIT | Copyright (c) 2016 Max Brunsfeld |
 
-`julia` and `perl` declare `license = "MIT"` in their published package metadata
-but ship no license file; the owner must confirm the notice before redistribution.
+The `perl` crate 1.1.2 ships no license file. Its MIT text, `grammars/perl/LICENSE`,
+is copied from `ganezdragon/tree-sitter-perl` at the pinned commit `883ab511`.
 
 ## MIT License
 
