@@ -27,7 +27,7 @@ CONSTANTS
     MaxUnits,   \* largest single charge: live heads in a round (driver.rs:100)
     Mutant      \* "none", or one deliberate defect from Mutants
 
-Mutants == {"none", "uncharged_round", "overdraw"}
+Mutants == {"none", "uncharged_round", "flat_round", "overdraw"}
 
 ASSUME /\ Mutant \in Mutants
        /\ \A n \in {Fuel, PollEvery, Budget, Rounds, StepLoop, MaxUnits} : n \in Nat
@@ -46,7 +46,7 @@ VARIABLES
     steps,      \* parse_core step-loop iterations, counted when capped
     round,      \* session rounds, counted when capped
     turns,      \* frontier step-loop iterations this round, counted when capped
-    charged     \* ghost: the running loop iteration has been charged
+    charged     \* ghost: the body received the full debit its caller required
 
 fixed == <<limited, observed, capped, cancel>>
 meter == <<remaining, spent, sincePoll, failure>>
@@ -87,7 +87,8 @@ Refuse(kind) ==
 \* (control.rs:635-648): w units, polling whenever since_poll reaches
 \* PollEvery and, for a checkpoint (force), once more at the end
 \* (charge_at, control.rs:562-593).  On success the parse moves to next.
-Charge(w, force, next) ==
+\* due is the work owed by the loop, independent of the requested debit w.
+ChargeDue(w, force, next, due) ==
     LET first == PollEvery - sincePoll
         boundary == w >= first
         Pass(x, since) ==
@@ -95,7 +96,7 @@ Charge(w, force, next) ==
             /\ sincePoll' = since
             /\ failure' = failure
             /\ pc' = next
-            /\ charged' = (next \in Bodies)
+            /\ charged' = (next \in Bodies /\ spent' = spent + due)
     IN  \/ /\ failure # "none"
            /\ Refuse(failure)
            /\ UNCHANGED <<remaining, spent, sincePoll>>
@@ -127,6 +128,8 @@ Charge(w, force, next) ==
 (***************************************************************************)
 (* The parse.                                                              *)
 (***************************************************************************)
+
+Charge(w, force, next) == ChargeDue(w, force, next, w)
 
 Init ==
     /\ limited \in BOOLEAN
@@ -190,7 +193,8 @@ Step ==
 \* A session round (run_seeds, recovery/session/driver.rs:96-100): the
 \* round count is fixed when the session opens, and each round first
 \* requires one unit per live head (Work::require, control.rs:236-243).
-\* Mutant "uncharged_round" drops that require.
+\* Mutant "uncharged_round" drops that require; "flat_round" always
+\* requests one unit even if the session has multiple live heads.
 RoundHead ==
     /\ pc = "round"
     /\ ~capped \/ round < Rounds
@@ -199,7 +203,9 @@ RoundHead ==
     /\ IF Mutant = "uncharged_round"
        THEN /\ pc' = "frontier"
             /\ UNCHANGED <<meter, charged>>
-       ELSE \E u \in 1..MaxUnits : Charge(u, FALSE, "frontier")
+       ELSE \E u \in 1..MaxUnits :
+                ChargeDue(IF Mutant = "flat_round" THEN 1 ELSE u,
+                          FALSE, "frontier", u)
     /\ UNCHANGED <<fixed, steps>>
 
 \* Out of rounds, the session gives up and the step loop goes on.
@@ -292,8 +298,8 @@ TypeOK ==
     /\ turns \in 0..StepLoop
     /\ charged \in BOOLEAN
 
-\* Every loop body runs only after its iteration was charged, so no loop
-\* can cycle without spending fuel.
+\* Only a successful transition into a loop body owes the full charge.
+\* Refusals may stop at a poll boundary after a partial debit.
 IterationsCharged == pc \in Bodies => charged
 
 \* A parse publishes only while no refusal is recorded.

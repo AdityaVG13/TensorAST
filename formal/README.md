@@ -12,8 +12,10 @@ should come with a change to the model.
 ## Running
 
 `formal/check.sh` runs every model clean and then every deliberate mutant,
-which must violate the property it targets. It exits non-zero on any
-surprise.
+which must violate the property it targets. A control can omit the target
+invariant to check that the other properties still hold. A filter matching
+no checks exits 2. When a check runs, the script prints the path to its
+retained temporary run files.
 
 ```sh
 TLA2TOOLS=/path/to/tla2tools.jar formal/check.sh            # everything
@@ -90,7 +92,12 @@ property: `RefusalSticky`. Liveness under weak fairness: `Terminates`.
 | Mutant | Defect | Caught by |
 |---|---|---|
 | `uncharged_round` | a session round skips its `Work::require` | `IterationsCharged`; with that invariant left out, `Terminates` (a two-state lasso of uncharged rounds) |
+| `flat_round` | a round charges one unit even when there are two live heads | `IterationsCharged`; without it, the other checks including `Terminates` pass |
 | `overdraw` | `charge_at` spends without checking the remaining fuel | `FuelNeverOverdrawn` |
+
+`IterationsCharged` compares the increase in `spent` with the work owed
+on entry to a loop body. A refusal can stop at a poll boundary after a
+partial debit, because it does not enter the body.
 
 ## Results
 
