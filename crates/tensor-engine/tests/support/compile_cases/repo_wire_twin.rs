@@ -1,4 +1,4 @@
-use crate::support::lang_cache;
+use crate::support::{lang_cache, par};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tensor_engine::Language;
@@ -136,7 +136,7 @@ fn query_error(language: &Language) -> Option<String> {
 #[test]
 fn repo_compiler_output_behaves_like_its_wire_twin() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for case in CASES {
+    par::map(CASES, |case| {
         let name = case.dir;
         let mut compiled = (*lang_cache::live_repo_compiled(name)).clone();
         let packs = query_packs(&root.join("grammars").join(name).join("queries"), case.packs);
@@ -201,7 +201,7 @@ fn repo_compiler_output_behaves_like_its_wire_twin() {
         }
         assert!(case.packs == 0 || captures > 0, "{name} queries capture nothing");
         assert!(recovered > 0, "{name} exercises no error recovery");
-    }
+    });
 }
 
 const CALLER_RECOVERY_GRAMMAR: &str = r#"{
