@@ -21,6 +21,8 @@ fn assert_scanner_recovery(grammar: &str, scanner: Option<&str>, cases: &[(&str,
     }
 }
 
+#[path = "coincident_error_tokens.rs"]
+mod coincident_error_tokens;
 #[path = "contained_words.rs"]
 mod contained_words;
 #[path = "eof_choice.rs"]
