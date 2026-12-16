@@ -1099,12 +1099,24 @@ struct PrefixCursor {
     ctx_flag: u8,
 }
 
+/// Whether a unified state can still reach an admitted accept. Answers depend
+/// only on the tables, so one memo may serve every lex of a parse.
 #[derive(Default)]
-struct ReachMemo {
-    cache: Option<std::collections::HashMap<(usize, u32, u8, u32), bool>>,
+pub(crate) struct ReachMemo {
+    cache: Option<crate::fasthash::FastMap<(usize, u32, u8, u32), bool>>,
 }
 
 impl ReachMemo {
+    const MAX_ENTRIES: usize = 1 << 16;
+
+    fn entries(&mut self) -> &mut crate::fasthash::FastMap<(usize, u32, u8, u32), bool> {
+        let map = self.cache.get_or_insert_with(Default::default);
+        if map.len() >= Self::MAX_ENTRIES {
+            map.clear();
+        }
+        map
+    }
+
     fn reaches_accept(
         &mut self,
         tables: &LexTables,
@@ -1144,7 +1156,7 @@ impl ReachMemo {
                 seen[ni] = true;
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
-                    let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
+                    let map = self.entries();
                     map.insert((pi, st, ctx_flag, mask), true);
                     map.insert((pi, nxt, ctx_flag, mask), true);
                     return true;
@@ -1152,7 +1164,7 @@ impl ReachMemo {
                 visited_list.push(nxt);
             }
         }
-        let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
+        let map = self.entries();
         for v in visited_list {
             map.insert((pi, v, ctx_flag, mask), false);
         }
@@ -1537,17 +1549,10 @@ pub(crate) fn unified_direct_is_widened_portable(
     pos: u32,
     expected: Token,
     control: Option<&dyn Control>,
+    reach: &mut ReachMemo,
 ) -> bool {
-    next_token_unified_direct_detail(
-        tables,
-        mode_id,
-        src,
-        pos,
-        control,
-        None,
-        &mut ReachMemo::default(),
-    )
-    .is_some_and(|(token, _, widened)| widened && token == expected)
+    next_token_unified_direct_detail(tables, mode_id, src, pos, control, None, reach)
+        .is_some_and(|(token, _, widened)| widened && token == expected)
 }
 
 fn direct_window<'s>(

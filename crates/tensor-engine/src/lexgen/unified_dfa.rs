@@ -1418,6 +1418,7 @@ mod tests {
                     0,
                     tok,
                     None,
+                    &mut crate::lexer::ReachMemo::default(),
                 );
                 if compiled.table.actions(sid, eq_sym).is_empty() {
                     widened_mode = Some((m, tok));
@@ -1443,6 +1444,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &loaded.lexer,
@@ -1451,6 +1453,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         // Verify tight PartitionLimits preserves distinct flags when modes split across partitions.
@@ -1484,6 +1487,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &part_built.tables,
@@ -1492,6 +1496,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         let tight = Budget::new(CompileLimits {
