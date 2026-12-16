@@ -1,6 +1,8 @@
 .DS_Store
 __MACOSX/
 /target
+/crates/tensor-node/*.node
+/crates/tensor-node/*.tgz
 __pycache__/
 *.pyc
 

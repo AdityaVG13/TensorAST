@@ -12,6 +12,9 @@ watcher, background thread or autonomous commit.
 ## Module map
 
 - [`src/lib.rs`](src/lib.rs): N-API `cdylib` entrypoint exporting 7 synchronous JavaScript functions (`languageNames`, `parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`, `execute`) with checked `f64 -> usize`/`u64` parameter validation.
+- [`package.json`](package.json): dependency-free npm manifest (`main`, `types`, `exports`, `files`, `os`/`cpu`, `engines` from the N-API 9 floor). Binary names follow the napi-rs `<binaryName>.<platform>-<arch>[-<abi>].node` convention, recorded in its `napi` block.
+- [`index.js`](index.js): platform loader. It requires `tensor-node.darwin-arm64.node` or `tensor-node.linux-x64-gnu.node` from the package directory and refuses any other host, a missing binary or a failed load with an error naming the host or target and the path. It exports the native module object itself, with static named exports so ESM `import { parseSexp } from "tensor-node"` works.
+- [`index.d.ts`](index.d.ts): strict declarations for the 7 exports and the JSON payloads they return (`LensView`, `CapsuleView`, `View`, `ExecuteRequest` and `ExecuteResponse<Op>`, `CoreRequest` and `CoreResponse<Op>`, `Failure`), derived from `src/lib.rs` and the `tensor-codemode` serializers.
 
 ## Public surface
 
@@ -100,7 +103,10 @@ None. Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
   argument refusals, reported capsule fuel, and the core
   ingest/capsule/rename/commit/reopen journey including a refused request that
   must leave the candidate unchanged. Run it as
-  `node tests/node_core.js <built library>`.
+  `node tests/node_core.js <built library or package directory>`.
+- [`tests/package_surface.js`](tests/package_surface.js) loads the package through `index.js` and fails when the native exports, the ESM named exports and the `index.d.ts` declarations differ, or when the loader stops refusing unsupported hosts and a missing binary.
+- [`tests/types/`](tests/types/consumer.ts) is a strict TypeScript consumer that calls every export, narrows the payload types and keeps `@ts-expect-error` controls for wrong lens names, modes, argument types and missing arguments: `npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types`.
+- Package run: copy the built `libtensor_node.dylib` or `libtensor_node.so` to `tensor-node.darwin-arm64.node` or `tensor-node.linux-x64-gnu.node` here, then `npm test` (runs `node_core.js` through the loader, then `package_surface.js`). CI job `node-package` in [`pr.yml`](../../.github/workflows/pr.yml) does this on Linux `x86_64` with Node 22 and 24.
 - Clippy on the crate with warnings denied, as a targeted check.
 
 ## Status and limits
@@ -108,5 +114,7 @@ None. Dependencies: `napi` (features `napi9`, `dyn-symbols`), `napi-derive`,
 Alpha. This is not a general Node AST ecosystem compatibility layer, an
 asynchronous parser service or a browser/WASM binding. It adds no semantic
 capability beyond the shared core.
+
+Package layout: the loader, declarations and `npm test` pass on macOS `aarch64` (Node 26, `2026-12-16`); the Linux `x86_64` loader run is the `node-package` CI job. The package is not published to npm, and no release job assembles both binaries into one tarball yet; a tarball carries only the binaries present when it is packed (about 132 MB unpacked per platform).
 
 Verification and open gates: Linux `x86_64` [`scripts/verify-native.sh`](../../scripts/verify-native.sh) (`NATIVE_VERIFICATION_PASS`) and [`scripts/verify-sdk.sh`](../../scripts/verify-sdk.sh) (`SDK_VERIFICATION_PASS`) exercised `tests/node_core.js` on `2026-12-07`, and workspace `clippy -D warnings` builds cleanly at the Alpha checkpoint; re-running `verify-native.sh` and `verify-sdk.sh` after current `v11` image regeneration, macOS `aarch64` SDK qualification, and Post-Alpha sub-1ms latency remain open (see [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md)). Parity divergences in the shared engine are recorded in [`docs/KNOWN_ISSUES.md`](../../docs/KNOWN_ISSUES.md); this adapter inherits them rather than fixing or hiding them.
