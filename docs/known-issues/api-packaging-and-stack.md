@@ -21,7 +21,7 @@ Tracked against [`crates/tensor-syntax/CONTRACT.md`](../../crates/tensor-syntax/
 - [x] macOS `aarch64` native tests, CLI/store `tensorast add --all` recipe builds, isolated SDK extraction (`scripts/verify-sdk.sh --run`), and N-API native addon (`node_core.js`)
 - [x] Linux `x86_64` full workspace tests (`757` passed), clippy, differential parity verification, and N-API native addon (`node_core.js`)
 - [ ] Linux `x86_64` refreshed SDK bundle run on regenerated `.tlang.gz` images and live `build.rs` auto-bootstrap network verification
-- [ ] Windows (`x86_64-pc-windows-msvc`) host compiles, native/store/SDK tests, and `tensor-node` N-API addon qualification
+- [ ] Windows (`x86_64-pc-windows-msvc`) host compiles, native/store/SDK tests, and `tensor-node` N-API addon qualification (the `windows-latest` CI jobs run check, clippy, workspace tests without the sharded engine suite, and `node_core.js`; unqualified until they pass, and the SDK archive is not covered)
 - [ ] `crates.io` publication across the `14` workspace product crates
 - [ ] `npm` package publication for `crates/tensor-node` (`package.json`, TypeScript `.d.ts` definitions, and prebuilt platform binaries)
 - [ ] Browser/WASM compilation target plus first-party Python, Go, and C ABI bindings

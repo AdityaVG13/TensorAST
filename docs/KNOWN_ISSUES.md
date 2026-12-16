@@ -8,7 +8,7 @@ The system laws in [the architecture overview](architecture/README.md) require o
 |---|---|---|
 | Malformed-input recovery parity | `5,403 / 5,449` (`99.16%`) live non-holdout; `597 / 663` (`90.05%`) aggregate blind holdout; 17 of 34 non-holdout entries at 100% | [Recovery and parity](known-issues/recovery-and-parity.md) |
 | Test speed, runtime latency, compiler headroom | Workspace audit fails at `11,768.32 ms` (limit `6,500 ms`); 17 of 31 2 KB files under 1 ms cold; 4 grammars above 80% `max_table_cells` | [Performance and compiler headroom](known-issues/performance-and-compiler.md) |
-| Public API parity, SDK packaging, stack scope | Public state graph, windowed directives, `changed_ranges`, Linux SDK re-verification on current images, Windows deferred to roadmap, L7-L13 scope limits | [API, packaging, and upper stack](known-issues/api-packaging-and-stack.md) |
+| Public API parity, SDK packaging, stack scope | Public state graph, windowed directives, `changed_ranges`, Linux SDK re-verification on current images, Windows pending its first green CI run, L7-L13 scope limits | [API, packaging, and upper stack](known-issues/api-packaging-and-stack.md) |
 | Approaches already tried | Reverted recovery/lexgen cuts, LR rank-2 falsification, subtle flag traps (`QUOTE` bit, `MAX_VERSIONS`) | [Dead ends and lessons learned](known-issues/dead-ends.md) |
 
 ## Before you write a patch
@@ -18,7 +18,7 @@ Before picking up any item below, check a few workflow constraints that save hou
 - [ ] Enforce the workspace rules locally after every edit with `python3 scripts/check_invariants.py --strict-docs && git diff --check`. Non-test source in `crates/tensor-engine/src/` cannot contain language names, `unsafe`, `.unwrap()`, print macros, or thread/process spawns.
 - [ ] Add `<15`-token abstract-grammar synthetic unit controls alongside any engine fix, exercised on both compiled `Language` values and `.tlang` round-trips (`from_bytes`), including an `Invocation` fuel-refusal check.
 - [ ] Respect blind holdout isolation. Never inspect, dump, or publish per-language or per-row parity results for held-out grammars; measure fixes on non-holdout diagnostics and aggregate blind holdout delta (`N / 663`).
-- [ ] Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --profile test-fast` after edits. Linux `x86_64` (workspace tests/clippy/parity) and macOS `aarch64` (clippy, native & SDK qualification) are active; Linux SDK refresh and Windows qualification are tracked below and on the [roadmap](ROADMAP.md).
+- [ ] Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --profile test-fast` after edits. Linux `x86_64` (workspace tests/clippy/parity) and macOS `aarch64` (clippy, native & SDK qualification) are active; Windows (`x86_64-pc-windows-msvc`) check, clippy, workspace tests and the `tensor-node` smoke test run in the `windows-latest` CI jobs and are unqualified until those pass; Linux SDK refresh and Windows qualification are tracked below and on the [roadmap](ROADMAP.md).
 - [ ] Read [Dead ends and lessons learned](known-issues/dead-ends.md) before modifying `crates/tensor-engine/src/lexgen/`, `crates/tensor-engine/src/parse/recovery/`, or `crates/tensor-engine/src/lr/`.
 
 ## Master checklist
