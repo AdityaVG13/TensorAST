@@ -44,7 +44,12 @@ Use an external output directory when replaying, not the checked-in golden path.
 literal tabs. Backslash escapes in the last two columns are `\\`, `\n`, `\r`,
 `\t`; applying them once reconstructs the exact source/query bytes.
 
-`packs.tsv` has 50 observations. The original 19 cover shipped packs: unchanged JSON/CSS/HTML
+`packs.tsv` has 59 observations. The last nine (2026-12-16) run the
+`highlights.scm` packs added for issue #8 (yaml_v0_5_0 `old`; hcl, kotlin and
+perl `new`) over clean corpus files and `engine-tags-v1/focus/hcl/labels.hcl`.
+Their outputs come from a rebuilt public-API observer (tree-sitter 0.27.1, the
+pinned grammar sources) that first reproduced all eight CSS/JSON/HTML pack
+outputs below byte for byte. The original 19 cover shipped packs: unchanged JSON/CSS/HTML
 highlights and HTML injections on existing valid/damaged inputs, TOML highlights,
 and all four Lua and all three R query files on existing valid inputs, with
 additional Lua/R damaged highlights and a positive Lua uppercase-identifier

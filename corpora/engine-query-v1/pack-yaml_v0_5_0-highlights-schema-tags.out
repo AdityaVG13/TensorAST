@@ -1,0 +1,82 @@
+TA-QUERY/1
+N	0	boolean
+N	1	constant.builtin
+N	2	string
+N	3	number
+N	4	comment
+N	5	label
+N	6	type
+N	7	attribute
+N	8	property
+N	9	punctuation.delimiter
+N	10	punctuation.bracket
+N	11	punctuation.special
+P	0	0	27
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	27	60
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	60	156
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	156	205
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	205	225
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	225	268
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	268	281
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	7	281	357
+Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	8	357	476
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	9	476	568
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	10	568	697
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	11	697	795
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	12	795	859
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	13	859	909
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	14	909	962
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	7	7	attribute	yaml_directive	0	9
+M	1	14	11	punctuation.special	---	10	13
+M	2	9	8	property	string_scalar	14	18
+M	3	2	2	string	string_scalar	14	18
+M	4	12	9	punctuation.delimiter	:	18	19
+M	5	6	6	type	tag	20	25
+M	6	3	3	number	integer_scalar	26	30
+M	7	9	8	property	string_scalar	31	37
+M	8	2	2	string	string_scalar	31	37
+M	9	12	9	punctuation.delimiter	:	37	38
+M	10	6	6	type	tag	39	44
+M	11	3	3	number	integer_scalar	45	47
+M	12	9	8	property	string_scalar	48	52
+M	13	2	2	string	string_scalar	48	52
+M	14	12	9	punctuation.delimiter	:	52	53
+M	15	6	6	type	tag	54	62
+M	16	2	2	string	block_scalar	63	75
+M	17	12	9	punctuation.delimiter	|	63	64
+M	18	14	11	punctuation.special	...	76	79
+C	0	7	7	attribute	yaml_directive	0	9
+C	1	14	11	punctuation.special	---	10	13
+C	2	2	2	string	string_scalar	14	18
+C	3	9	8	property	string_scalar	14	18
+C	4	12	9	punctuation.delimiter	:	18	19
+C	5	6	6	type	tag	20	25
+C	6	3	3	number	integer_scalar	26	30
+C	7	2	2	string	string_scalar	31	37
+C	8	9	8	property	string_scalar	31	37
+C	9	12	9	punctuation.delimiter	:	37	38
+C	10	6	6	type	tag	39	44
+C	11	3	3	number	integer_scalar	45	47
+C	12	2	2	string	string_scalar	48	52
+C	13	9	8	property	string_scalar	48	52
+C	14	12	9	punctuation.delimiter	:	52	53
+C	15	6	6	type	tag	54	62
+C	16	2	2	string	block_scalar	63	75
+C	17	12	9	punctuation.delimiter	|	63	64
+C	18	14	11	punctuation.special	...	76	79
+L	false	false
