@@ -29,6 +29,8 @@ mod contained_words;
 mod eof_choice;
 #[path = "error_row_extras.rs"]
 mod error_row_extras;
+#[path = "finished_summary_depth.rs"]
+mod finished_summary_depth;
 #[path = "quote_tail.rs"]
 mod quote_tail;
 #[path = "recovery_boundaries.rs"]
