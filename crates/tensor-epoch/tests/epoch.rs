@@ -209,9 +209,9 @@ fn crash_child(root: &Path) -> ! {
     let staged = store
         .stage(&root_with(&store, Some(current), b"second segment"))
         .expect("stage");
-    let marker = root.join("STAGED.partial");
-    fs::write(&marker, staged.hex()).expect("marker");
-    fs::rename(&marker, root.join("STAGED")).expect("publish marker");
+    let pending = root.join("STAGED.tmp");
+    fs::write(&pending, staged.hex()).expect("write marker");
+    fs::rename(pending, root.join("STAGED")).expect("publish marker");
     for _ in 0..120 {
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -814,7 +814,7 @@ fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
         .expect("mkfifo");
     assert!(made.success());
 
-    let (path, fifo) = (root.clone(), journal.clone());
+    let (path, fifo) = (PathBuf::from(&root), journal.clone());
     let racing = std::thread::spawn(move || {
         let outcome = EpochStore::new(&path).expect("second handle").repair();
         // Unblocks the writer below if the repair never opened the journal.
@@ -842,6 +842,38 @@ fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
     let retried = store.repair().expect("retry").expect("repaired");
     assert_eq!(retried.id, second_id);
     assert_eq!(store.current().expect("current"), Some(second_id));
+}
+
+#[test]
+fn a_torn_journal_append_does_not_hide_later_roots() {
+    let root = directory("torn-journal");
+    let store = EpochStore::new(&root).expect("store");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store
+        .commit(&second, Some(first_id))
+        .expect("second commit");
+    // A publisher killed after writing an id but before its newline.
+    let journal = root.join(JOURNAL_FILE);
+    let entries = fs::read(&journal).expect("journal");
+    fs::write(&journal, &entries[..entries.len() - 1]).expect("torn append");
+    let third = root_with(&store, Some(second_id), b"third segment");
+    let third_id = store
+        .commit(&third, Some(second_id))
+        .expect("third commit");
+
+    let ids = [first_id, second_id, third_id].map(EpochId::hex);
+    assert_eq!(
+        fs::read_to_string(&journal)
+            .expect("journal")
+            .lines()
+            .collect::<Vec<_>>(),
+        ids.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    fs::remove_file(root.join("CURRENT")).expect("pointer lost");
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!(recovery.id, third_id);
 }
 
 #[cfg(unix)]
