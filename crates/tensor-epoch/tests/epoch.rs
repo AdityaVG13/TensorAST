@@ -209,9 +209,9 @@ fn crash_child(root: &Path) -> ! {
     let staged = store
         .stage(&root_with(&store, Some(current), b"second segment"))
         .expect("stage");
-    let marker = root.join("STAGED.partial");
-    fs::write(&marker, staged.hex()).expect("marker");
-    fs::rename(&marker, root.join("STAGED")).expect("publish marker");
+    let pending = root.join("STAGED.tmp");
+    fs::write(&pending, staged.hex()).expect("write marker");
+    fs::rename(pending, root.join("STAGED")).expect("publish marker");
     for _ in 0..120 {
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -814,7 +814,7 @@ fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
         .expect("mkfifo");
     assert!(made.success());
 
-    let (path, fifo) = (root.clone(), journal.clone());
+    let (path, fifo) = (PathBuf::from(&root), journal.clone());
     let racing = std::thread::spawn(move || {
         let outcome = EpochStore::new(&path).expect("second handle").repair();
         // Unblocks the writer below if the repair never opened the journal.
