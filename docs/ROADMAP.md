@@ -23,8 +23,8 @@ Current measurements live in [the benchmarks ledger](BENCHMARKS.md), system rule
 Ten of the fifteen workspace crates (`L0`, `L7-L12`, and `tensor-measure`) already link zero external libraries across all features, and eleven of fifteen do so when `tensor-engine` builds without its optional `compiler` feature. The remaining goal is replacing every external library crate across the compiler, syntax facade, and adapters with native workspace implementations. (`curl` is treated purely as an install-time download helper in `store::add`, not as a program dependency.)
 
 - [ ] Replace `miniz_oxide` in `tensor-syntax` (`build.rs`, `.tlang.gz` loading, and tarball extraction) with a native DEFLATE/gzip decoder or native compressed framing (`crates/tensor-syntax/src/facade/gzip.rs`, `crates/tensor-syntax/src/store/tar.rs`).
-- [ ] Replace `bumpalo` in [`crates/tensor-syntax/src/facade/query.rs`](../crates/tensor-syntax/src/facade/query.rs) with a small native chunked bump arena for capture slices.
-- [ ] Replace `streaming-iterator` in [`crates/tensor-syntax`](../crates/tensor-syntax/CONTRACT.md) with a native streaming-iterator trait.
+- [x] Replace `bumpalo` in [`crates/tensor-syntax/src/facade/query.rs`](../crates/tensor-syntax/src/facade/query.rs) with a small native chunked bump arena for capture slices ([`crates/tensor-syntax/src/arena.rs`](../crates/tensor-syntax/src/arena.rs)).
+- [x] Replace `streaming-iterator` in [`crates/tensor-syntax`](../crates/tensor-syntax/CONTRACT.md) with a native streaming-iterator trait ([`crates/tensor-syntax/src/streaming_iterator.rs`](../crates/tensor-syntax/src/streaming_iterator.rs)).
 - [x] Replace `filedescriptor` on Unix DOT-graph export in `tensor-syntax` using `std::os::fd`.
 - [ ] Replace optional `memmap2` in [`crates/tensor-syntax/src/store/map.rs`](../crates/tensor-syntax/src/store/map.rs) with either a thin native OS file-mapping wrapper or pure `std` owned loading.
 - [ ] Replace `serde_json` across `tensor-engine` (`feature = "compiler"`), `tensor-adapter`, and `tensor-codemode` with one shared native JSON parser and serializer.

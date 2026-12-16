@@ -168,7 +168,7 @@ Use `tensorast add --all --from <mirror>` to pre-seed an offline store, and run 
 
 | Track | Active roadmap and open issues |
 |---|---|
-| **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `miniz_oxide`, `bumpalo`, `indexmap`, `streaming-iterator`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
+| **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `miniz_oxide`, `indexmap`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
 | **Recovery and lexer convergence** | Close remaining malformed-input GLR tiebreak tails (`45` fixable diffs) through unified lexical lending and monotone return ordering ([Recovery & parity](docs/known-issues/recovery-and-parity.md), [Dead ends](docs/known-issues/dead-ends.md)) |
 | **Sub-millisecond engine speed** | Bring cold `.tlang` activation and large-file parses under 1 ms, shrink compiler table-cell peaks, and fix workspace test latency ([Performance & compiler](docs/known-issues/performance-and-compiler.md)) |
 | **Expanding languages and bindings** | Grow beyond the initial 40-language catalog through data-only recipes and add Python, Go, C ABI, and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |

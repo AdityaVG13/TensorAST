@@ -96,7 +96,14 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
   `add`, `add_with`, `AddOptions`.
 - Constants: `LANGUAGE_VERSION` (15, newest accepted grammar ABI) and
   `MIN_COMPATIBLE_LANGUAGE_VERSION` (13).
-- Re-export: `streaming_iterator::{StreamingIterator, StreamingIteratorMut}`.
+- Streaming iterators: the `streaming_iterator` module, a native copy of the
+  `streaming-iterator` 0.1.9 trait surface that tree-sitter re-exports
+  (`StreamingIterator`, `StreamingIteratorMut`, every method and the adapters
+  they return; without that crate's `alloc`-only `owned` and double-ended
+  `rev`). Both traits are re-exported at the crate root, so
+  `use tensor_syntax::StreamingIterator;` replaces
+  `use tree_sitter::StreamingIterator;`. Code that names the external
+  `streaming_iterator` crate instead imports `tensor_syntax::streaming_iterator`.
 
 The safe API is the compatibility target. This crate does not expose
 tree-sitter's raw C ABI, opaque parser pointers or generator interfaces.
@@ -411,7 +418,7 @@ Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
 
-The facade and the engine forbid unsafe code. Three owner-approved leaves live
+The facade and the engine forbid unsafe code. Four owner-approved leaves live
 outside the facade module:
 
 - `src/lib.rs` `logger::LoggerSlot`: one audited `unsafe impl Sync`. Shared
@@ -422,13 +429,20 @@ outside the facade module:
   ownership and stores a private erased-lifetime view so the public const getter
   can borrow names from its holder. Every clone retains the owners; views drop
   first; no string or static reference escapes.
-
+- `src/arena.rs`: the chunked bump arena behind `QueryMatch::captures`. Each
+  `QueryCursor` keeps capture slots typed with an erased lifetime (lifetimes
+  never change layout) and hands out `&'cursor [QueryCapture<'tree>]` slices
+  with `'tree: 'cursor`. Chunks are only written past every earlier slice
+  through spare capacity, and are reused or freed only by a reset that needs
+  `&mut` access to the cursor, so no slice outlives its slots. Two `unsafe`
+  blocks: the slot write and the slice view.
 - `src/store/map.rs` (feature `mmap`): one `memmap2::Mmap::map` over a store
   file, sound because store files are written to a unique temporary file, made
   read-only before linking into place and never rewritten (hand edits void it);
   the mapping is leaked and cached per path.
 
-Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mmap` the third.
+Move/clone/thread tests and Miri cover the first two, the `arena` unit tests
+under Miri the third, and `tests/store.rs` with `mmap` the fourth.
 
 ## Feature flags
 
@@ -442,8 +456,8 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
-Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
-(public iterator traits), `tensor-engine` (the only syntax authority), optional
+Dependencies: `miniz_oxide` (inflate gzip and tarballs), `tensor-engine` (the
+only syntax authority), optional
 `memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
 type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
