@@ -29,7 +29,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tensor_digest::{hex, sha256};
@@ -874,13 +874,27 @@ impl EpochStore {
         Ok(())
     }
 
+    /// Append `id` as one line in one write. A torn earlier append leaves no
+    /// trailing newline; it gets one first, so this id never joins that
+    /// fragment in a line the journal reader skips.
     fn append_journal(&self, id: EpochId) -> Result<(), RootError> {
         let mut file = fs::OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .open(self.directory.join(JOURNAL_FILE))?;
-        file.write_all(id.hex().as_bytes())?;
-        file.write_all(b"\n")?;
+        let mut line = Vec::with_capacity(ID_DIGITS + 2);
+        if file.metadata()?.len() > 0 {
+            let mut last = [0_u8];
+            file.seek(io::SeekFrom::End(-1))?;
+            file.read_exact(&mut last)?;
+            if last != *b"\n" {
+                line.push(b'\n');
+            }
+        }
+        line.extend_from_slice(id.hex().as_bytes());
+        line.push(b'\n');
+        file.write_all(&line)?;
         file.sync_all()?;
         Ok(())
     }
