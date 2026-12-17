@@ -1,0 +1,43 @@
+[package]
+name = "tensor-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "C99 ABI bindings for the compiler-free TensorAST syntax core"
+include = [
+    "CONTRACT.md",
+    "Cargo.toml",
+    "include/**",
+    "src/**",
+    "!**/._*",
+    "!**/.DS_Store",
+]
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[features]
+default = ["all-languages", "embed-compressed"]
+all-languages = ["tensor-syntax/all-languages"]
+embed-compressed = ["tensor-syntax/embed-compressed"]
+engine-compiler = ["tensor-syntax/engine-compiler"]
+
+[dependencies]
+tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false }
+
+[lints.rust]
+# C99 ABI boundary requires raw pointers and extern "C" entrypoints; all unsafe
+# blocks are documented and isolated inside this crate.
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "forbid"
+unwrap_used = "warn"
+expect_used = "warn"
+inline_always = "warn"

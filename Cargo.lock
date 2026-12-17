@@ -438,6 +438,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tensor-ffi"
+version = "0.1.0"
+dependencies = [
+ "tensor-syntax",
+]
+
+[[package]]
 name = "tensor-identity"
 version = "0.1.0"
 dependencies = [

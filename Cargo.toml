@@ -13,6 +13,7 @@ members = [
     "crates/tensor-lens",
     "crates/tensor-cache",
     "crates/tensor-codemode",
+    "crates/tensor-ffi",
     "crates/tensor-node",
     "crates/tensor-adapter",
     "crates/tensor-measure",
