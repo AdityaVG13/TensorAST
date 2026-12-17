@@ -1,14 +1,14 @@
 //! Tree lifecycle, incremental edits, ranges, and bounds-checked node navigation FFI entrypoints.
 
 use crate::types::{
-    TA_ERR_NULL_ARG, TA_ERR_PARSE_REFUSED, TA_NODE_FLAG_ERROR, TA_NODE_FLAG_EXTRA,
-    TA_NODE_FLAG_HAS_CHANGES, TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING, TA_NODE_FLAG_NAMED,
-    TA_OK, TaInputEdit, TaLanguage, TaNode, TaOwnedStr, TaPoint, TaRange, TaStatus, TaStrView,
-    TaTree, usize_to_u32, usize_to_u64,
+    TA_ERR_NULL_ARG, TA_ERR_OUT_OF_RANGE, TA_ERR_PARSE_REFUSED, TA_NODE_FLAG_ERROR,
+    TA_NODE_FLAG_EXTRA, TA_NODE_FLAG_HAS_CHANGES, TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING,
+    TA_NODE_FLAG_NAMED, TA_OK, TA_WALK_NONE, TaInputEdit, TaLanguage, TaNode, TaOwnedStr, TaPoint,
+    TaRange, TaStatus, TaStrView, TaTree, TaWalkNode, usize_to_u32, usize_to_u64,
 };
 use crate::{
-    boxed_slice_into_raw, catch_ffi, catch_ffi_status, clear_err, input_str, write_err,
-    write_out_ptr,
+    boxed_slice_into_raw, catch_ffi, catch_ffi_status, clear_err, free_boxed_slice, input_str,
+    write_err, write_out_ptr,
 };
 use tensor_syntax::{InputEdit, Language, Node, Tree, TreeCursor};
 
@@ -80,15 +80,16 @@ pub(crate) fn node_from_cursor(tree_ptr: *const TaTree, cursor: &TreeCursor<'_>)
 ///
 /// Returns `None` if `desc_idx` is out of range.
 pub(crate) fn resolve_cursor(tree: &Tree, desc_idx: u32) -> Option<TreeCursor<'_>> {
+    if desc_idx == 0 {
+        return Some(tree.walk());
+    }
     let total = tree.root_node().descendant_count();
     let target = desc_idx as usize;
     if target >= total {
         return None;
     }
     let mut cursor = tree.walk();
-    if target != 0 {
-        cursor.goto_descendant(target);
-    }
+    cursor.goto_descendant(target);
     if cursor.descendant_index() != target {
         return None;
     }
@@ -704,4 +705,121 @@ pub unsafe extern "C" fn ta_node_to_sexp(tree: *const TaTree, desc_idx: u32) -> 
         };
         TaOwnedStr::from_string(cursor.node().to_sexp())
     })
+}
+
+/// Walk the subtree rooted at `root_desc_idx` in a single preorder pass, returning a flat array
+/// of [`TaWalkNode`] entries linked by parent, first-child, and next-sibling indices.
+///
+/// Free the returned array with [`ta_walk_nodes_free`].
+///
+/// # Safety
+/// - `tree` must be a valid pointer to a live `TaTree`.
+/// - `out_ptr` and `out_len` must be valid, writable pointers.
+/// - `err_out`, if non-null, must be a valid, writable pointer to a `TaOwnedStr`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ta_node_walk_preorder(
+    tree: *const TaTree,
+    root_desc_idx: u32,
+    out_ptr: *mut *mut TaWalkNode,
+    out_len: *mut usize,
+    err_out: *mut TaOwnedStr,
+) -> TaStatus {
+    // SAFETY: Caller guarantees `err_out` is null or writable.
+    unsafe { clear_err(err_out) };
+    catch_ffi_status(err_out, || {
+        // SAFETY: Caller guarantees `out_ptr` is null or writable.
+        unsafe { write_out_ptr(out_ptr, std::ptr::null_mut(), err_out)? };
+        // SAFETY: Caller guarantees `out_len` is null or writable.
+        unsafe { write_out_ptr(out_len, 0, err_out)? };
+        // SAFETY: Caller guarantees `tree` is null or a valid live `TaTree`.
+        let Some(tree_ref) = (unsafe { tree.as_ref() }) else {
+            // SAFETY: `err_out` is null or writable.
+            unsafe { write_err(err_out, "tree pointer is null".to_owned()) };
+            return Err(TA_ERR_NULL_ARG);
+        };
+        let Some(mut cursor) = resolve_cursor(&tree_ref.0, root_desc_idx) else {
+            // SAFETY: `err_out` is null or writable.
+            unsafe {
+                write_err(
+                    err_out,
+                    format!("root_desc_idx {root_desc_idx} out of range"),
+                );
+            }
+            return Err(TA_ERR_OUT_OF_RANGE);
+        };
+
+        let mut nodes: Vec<TaWalkNode> = Vec::new();
+        nodes.push(TaWalkNode {
+            node: node_from_cursor(tree, &cursor),
+            parent_idx: TA_WALK_NONE,
+            first_child_idx: TA_WALK_NONE,
+            next_sibling_idx: TA_WALK_NONE,
+            pad: 0,
+        });
+
+        if cursor.goto_first_child() {
+            let mut stack: Vec<(u32, Option<u32>)> = vec![(0, None)];
+            'walk: loop {
+                let my_idx = usize_to_u32(nodes.len());
+                let parent_idx = if let Some((parent, last_child)) = stack.last_mut() {
+                    let parent_val = *parent;
+                    if let Some(prev) = *last_child {
+                        if let Some(prev_node) = nodes.get_mut(prev as usize) {
+                            prev_node.next_sibling_idx = my_idx;
+                        }
+                    } else if let Some(parent_node) = nodes.get_mut(parent_val as usize) {
+                        parent_node.first_child_idx = my_idx;
+                    }
+                    *last_child = Some(my_idx);
+                    parent_val
+                } else {
+                    TA_WALK_NONE
+                };
+
+                nodes.push(TaWalkNode {
+                    node: node_from_cursor(tree, &cursor),
+                    parent_idx,
+                    first_child_idx: TA_WALK_NONE,
+                    next_sibling_idx: TA_WALK_NONE,
+                    pad: 0,
+                });
+
+                if cursor.goto_first_child() {
+                    stack.push((my_idx, None));
+                    continue;
+                }
+                loop {
+                    if cursor.goto_next_sibling() {
+                        break;
+                    }
+                    stack.pop();
+                    if stack.is_empty() || !cursor.goto_parent() {
+                        break 'walk;
+                    }
+                }
+            }
+        }
+
+        let (ptr, len) = boxed_slice_into_raw(nodes.into_boxed_slice());
+        // SAFETY: `out_ptr` and `out_len` were verified non-null above.
+        unsafe {
+            *out_ptr = ptr;
+            *out_len = len;
+        }
+        Ok(TA_OK)
+    })
+}
+
+/// Free a [`TaWalkNode`] array returned by [`ta_node_walk_preorder`]. Safe no-op if `ptr` is
+/// `NULL` or `len == 0`.
+///
+/// # Safety
+/// `ptr` and `len` must be empty/null or a pair previously returned by [`ta_node_walk_preorder`]
+/// that has not already been freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ta_walk_nodes_free(ptr: *mut TaWalkNode, len: usize) {
+    catch_ffi((), || {
+        // SAFETY: Caller guarantees `ptr`/`len` came from `boxed_slice_into_raw`.
+        unsafe { free_boxed_slice(ptr, len) };
+    });
 }

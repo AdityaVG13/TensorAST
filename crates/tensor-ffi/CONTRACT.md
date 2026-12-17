@@ -47,9 +47,10 @@ All C symbols are prefixed `ta_` and all C types are prefixed `Ta`:
   `ta_parser_reset`, `ta_parser_parse`.
 - **Tree & Node**: `ta_tree_free`, `ta_tree_clone`, `ta_tree_root_node`,
   `ta_tree_has_error`, `ta_tree_source`, `ta_tree_language`, `ta_tree_edit`,
-  `ta_tree_reparse`, `ta_tree_changed_ranges`, `ta_tree_included_ranges`, and
+  `ta_tree_reparse`, `ta_tree_changed_ranges`, `ta_tree_included_ranges`,
   bounds-checked `ta_node_*` navigation functions returning POD `TaNode`
-  snapshots.
+  snapshots, and batch preorder traversal (`ta_node_walk_preorder`,
+  `ta_walk_nodes_free`).
 - **Query**: `ta_query_new`, `ta_query_free`, `ta_query_pattern_count`,
   `ta_query_capture_count`, `ta_query_capture_name`,
   `ta_query_capture_index_for_name`, `ta_query_disable_capture`,
@@ -66,8 +67,9 @@ All C symbols are prefixed `ta_` and all C types are prefixed `Ta`:
   descendant count before cursor positioning and returns a null `TaNode`
   (`tree == NULL`) when absent or out of bounds.
 - Every heap buffer allocated by `tensor-ffi` (`TaOwnedStr`, `TaRange *`,
-  `TaQueryResult`, `TaTagsResult`, opaque handles) must be freed with its paired
-  `ta_*_free` function; never pass Rust-allocated pointers to C `free()`.
+  `TaWalkNode *`, `TaQueryResult`, `TaTagsResult`, opaque handles) must be freed
+  with its paired `ta_*_free` function; never pass Rust-allocated pointers to C
+  `free()`.
 - Every `ta_*_free` entrypoint is a safe no-op on `NULL` / empty values.
 - No Rust panic ever unwinds across an `extern "C"` boundary: every entrypoint
   wraps execution in `std::panic::catch_unwind`.

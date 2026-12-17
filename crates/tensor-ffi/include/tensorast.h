@@ -94,6 +94,18 @@ typedef struct {
     uint64_t node_id;
 } TaNode;
 
+/* Sentinel index in TaWalkNode indicating no parent, child, or sibling. */
+#define TA_WALK_NONE UINT32_MAX
+
+/* One node in a flat preorder walk returned by ta_node_walk_preorder. */
+typedef struct {
+    TaNode node;
+    uint32_t parent_idx;
+    uint32_t first_child_idx;
+    uint32_t next_sibling_idx;
+    uint32_t _pad;
+} TaWalkNode;
+
 typedef struct {
     uint32_t start_byte;      /* 0 with end_byte == 0 => unbounded */
     uint32_t end_byte;
@@ -203,6 +215,8 @@ TaNode ta_node_prev_named_sibling(const TaTree *tree, uint32_t desc_idx);
 TaNode ta_node_descendant_for_byte_range(const TaTree *tree, uint32_t desc_idx, uint32_t start, uint32_t end);
 TaNode ta_node_named_descendant_for_byte_range(const TaTree *tree, uint32_t desc_idx, uint32_t start, uint32_t end);
 TaOwnedStr ta_node_to_sexp(const TaTree *tree, uint32_t desc_idx);
+TaStatus ta_node_walk_preorder(const TaTree *tree, uint32_t root_desc_idx, TaWalkNode **out_ptr, size_t *out_len, TaOwnedStr *err_out);
+void ta_walk_nodes_free(TaWalkNode *ptr, size_t len);
 
 /* Query */
 TaStatus ta_query_new(const TaLanguage *lang, const uint8_t *src, size_t len, TaQuery **out, TaOwnedStr *err_out);

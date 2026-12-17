@@ -29,18 +29,18 @@ pub use tree::{
     ta_node_child, ta_node_child_by_field_name, ta_node_descendant_for_byte_range,
     ta_node_field_name_for_child, ta_node_named_child, ta_node_named_descendant_for_byte_range,
     ta_node_next_named_sibling, ta_node_next_sibling, ta_node_parent, ta_node_prev_named_sibling,
-    ta_node_prev_sibling, ta_node_to_sexp, ta_tree_changed_ranges, ta_tree_clone, ta_tree_edit,
-    ta_tree_free, ta_tree_has_error, ta_tree_included_ranges, ta_tree_language, ta_tree_reparse,
-    ta_tree_root_node, ta_tree_source,
+    ta_node_prev_sibling, ta_node_to_sexp, ta_node_walk_preorder, ta_tree_changed_ranges,
+    ta_tree_clone, ta_tree_edit, ta_tree_free, ta_tree_has_error, ta_tree_included_ranges,
+    ta_tree_language, ta_tree_reparse, ta_tree_root_node, ta_tree_source, ta_walk_nodes_free,
 };
 pub use types::{
     TA_ERR_INVALID_RANGE, TA_ERR_INVALID_UTF8, TA_ERR_LANGUAGE_LOAD, TA_ERR_NULL_ARG,
     TA_ERR_OUT_OF_RANGE, TA_ERR_PANIC, TA_ERR_PARSE_REFUSED, TA_ERR_QUERY, TA_ERR_TAGS,
     TA_ERR_UNKNOWN_LANGUAGE, TA_NODE_FLAG_ERROR, TA_NODE_FLAG_EXTRA, TA_NODE_FLAG_HAS_CHANGES,
-    TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING, TA_NODE_FLAG_NAMED, TA_OK, TaInputEdit,
-    TaLanguage, TaNode, TaOwnedStr, TaParser, TaPoint, TaQuery, TaQueryCapture, TaQueryMatch,
-    TaQueryOptions, TaQueryResult, TaRange, TaStatus, TaStrView, TaTag, TaTagsConfig, TaTagsResult,
-    TaTree,
+    TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING, TA_NODE_FLAG_NAMED, TA_OK, TA_WALK_NONE,
+    TaInputEdit, TaLanguage, TaNode, TaOwnedStr, TaParser, TaPoint, TaQuery, TaQueryCapture,
+    TaQueryMatch, TaQueryOptions, TaQueryResult, TaRange, TaStatus, TaStrView, TaTag, TaTagsConfig,
+    TaTagsResult, TaTree, TaWalkNode,
 };
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -738,6 +738,161 @@ mod tests {
             assert_eq!(t_res.count, 2);
             ta_tags_result_free(t_res);
             ta_tags_config_free(cfg);
+
+            ta_tree_free(tree);
+            ta_parser_free(parser);
+            ta_language_free(lang);
+        }
+    }
+
+    #[test]
+    fn walk_preorder_full_subtree_leaf_and_errors() {
+        let mut lang: *mut TaLanguage = ptr::null_mut();
+        let mut err = TaOwnedStr::empty();
+        // SAFETY: Valid pointers for test call.
+        unsafe {
+            let go = b"go";
+            assert_eq!(
+                ta_language_named(go.as_ptr(), go.len(), &raw mut lang, &raw mut err),
+                TA_OK
+            );
+            let parser = ta_parser_new();
+            assert_eq!(ta_parser_set_language(parser, lang, &raw mut err), TA_OK);
+            let src = b"package p\nfunc A() {}\nfunc B() {}\n";
+            let mut tree: *mut TaTree = ptr::null_mut();
+            assert_eq!(
+                ta_parser_parse(
+                    parser,
+                    src.as_ptr(),
+                    src.len(),
+                    ptr::null(),
+                    &raw mut tree,
+                    &raw mut err,
+                ),
+                TA_OK
+            );
+
+            // Null / out-of-range error checks.
+            let mut ptr_out: *mut TaWalkNode = ptr::null_mut();
+            let mut len_out = 0_usize;
+            assert_eq!(
+                ta_node_walk_preorder(
+                    ptr::null(),
+                    0,
+                    &raw mut ptr_out,
+                    &raw mut len_out,
+                    &raw mut err,
+                ),
+                TA_ERR_NULL_ARG
+            );
+            ta_string_free(err);
+            assert_eq!(
+                ta_node_walk_preorder(tree, 0, ptr::null_mut(), &raw mut len_out, &raw mut err),
+                TA_ERR_NULL_ARG
+            );
+            ta_string_free(err);
+            assert_eq!(
+                ta_node_walk_preorder(tree, 0, &raw mut ptr_out, ptr::null_mut(), &raw mut err),
+                TA_ERR_NULL_ARG
+            );
+            ta_string_free(err);
+            assert_eq!(
+                ta_node_walk_preorder(
+                    tree,
+                    999_999,
+                    &raw mut ptr_out,
+                    &raw mut len_out,
+                    &raw mut err,
+                ),
+                TA_ERR_OUT_OF_RANGE
+            );
+            assert!(ptr_out.is_null());
+            assert_eq!(len_out, 0);
+            ta_string_free(err);
+
+            // Full-tree preorder walk.
+            assert_eq!(
+                ta_node_walk_preorder(tree, 0, &raw mut ptr_out, &raw mut len_out, &raw mut err),
+                TA_OK
+            );
+            assert!(!ptr_out.is_null() && len_out > 5);
+            let full = std::slice::from_raw_parts(ptr_out, len_out);
+            assert_eq!(full[0].parent_idx, TA_WALK_NONE);
+            assert_eq!(full[0].next_sibling_idx, TA_WALK_NONE);
+            assert_eq!(full[0].node.descendant_idx, 0);
+            for (i, entry) in full.iter().enumerate() {
+                assert_eq!(entry.node.descendant_idx as usize, i);
+                let mut child_cnt = 0_u32;
+                let mut c = entry.first_child_idx;
+                while c != TA_WALK_NONE {
+                    assert_eq!(full[c as usize].parent_idx as usize, i);
+                    child_cnt += 1;
+                    c = full[c as usize].next_sibling_idx;
+                }
+                assert_eq!(child_cnt, entry.node.child_count);
+            }
+            ta_walk_nodes_free(ptr_out, len_out);
+
+            // Subtree walk on `func A() {}` must not leak into sibling `func B() {}`.
+            let root = ta_tree_root_node(tree);
+            let fn_a = ta_node_named_child(tree, root.descendant_idx, 1);
+            let fn_b = ta_node_next_named_sibling(tree, fn_a.descendant_idx);
+            assert_eq!(
+                ta_node_walk_preorder(
+                    tree,
+                    fn_a.descendant_idx,
+                    &raw mut ptr_out,
+                    &raw mut len_out,
+                    &raw mut err,
+                ),
+                TA_OK
+            );
+            let sub = std::slice::from_raw_parts(ptr_out, len_out);
+            assert_eq!(sub[0].parent_idx, TA_WALK_NONE);
+            assert_eq!(sub[0].next_sibling_idx, TA_WALK_NONE);
+            assert_eq!(sub[0].node.descendant_idx, fn_a.descendant_idx);
+            assert!(sub.iter().all(|n| n.node.descendant_idx < fn_b.descendant_idx));
+            assert!(sub.iter().any(|n| {
+                view_to_str(TaStrView {
+                    ptr: n.node.field_ptr,
+                    len: n.node.field_len,
+                }) == "name"
+            }));
+            ta_walk_nodes_free(ptr_out, len_out);
+
+            // Leaf walk returns a single node with no children/siblings.
+            let field = b"name";
+            let fn_a_name = ta_node_child_by_field_name(
+                tree,
+                fn_a.descendant_idx,
+                field.as_ptr(),
+                field.len(),
+            );
+            assert_eq!(
+                ta_node_walk_preorder(
+                    tree,
+                    fn_a_name.descendant_idx,
+                    &raw mut ptr_out,
+                    &raw mut len_out,
+                    &raw mut err,
+                ),
+                TA_OK
+            );
+            assert_eq!(len_out, 1);
+            let leaf = *ptr_out;
+            assert_eq!(leaf.parent_idx, TA_WALK_NONE);
+            assert_eq!(leaf.first_child_idx, TA_WALK_NONE);
+            assert_eq!(leaf.next_sibling_idx, TA_WALK_NONE);
+            assert_eq!(leaf.node.descendant_idx, fn_a_name.descendant_idx);
+            assert_eq!(
+                view_to_str(TaStrView {
+                    ptr: leaf.node.field_ptr,
+                    len: leaf.node.field_len,
+                }),
+                "name"
+            );
+            ta_walk_nodes_free(ptr_out, len_out);
+            ta_walk_nodes_free(ptr::null_mut(), 0);
 
             ta_tree_free(tree);
             ta_parser_free(parser);

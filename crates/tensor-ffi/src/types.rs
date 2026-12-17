@@ -287,6 +287,25 @@ impl TaNode {
     }
 }
 
+/// Sentinel index in [`TaWalkNode`] indicating no parent, child, or sibling.
+pub const TA_WALK_NONE: u32 = u32::MAX;
+
+/// One node in a flat preorder walk returned by [`crate::ta_node_walk_preorder`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct TaWalkNode {
+    /// Snapshot of this node (with tree-global `descendant_idx`).
+    pub node: TaNode,
+    /// Index of the parent in the returned walk slice, or [`TA_WALK_NONE`] for the walk root.
+    pub parent_idx: u32,
+    /// Index of the first child in the returned walk slice, or [`TA_WALK_NONE`] for a leaf.
+    pub first_child_idx: u32,
+    /// Index of the next sibling in the returned walk slice, or [`TA_WALK_NONE`] if last.
+    pub next_sibling_idx: u32,
+    /// Explicit struct padding.
+    pub(crate) pad: u32,
+}
+
 /// Optional execution bounds for [`crate::ta_query_exec`].
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
