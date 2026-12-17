@@ -37,7 +37,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("root.Parent() should be null")
 	}
 
-	// Locate function_declaration among named children.
 	var fnNode tensorast.Node
 	for i := range root.NamedChildCount() {
 		ch := root.NamedChild(i)
@@ -71,7 +70,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("nameNode.FieldName() = %q, want %q", got, "name")
 	}
 
-	// Verify FieldNameForChild matches ChildByFieldName.
 	foundNameField := false
 	for i := range fnNode.ChildCount() {
 		if fnNode.FieldNameForChild(i) == "name" {
@@ -86,7 +84,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("FieldNameForChild never returned \"name\" on function_declaration")
 	}
 
-	// Sibling navigation round-trip.
 	next := nameNode.NextSibling()
 	if next.IsNull() {
 		t.Fatalf("nameNode.NextSibling() is null")
@@ -95,7 +92,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("next.PrevSibling() != nameNode")
 	}
 
-	// DescendantForByteRange and NamedDescendantForByteRange.
 	desc := root.DescendantForByteRange(nameNode.StartByte(), nameNode.EndByte())
 	if !desc.Equal(nameNode) {
 		t.Errorf("DescendantForByteRange got %q [%d..%d], want %q [%d..%d]",
@@ -106,7 +102,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("NamedDescendantForByteRange got %q, want %q", namedDesc.Kind(), nameNode.Kind())
 	}
 
-	// Out-of-bounds child returns null node.
 	if !fnNode.Child(9999).IsNull() {
 		t.Errorf("Child(9999) should be null")
 	}
@@ -114,7 +109,6 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 		t.Errorf("NamedChild(9999) should be null")
 	}
 
-	// S-expression contains function_declaration.
 	sexp := fnNode.ToSexp()
 	if !strings.Contains(sexp, "function_declaration") {
 		t.Errorf("ToSexp() = %q, want function_declaration", sexp)

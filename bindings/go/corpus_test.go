@@ -100,7 +100,6 @@ func TestCorpus(t *testing.T) {
 			errorFiles++
 		}
 
-		// 1. Walk with pure-Go TreeCursor.
 		tWalk := time.Now()
 		cur := tree.Walk()
 		if !cur.Node().IsNull() {
@@ -129,7 +128,6 @@ func TestCorpus(t *testing.T) {
 		}
 		walkDur += time.Since(tWalk)
 
-		// 2. Run batch S-expression query.
 		tQuery := time.Now()
 		qRes, err := declQuery.Exec(tree, nil)
 		queryDur += time.Since(tQuery)
@@ -139,7 +137,6 @@ func TestCorpus(t *testing.T) {
 		}
 		totalMatches += int64(len(qRes.Matches))
 
-		// 3. Extract symbol tags.
 		tTags := time.Now()
 		tagsRes, err := tree.Tags()
 		tagsDur += time.Since(tTags)
@@ -154,7 +151,6 @@ func TestCorpus(t *testing.T) {
 			}
 		}
 
-		// 4. Exercise incremental Edit + Reparse + ChangedRanges on a sample of files.
 		if reparseCount < 25 && len(src) > 0 {
 			comment := []byte("\n// incremental edit check\n")
 			edited := make([]byte, len(src)+len(comment))

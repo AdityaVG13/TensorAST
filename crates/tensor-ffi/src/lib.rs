@@ -262,7 +262,6 @@ mod tests {
         let count = ta_language_count();
         assert!(count >= 30, "expected full catalog, got {count}");
 
-        // Out-of-range catalog lookup returns empty view.
         let oob = ta_language_name_at(count + 10);
         assert!(oob.ptr.is_null());
         assert_eq!(oob.len, 0);
@@ -282,7 +281,6 @@ mod tests {
         let mut lang: *mut TaLanguage = ptr::null_mut();
         let mut err = TaOwnedStr::empty();
 
-        // Unknown language returns TA_ERR_UNKNOWN_LANGUAGE with error message.
         let bad = b"not_a_real_lang";
         // SAFETY: Valid pointers for test call.
         let st = unsafe { ta_language_named(bad.as_ptr(), bad.len(), &raw mut lang, &raw mut err) };
@@ -292,7 +290,6 @@ mod tests {
         let msg = unsafe { owned_to_string(err) };
         assert!(msg.contains("not_a_real_lang"));
 
-        // Invalid UTF-8 returns TA_ERR_INVALID_UTF8.
         let invalid = [0xff_u8, 0xfe_u8];
         // SAFETY: Valid pointers for test call.
         let st = unsafe {
@@ -302,14 +299,12 @@ mod tests {
         // SAFETY: `err` was populated by `ta_language_named`.
         unsafe { ta_string_free(err) };
 
-        // NULL buffer with len > 0 returns TA_ERR_NULL_ARG.
         // SAFETY: Testing null-arg handling.
         let st = unsafe { ta_language_named(ptr::null(), 4, &raw mut lang, &raw mut err) };
         assert_eq!(st, TA_ERR_NULL_ARG);
         // SAFETY: `err` was populated by `ta_language_named`.
         unsafe { ta_string_free(err) };
 
-        // Valid Go language via path and name.
         let path = b"cmd/main.go";
         // SAFETY: Valid pointers for test call.
         let st =
@@ -342,7 +337,6 @@ mod tests {
         let parser = ta_parser_new();
         assert!(!parser.is_null());
 
-        // Parsing before set_language returns TA_ERR_PARSE_REFUSED.
         let mut tree: *mut TaTree = ptr::null_mut();
         let src = b"package main\n\nfunc Hello(x int) int {\n\treturn x + 1\n}\n";
         // SAFETY: Valid pointers for test call.
@@ -360,7 +354,6 @@ mod tests {
         // SAFETY: Free error string.
         unsafe { ta_string_free(err) };
 
-        // Bind language and parse.
         // SAFETY: Valid pointers for test call.
         let st = unsafe { ta_parser_set_language(parser, lang, &raw mut err) };
         assert_eq!(st, TA_OK);
@@ -378,7 +371,6 @@ mod tests {
         assert_eq!(st, TA_OK);
         assert!(!tree.is_null());
 
-        // Inspect root and navigate children.
         // SAFETY: `tree` is live.
         unsafe {
             assert!(!ta_tree_has_error(tree));
@@ -424,21 +416,17 @@ mod tests {
             );
             assert_eq!(&src[fn_name.start_byte as usize..fn_name.end_byte as usize], b"Hello");
 
-            // Parent round-trip.
             let parent = ta_node_parent(tree, fn_name.descendant_idx);
             assert_eq!(parent.descendant_idx, fn_decl.descendant_idx);
 
-            // Out-of-bounds descendant index safely returns null TaNode.
             let oob = ta_node_child(tree, 999_999, 0);
             assert!(oob.tree.is_null());
             let oob_sexp = ta_node_to_sexp(tree, 999_999);
             assert!(oob_sexp.ptr.is_null());
 
-            // Valid s-expression.
             let sexp = owned_to_string(ta_node_to_sexp(tree, root.descendant_idx));
             assert!(sexp.contains("function_declaration"));
 
-            // Descendant for byte range locates "Hello".
             let found = ta_node_named_descendant_for_byte_range(
                 tree,
                 root.descendant_idx,
@@ -447,7 +435,6 @@ mod tests {
             );
             assert_eq!(found.descendant_idx, fn_name.descendant_idx);
 
-            // Query execution.
             let q_src = b"(function_declaration name: (identifier) @fn.name)";
             let mut query: *mut TaQuery = ptr::null_mut();
             assert_eq!(
@@ -488,7 +475,6 @@ mod tests {
             assert_eq!(cap.node.descendant_idx, fn_name.descendant_idx);
             ta_query_result_free(q_res);
 
-            // Out-of-range root_desc_idx in ta_query_exec returns TA_ERR_OUT_OF_RANGE.
             assert_eq!(
                 ta_query_exec(
                     query,
@@ -505,7 +491,6 @@ mod tests {
             ta_string_free(err);
             ta_query_free(query);
 
-            // Shipped tags extraction.
             let mut tags_res = TaTagsResult::empty();
             assert_eq!(ta_tree_tags(tree, &raw mut tags_res, &raw mut err), TA_OK);
             assert!(!tags_res.has_error);
@@ -517,7 +502,6 @@ mod tests {
             }));
             ta_tags_result_free(tags_res);
 
-            // Incremental edit + reparse + changed_ranges.
             let cloned = ta_tree_clone(tree);
             assert!(!cloned.is_null());
             let new_src = b"package main\n\nfunc World(x int) int {\n\treturn x + 1\n}\n";
@@ -571,7 +555,6 @@ mod tests {
             assert!(inc_len >= 1);
             ta_ranges_free(inc_ptr, inc_len);
 
-            // Null-safe frees.
             ta_tree_free(reparsed);
             ta_tree_free(cloned);
             ta_tree_free(tree);
@@ -589,7 +572,6 @@ mod tests {
         let mut err = TaOwnedStr::empty();
         // SAFETY: Valid pointers for test call.
         unsafe {
-            // Invalid .tlang bytes return TA_ERR_LANGUAGE_LOAD.
             let junk = b"not-a-tlang";
             assert_eq!(
                 ta_language_from_bytes(junk.as_ptr(), junk.len(), &raw mut lang, &raw mut err),
@@ -597,7 +579,6 @@ mod tests {
             );
             ta_string_free(err);
 
-            // Shebang detection via ta_language_from_source.
             let shebang = b"#!/usr/bin/env python3\nprint(1)\n";
             assert_eq!(
                 ta_language_from_source(
@@ -612,7 +593,6 @@ mod tests {
             assert!(!view_to_str(ta_language_name(lang)).is_empty());
             ta_language_free(lang);
 
-            // Go setup.
             let go = b"go";
             assert_eq!(
                 ta_language_named(go.as_ptr(), go.len(), &raw mut lang, &raw mut err),
@@ -623,7 +603,6 @@ mod tests {
             ta_parser_reset(parser);
             assert_eq!(ta_parser_set_language(parser, lang, &raw mut err), TA_OK);
 
-            // Invalid reversed range fails with TA_ERR_INVALID_RANGE.
             let bad_range = TaRange {
                 start_byte: 10,
                 end_byte: 5,
@@ -654,13 +633,11 @@ mod tests {
                 TA_OK
             );
 
-            // Clone language from tree.
             let tree_lang = ta_tree_language(tree);
             assert!(!tree_lang.is_null());
             assert_eq!(view_to_str(ta_language_selection_name(tree_lang)), "go");
             ta_language_free(tree_lang);
 
-            // Sibling navigation & field_name_for_child.
             let root = ta_tree_root_node(tree);
             let fn_a = ta_node_named_child(tree, root.descendant_idx, 1);
             let fn_b = ta_node_next_named_sibling(tree, fn_a.descendant_idx);
@@ -678,7 +655,6 @@ mod tests {
                 "name"
             );
 
-            // Query options (byte range + disable_capture + disable_pattern).
             let q_src = b"(function_declaration name: (identifier) @fn)\n(package_clause) @pkg";
             let mut query: *mut TaQuery = ptr::null_mut();
             assert_eq!(
@@ -709,7 +685,6 @@ mod tests {
             assert_eq!(q_res.match_count, 1);
             ta_query_result_free(q_res);
 
-            // Disable capture @fn -> 0 captures.
             let fn_cap = b"fn";
             ta_query_disable_capture(query, fn_cap.as_ptr(), fn_cap.len());
             assert_eq!(
@@ -729,7 +704,6 @@ mod tests {
             ta_query_result_free(q_res);
             ta_query_free(query);
 
-            // Custom TagsConfig + ta_tags_generate.
             let tags_q = b"(function_declaration name: (identifier) @name) @definition.function";
             let mut cfg: *mut TaTagsConfig = ptr::null_mut();
             assert_eq!(
@@ -787,7 +761,6 @@ mod tests {
                 TA_OK
             );
 
-            // Null / out-of-range error checks.
             let mut ptr_out: *mut TaWalkNode = ptr::null_mut();
             let mut len_out = 0_usize;
             assert_eq!(
@@ -825,7 +798,6 @@ mod tests {
             assert_eq!(len_out, 0);
             ta_string_free(err);
 
-            // Full-tree preorder walk.
             assert_eq!(
                 ta_node_walk_preorder(tree, 0, &raw mut ptr_out, &raw mut len_out, &raw mut err),
                 TA_OK
@@ -875,7 +847,6 @@ mod tests {
             }));
             ta_walk_nodes_free(ptr_out, len_out);
 
-            // Leaf walk returns a single node with no children/siblings.
             let field = b"name";
             let fn_a_name = ta_node_child_by_field_name(
                 tree,

@@ -192,7 +192,15 @@ func (l *Language) Parse(src []byte) (*Tree, error) {
 	return p.Parse(src, nil)
 }
 
-// ParseString is a convenience helper equivalent to l.Parse([]byte(src)).
+// ParseString is a zero-copy convenience helper equivalent to l.Parse([]byte(src)).
 func (l *Language) ParseString(src string) (*Tree, error) {
-	return l.Parse([]byte(src))
+	if l == nil || l.ptr == nil {
+		return nil, ErrClosed
+	}
+	p := NewParser()
+	defer p.Close()
+	if err := p.SetLanguage(l); err != nil {
+		return nil, err
+	}
+	return p.ParseString(src, nil)
 }

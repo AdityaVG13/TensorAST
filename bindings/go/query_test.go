@@ -97,7 +97,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 	}
 	defer tree.Close()
 
-	// Disable pattern 1 (var_spec).
 	q.DisablePattern(1)
 	res, err := q.Exec(tree, nil)
 	if err != nil {
@@ -109,7 +108,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		}
 	}
 
-	// Byte range restricting to the second function only.
 	bStart := uint32(len("package p\nvar x = 1\nfunc a() {}\n"))
 	resRange, err := q.Exec(tree, &tensorast.QueryOptions{
 		StartByte: bStart,
@@ -122,7 +120,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("ranged matches = %+v, want single match for 'b'", resRange.Matches)
 	}
 
-	// Lone StartByte (EndByte == 0) searches from StartByte to end of source.
 	resLoneStart, err := q.Exec(tree, &tensorast.QueryOptions{
 		StartByte: bStart,
 	})
@@ -133,12 +130,10 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("lone StartByte matches = %+v, want single match for 'b'", resLoneStart.Matches)
 	}
 
-	// Invalid byte range (StartByte > EndByte > 0) should return ErrInvalidRange.
 	if _, err := q.Exec(tree, &tensorast.QueryOptions{StartByte: 20, EndByte: 10}); !errors.Is(err, tensorast.ErrInvalidRange) {
 		t.Errorf("Exec(invalid range) err = %v, want ErrInvalidRange", err)
 	}
 
-	// MaxStartDepth = 0 means unlimited (matching C TaQueryOptions zero-init).
 	zeroDepth := uint32(0)
 	resZeroDepth, err := q.Exec(tree, &tensorast.QueryOptions{MaxStartDepth: &zeroDepth})
 	if err != nil {
@@ -148,7 +143,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("MaxStartDepth=0 matches = %d, want 2 (unlimited)", len(resZeroDepth.Matches))
 	}
 
-	// MaxStartDepth = 1 matches depth-1 function_declaration but excludes deeper nodes.
 	qDeep, err := tensorast.NewQuery(lang, "(identifier) @id")
 	if err != nil {
 		t.Fatalf("NewQuery(deep): %v", err)
@@ -163,7 +157,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("MaxStartDepth=1 identifier matches = %d, want 0 (identifiers are at depth >= 2)", len(resDepth1.Matches))
 	}
 
-	// MatchLimit = 1 caps in-flight matches cleanly.
 	resLimit, err := q.Exec(tree, &tensorast.QueryOptions{MatchLimit: 1})
 	if err != nil {
 		t.Fatalf("Exec(MatchLimit=1): %v", err)
@@ -172,7 +165,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("unexpected MatchLimit=1 match count = %d", len(resLimit.Matches))
 	}
 
-	// ExecNode scoped to a single function_declaration subtree.
 	var secondFn tensorast.Node
 	root := tree.RootNode()
 	for i := range root.NamedChildCount() {
@@ -193,7 +185,6 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("ExecNode matches = %+v, want single match for 'b'", resNode.Matches)
 	}
 
-	// ExecNode with nil src uses the tree's stored source.
 	resNodeNilSrc, err := q.ExecNode(secondFn, nil, nil)
 	if err != nil {
 		t.Fatalf("ExecNode(nil src): %v", err)
@@ -202,12 +193,10 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("ExecNode(nil src) matches = %+v, want single match for 'b'", resNodeNilSrc.Matches)
 	}
 
-	// ExecNode with mismatched non-empty src returns ErrInvalidArg.
 	if _, err := q.ExecNode(secondFn, []byte("different source"), nil); !errors.Is(err, tensorast.ErrInvalidArg) {
 		t.Errorf("ExecNode(mismatched src) err = %v, want ErrInvalidArg", err)
 	}
 
-	// DisableCapture suppresses captures for @fn.
 	q.DisableCapture("fn")
 	resDisabled, err := q.Exec(tree, nil)
 	if err != nil {

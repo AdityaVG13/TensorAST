@@ -8,6 +8,7 @@ import "C"
 import (
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -18,9 +19,11 @@ import (
 // write lock. Call Close when finished to release native memory
 // deterministically.
 type Tree struct {
-	mu      sync.RWMutex
-	ptr     *C.TaTree
-	editGen uint64
+	mu       sync.RWMutex
+	ptr      *C.TaTree
+	editGen  uint64
+	strMu    sync.Mutex
+	strCache atomic.Pointer[map[cStrKey]string]
 }
 
 func newTreeHandle(ptr *C.TaTree) *Tree {
@@ -47,6 +50,46 @@ func (t *Tree) Close() {
 	runtime.SetFinalizer(t, nil)
 	C.ta_tree_free(t.ptr)
 	t.ptr = nil
+	t.strCache.Store(nil)
+}
+
+func (t *Tree) internCStr(ptr *C.uint8_t, n C.size_t) string {
+	if ptr == nil || n == 0 {
+		return ""
+	}
+	key := cStrKey{ptr: ptr, length: n}
+	if m := t.strCache.Load(); m != nil {
+		if s, ok := (*m)[key]; ok {
+			return s
+		}
+	}
+	return t.internCStrSlow(key)
+}
+
+func (t *Tree) internCStrSlow(key cStrKey) string {
+	t.strMu.Lock()
+	defer t.strMu.Unlock()
+	old := t.strCache.Load()
+	if old != nil {
+		if s, ok := (*old)[key]; ok {
+			return s
+		}
+	}
+	s := string(unsafe.Slice((*byte)(unsafe.Pointer(key.ptr)), key.length))
+	next := make(map[cStrKey]string, func() int {
+		if old == nil {
+			return 16
+		}
+		return len(*old) + 1
+	}())
+	if old != nil {
+		for k, v := range *old {
+			next[k] = v
+		}
+	}
+	next[key] = s
+	t.strCache.Store(&next)
+	return s
 }
 
 // Clone creates an independent copy of the tree.

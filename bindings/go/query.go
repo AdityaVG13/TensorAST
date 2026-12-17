@@ -182,8 +182,7 @@ func (q *Query) Exec(tree *Tree, opts *QueryOptions) (*QueryResult, error) {
 	if tree.ptr == nil {
 		return nil, ErrClosed
 	}
-	srcView := C.ta_tree_source(tree.ptr)
-	res, err := q.execRawLocked(tree, 0, srcView.ptr, srcView.len, opts)
+	res, err := q.execRawLocked(tree, 0, nil, 0, opts)
 	runtime.KeepAlive(tree)
 	return res, err
 }
@@ -243,25 +242,28 @@ func (q *Query) execRawLocked(tree *Tree, rootDescIdx uint32, srcPtr *C.uint8_t,
 	}
 
 	matches := make([]QueryMatch, matchCount)
+	allCaps := make([]QueryCapture, len(cCaptures))
+	if len(cCaptures) > 0 {
+		strCache := make(map[cStrKey]string, 32)
+		for i, cc := range cCaptures {
+			idx := uint32(cc.capture_index)
+			var name string
+			if int(idx) < len(captureNames) {
+				name = captureNames[idx]
+			}
+			allCaps[i] = QueryCapture{
+				Node:  goNodeWithCache(tree, cc.node, strCache),
+				Index: idx,
+				Name:  name,
+			}
+		}
+	}
 	for i, cm := range cMatches {
 		start := int(cm.capture_start)
 		count := int(cm.capture_count)
 		var caps []QueryCapture
-		if count > 0 && start >= 0 && start+count <= len(cCaptures) {
-			caps = make([]QueryCapture, count)
-			for j := range count {
-				cc := cCaptures[start+j]
-				idx := uint32(cc.capture_index)
-				var name string
-				if int(idx) < len(captureNames) {
-					name = captureNames[idx]
-				}
-				caps[j] = QueryCapture{
-					Node:  goNode(tree, cc.node),
-					Index: idx,
-					Name:  name,
-				}
-			}
+		if count > 0 && start >= 0 && start+count <= len(allCaps) {
+			caps = allCaps[start : start+count : start+count]
 		}
 		matches[i] = QueryMatch{
 			PatternIndex: uint32(cm.pattern_index),

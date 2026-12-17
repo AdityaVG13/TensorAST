@@ -75,6 +75,7 @@ func (c *TreeCursor) loadSubtree(root Node) {
 
 	cSlice := unsafe.Slice(outPtr, outLen)
 	nodes := make([]walkNode, len(cSlice))
+	strCache := make(map[cStrKey]string, 32)
 	for i, cw := range cSlice {
 		p := uint32(cw.parent_idx)
 		var depth uint32
@@ -82,7 +83,7 @@ func (c *TreeCursor) loadSubtree(root Node) {
 			depth = nodes[p].depth + 1
 		}
 		nodes[i] = walkNode{
-			node:           goNode(root.tree, cw.node),
+			node:           goNodeWithCache(root.tree, cw.node, strCache),
 			parentIdx:      p,
 			firstChildIdx:  uint32(cw.first_child_idx),
 			nextSiblingIdx: uint32(cw.next_sibling_idx),

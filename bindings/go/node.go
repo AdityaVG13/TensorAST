@@ -24,6 +24,9 @@ const (
 // been closed.
 type Node struct {
 	tree            *Tree
+	kind            string
+	fieldName       string
+	id              uint64
 	descendantIdx   uint32
 	childCount      uint32
 	namedChildCount uint32
@@ -34,9 +37,6 @@ type Node struct {
 	kindID          uint16
 	grammarID       uint16
 	flags           uint8
-	kind            string
-	fieldName       string
-	id              uint64
 }
 
 // IsNull reports whether the node is absent/uninitialized.

@@ -104,7 +104,6 @@ func TestParserIncludedRanges(t *testing.T) {
 		t.Fatalf("SetLanguage: %v", err)
 	}
 
-	// Valid JSON embedded inside non-JSON surrounding text.
 	src := []byte("prefix [1, 2] suffix")
 	included := []tensorast.Range{{
 		StartByte:  7,
@@ -134,7 +133,6 @@ func TestParserIncludedRanges(t *testing.T) {
 		t.Errorf("IncludedRanges() = %+v, want [7..13]", gotRanges)
 	}
 
-	// Overlapping/unordered ranges should be rejected.
 	badRanges := []tensorast.Range{
 		{StartByte: 10, EndByte: 15, StartPoint: tensorast.Point{Column: 10}, EndPoint: tensorast.Point{Column: 15}},
 		{StartByte: 5, EndByte: 12, StartPoint: tensorast.Point{Column: 5}, EndPoint: tensorast.Point{Column: 12}},
@@ -143,7 +141,6 @@ func TestParserIncludedRanges(t *testing.T) {
 		t.Errorf("SetIncludedRanges(bad) err = %v, want ErrInvalidRange", err)
 	}
 
-	// Clearing ranges works.
 	if err := p.SetIncludedRanges(nil); err != nil {
 		t.Errorf("SetIncludedRanges(nil): %v", err)
 	}
@@ -176,19 +173,16 @@ func TestParserTimeoutAndReset(t *testing.T) {
 
 	bigSrc := largeGoSource(256 * 1024)
 
-	// 1 microsecond timeout on a large file must trigger ErrParseRefused.
 	p.SetTimeout(time.Microsecond)
 	if _, err := p.Parse(bigSrc, nil); !errors.Is(err, tensorast.ErrParseRefused) {
 		t.Fatalf("Parse(1us timeout on 256KB) err = %v, want ErrParseRefused", err)
 	}
 
-	// Sub-microsecond positive duration must round up to 1us rather than disabling timeout.
 	p.SetTimeout(1 * time.Nanosecond)
 	if _, err := p.Parse(bigSrc, nil); !errors.Is(err, tensorast.ErrParseRefused) {
 		t.Fatalf("Parse(1ns timeout on 256KB) err = %v, want ErrParseRefused", err)
 	}
 
-	// Reset + disabling timeout allows subsequent parse to succeed cleanly.
 	p.SetTimeout(0)
 	p.Reset()
 	tree, err := p.ParseString("package p\nvar x = 1\n", nil)

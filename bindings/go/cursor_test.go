@@ -122,7 +122,6 @@ func TestTreeCursorSubtreeBoundsAndFieldName(t *testing.T) {
 		t.Errorf("GotoParent() at cursor root should return false")
 	}
 
-	// Find child with field name "name".
 	if !cur.GotoFirstChild() {
 		t.Fatal("GotoFirstChild() returned false")
 	}
@@ -150,7 +149,6 @@ func TestTreeCursorSubtreeBoundsAndFieldName(t *testing.T) {
 		t.Errorf("GotoParent() did not return to cursor root")
 	}
 
-	// GotoFirstChildForByte targeting "beta" in root.
 	cur.Reset(root)
 	betaOffset := uint32(len("package p\nfunc alpha() {}\nfunc "))
 	idx := cur.GotoFirstChildForByte(betaOffset)
@@ -196,7 +194,6 @@ func TestTreeCursorNilSafety(t *testing.T) {
 	if cur.GotoFirstChildForByte(0) != -1 {
 		t.Errorf("nil cursor GotoFirstChildForByte(0) != -1")
 	}
-	// Reset on nil cursor must not panic.
 	cur.Reset(tensorast.Node{})
 }
 

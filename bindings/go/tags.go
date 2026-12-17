@@ -149,7 +149,14 @@ func copyAndFreeTagsResult(cRes C.TaTagsResult) *TagsResult {
 	tags := make([]Tag, count)
 	if count > 0 && cRes.tags != nil {
 		cTags := unsafe.Slice(cRes.tags, count)
+		typeCache := make(map[uint32]string, 16)
 		for i, ct := range cTags {
+			typeID := uint32(ct.syntax_type_id)
+			syntaxType, ok := typeCache[typeID]
+			if !ok {
+				syntaxType = goStringFromPtr(ct.syntax_type_ptr, ct.syntax_type_len)
+				typeCache[typeID] = syntaxType
+			}
 			tags[i] = Tag{
 				StartByte:        uint32(ct.start_byte),
 				EndByte:          uint32(ct.end_byte),
@@ -161,8 +168,8 @@ func copyAndFreeTagsResult(cRes C.TaTagsResult) *TagsResult {
 				EndPoint:         goPoint(ct.end_point),
 				UTF16ColumnStart: uint32(ct.utf16_col_start),
 				UTF16ColumnEnd:   uint32(ct.utf16_col_end),
-				SyntaxTypeID:     uint32(ct.syntax_type_id),
-				SyntaxType:       goStringFromPtr(ct.syntax_type_ptr, ct.syntax_type_len),
+				SyntaxTypeID:     typeID,
+				SyntaxType:       syntaxType,
 				Docs:             goStringFromPtr(ct.docs_ptr, ct.docs_len),
 				IsDefinition:     bool(ct.is_definition),
 			}

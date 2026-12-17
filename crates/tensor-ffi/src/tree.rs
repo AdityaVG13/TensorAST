@@ -13,6 +13,7 @@ use crate::{
 };
 use std::collections::HashMap;
 use std::ptr;
+use std::sync::OnceLock;
 use tensor_syntax::{InputEdit, Language, Node, Parser, Tree};
 
 /// Stable POD key identifying a node within a single tree.
@@ -125,12 +126,11 @@ impl IndexedNode {
     }
 }
 
-/// Lazily built O(N) preorder table enabling O(1) navigation and O(subtree) walks.
 pub(crate) struct PreorderIndex {
     pub(crate) nodes: Vec<IndexedNode>,
     pub(crate) all_children: Vec<u32>,
     pub(crate) named_children: Vec<u32>,
-    pub(crate) node_map: HashMap<NodeKey, u32>,
+    node_map: OnceLock<HashMap<NodeKey, u32>>,
 }
 
 // SAFETY: `PreorderIndex` lives inside `TaTree` alongside the `tensor_syntax::Tree` whose
@@ -148,15 +148,12 @@ struct BuildFrame<'a> {
     child_count: u32,
     prev_sibling: u32,
     children_start: u32,
-    named_children_start: u32,
-    next_named_slot: u32,
 }
 
 struct IndexBuilder<'a> {
     nodes: Vec<IndexedNode>,
     all_children: Vec<u32>,
     named_children: Vec<u32>,
-    node_map: HashMap<NodeKey, u32>,
     stack: Vec<BuildFrame<'a>>,
 }
 
@@ -171,25 +168,13 @@ impl<'a> IndexBuilder<'a> {
     ) -> u32 {
         let desc_idx = usize_to_u32(self.nodes.len());
         let child_count = node.child_count();
-        let mut named_count = 0_u32;
-        for k in 0..child_count {
-            if node.child(k).is_some_and(|c| c.is_named()) {
-                named_count = named_count.saturating_add(1);
-            }
-        }
 
         let children_start = usize_to_u32(self.all_children.len());
         self.all_children
             .resize(self.all_children.len() + child_count as usize, TA_WALK_NONE);
 
-        let named_children_start = usize_to_u32(self.named_children.len());
-        self.named_children.resize(
-            self.named_children.len() + named_count as usize,
-            TA_WALK_NONE,
-        );
-
-        let snapshot =
-            make_ta_node_with_named_count(ptr::null(), node, desc_idx, named_count, field_name);
+        // named_child_count and named_children_start are filled when this frame finishes.
+        let snapshot = make_ta_node_with_named_count(ptr::null(), node, desc_idx, 0, field_name);
         self.nodes.push(IndexedNode {
             node: snapshot,
             parent,
@@ -201,9 +186,8 @@ impl<'a> IndexBuilder<'a> {
             prev_named_sibling: TA_WALK_NONE,
             subtree_size: 1,
             children_start,
-            named_children_start,
+            named_children_start: 0,
         });
-        self.node_map.insert(node_key(node), desc_idx);
 
         if child_count > 0 {
             self.stack.push(BuildFrame {
@@ -213,8 +197,6 @@ impl<'a> IndexBuilder<'a> {
                 child_count,
                 prev_sibling: TA_WALK_NONE,
                 children_start,
-                named_children_start,
-                next_named_slot: 0,
             });
         }
         desc_idx
@@ -222,15 +204,14 @@ impl<'a> IndexBuilder<'a> {
 }
 
 impl PreorderIndex {
-    /// Build the full preorder index in strictly O(N) time via iterative DFS using `Node::child`.
     #[must_use]
     pub(crate) fn build(tree: &Tree) -> Self {
+        let est = (tree.source().len() / 8).clamp(64, 65536);
         let mut b = IndexBuilder {
-            nodes: Vec::new(),
-            all_children: Vec::new(),
-            named_children: Vec::new(),
-            node_map: HashMap::new(),
-            stack: Vec::new(),
+            nodes: Vec::with_capacity(est),
+            all_children: Vec::with_capacity(est),
+            named_children: Vec::with_capacity(est / 2),
+            stack: Vec::with_capacity(64),
         };
 
         let root = tree.root_node();
@@ -243,14 +224,12 @@ impl PreorderIndex {
                 let parent_desc = frame.desc_idx;
                 let prev_sib = frame.prev_sibling;
                 let children_start = frame.children_start;
-                let named_children_start = frame.named_children_start;
                 let parent_node = frame.node;
 
                 let Some(child) = parent_node.child(k) else {
                     continue;
                 };
                 let field_name = parent_node.field_name_for_child(k);
-                let child_is_named = child.is_named();
                 let child_desc = usize_to_u32(b.nodes.len());
 
                 b.all_children[(children_start + k) as usize] = child_desc;
@@ -260,11 +239,6 @@ impl PreorderIndex {
                     b.nodes[prev_sib as usize].next_sibling = child_desc;
                 }
                 frame.prev_sibling = child_desc;
-                if child_is_named {
-                    let named_slot = frame.next_named_slot;
-                    frame.next_named_slot += 1;
-                    b.named_children[(named_children_start + named_slot) as usize] = child_desc;
-                }
 
                 b.push_node(child, parent_desc, k, prev_sib, field_name);
             } else {
@@ -272,11 +246,9 @@ impl PreorderIndex {
                     break;
                 };
                 let end_desc = usize_to_u32(b.nodes.len());
-                b.nodes[done.desc_idx as usize].subtree_size =
-                    end_desc.saturating_sub(done.desc_idx);
-
                 let c_start = done.children_start as usize;
                 let c_end = c_start + done.child_count as usize;
+                let named_start = usize_to_u32(b.named_children.len());
 
                 let mut prev_named = TA_WALK_NONE;
                 for &c_idx in &b.all_children[c_start..c_end] {
@@ -285,9 +257,16 @@ impl PreorderIndex {
                     }
                     b.nodes[c_idx as usize].prev_named_sibling = prev_named;
                     if (b.nodes[c_idx as usize].node.flags & TA_NODE_FLAG_NAMED) != 0 {
+                        b.named_children.push(c_idx);
                         prev_named = c_idx;
                     }
                 }
+
+                let named_count = usize_to_u32(b.named_children.len()) - named_start;
+                let parent_entry = &mut b.nodes[done.desc_idx as usize];
+                parent_entry.subtree_size = end_desc.saturating_sub(done.desc_idx);
+                parent_entry.named_children_start = named_start;
+                parent_entry.node.named_child_count = named_count;
 
                 let mut next_named = TA_WALK_NONE;
                 for &c_idx in b.all_children[c_start..c_end].iter().rev() {
@@ -306,11 +285,28 @@ impl PreorderIndex {
             nodes: b.nodes,
             all_children: b.all_children,
             named_children: b.named_children,
-            node_map: b.node_map,
+            node_map: OnceLock::new(),
         }
     }
 
-    /// Resolve a preorder `desc_idx` to its [`Node`] in O(depth) time.
+    #[must_use]
+    pub(crate) fn node_map(&self) -> &HashMap<NodeKey, u32> {
+        self.node_map.get_or_init(|| {
+            let mut map = HashMap::with_capacity(self.nodes.len());
+            for (i, entry) in self.nodes.iter().enumerate() {
+                let n = &entry.node;
+                let key = (
+                    usize::try_from(n.node_id).unwrap_or(usize::MAX),
+                    n.start_byte as usize,
+                    n.end_byte as usize,
+                    n.kind_id,
+                );
+                map.insert(key, usize_to_u32(i));
+            }
+            map
+        })
+    }
+
     #[must_use]
     pub(crate) fn resolve_node<'a>(&self, tree: &'a Tree, desc_idx: u32) -> Option<Node<'a>> {
         let mut cur = desc_idx as usize;
@@ -320,17 +316,27 @@ impl PreorderIndex {
         if cur == 0 {
             return Some(tree.root_node());
         }
-        let mut ordinals: Vec<u32> = Vec::new();
+        let mut stack_buf = [0_u32; 64];
+        let mut stack_len = 0_usize;
+        let mut overflow: Vec<u32> = Vec::new();
         while cur != 0 {
             let entry = self.nodes[cur];
-            ordinals.push(entry.child_ordinal);
+            if stack_len < stack_buf.len() {
+                stack_buf[stack_len] = entry.child_ordinal;
+                stack_len += 1;
+            } else {
+                overflow.push(entry.child_ordinal);
+            }
             if entry.parent == TA_WALK_NONE {
                 return None;
             }
             cur = entry.parent as usize;
         }
         let mut node = tree.root_node();
-        for ordinal in ordinals.into_iter().rev() {
+        for &ordinal in overflow.iter().rev() {
+            node = node.child(ordinal)?;
+        }
+        for &ordinal in stack_buf[..stack_len].iter().rev() {
             node = node.child(ordinal)?;
         }
         Some(node)
@@ -743,7 +749,7 @@ pub unsafe extern "C" fn ta_node_child_by_field_name(
         let Some(target) = node.child_by_field_name(field_str) else {
             return TaNode::null();
         };
-        let Some(&target_desc) = index.node_map.get(&node_key(target)) else {
+        let Some(&target_desc) = index.node_map().get(&node_key(target)) else {
             return TaNode::null();
         };
         index
@@ -934,7 +940,7 @@ pub unsafe extern "C" fn ta_node_descendant_for_byte_range(
         let Some(target) = node.descendant_for_byte_range(start as usize, end as usize) else {
             return TaNode::null();
         };
-        let Some(&target_desc) = index.node_map.get(&node_key(target)) else {
+        let Some(&target_desc) = index.node_map().get(&node_key(target)) else {
             return TaNode::null();
         };
         index
@@ -969,7 +975,7 @@ pub unsafe extern "C" fn ta_node_named_descendant_for_byte_range(
         else {
             return TaNode::null();
         };
-        let Some(&target_desc) = index.node_map.get(&node_key(target)) else {
+        let Some(&target_desc) = index.node_map().get(&node_key(target)) else {
             return TaNode::null();
         };
         index

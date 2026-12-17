@@ -89,12 +89,29 @@ func goStringFromOwned(s C.TaOwnedStr) string {
 	return string(unsafe.Slice((*byte)(unsafe.Pointer(s.ptr)), s.len))
 }
 
-// goStringFromPtr copies a non-owning UTF-8 pointer/length pair into a Go string.
+type cStrKey struct {
+	ptr    *C.uint8_t
+	length C.size_t
+}
+
 func goStringFromPtr(ptr *C.uint8_t, n C.size_t) string {
 	if ptr == nil || n == 0 {
 		return ""
 	}
 	return string(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), n))
+}
+
+func internCStrLocal(cache map[cStrKey]string, ptr *C.uint8_t, n C.size_t) string {
+	if ptr == nil || n == 0 {
+		return ""
+	}
+	key := cStrKey{ptr: ptr, length: n}
+	if s, ok := cache[key]; ok {
+		return s
+	}
+	s := string(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), n))
+	cache[key] = s
+	return s
 }
 
 // statusError converts a non-OK C status and optional owned error message into
@@ -153,6 +170,9 @@ func goNode(tree *Tree, cn C.TaNode) Node {
 	}
 	return Node{
 		tree:            tree,
+		kind:            tree.internCStr(cn.kind_ptr, cn.kind_len),
+		fieldName:       tree.internCStr(cn.field_ptr, cn.field_len),
+		id:              uint64(cn.node_id),
 		descendantIdx:   uint32(cn.descendant_idx),
 		childCount:      uint32(cn.child_count),
 		namedChildCount: uint32(cn.named_child_count),
@@ -163,8 +183,27 @@ func goNode(tree *Tree, cn C.TaNode) Node {
 		kindID:          uint16(cn.kind_id),
 		grammarID:       uint16(cn.grammar_id),
 		flags:           uint8(cn.flags),
-		kind:            goStringFromPtr(cn.kind_ptr, cn.kind_len),
-		fieldName:       goStringFromPtr(cn.field_ptr, cn.field_len),
+	}
+}
+
+func goNodeWithCache(tree *Tree, cn C.TaNode, cache map[cStrKey]string) Node {
+	if cn.tree == nil {
+		return Node{}
+	}
+	return Node{
+		tree:            tree,
+		kind:            internCStrLocal(cache, cn.kind_ptr, cn.kind_len),
+		fieldName:       internCStrLocal(cache, cn.field_ptr, cn.field_len),
 		id:              uint64(cn.node_id),
+		descendantIdx:   uint32(cn.descendant_idx),
+		childCount:      uint32(cn.child_count),
+		namedChildCount: uint32(cn.named_child_count),
+		startByte:       uint32(cn.start_byte),
+		endByte:         uint32(cn.end_byte),
+		startPoint:      goPoint(cn.start_point),
+		endPoint:        goPoint(cn.end_point),
+		kindID:          uint16(cn.kind_id),
+		grammarID:       uint16(cn.grammar_id),
+		flags:           uint8(cn.flags),
 	}
 }

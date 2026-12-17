@@ -16,7 +16,7 @@ func TestAllLanguagesParseQueryPacksAndTags(t *testing.T) {
 		t.Fatalf("LanguageNames() count = %d, want >= 40", len(names))
 	}
 
-	// Specifically ensure the 6 previously failing highlights languages are present.
+	// Ensure languages whose highlight packs require regex compiler support are present.
 	for _, must := range []string{"ruby", "swift", "moonbit", "ocaml", "ocaml_interface", "ocaml_type"} {
 		if !slices.Contains(names, must) {
 			t.Errorf("LanguageNames() missing expected language %q", must)

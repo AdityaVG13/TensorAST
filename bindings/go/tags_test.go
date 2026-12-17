@@ -93,7 +93,6 @@ func TestTagsConfigurationCustom(t *testing.T) {
 		t.Fatalf("expected non-empty tags from Generate")
 	}
 
-	// Invalid tags query should return ErrTags.
 	if _, err := tensorast.NewTagsConfiguration(lang, "(nonexistent_kind_xyz) @name", ""); !errors.Is(err, tensorast.ErrTags) {
 		t.Errorf("NewTagsConfiguration(invalid) err = %v, want ErrTags", err)
 	}

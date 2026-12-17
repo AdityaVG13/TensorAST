@@ -316,7 +316,8 @@ pub unsafe extern "C" fn ta_query_exec(
         } else {
             // SAFETY: Caller guarantees `src` is valid for `len` bytes if `len > 0`.
             let passed = unsafe { input_bytes(src, len, err_out)? };
-            if passed != tree_src {
+            let same_slice = passed.as_ptr() == tree_src.as_ptr() && passed.len() == tree_src.len();
+            if !same_slice && passed != tree_src {
                 // SAFETY: `err_out` is null or writable.
                 unsafe {
                     write_err(
@@ -366,104 +367,99 @@ pub unsafe extern "C" fn ta_query_exec(
             }
         }
 
-        let mut raw_matches: Vec<(usize, Vec<(Node<'_>, u32)>)> = Vec::new();
+        let mut raw_matches: Vec<(u32, u32, u32)> = Vec::new();
+        let mut raw_captures: Vec<(Node<'_>, u32)> = Vec::new();
         let did_exceed = {
             let mut matches_iter = cursor.matches(&query_ref.0, root_node, src_bytes);
             while let Some(m) = matches_iter.next() {
-                let caps: Vec<(Node<'_>, u32)> =
-                    m.captures.iter().map(|c| (c.node, c.index)).collect();
-                raw_matches.push((m.pattern_index, caps));
+                let cap_start = usize_to_u32(raw_captures.len());
+                let cap_count = usize_to_u32(m.captures.len());
+                raw_captures.extend(m.captures.iter().map(|c| (c.node, c.index)));
+                raw_matches.push((usize_to_u32(m.pattern_index), cap_start, cap_count));
             }
             cursor.did_exceed_match_limit()
         };
 
         let mut out_matches = Vec::with_capacity(raw_matches.len());
-        let mut out_captures = Vec::new();
+        let mut out_captures = Vec::with_capacity(raw_captures.len());
         if !raw_matches.is_empty() {
             let mut resolved_directly = false;
             if tree_ref.index.get().is_none() {
                 let mut budget = DIRECT_RESOLVE_BUDGET;
-                let mut direct_matches = Vec::with_capacity(raw_matches.len());
-                let mut direct_captures = Vec::new();
+                let mut direct_captures = Vec::with_capacity(raw_captures.len());
                 let mut ok = true;
-                'outer: for (pattern_index, caps) in &raw_matches {
-                    let capture_start = usize_to_u32(direct_captures.len());
-                    let capture_count = usize_to_u32(caps.len());
-                    for &(node, capture_index) in caps {
-                        match resolve_node_budgeted(&tree_ref.tree, node, &mut budget) {
-                            Ok((desc_idx, field_name)) => {
-                                direct_captures.push(TaQueryCapture {
-                                    node: make_ta_node(tree, node, desc_idx, field_name),
-                                    capture_index,
-                                    pad: 0,
-                                });
+                for &(node, capture_index) in &raw_captures {
+                    match resolve_node_budgeted(&tree_ref.tree, node, &mut budget) {
+                        Ok((desc_idx, field_name)) => {
+                            direct_captures.push(TaQueryCapture {
+                                node: make_ta_node(tree, node, desc_idx, field_name),
+                                capture_index,
+                                pad: 0,
+                            });
+                        }
+                        Err(ResolveErr::BudgetExceeded) => {
+                            ok = false;
+                            break;
+                        }
+                        Err(ResolveErr::NotFound) => {
+                            // SAFETY: `err_out` is null or writable.
+                            unsafe {
+                                write_err(
+                                    err_out,
+                                    "internal error: captured node not found in tree".to_owned(),
+                                );
                             }
-                            Err(ResolveErr::BudgetExceeded) => {
-                                ok = false;
-                                break 'outer;
-                            }
-                            Err(ResolveErr::NotFound) => {
-                                // SAFETY: `err_out` is null or writable.
-                                unsafe {
-                                    write_err(
-                                        err_out,
-                                        "internal error: captured node not found in tree"
-                                            .to_owned(),
-                                    );
-                                }
-                                return Err(TA_ERR_QUERY);
-                            }
+                            return Err(TA_ERR_QUERY);
                         }
                     }
-                    direct_matches.push(TaQueryMatch {
-                        pattern_index: usize_to_u32(*pattern_index),
-                        capture_start,
-                        capture_count,
-                        pad: 0,
-                    });
                 }
                 if ok {
-                    out_matches = direct_matches;
                     out_captures = direct_captures;
+                    for &(pattern_index, capture_start, capture_count) in &raw_matches {
+                        out_matches.push(TaQueryMatch {
+                            pattern_index,
+                            capture_start,
+                            capture_count,
+                            pad: 0,
+                        });
+                    }
                     resolved_directly = true;
                 }
             }
 
             if !resolved_directly {
                 let index = tree_ref.preorder_index();
-                for (pattern_index, caps) in raw_matches {
-                    let capture_start = usize_to_u32(out_captures.len());
-                    let capture_count = usize_to_u32(caps.len());
-                    for (node, capture_index) in caps {
-                        let Some(&desc_idx) = index.node_map.get(&node_key(node)) else {
-                            // SAFETY: `err_out` is null or writable.
-                            unsafe {
-                                write_err(
-                                    err_out,
-                                    "internal error: captured node not found in tree index"
-                                        .to_owned(),
-                                );
-                            }
-                            return Err(TA_ERR_QUERY);
-                        };
-                        let Some(entry) = index.get(desc_idx) else {
-                            // SAFETY: `err_out` is null or writable.
-                            unsafe {
-                                write_err(
-                                    err_out,
-                                    "internal error: captured node index out of bounds".to_owned(),
-                                );
-                            }
-                            return Err(TA_ERR_QUERY);
-                        };
-                        out_captures.push(TaQueryCapture {
-                            node: entry.stamped(tree),
-                            capture_index,
-                            pad: 0,
-                        });
-                    }
+                let node_map = index.node_map();
+                for (node, capture_index) in raw_captures {
+                    let Some(&desc_idx) = node_map.get(&node_key(node)) else {
+                        // SAFETY: `err_out` is null or writable.
+                        unsafe {
+                            write_err(
+                                err_out,
+                                "internal error: captured node not found in tree index".to_owned(),
+                            );
+                        }
+                        return Err(TA_ERR_QUERY);
+                    };
+                    let Some(entry) = index.get(desc_idx) else {
+                        // SAFETY: `err_out` is null or writable.
+                        unsafe {
+                            write_err(
+                                err_out,
+                                "internal error: captured node index out of bounds".to_owned(),
+                            );
+                        }
+                        return Err(TA_ERR_QUERY);
+                    };
+                    out_captures.push(TaQueryCapture {
+                        node: entry.stamped(tree),
+                        capture_index,
+                        pad: 0,
+                    });
+                }
+                for (pattern_index, capture_start, capture_count) in raw_matches {
                     out_matches.push(TaQueryMatch {
-                        pattern_index: usize_to_u32(pattern_index),
+                        pattern_index,
                         capture_start,
                         capture_count,
                         pad: 0,

@@ -103,7 +103,6 @@ func TestTreeEditReparseAndChangedRanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ChangedRanges: %v", err)
 	}
-	// ChangedRanges should succeed and return valid ordered ranges.
 	for _, r := range changed {
 		if r.EndByte < r.StartByte {
 			t.Errorf("invalid changed range: %+v", r)
@@ -163,7 +162,6 @@ func TestTreeReparsePreservesIncludedRangesAndTimeout(t *testing.T) {
 			t.Fatalf("SetLanguage: %v", err)
 		}
 
-		// Valid JSON inside non-JSON surrounding text.
 		oldSrc := []byte("prefix [1, 2] suffix")
 		newSrc := []byte("prefix [1, 9] suffix")
 		included := []tensorast.Range{{

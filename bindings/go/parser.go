@@ -146,6 +146,21 @@ func (p *Parser) Reset() {
 // configured timeout or parsing without a language set returns an error
 // matching [ErrParseRefused].
 func (p *Parser) Parse(src []byte, oldTree *Tree) (*Tree, error) {
+	ptr, n := cBytes(src)
+	tree, err := p.parseRaw(ptr, n, oldTree)
+	runtime.KeepAlive(src)
+	return tree, err
+}
+
+// ParseString is a zero-copy convenience wrapper around Parse for string inputs.
+func (p *Parser) ParseString(src string, oldTree *Tree) (*Tree, error) {
+	ptr, n := cStringBytes(src)
+	tree, err := p.parseRaw(ptr, n, oldTree)
+	runtime.KeepAlive(src)
+	return tree, err
+}
+
+func (p *Parser) parseRaw(ptr *C.uint8_t, n C.size_t, oldTree *Tree) (*Tree, error) {
 	if p == nil {
 		return nil, ErrClosed
 	}
@@ -163,20 +178,13 @@ func (p *Parser) Parse(src []byte, oldTree *Tree) (*Tree, error) {
 		}
 		oldPtr = oldTree.ptr
 	}
-	ptr, n := cBytes(src)
 	var out *C.TaTree
 	var errOut C.TaOwnedStr
 	st := C.ta_parser_parse(p.ptr, ptr, n, oldPtr, &out, &errOut)
-	runtime.KeepAlive(src)
 	runtime.KeepAlive(oldTree)
 	runtime.KeepAlive(p)
 	if err := statusError(st, errOut); err != nil {
 		return nil, err
 	}
 	return newTreeHandle(out), nil
-}
-
-// ParseString is a convenience wrapper around Parse for string inputs.
-func (p *Parser) ParseString(src string, oldTree *Tree) (*Tree, error) {
-	return p.Parse([]byte(src), oldTree)
 }
