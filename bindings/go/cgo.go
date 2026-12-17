@@ -8,7 +8,11 @@ package tensorast
 */
 import "C"
 
-import "unsafe"
+import (
+	"bytes"
+	"runtime"
+	"unsafe"
+)
 
 // ABIVersion returns the TensorAST C FFI ABI version implemented by the linked
 // native library.
@@ -45,7 +49,7 @@ func goStringFromView(v C.TaStrView) string {
 	if v.ptr == nil || v.len == 0 {
 		return ""
 	}
-	return C.GoStringN((*C.char)(unsafe.Pointer(v.ptr)), C.int(v.len))
+	return string(unsafe.Slice((*byte)(unsafe.Pointer(v.ptr)), v.len))
 }
 
 // goBytesFromView copies a borrowed C byte view into a Go byte slice.
@@ -53,7 +57,7 @@ func goBytesFromView(v C.TaStrView) []byte {
 	if v.ptr == nil || v.len == 0 {
 		return nil
 	}
-	return C.GoBytes(unsafe.Pointer(v.ptr), C.int(v.len))
+	return bytes.Clone(unsafe.Slice((*byte)(unsafe.Pointer(v.ptr)), v.len))
 }
 
 // goStringFromOwned copies an owned C UTF-8 buffer into a Go string and frees
@@ -66,7 +70,7 @@ func goStringFromOwned(s C.TaOwnedStr) string {
 	if s.len == 0 {
 		return ""
 	}
-	return C.GoStringN((*C.char)(unsafe.Pointer(s.ptr)), C.int(s.len))
+	return string(unsafe.Slice((*byte)(unsafe.Pointer(s.ptr)), s.len))
 }
 
 // goStringFromPtr copies a non-owning UTF-8 pointer/length pair into a Go string.
@@ -74,7 +78,7 @@ func goStringFromPtr(ptr *C.uint8_t, n C.size_t) string {
 	if ptr == nil || n == 0 {
 		return ""
 	}
-	return C.GoStringN((*C.char)(unsafe.Pointer(ptr)), C.int(n))
+	return string(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), n))
 }
 
 // statusError converts a non-OK C status and optional owned error message into
@@ -127,6 +131,7 @@ func goRange(r C.TaRange) Range {
 }
 
 func goNode(tree *Tree, cn C.TaNode) Node {
+	defer runtime.KeepAlive(tree)
 	if cn.tree == nil {
 		return Node{}
 	}

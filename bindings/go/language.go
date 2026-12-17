@@ -166,10 +166,10 @@ func (l *Language) QueryPack(pack string) (string, bool) {
 	if l == nil || l.ptr == nil {
 		return "", false
 	}
+	defer runtime.KeepAlive(l)
 	ptr, n := cStringBytes(pack)
 	v := C.ta_language_query_pack(l.ptr, ptr, n)
 	runtime.KeepAlive(pack)
-	runtime.KeepAlive(l)
 	if v.ptr == nil {
 		return "", false
 	}

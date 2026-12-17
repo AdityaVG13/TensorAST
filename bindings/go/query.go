@@ -106,8 +106,8 @@ func (q *Query) CaptureName(index uint32) (string, bool) {
 	if q == nil || q.ptr == nil {
 		return "", false
 	}
+	defer runtime.KeepAlive(q)
 	v := C.ta_query_capture_name(q.ptr, C.uint32_t(index))
-	runtime.KeepAlive(q)
 	if v.ptr == nil {
 		return "", false
 	}
