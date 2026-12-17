@@ -16,6 +16,8 @@ import (
 //
 // Once configured (via DisableCapture / DisablePattern), a Query is safe for
 // concurrent execution across goroutines. Call Close when finished.
+//
+// Note: `#set!` query properties are not exposed by this API.
 type Query struct {
 	ptr          *C.TaQuery
 	captureNames []string
@@ -24,14 +26,17 @@ type Query struct {
 // QueryOptions configures execution bounds for [Query.Exec] and [Query.ExecNode].
 // A zero-value QueryOptions imposes no byte range, match limit, or depth limit.
 type QueryOptions struct {
-	// StartByte and EndByte restrict matches to a byte range when EndByte > 0
-	// (or StartByte > 0). Both zero means unbounded.
+	// StartByte and EndByte restrict matches to a half-open byte range
+	// [StartByte, EndByte). When both are 0, the entire source is searched.
+	// When StartByte > 0 and EndByte == 0, EndByte defaults to the end of the
+	// source buffer. When EndByte > 0 and StartByte > EndByte, Exec returns
+	// ErrInvalidRange.
 	StartByte uint32
 	EndByte   uint32
 	// MatchLimit caps the number of in-flight matches (0 means unlimited).
 	MatchLimit uint32
 	// MaxStartDepth caps the maximum tree depth at which a match may start.
-	// A nil pointer means unlimited.
+	// A nil pointer, 0, or math.MaxUint32 means unlimited.
 	MaxStartDepth *uint32
 }
 
@@ -169,31 +174,39 @@ func (q *Query) DisablePattern(patternIndex int) {
 
 // Exec runs the query over the entire tree using the source stored in tree.
 func (q *Query) Exec(tree *Tree, opts *QueryOptions) (*QueryResult, error) {
-	if q == nil || q.ptr == nil || tree == nil || tree.ptr == nil {
+	if q == nil || q.ptr == nil || tree == nil {
+		return nil, ErrClosed
+	}
+	tree.mu.RLock()
+	defer tree.mu.RUnlock()
+	if tree.ptr == nil {
 		return nil, ErrClosed
 	}
 	srcView := C.ta_tree_source(tree.ptr)
-	res, err := q.execRaw(tree, 0, srcView.ptr, srcView.len, opts)
+	res, err := q.execRawLocked(tree, 0, srcView.ptr, srcView.len, opts)
 	runtime.KeepAlive(tree)
 	return res, err
 }
 
 // ExecNode runs the query over the subtree rooted at node, evaluating
-// predicates against src.
+// predicates against src. Pass nil/empty src to use the tree's stored source;
+// passing non-empty bytes that do not match the tree's source returns an error.
 func (q *Query) ExecNode(node Node, src []byte, opts *QueryOptions) (*QueryResult, error) {
-	if q == nil || q.ptr == nil {
+	if q == nil || q.ptr == nil || node.tree == nil {
 		return nil, ErrClosed
 	}
-	if node.tree == nil || node.tree.ptr == nil {
+	node.tree.mu.RLock()
+	defer node.tree.mu.RUnlock()
+	if node.tree.ptr == nil {
 		return nil, ErrClosed
 	}
 	ptr, n := cBytes(src)
-	res, err := q.execRaw(node.tree, node.descendantIdx, ptr, n, opts)
+	res, err := q.execRawLocked(node.tree, node.descendantIdx, ptr, n, opts)
 	runtime.KeepAlive(src)
 	return res, err
 }
 
-func (q *Query) execRaw(tree *Tree, rootDescIdx uint32, srcPtr *C.uint8_t, srcLen C.size_t, opts *QueryOptions) (*QueryResult, error) {
+func (q *Query) execRawLocked(tree *Tree, rootDescIdx uint32, srcPtr *C.uint8_t, srcLen C.size_t, opts *QueryOptions) (*QueryResult, error) {
 	cOpts := C.TaQueryOptions{
 		max_start_depth: C.uint32_t(math.MaxUint32),
 	}

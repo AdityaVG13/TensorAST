@@ -52,8 +52,10 @@ func LanguageNames() []string {
 	return names
 }
 
-// LanguageNamed selects a language by its canonical name or alias (for example
-// "go", "rust", "python", or "json").
+// LanguageNamed selects a language by its canonical catalog selection name (for
+// example "go", "rust", "python", "csharp", or "json"). Aliases such as "js"
+// or "golang" are not accepted; use [LanguageNames] to inspect valid names or
+// [LanguageFromPath] to resolve by file extension.
 func LanguageNamed(name string) (*Language, error) {
 	ptr, n := cStringBytes(name)
 	var out *C.TaLanguage

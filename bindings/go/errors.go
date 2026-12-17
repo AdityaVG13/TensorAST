@@ -25,6 +25,7 @@ const (
 	StatusTags            Status = C.TA_ERR_TAGS
 	StatusOutOfRange      Status = C.TA_ERR_OUT_OF_RANGE
 	StatusPanic           Status = C.TA_ERR_PANIC
+	StatusInvalidArg      Status = C.TA_ERR_INVALID_ARG
 )
 
 // String returns a human-readable label for the status code.
@@ -52,6 +53,8 @@ func (s Status) String() string {
 		return "out of range"
 	case StatusPanic:
 		return "internal panic across FFI boundary"
+	case StatusInvalidArg:
+		return "invalid argument"
 	default:
 		return fmt.Sprintf("unknown status (%d)", int32(s))
 	}
@@ -69,6 +72,7 @@ var (
 	ErrTags            = errors.New("tensorast: tags error")
 	ErrOutOfRange      = errors.New("tensorast: out of range")
 	ErrPanic           = errors.New("tensorast: internal panic")
+	ErrInvalidArg      = errors.New("tensorast: invalid argument")
 	ErrClosed          = errors.New("tensorast: handle is closed")
 )
 
@@ -116,6 +120,8 @@ func (e *Error) Unwrap() error {
 		return ErrOutOfRange
 	case StatusPanic:
 		return ErrPanic
+	case StatusInvalidArg:
+		return ErrInvalidArg
 	default:
 		return nil
 	}

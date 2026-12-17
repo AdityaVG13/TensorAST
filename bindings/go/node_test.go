@@ -161,3 +161,40 @@ func TestNodeZeroValue(t *testing.T) {
 		t.Errorf("navigation on zero Node should return null Node")
 	}
 }
+
+func TestNodeChildByFieldNameCSharpErrorParity(t *testing.T) {
+	t.Parallel()
+
+	lang, err := tensorast.LanguageNamed("csharp")
+	if err != nil {
+		t.Fatalf("LanguageNamed(csharp): %v", err)
+	}
+	defer lang.Close()
+
+	// Matches corpora/engine-csharp-malformed-v1/missing_brace.cs
+	src := []byte("public class Config {\n    public int Retries() { return 3; }")
+	tree, err := lang.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	defer tree.Close()
+
+	errNode := tree.RootNode().Child(0)
+	if !errNode.IsError() {
+		t.Fatalf("Child(0) = %q (IsError=%v), want ERROR node", errNode.Kind(), errNode.IsError())
+	}
+
+	hasNameFieldChild := false
+	for i := range errNode.ChildCount() {
+		if errNode.Child(i).FieldName() == "name" {
+			hasNameFieldChild = true
+			break
+		}
+	}
+	if !hasNameFieldChild {
+		t.Fatalf("expected ERROR node to have a child with cursor field label \"name\"")
+	}
+	if got := errNode.ChildByFieldName("name"); !got.IsNull() {
+		t.Errorf("ERROR.ChildByFieldName(\"name\") = %q, want null Node (matching core engine)", got.Kind())
+	}
+}

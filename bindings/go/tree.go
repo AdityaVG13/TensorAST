@@ -7,16 +7,20 @@ import "C"
 
 import (
 	"runtime"
+	"sync"
 	"unsafe"
 )
 
 // Tree represents a parsed concrete syntax tree.
 //
-// Read-only operations on a Tree and its [Node] values are safe for concurrent
-// use. [Tree.Edit] and [Tree.Close] mutate or release the tree and must not
-// race with any concurrent access.
+// Tree and its [Node] values are safe for concurrent use: read operations take
+// a shared read lock, while [Tree.Edit] and [Tree.Close] take an exclusive
+// write lock. Call Close when finished to release native memory
+// deterministically.
 type Tree struct {
-	ptr *C.TaTree
+	mu      sync.RWMutex
+	ptr     *C.TaTree
+	editGen uint64
 }
 
 func newTreeHandle(ptr *C.TaTree) *Tree {
@@ -32,7 +36,12 @@ func newTreeHandle(ptr *C.TaTree) *Tree {
 // Calling navigation methods on [Node] values derived from a closed Tree
 // returns zero (null) nodes cleanly.
 func (t *Tree) Close() {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ptr == nil {
 		return
 	}
 	runtime.SetFinalizer(t, nil)
@@ -42,7 +51,12 @@ func (t *Tree) Close() {
 
 // Clone creates an independent copy of the tree.
 func (t *Tree) Clone() (*Tree, error) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil, ErrClosed
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil, ErrClosed
 	}
 	cloned := C.ta_tree_clone(t.ptr)
@@ -56,7 +70,12 @@ func (t *Tree) Clone() (*Tree, error) {
 // RootNode returns the root [Node] of the syntax tree, or a null Node if the
 // tree is closed.
 func (t *Tree) RootNode() Node {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return Node{}
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return Node{}
 	}
 	cn := C.ta_tree_root_node(t.ptr)
@@ -71,7 +90,12 @@ func (t *Tree) Walk() *TreeCursor {
 
 // HasError reports whether the tree contains any ERROR or MISSING syntax nodes.
 func (t *Tree) HasError() bool {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return false
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return false
 	}
 	res := bool(C.ta_tree_has_error(t.ptr))
@@ -81,7 +105,12 @@ func (t *Tree) HasError() bool {
 
 // Source returns a copy of the source bytes stored in the tree.
 func (t *Tree) Source() []byte {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil
 	}
 	v := C.ta_tree_source(t.ptr)
@@ -93,7 +122,12 @@ func (t *Tree) Source() []byte {
 // Language returns a newly owned [Language] handle for the grammar that
 // produced this tree.
 func (t *Tree) Language() (*Language, error) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil, ErrClosed
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil, ErrClosed
 	}
 	ptr := C.ta_tree_language(t.ptr)
@@ -110,7 +144,12 @@ func (t *Tree) Language() (*Language, error) {
 // Existing [Node] value snapshots obtained before Edit retain their pre-edit
 // byte/point/flag metadata; re-fetch nodes via [Tree.RootNode] after editing.
 func (t *Tree) Edit(edit InputEdit) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ptr == nil {
 		return
 	}
 	ce := C.TaInputEdit{
@@ -122,13 +161,19 @@ func (t *Tree) Edit(edit InputEdit) {
 		new_end_point: cPoint(edit.NewEndPoint),
 	}
 	C.ta_tree_edit(t.ptr, &ce)
+	t.editGen++
 	runtime.KeepAlive(t)
 }
 
 // Reparse incrementally reparses src using this tree (after [Tree.Edit]) as the
-// previous tree.
+// previous tree, preserving the tree's included ranges and parser timeout.
 func (t *Tree) Reparse(src []byte) (*Tree, error) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil, ErrClosed
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil, ErrClosed
 	}
 	ptr, n := cBytes(src)
@@ -143,10 +188,38 @@ func (t *Tree) Reparse(src []byte) (*Tree, error) {
 	return newTreeHandle(out), nil
 }
 
+// rlockTwoTrees acquires RLock on both trees in a deterministic pointer order
+// to prevent AB-BA deadlocks when concurrent writers are present.
+func rlockTwoTrees(a, b *Tree) func() {
+	if a == b {
+		a.mu.RLock()
+		return a.mu.RUnlock
+	}
+	if uintptr(unsafe.Pointer(a)) < uintptr(unsafe.Pointer(b)) {
+		a.mu.RLock()
+		b.mu.RLock()
+		return func() {
+			b.mu.RUnlock()
+			a.mu.RUnlock()
+		}
+	}
+	b.mu.RLock()
+	a.mu.RLock()
+	return func() {
+		a.mu.RUnlock()
+		b.mu.RUnlock()
+	}
+}
+
 // ChangedRanges returns the byte/point ranges whose syntax structure changed
 // between t (the old tree) and other (the new tree).
 func (t *Tree) ChangedRanges(other *Tree) ([]Range, error) {
-	if t == nil || t.ptr == nil || other == nil || other.ptr == nil {
+	if t == nil || other == nil {
+		return nil, ErrClosed
+	}
+	unlock := rlockTwoTrees(t, other)
+	defer unlock()
+	if t.ptr == nil || other.ptr == nil {
 		return nil, ErrClosed
 	}
 	var outPtr *C.TaRange
@@ -163,7 +236,12 @@ func (t *Tree) ChangedRanges(other *Tree) ([]Range, error) {
 
 // IncludedRanges returns the ranges that were included when this tree was parsed.
 func (t *Tree) IncludedRanges() ([]Range, error) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil, ErrClosed
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil, ErrClosed
 	}
 	var outPtr *C.TaRange

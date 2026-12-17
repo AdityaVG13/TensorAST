@@ -11,6 +11,11 @@ import (
 )
 
 // Tag represents a symbol definition or reference extracted from source code.
+//
+// StartByte and EndByte cover the matched construct (joined with the name range
+// when the name lies outside). NameStartByte, NameEndByte, StartPoint,
+// EndPoint, UTF16ColumnStart, and UTF16ColumnEnd all cover the symbol name
+// (@name) node specifically.
 type Tag struct {
 	StartByte        uint32
 	EndByte          uint32
@@ -62,8 +67,17 @@ type TagsConfiguration struct {
 
 // Tags extracts symbol definitions and references from the tree using the
 // language's built-in tags query pack.
+//
+// Known core query-pack limitations: the shipped C# ("csharp") tags pack fails
+// with an invalid @module capture, and the shipped Swift ("swift") tags/locals
+// packs fail configuration in the underlying tensor-syntax crate.
 func (t *Tree) Tags() (*TagsResult, error) {
-	if t == nil || t.ptr == nil {
+	if t == nil {
+		return nil, ErrClosed
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.ptr == nil {
 		return nil, ErrClosed
 	}
 	var cRes C.TaTagsResult
@@ -78,6 +92,9 @@ func (t *Tree) Tags() (*TagsResult, error) {
 
 // NewTagsConfiguration compiles a custom tags configuration from tagsQuery and
 // an optional localsQuery (pass "" if unused).
+//
+// Note: passing the shipped C# ("csharp") or Swift ("swift") query packs fails
+// due to known limitations in the upstream core packs.
 func NewTagsConfiguration(lang *Language, tagsQuery, localsQuery string) (*TagsConfiguration, error) {
 	if lang == nil || lang.ptr == nil {
 		return nil, ErrClosed

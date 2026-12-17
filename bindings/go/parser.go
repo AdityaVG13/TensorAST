@@ -7,15 +7,18 @@ import "C"
 
 import (
 	"runtime"
+	"sync"
 	"time"
 	"unsafe"
 )
 
 // Parser parses source text into concrete syntax [Tree] values.
 //
-// A Parser is single-goroutine owned and must not be used concurrently without
-// external synchronization. Call Close when finished.
+// Parser methods are safe for concurrent use; all operations are serialized by
+// an internal mutex. Call Close when finished to release native memory
+// deterministically.
 type Parser struct {
+	mu  sync.Mutex
 	ptr *C.TaParser
 }
 
@@ -32,7 +35,12 @@ func NewParser() *Parser {
 
 // Close releases the underlying native parser. Close is idempotent.
 func (p *Parser) Close() {
-	if p == nil || p.ptr == nil {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return
 	}
 	runtime.SetFinalizer(p, nil)
@@ -42,7 +50,12 @@ func (p *Parser) Close() {
 
 // SetLanguage configures the grammar used for subsequent parses.
 func (p *Parser) SetLanguage(lang *Language) error {
-	if p == nil || p.ptr == nil || lang == nil || lang.ptr == nil {
+	if p == nil || lang == nil || lang.ptr == nil {
+		return ErrClosed
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return ErrClosed
 	}
 	var errOut C.TaOwnedStr
@@ -53,18 +66,31 @@ func (p *Parser) SetLanguage(lang *Language) error {
 }
 
 // SetTimeout sets the per-parse time budget. A non-positive duration disables
-// the timeout.
+// the timeout. Positive durations below 1 microsecond round up to 1 microsecond
+// rather than disabling the timeout. When a parse exceeds the budget, [Parser.Parse]
+// returns an error matching [ErrParseRefused].
 func (p *Parser) SetTimeout(d time.Duration) {
 	if d <= 0 {
 		p.SetTimeoutMicros(0)
 		return
 	}
-	p.SetTimeoutMicros(uint64(d / time.Microsecond))
+	micros := uint64(d / time.Microsecond)
+	if micros == 0 {
+		micros = 1
+	}
+	p.SetTimeoutMicros(micros)
 }
 
 // SetTimeoutMicros sets the per-parse timeout in microseconds (0 disables).
+// When a parse exceeds the budget, [Parser.Parse] returns an error matching
+// [ErrParseRefused].
 func (p *Parser) SetTimeoutMicros(micros uint64) {
-	if p == nil || p.ptr == nil {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return
 	}
 	C.ta_parser_set_timeout_micros(p.ptr, C.uint64_t(micros))
@@ -75,7 +101,12 @@ func (p *Parser) SetTimeoutMicros(micros uint64) {
 // monotonically ordered ranges of the source buffer. Passing an empty slice
 // clears any previously set ranges so the entire document is parsed.
 func (p *Parser) SetIncludedRanges(ranges []Range) error {
-	if p == nil || p.ptr == nil {
+	if p == nil {
+		return ErrClosed
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return ErrClosed
 	}
 	var cPtr *C.TaRange
@@ -96,21 +127,37 @@ func (p *Parser) SetIncludedRanges(ranges []Range) error {
 
 // Reset clears any internal parser state so the next parse starts fresh.
 func (p *Parser) Reset() {
-	if p == nil || p.ptr == nil {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return
 	}
 	C.ta_parser_reset(p.ptr)
 	runtime.KeepAlive(p)
 }
 
-// Parse parses src into a syntax [Tree]. If oldTree is non-nil (and has had
-// [Tree.Edit] called on it), the parser may reuse unchanged subtrees.
+// Parse parses UTF-8 src into a syntax [Tree]. If oldTree is non-nil (and has
+// had [Tree.Edit] called on it), the parser may reuse unchanged subtrees.
+//
+// Non-UTF-8 input returns an error matching [ErrInvalidUTF8]. Exceeding the
+// configured timeout or parsing without a language set returns an error
+// matching [ErrParseRefused].
 func (p *Parser) Parse(src []byte, oldTree *Tree) (*Tree, error) {
-	if p == nil || p.ptr == nil {
+	if p == nil {
+		return nil, ErrClosed
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ptr == nil {
 		return nil, ErrClosed
 	}
 	var oldPtr *C.TaTree
 	if oldTree != nil {
+		oldTree.mu.RLock()
+		defer oldTree.mu.RUnlock()
 		if oldTree.ptr == nil {
 			return nil, ErrClosed
 		}

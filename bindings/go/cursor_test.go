@@ -176,3 +176,63 @@ func TestTreeCursorNullNode(t *testing.T) {
 		t.Errorf("expected GotoFirstChildForByte to return -1 on null cursor")
 	}
 }
+
+func TestTreeCursorNilSafety(t *testing.T) {
+	t.Parallel()
+
+	var cur *tensorast.TreeCursor
+	if !cur.Node().IsNull() {
+		t.Errorf("nil cursor Node().IsNull() = false, want true")
+	}
+	if cur.Depth() != 0 {
+		t.Errorf("nil cursor Depth() = %d, want 0", cur.Depth())
+	}
+	if cur.FieldName() != "" {
+		t.Errorf("nil cursor FieldName() = %q, want empty", cur.FieldName())
+	}
+	if cur.GotoFirstChild() || cur.GotoNextSibling() || cur.GotoParent() {
+		t.Errorf("nil cursor navigation should return false")
+	}
+	if cur.GotoFirstChildForByte(0) != -1 {
+		t.Errorf("nil cursor GotoFirstChildForByte(0) != -1")
+	}
+	// Reset on nil cursor must not panic.
+	cur.Reset(tensorast.Node{})
+}
+
+func TestTreeCursorResetAfterEdit(t *testing.T) {
+	t.Parallel()
+
+	lang, err := tensorast.LanguageNamed("go")
+	if err != nil {
+		t.Fatalf("LanguageNamed(go): %v", err)
+	}
+	defer lang.Close()
+
+	src := []byte("package p\nvar x = 1\n")
+	tree, err := lang.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	defer tree.Close()
+
+	cur := tree.Walk()
+	if got, want := cur.Node().EndByte(), uint32(len(src)); got != want {
+		t.Fatalf("initial EndByte() = %d, want %d", got, want)
+	}
+
+	// Replace "1" (byte 18..19) with "12345" (byte 18..23, +4 bytes).
+	tree.Edit(tensorast.InputEdit{
+		StartByte:   18,
+		OldEndByte:  19,
+		NewEndByte:  23,
+		StartPoint:  tensorast.Point{Row: 1, Column: 8},
+		OldEndPoint: tensorast.Point{Row: 1, Column: 9},
+		NewEndPoint: tensorast.Point{Row: 1, Column: 13},
+	})
+
+	cur.Reset(tree.RootNode())
+	if got, want := cur.Node().EndByte(), uint32(len(src)+4); got != want {
+		t.Errorf("after Edit + Reset(tree.RootNode()), EndByte() = %d, want %d", got, want)
+	}
+}

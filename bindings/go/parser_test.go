@@ -1,6 +1,7 @@
 package tensorast_test
 
 import (
+	"bytes"
 	"errors"
 	"sync"
 	"testing"
@@ -148,6 +149,16 @@ func TestParserIncludedRanges(t *testing.T) {
 	}
 }
 
+func largeGoSource(targetBytes int) []byte {
+	var buf bytes.Buffer
+	buf.Grow(targetBytes + 64)
+	buf.WriteString("package big\n")
+	for buf.Len() < targetBytes {
+		buf.WriteString("func f(a, b int) int { return (a + b) * (a - b) }\n")
+	}
+	return buf.Bytes()
+}
+
 func TestParserTimeoutAndReset(t *testing.T) {
 	t.Parallel()
 
@@ -163,18 +174,92 @@ func TestParserTimeoutAndReset(t *testing.T) {
 		t.Fatalf("SetLanguage: %v", err)
 	}
 
-	p.SetTimeout(5 * time.Second)
+	bigSrc := largeGoSource(256 * 1024)
+
+	// 1 microsecond timeout on a large file must trigger ErrParseRefused.
+	p.SetTimeout(time.Microsecond)
+	if _, err := p.Parse(bigSrc, nil); !errors.Is(err, tensorast.ErrParseRefused) {
+		t.Fatalf("Parse(1us timeout on 256KB) err = %v, want ErrParseRefused", err)
+	}
+
+	// Sub-microsecond positive duration must round up to 1us rather than disabling timeout.
+	p.SetTimeout(1 * time.Nanosecond)
+	if _, err := p.Parse(bigSrc, nil); !errors.Is(err, tensorast.ErrParseRefused) {
+		t.Fatalf("Parse(1ns timeout on 256KB) err = %v, want ErrParseRefused", err)
+	}
+
+	// Reset + disabling timeout allows subsequent parse to succeed cleanly.
+	p.SetTimeout(0)
 	p.Reset()
 	tree, err := p.ParseString("package p\nvar x = 1\n", nil)
 	if err != nil {
-		t.Fatalf("ParseString: %v", err)
+		t.Fatalf("ParseString after Reset: %v", err)
 	}
 	defer tree.Close()
 
-	p.SetTimeout(0)
 	if tree.HasError() {
 		t.Errorf("HasError() = true, want false")
 	}
+}
+
+func TestParserRejectsNonUTF8(t *testing.T) {
+	t.Parallel()
+
+	lang, err := tensorast.LanguageNamed("go")
+	if err != nil {
+		t.Fatalf("LanguageNamed(go): %v", err)
+	}
+	defer lang.Close()
+
+	cases := [][]byte{
+		[]byte("package p\n// caf\xe9\nvar xy = 1\n"),
+		{0xff, 0xfe, 0xfd},
+	}
+	for _, src := range cases {
+		if _, err := lang.Parse(src); !errors.Is(err, tensorast.ErrInvalidUTF8) {
+			t.Errorf("Parse(%q) err = %v, want ErrInvalidUTF8", src, err)
+		}
+	}
+}
+
+func TestParserConcurrentSharedParser(t *testing.T) {
+	t.Parallel()
+
+	lang, err := tensorast.LanguageNamed("go")
+	if err != nil {
+		t.Fatalf("LanguageNamed(go): %v", err)
+	}
+	defer lang.Close()
+
+	p := tensorast.NewParser()
+	defer p.Close()
+	if err := p.SetLanguage(lang); err != nil {
+		t.Fatalf("SetLanguage: %v", err)
+	}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := range workers {
+		go func(id int) {
+			defer wg.Done()
+			for range 15 {
+				if id%3 == 0 {
+					p.SetTimeout(5 * time.Second)
+				}
+				tree, err := p.ParseString("package p\nfunc f(x int) int { return x + 1 }\n", nil)
+				if err != nil {
+					t.Errorf("worker %d Parse: %v", id, err)
+					return
+				}
+				if tree.HasError() {
+					t.Errorf("worker %d HasError() = true", id)
+				}
+				tree.Close()
+			}
+		}(i)
+	}
+	wg.Wait()
 }
 
 func TestParserCloseAndConcurrentLanguageSharing(t *testing.T) {

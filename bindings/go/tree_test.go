@@ -3,7 +3,9 @@ package tensorast_test
 import (
 	"bytes"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	tensorast "github.com/AdityaVG13/TensorAST/bindings/go"
 )
@@ -141,4 +143,176 @@ func TestTreeCloseSafety(t *testing.T) {
 	if _, err := tree.Reparse([]byte("[]")); !errors.Is(err, tensorast.ErrClosed) {
 		t.Errorf("closed Reparse() err = %v, want ErrClosed", err)
 	}
+}
+
+func TestTreeReparsePreservesIncludedRangesAndTimeout(t *testing.T) {
+	t.Parallel()
+
+	t.Run("included_ranges", func(t *testing.T) {
+		t.Parallel()
+
+		lang, err := tensorast.LanguageNamed("json")
+		if err != nil {
+			t.Fatalf("LanguageNamed(json): %v", err)
+		}
+		defer lang.Close()
+
+		p := tensorast.NewParser()
+		defer p.Close()
+		if err := p.SetLanguage(lang); err != nil {
+			t.Fatalf("SetLanguage: %v", err)
+		}
+
+		// Valid JSON inside non-JSON surrounding text.
+		oldSrc := []byte("prefix [1, 2] suffix")
+		newSrc := []byte("prefix [1, 9] suffix")
+		included := []tensorast.Range{{
+			StartByte:  7,
+			EndByte:    13,
+			StartPoint: tensorast.Point{Row: 0, Column: 7},
+			EndPoint:   tensorast.Point{Row: 0, Column: 13},
+		}}
+		if err := p.SetIncludedRanges(included); err != nil {
+			t.Fatalf("SetIncludedRanges: %v", err)
+		}
+
+		tree, err := p.Parse(oldSrc, nil)
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		defer tree.Close()
+
+		// Edit "2" (11..12) -> "9" (11..12) inside the included range [7..13].
+		tree.Edit(tensorast.InputEdit{
+			StartByte:   11,
+			OldEndByte:  12,
+			NewEndByte:  12,
+			StartPoint:  tensorast.Point{Row: 0, Column: 11},
+			OldEndPoint: tensorast.Point{Row: 0, Column: 12},
+			NewEndPoint: tensorast.Point{Row: 0, Column: 12},
+		})
+
+		reparsed, err := tree.Reparse(newSrc)
+		if err != nil {
+			t.Fatalf("Reparse: %v", err)
+		}
+		defer reparsed.Close()
+
+		if reparsed.HasError() {
+			t.Errorf("reparsed.HasError() = true, sexp = %s", reparsed.RootNode().ToSexp())
+		}
+		gotRanges, err := reparsed.IncludedRanges()
+		if err != nil {
+			t.Fatalf("reparsed.IncludedRanges(): %v", err)
+		}
+		if len(gotRanges) != 1 || gotRanges[0].StartByte != 7 || gotRanges[0].EndByte != 13 {
+			t.Errorf("reparsed.IncludedRanges() = %+v, want [7..13]", gotRanges)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		t.Parallel()
+
+		lang, err := tensorast.LanguageNamed("go")
+		if err != nil {
+			t.Fatalf("LanguageNamed(go): %v", err)
+		}
+		defer lang.Close()
+
+		p := tensorast.NewParser()
+		defer p.Close()
+		if err := p.SetLanguage(lang); err != nil {
+			t.Fatalf("SetLanguage: %v", err)
+		}
+
+		// Generous enough for a 10-byte file, far too tight for a 2 MB file.
+		p.SetTimeout(500 * time.Microsecond)
+		smallSrc := []byte("package p\n")
+		tree, err := p.Parse(smallSrc, nil)
+		if err != nil {
+			t.Fatalf("Parse(small): %v", err)
+		}
+		defer tree.Close()
+
+		bigSrc := largeGoSource(2 * 1024 * 1024)
+		tree.Edit(tensorast.InputEdit{
+			StartByte:   0,
+			OldEndByte:  uint32(len(smallSrc)),
+			NewEndByte:  uint32(len(bigSrc)),
+			StartPoint:  tensorast.Point{Row: 0, Column: 0},
+			OldEndPoint: tensorast.Point{Row: 1, Column: 0},
+			NewEndPoint: tensorast.Point{Row: 40000, Column: 0},
+		})
+
+		if _, err := tree.Reparse(bigSrc); !errors.Is(err, tensorast.ErrParseRefused) {
+			t.Fatalf("Reparse(2MB with preserved 500us timeout) err = %v, want ErrParseRefused", err)
+		}
+	})
+}
+
+func TestTreeConcurrentReadsEditAndClose(t *testing.T) {
+	t.Parallel()
+
+	lang, err := tensorast.LanguageNamed("go")
+	if err != nil {
+		t.Fatalf("LanguageNamed(go): %v", err)
+	}
+	defer lang.Close()
+
+	q, err := tensorast.NewQuery(lang, "(function_declaration name: (identifier) @fn)")
+	if err != nil {
+		t.Fatalf("NewQuery: %v", err)
+	}
+	defer q.Close()
+
+	src := []byte("package p\nfunc alpha() {}\nfunc beta() {}\n")
+	tree, err := lang.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	defer tree.Close()
+
+	root := tree.RootNode()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 25 {
+				r := tree.RootNode()
+				_ = r.Child(0)
+				_ = root.Child(0)
+				_ = root.ToSexp()
+				_ = tree.HasError()
+				_ = tree.Source()
+				_, _ = tree.IncludedRanges()
+				if cl, err := tree.Clone(); err == nil {
+					cl.Close()
+				}
+				cur := tree.Walk()
+				_ = cur.GotoFirstChild()
+				_, _ = q.Exec(tree, nil)
+				_, _ = tree.Tags()
+			}
+		}()
+	}
+
+	// Race Edit and Close against the concurrent readers.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for range 5 {
+			tree.Edit(tensorast.InputEdit{
+				StartByte:   0,
+				OldEndByte:  0,
+				NewEndByte:  0,
+				StartPoint:  tensorast.Point{},
+				OldEndPoint: tensorast.Point{},
+				NewEndPoint: tensorast.Point{},
+			})
+		}
+		tree.Close()
+	}()
+
+	wg.Wait()
 }

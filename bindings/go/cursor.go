@@ -28,9 +28,12 @@ type walkNode struct {
 // buffer immediately, it does not require a Close call and performs all
 // traversal methods (Node, Depth, FieldName, GotoFirstChild, GotoNextSibling,
 // GotoParent, and GotoFirstChildForByte) in pure Go with zero cgo overhead.
+//
+// All methods on a nil *TreeCursor are safe no-ops returning zero values.
 type TreeCursor struct {
-	nodes []walkNode
-	idx   int
+	nodes   []walkNode
+	idx     int
+	editGen uint64
 }
 
 // NewTreeCursor creates a TreeCursor positioned at root.
@@ -43,15 +46,18 @@ func NewTreeCursor(root Node) *TreeCursor {
 func (c *TreeCursor) loadSubtree(root Node) {
 	c.nodes = nil
 	c.idx = 0
+	c.editGen = 0
 	if root.IsNull() {
 		return
 	}
 	defer runtime.KeepAlive(root.tree)
 
-	tp := root.liveTree()
+	tp := root.rlockTree()
 	if tp == nil {
 		return
 	}
+	defer root.tree.mu.RUnlock()
+	editGen := root.tree.editGen
 
 	var outPtr *C.TaWalkNode
 	var outLen C.size_t
@@ -85,22 +91,34 @@ func (c *TreeCursor) loadSubtree(root Node) {
 	}
 	c.nodes = nodes
 	c.idx = 0
+	c.editGen = editGen
 }
 
 // Reset repositions the cursor to node. If node matches the cursor's current
-// root, Reset rewinds to index 0 without re-fetching the subtree.
+// root and its owning tree has not been edited since the snapshot was taken,
+// Reset rewinds to index 0 without re-fetching the subtree.
 func (c *TreeCursor) Reset(node Node) {
-	if len(c.nodes) > 0 && !node.IsNull() && c.nodes[0].node.Equal(node) {
-		c.idx = 0
+	if c == nil {
 		return
+	}
+	if len(c.nodes) > 0 && !node.IsNull() && c.nodes[0].node.Equal(node) {
+		node.tree.mu.RLock()
+		sameGen := node.tree.ptr != nil && node.tree.editGen == c.editGen
+		node.tree.mu.RUnlock()
+		if sameGen &&
+			c.nodes[0].node.startByte == node.startByte &&
+			c.nodes[0].node.endByte == node.endByte {
+			c.idx = 0
+			return
+		}
 	}
 	c.loadSubtree(node)
 }
 
 // Node returns the [Node] at the cursor's current position, or a null Node if
-// the cursor was initialized with a null or closed node.
+// the cursor is nil or was initialized with a null or closed node.
 func (c *TreeCursor) Node() Node {
-	if len(c.nodes) == 0 {
+	if c == nil || len(c.nodes) == 0 {
 		return Node{}
 	}
 	return c.nodes[c.idx].node
@@ -108,7 +126,7 @@ func (c *TreeCursor) Node() Node {
 
 // Depth returns the current depth relative to the cursor's root node (0 at root).
 func (c *TreeCursor) Depth() uint32 {
-	if len(c.nodes) == 0 {
+	if c == nil || len(c.nodes) == 0 {
 		return 0
 	}
 	return c.nodes[c.idx].depth
@@ -117,7 +135,7 @@ func (c *TreeCursor) Depth() uint32 {
 // FieldName returns the grammar field name of the current node relative to its
 // parent, or "" when at the cursor root or when the node has no field name.
 func (c *TreeCursor) FieldName() string {
-	if len(c.nodes) == 0 || c.idx == 0 {
+	if c == nil || len(c.nodes) == 0 || c.idx == 0 {
 		return ""
 	}
 	return c.nodes[c.idx].node.FieldName()
@@ -126,7 +144,7 @@ func (c *TreeCursor) FieldName() string {
 // GotoFirstChild moves the cursor to the first child of the current node and
 // reports whether the move succeeded.
 func (c *TreeCursor) GotoFirstChild() bool {
-	if len(c.nodes) == 0 {
+	if c == nil || len(c.nodes) == 0 {
 		return false
 	}
 	fc := c.nodes[c.idx].firstChildIdx
@@ -140,7 +158,7 @@ func (c *TreeCursor) GotoFirstChild() bool {
 // GotoNextSibling moves the cursor to the next sibling of the current node and
 // reports whether the move succeeded. Returns false at the cursor root.
 func (c *TreeCursor) GotoNextSibling() bool {
-	if len(c.nodes) == 0 || c.idx == 0 {
+	if c == nil || len(c.nodes) == 0 || c.idx == 0 {
 		return false
 	}
 	ns := c.nodes[c.idx].nextSiblingIdx
@@ -154,7 +172,7 @@ func (c *TreeCursor) GotoNextSibling() bool {
 // GotoParent moves the cursor to the parent of the current node and reports
 // whether the move succeeded. Returns false at the cursor root.
 func (c *TreeCursor) GotoParent() bool {
-	if len(c.nodes) == 0 || c.idx == 0 {
+	if c == nil || len(c.nodes) == 0 || c.idx == 0 {
 		return false
 	}
 	p := c.nodes[c.idx].parentIdx
@@ -169,7 +187,7 @@ func (c *TreeCursor) GotoParent() bool {
 // that extends beyond byteOffset and returns that child's index, or -1 if no
 // such child exists.
 func (c *TreeCursor) GotoFirstChildForByte(byteOffset uint32) int64 {
-	if len(c.nodes) == 0 {
+	if c == nil || len(c.nodes) == 0 {
 		return -1
 	}
 	childIdx := c.nodes[c.idx].firstChildIdx

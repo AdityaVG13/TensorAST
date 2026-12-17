@@ -122,19 +122,45 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 		t.Errorf("ranged matches = %+v, want single match for 'b'", resRange.Matches)
 	}
 
-	// Invalid byte range (StartByte > EndByte) should return ErrInvalidRange.
+	// Lone StartByte (EndByte == 0) searches from StartByte to end of source.
+	resLoneStart, err := q.Exec(tree, &tensorast.QueryOptions{
+		StartByte: bStart,
+	})
+	if err != nil {
+		t.Fatalf("Exec(lone StartByte): %v", err)
+	}
+	if len(resLoneStart.Matches) != 1 || len(resLoneStart.Matches[0].Captures) != 1 || resLoneStart.Matches[0].Captures[0].Node.Text(src) != "b" {
+		t.Errorf("lone StartByte matches = %+v, want single match for 'b'", resLoneStart.Matches)
+	}
+
+	// Invalid byte range (StartByte > EndByte > 0) should return ErrInvalidRange.
 	if _, err := q.Exec(tree, &tensorast.QueryOptions{StartByte: 20, EndByte: 10}); !errors.Is(err, tensorast.ErrInvalidRange) {
 		t.Errorf("Exec(invalid range) err = %v, want ErrInvalidRange", err)
 	}
 
-	// MaxStartDepth = 0 restricts match starts to root depth only (no nested function_declaration).
+	// MaxStartDepth = 0 means unlimited (matching C TaQueryOptions zero-init).
 	zeroDepth := uint32(0)
-	resDepth, err := q.Exec(tree, &tensorast.QueryOptions{MaxStartDepth: &zeroDepth})
+	resZeroDepth, err := q.Exec(tree, &tensorast.QueryOptions{MaxStartDepth: &zeroDepth})
 	if err != nil {
 		t.Fatalf("Exec(MaxStartDepth=0): %v", err)
 	}
-	if len(resDepth.Matches) != 0 {
-		t.Errorf("MaxStartDepth=0 matches = %d, want 0", len(resDepth.Matches))
+	if len(resZeroDepth.Matches) != 2 {
+		t.Errorf("MaxStartDepth=0 matches = %d, want 2 (unlimited)", len(resZeroDepth.Matches))
+	}
+
+	// MaxStartDepth = 1 matches depth-1 function_declaration but excludes deeper nodes.
+	qDeep, err := tensorast.NewQuery(lang, "(identifier) @id")
+	if err != nil {
+		t.Fatalf("NewQuery(deep): %v", err)
+	}
+	defer qDeep.Close()
+	depthOne := uint32(1)
+	resDepth1, err := qDeep.Exec(tree, &tensorast.QueryOptions{MaxStartDepth: &depthOne})
+	if err != nil {
+		t.Fatalf("Exec(MaxStartDepth=1): %v", err)
+	}
+	if len(resDepth1.Matches) != 0 {
+		t.Errorf("MaxStartDepth=1 identifier matches = %d, want 0 (identifiers are at depth >= 2)", len(resDepth1.Matches))
 	}
 
 	// MatchLimit = 1 caps in-flight matches cleanly.
@@ -165,6 +191,20 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 	}
 	if len(resNode.Matches) != 1 || resNode.Matches[0].Captures[0].Node.Text(src) != "b" {
 		t.Errorf("ExecNode matches = %+v, want single match for 'b'", resNode.Matches)
+	}
+
+	// ExecNode with nil src uses the tree's stored source.
+	resNodeNilSrc, err := q.ExecNode(secondFn, nil, nil)
+	if err != nil {
+		t.Fatalf("ExecNode(nil src): %v", err)
+	}
+	if len(resNodeNilSrc.Matches) != 1 || resNodeNilSrc.Matches[0].Captures[0].Node.Text(src) != "b" {
+		t.Errorf("ExecNode(nil src) matches = %+v, want single match for 'b'", resNodeNilSrc.Matches)
+	}
+
+	// ExecNode with mismatched non-empty src returns ErrInvalidArg.
+	if _, err := q.ExecNode(secondFn, []byte("different source"), nil); !errors.Is(err, tensorast.ErrInvalidArg) {
+		t.Errorf("ExecNode(mismatched src) err = %v, want ErrInvalidArg", err)
 	}
 
 	// DisableCapture suppresses captures for @fn.

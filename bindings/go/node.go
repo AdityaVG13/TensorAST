@@ -173,8 +173,13 @@ func (n Node) Walk() *TreeCursor {
 	return NewTreeCursor(n)
 }
 
-func (n Node) liveTree() *C.TaTree {
-	if n.tree == nil || n.tree.ptr == nil {
+func (n Node) rlockTree() *C.TaTree {
+	if n.tree == nil {
+		return nil
+	}
+	n.tree.mu.RLock()
+	if n.tree.ptr == nil {
+		n.tree.mu.RUnlock()
 		return nil
 	}
 	return n.tree.ptr
@@ -182,10 +187,14 @@ func (n Node) liveTree() *C.TaTree {
 
 // Child returns the child at index i, or a null Node if out of bounds.
 func (n Node) Child(i uint32) Node {
-	tp := n.liveTree()
-	if tp == nil || i >= n.childCount {
+	if i >= n.childCount {
 		return Node{}
 	}
+	tp := n.rlockTree()
+	if tp == nil {
+		return Node{}
+	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_child(tp, C.uint32_t(n.descendantIdx), C.uint32_t(i))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -193,10 +202,14 @@ func (n Node) Child(i uint32) Node {
 
 // NamedChild returns the named child at index i, or a null Node if out of bounds.
 func (n Node) NamedChild(i uint32) Node {
-	tp := n.liveTree()
-	if tp == nil || i >= n.namedChildCount {
+	if i >= n.namedChildCount {
 		return Node{}
 	}
+	tp := n.rlockTree()
+	if tp == nil {
+		return Node{}
+	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_named_child(tp, C.uint32_t(n.descendantIdx), C.uint32_t(i))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -205,10 +218,11 @@ func (n Node) NamedChild(i uint32) Node {
 // ChildByFieldName returns the first child with the given grammar field name,
 // or a null Node if no such child exists.
 func (n Node) ChildByFieldName(name string) Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	ptr, length := cStringBytes(name)
 	cn := C.ta_node_child_by_field_name(tp, C.uint32_t(n.descendantIdx), ptr, length)
 	runtime.KeepAlive(name)
@@ -219,10 +233,14 @@ func (n Node) ChildByFieldName(name string) Node {
 // FieldNameForChild returns the field name of the child at index i, or "" if
 // the child has no field name or i is out of bounds.
 func (n Node) FieldNameForChild(i uint32) string {
-	tp := n.liveTree()
-	if tp == nil || i >= n.childCount {
+	if i >= n.childCount {
 		return ""
 	}
+	tp := n.rlockTree()
+	if tp == nil {
+		return ""
+	}
+	defer n.tree.mu.RUnlock()
 	v := C.ta_node_field_name_for_child(tp, C.uint32_t(n.descendantIdx), C.uint32_t(i))
 	res := goStringFromView(v)
 	runtime.KeepAlive(n.tree)
@@ -231,10 +249,11 @@ func (n Node) FieldNameForChild(i uint32) string {
 
 // Parent returns the parent of this node, or a null Node if this is the root.
 func (n Node) Parent() Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_parent(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -242,10 +261,11 @@ func (n Node) Parent() Node {
 
 // NextSibling returns the next sibling of this node, or a null Node if none.
 func (n Node) NextSibling() Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_next_sibling(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -253,10 +273,11 @@ func (n Node) NextSibling() Node {
 
 // PrevSibling returns the previous sibling of this node, or a null Node if none.
 func (n Node) PrevSibling() Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_prev_sibling(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -264,10 +285,11 @@ func (n Node) PrevSibling() Node {
 
 // NextNamedSibling returns the next named sibling of this node, or a null Node.
 func (n Node) NextNamedSibling() Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_next_named_sibling(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -275,34 +297,38 @@ func (n Node) NextNamedSibling() Node {
 
 // PrevNamedSibling returns the previous named sibling of this node, or a null Node.
 func (n Node) PrevNamedSibling() Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_prev_named_sibling(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
 }
 
 // DescendantForByteRange returns the smallest descendant of this node spanning
-// the byte range [start, end].
+// the half-open byte range [start, end). For an empty range (start == end), a
+// boundary belongs to the child starting at start.
 func (n Node) DescendantForByteRange(start, end uint32) Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_descendant_for_byte_range(tp, C.uint32_t(n.descendantIdx), C.uint32_t(start), C.uint32_t(end))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
 }
 
 // NamedDescendantForByteRange returns the smallest named descendant of this
-// node spanning the byte range [start, end].
+// node spanning the half-open byte range [start, end).
 func (n Node) NamedDescendantForByteRange(start, end uint32) Node {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return Node{}
 	}
+	defer n.tree.mu.RUnlock()
 	cn := C.ta_node_named_descendant_for_byte_range(tp, C.uint32_t(n.descendantIdx), C.uint32_t(start), C.uint32_t(end))
 	runtime.KeepAlive(n.tree)
 	return goNode(n.tree, cn)
@@ -310,10 +336,11 @@ func (n Node) NamedDescendantForByteRange(start, end uint32) Node {
 
 // ToSexp formats the subtree rooted at this node as a plain-text S-expression.
 func (n Node) ToSexp() string {
-	tp := n.liveTree()
+	tp := n.rlockTree()
 	if tp == nil {
 		return ""
 	}
+	defer n.tree.mu.RUnlock()
 	owned := C.ta_node_to_sexp(tp, C.uint32_t(n.descendantIdx))
 	runtime.KeepAlive(n.tree)
 	return goStringFromOwned(owned)

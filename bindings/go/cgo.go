@@ -2,17 +2,33 @@ package tensorast
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../crates/tensor-ffi/include
-#cgo linux LDFLAGS: -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-Bstatic -ltensor_ffi -Wl,-Bdynamic -lm -ldl -lpthread
-#cgo darwin LDFLAGS: -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-rpath,${SRCDIR}/../../target/release -Wl,-rpath,${SRCDIR}/../../target/debug -ltensor_ffi -lm -ldl
+#cgo linux LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-Bstatic -ltensor_ffi -Wl,-Bdynamic -lm -ldl -lpthread
+#cgo darwin LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-rpath,${SRCDIR}/../../target/release-ffi -Wl,-rpath,${SRCDIR}/../../target/release -Wl,-rpath,${SRCDIR}/../../target/debug -ltensor_ffi -lm -ldl
 #include "tensorast.h"
 */
 import "C"
 
 import (
 	"bytes"
+	"fmt"
 	"runtime"
 	"unsafe"
 )
+
+func init() {
+	if got, want := ABIVersion(), uint32(C.TA_ABI_VERSION); got != want {
+		panic(fmt.Sprintf(
+			"tensorast: C FFI ABI version mismatch: linked libtensor_ffi reports %d, header expects %d; rebuild with `cargo build --profile release-ffi -p tensor-ffi`",
+			got, want,
+		))
+	}
+}
+
+func triggerPanicForTest() error {
+	var errOut C.TaOwnedStr
+	st := C.ta_test_trigger_panic(&errOut)
+	return statusError(st, errOut)
+}
 
 // ABIVersion returns the TensorAST C FFI ABI version implemented by the linked
 // native library.

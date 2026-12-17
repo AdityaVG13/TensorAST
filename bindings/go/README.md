@@ -7,17 +7,40 @@ All 40 shipped languages are embedded as compressed `.tlang.gz` artifacts in
 `libtensor_ffi` with lazy one-time inflation on first activation, requiring no
 grammar compilation toolchain or per-language C libraries at runtime.
 
-## Prerequisites
+## Prerequisites & Installation
 
 - Rust 1.95+ (`cargo`) to build `tensor-ffi`
 - Go 1.22+ with CGo enabled (`CGO_ENABLED=1`) and a C99 compiler (`gcc` or `clang`)
+
+**Note on `go get`:** Running `go get github.com/AdityaVG13/TensorAST/bindings/go`
+alone will fail at compile time (`tensorast.h: No such file or directory`)
+because `cgo.go` links against relative paths (`../../crates/tensor-ffi/include`
+and `../../target/release-ffi`). To use these bindings from another Go module:
+
+1. Check out the TensorAST repository locally.
+2. Build the native FFI library with the `release-ffi` profile:
+
+   ```sh
+   cargo build --profile release-ffi -p tensor-ffi
+   ```
+
+3. Point your module at the local checkout with a `replace` directive in `go.mod`:
+
+   ```go
+   replace github.com/AdityaVG13/TensorAST/bindings/go => /path/to/TensorAST/bindings/go
+   ```
+
+> Always build with `--profile release-ffi` rather than `--release`. The
+> workspace `[profile.release]` uses `panic = "abort"`, which prevents the FFI
+> boundary from catching Rust panics. `[profile.release-ffi]` inherits
+> `release` with `panic = "unwind"` so panics convert cleanly into `ErrPanic`.
 
 ## Building & Testing
 
 Build the native FFI library from the repository root first:
 
 ```sh
-cargo build --release -p tensor-ffi
+cargo build --profile release-ffi -p tensor-ffi
 ```
 
 Then run `go vet` and the test suite (with race detection) inside `bindings/go`:
@@ -28,9 +51,16 @@ go vet ./...
 go test -v -race ./...
 ```
 
-On Linux, `cgo.go` links `libtensor_ffi.a` statically so `go test` and compiled
-Go binaries run without `LD_LIBRARY_PATH`. On macOS, `cgo.go` embeds an `rpath`
-to `target/release` and `target/debug`.
+On Linux, `cgo.go` links `libtensor_ffi.a` statically from
+`target/release-ffi` (falling back to `target/release` and `target/debug`), so
+`go test` and compiled Go binaries run without `LD_LIBRARY_PATH`. On macOS,
+`cgo.go` embeds an `rpath` to `target/release-ffi`, `target/release`, and
+`target/debug` (**macOS is currently untested**; CI runs the Go suite on Ubuntu
+Linux only).
+
+At package initialization, `cgo.go` verifies `ABIVersion()` against the header's
+`TA_ABI_VERSION` and panics with a rebuild hint if the linked `libtensor_ffi`
+library is stale.
 
 ## Quickstart
 
@@ -73,18 +103,39 @@ func main() {
 
 ## Resource Management & Concurrency
 
-- **Deterministic cleanup**: `Language`, `Parser`, `Tree`, `Query`, and
-  `TagsConfiguration` expose idempotent `Close()` methods and register
-  `runtime.SetFinalizer` fallbacks.
-- **Zero-allocation snapshots**: `Node` is a value type holding copied metadata
-  and a Go pointer to its owning `*Tree`. `TreeCursor` is pure Go and needs no
-  `Close()`.
+- **Explicit `Close()` is required**: `Language`, `Parser`, `Tree`, `Query`,
+  and `TagsConfiguration` own native Rust heap allocations that Go's garbage
+  collector cannot see (for example, a tree parsed from a 1 MB file can hold
+  ~100 MB of native memory against a tiny Go heap footprint). Always call
+  `Close()` deterministically (e.g. via `defer`); `Close()` is idempotent.
+  `runtime.SetFinalizer` is registered only as a last-resort safety net and
+  will not prevent OOMs under allocation pressure.
+- **Value snapshots**: `Node` is a value type holding copied metadata
+  (including copied Go `string` fields for `Kind` and `FieldName`) and a Go
+  pointer to its owning `*Tree`. Metadata accessors on a `Node` require zero
+  cgo calls. `TreeCursor` walks a copied preorder snapshot in pure Go and needs
+  no `Close()`.
 - **Concurrency**:
   - `Language`, `Query` (post-setup), and `TagsConfiguration` are safe for
     concurrent read-only use across goroutines.
-  - `Parser` is single-goroutine owned.
-  - `Tree` supports concurrent reads, but `Tree.Edit` and `Tree.Close` must be
-    externally synchronized against all concurrent accesses.
+  - `Parser` is safe for concurrent use (serialized internally by a mutex); use
+    one `Parser` per goroutine for parallel parsing throughput.
+  - `Tree` and its `Node` values are safe for concurrent use: reads hold a
+    shared `sync.RWMutex` read lock while `Tree.Edit` and `Tree.Close` hold an
+    exclusive write lock.
+
+## Known Limitations
+
+- **Language selection**: `LanguageNamed` accepts canonical catalog selection
+  names only (see `LanguageNames()`); aliases such as `"js"` or `"golang"` are
+  not accepted. Use `LanguageFromPath` to resolve by file extension.
+- **Query properties**: `#set!` query properties are not exposed.
+- **Built-in tags packs**: in the underlying `tensor-syntax` crate, the shipped
+  C# (`csharp`) tags pack fails with an invalid `@module` capture, and the
+  shipped Swift (`swift`) tags/locals packs fail `NewTagsConfiguration`.
+- **Parse timeouts**: exceeding a `Parser` timeout returns `ErrParseRefused`.
+  There is no out-of-band cancellation mechanism for an in-flight parse other
+  than the parser timeout.
 
 ## Optional Corpus Validation
 
