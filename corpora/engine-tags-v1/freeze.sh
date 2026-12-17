@@ -45,6 +45,7 @@ perl grammars/perl/queries/tags.scm - NEW perl
 yaml grammars/yaml/queries/tags.scm - OLD yaml
 yaml_v0_5_0 grammars/yaml/v0.5.0/queries/tags.scm - OLD yaml
 toml grammars/toml/queries/tags.scm - OLD toml
+protobuf grammars/protobuf/queries/tags.scm - NEW protobuf
 ocaml grammars/ocaml/v0.26.0/queries/tags.scm grammars/ocaml/v0.26.0/queries/locals.scm OLD ocaml
 ocaml_interface grammars/ocaml/v0.26.0/queries/tags.scm grammars/ocaml/v0.26.0/queries/locals.scm OLD ocaml_interface
 ocaml_type grammars/ocaml/v0.26.0/queries/tags.scm grammars/ocaml/v0.26.0/queries/locals.scm OLD ocaml_type

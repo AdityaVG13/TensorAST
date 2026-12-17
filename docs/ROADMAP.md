@@ -59,11 +59,11 @@ Several recovery and public-table divergences begin upstream of the parse recove
 
 ## Languages and recipes
 
-The long-term goal is supporting all programming, configuration, query, and markup languages. We prioritize the most widely used programming languages first beyond the 40 shipped recipes, and welcome anyone contributing or requesting other languages whenever they have a real use case.
+The long-term goal is supporting all programming, configuration, query, and markup languages. We prioritize the most widely used programming languages first beyond the 41 shipped recipes, and welcome anyone contributing or requesting other languages whenever they have a real use case.
 
 Adding a language requires zero per-language Rust parser or recovery code: supply grammar data (`grammar.json`, plus optional declarative `scanner.json` and `.scm` query packs), compile a `.tlang` file, register one row in [`crates/tensor-syntax/src/facade/catalog.rs`](../crates/tensor-syntax/src/facade/catalog.rs), and verify it works cleanly against the shared engine.
 
-- [ ] Expand the catalog with widely used programming and ecosystem languages not yet in the 40-row roster (for example: `sql`, `markdown`, `dockerfile`, `protobuf`, `graphql`, `nix`, `vue`, `svelte`, `clojure`, `erlang`, `objective_c`, `powershell`, `cmake`), plus specialized formats contributed through [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml).
+- [ ] Expand the catalog with widely used programming and ecosystem languages not yet in the 41-row roster (for example: `sql`, `markdown`, `dockerfile`, `graphql`, `nix`, `vue`, `svelte`, `clojure`, `erlang`, `objective_c`, `powershell`, `cmake`), plus specialized formats contributed through [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml).
 - [ ] Add build-time staleness checks in [`crates/tensor-syntax/build.rs`](../crates/tensor-syntax/build.rs) so edits to `scanner.json` or query packs cannot leave stale `.tlang.gz` artifacts embedded without warning.
 - [ ] Keep pinned upstream grammar recipes fresh and add reusable declarative scanner primitives under `crates/tensor-engine/src/scan/` only when a new language family genuinely requires one.
 - [ ] Add missing query packs (`tags.scm` for `css`, `hcl`, `html`, `json`, `tsx_v0_20_3`; `highlights.scm` for `hcl`, `kotlin`, `perl`, `tsx_v0_20_3`, `yaml_v0_5_0`) so every shipped language participates uniformly in `Tree::tags` and structural indexing.

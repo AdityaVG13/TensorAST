@@ -1,0 +1,13 @@
+syntax = "proto2";
+
+package acme.legacy;
+
+message Envelope {
+  required string id = 1;
+  optional int32 version = 2 [default = 1];
+  extensions 100 to 199;
+}
+
+extend Envelope {
+  optional string trace_id = 100;
+}

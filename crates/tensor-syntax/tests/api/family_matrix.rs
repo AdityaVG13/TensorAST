@@ -35,6 +35,7 @@ const ROWS: &[Row] = &[
     ("ocaml_type", "int -> string\n"),
     ("perl", "my $x = 1;\n"),
     ("php", "<?php\n$x = 1;\n"),
+    ("protobuf", "syntax = \"proto3\";\nmessage A { int32 x = 1; }\n"),
     ("python", "x = 1\n"),
     ("python_v0_20_4", "x = 1\n"),
     ("r", "x <- 1\n"),

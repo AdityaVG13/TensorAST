@@ -38,6 +38,7 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `css` | `grammars/css` | MIT | Copyright (c) 2018 Max Brunsfeld |
 | `yaml` | `grammars/yaml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
 | `toml` | `grammars/toml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
+| `protobuf` | `grammars/protobuf` | MIT | Copyright (c) 2024-2025 Mohammad Ashar Khan |
 | `yaml_v0_5_0` | `grammars/yaml/v0.5.0` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
 | `go_v0_20_0` | `grammars/go/v0.20.0` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `javascript_v0_20_1` | `grammars/javascript/v0.20.1` | MIT | Copyright (c) 2014 Max Brunsfeld |
