@@ -121,6 +121,63 @@ func TestQueryOptionsAndDisable(t *testing.T) {
 	if len(resRange.Matches) != 1 || len(resRange.Matches[0].Captures) != 1 || resRange.Matches[0].Captures[0].Node.Text(src) != "b" {
 		t.Errorf("ranged matches = %+v, want single match for 'b'", resRange.Matches)
 	}
+
+	// Invalid byte range (StartByte > EndByte) should return ErrInvalidRange.
+	if _, err := q.Exec(tree, &tensorast.QueryOptions{StartByte: 20, EndByte: 10}); !errors.Is(err, tensorast.ErrInvalidRange) {
+		t.Errorf("Exec(invalid range) err = %v, want ErrInvalidRange", err)
+	}
+
+	// MaxStartDepth = 0 restricts match starts to root depth only (no nested function_declaration).
+	zeroDepth := uint32(0)
+	resDepth, err := q.Exec(tree, &tensorast.QueryOptions{MaxStartDepth: &zeroDepth})
+	if err != nil {
+		t.Fatalf("Exec(MaxStartDepth=0): %v", err)
+	}
+	if len(resDepth.Matches) != 0 {
+		t.Errorf("MaxStartDepth=0 matches = %d, want 0", len(resDepth.Matches))
+	}
+
+	// MatchLimit = 1 caps in-flight matches cleanly.
+	resLimit, err := q.Exec(tree, &tensorast.QueryOptions{MatchLimit: 1})
+	if err != nil {
+		t.Fatalf("Exec(MatchLimit=1): %v", err)
+	}
+	if len(resLimit.Matches) > 2 {
+		t.Errorf("unexpected MatchLimit=1 match count = %d", len(resLimit.Matches))
+	}
+
+	// ExecNode scoped to a single function_declaration subtree.
+	var secondFn tensorast.Node
+	root := tree.RootNode()
+	for i := range root.NamedChildCount() {
+		ch := root.NamedChild(i)
+		if ch.Kind() == "function_declaration" && ch.ChildByFieldName("name").Text(src) == "b" {
+			secondFn = ch
+			break
+		}
+	}
+	if secondFn.IsNull() {
+		t.Fatal("could not find second function_declaration")
+	}
+	resNode, err := q.ExecNode(secondFn, src, nil)
+	if err != nil {
+		t.Fatalf("ExecNode: %v", err)
+	}
+	if len(resNode.Matches) != 1 || resNode.Matches[0].Captures[0].Node.Text(src) != "b" {
+		t.Errorf("ExecNode matches = %+v, want single match for 'b'", resNode.Matches)
+	}
+
+	// DisableCapture suppresses captures for @fn.
+	q.DisableCapture("fn")
+	resDisabled, err := q.Exec(tree, nil)
+	if err != nil {
+		t.Fatalf("Exec(after DisableCapture): %v", err)
+	}
+	for _, m := range resDisabled.Matches {
+		if len(m.Captures) != 0 {
+			t.Errorf("expected 0 captures after DisableCapture(\"fn\"), got %+v", m.Captures)
+		}
+	}
 }
 
 func TestQueryInvalidSyntaxAndConcurrency(t *testing.T) {

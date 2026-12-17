@@ -56,6 +56,9 @@ func TestNodeNavigationAndMetadata(t *testing.T) {
 	if fnNode.PrevNamedSibling().IsNull() {
 		t.Errorf("fnNode.PrevNamedSibling() should not be null")
 	}
+	if !fnNode.PrevNamedSibling().NextNamedSibling().Equal(fnNode) {
+		t.Errorf("fnNode.PrevNamedSibling().NextNamedSibling() != fnNode")
+	}
 
 	nameNode := fnNode.ChildByFieldName("name")
 	if nameNode.IsNull() {

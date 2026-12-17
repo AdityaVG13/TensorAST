@@ -104,8 +104,11 @@ func (t *Tree) Language() (*Language, error) {
 	return newLanguageHandle(ptr), nil
 }
 
-// Edit updates the tree's byte offsets and points to reflect an edit to the
-// source buffer before calling [Tree.Reparse] or [Parser.Parse].
+// Edit updates the tree's byte offsets and points in place to reflect an edit
+// to the source buffer before calling [Tree.Reparse] or [Parser.Parse].
+//
+// Existing [Node] value snapshots obtained before Edit retain their pre-edit
+// byte/point/flag metadata; re-fetch nodes via [Tree.RootNode] after editing.
 func (t *Tree) Edit(edit InputEdit) {
 	if t == nil || t.ptr == nil {
 		return

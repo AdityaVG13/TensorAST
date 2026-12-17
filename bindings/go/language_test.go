@@ -148,6 +148,14 @@ func TestLanguageFromBytesInvalid(t *testing.T) {
 	}
 }
 
+func TestLanguageLoadInstalledMissing(t *testing.T) {
+	t.Parallel()
+
+	if _, err := tensorast.LanguageLoadInstalled("nonexistent-installed-lang-xyz"); !errors.Is(err, tensorast.ErrLanguageLoad) {
+		t.Errorf("LanguageLoadInstalled(missing) err = %v, want ErrLanguageLoad", err)
+	}
+}
+
 func TestLanguageQueryPack(t *testing.T) {
 	t.Parallel()
 

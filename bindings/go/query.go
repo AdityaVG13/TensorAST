@@ -8,6 +8,7 @@ import "C"
 import (
 	"math"
 	"runtime"
+	"slices"
 	"unsafe"
 )
 
@@ -16,7 +17,8 @@ import (
 // Once configured (via DisableCapture / DisablePattern), a Query is safe for
 // concurrent execution across goroutines. Call Close when finished.
 type Query struct {
-	ptr *C.TaQuery
+	ptr          *C.TaQuery
+	captureNames []string
 }
 
 // QueryOptions configures execution bounds for [Query.Exec] and [Query.ExecNode].
@@ -68,6 +70,14 @@ func NewQuery(lang *Language, source string) (*Query, error) {
 	}
 	q := &Query{ptr: out}
 	runtime.SetFinalizer(q, (*Query).Close)
+	if n := q.CaptureCount(); n > 0 {
+		names := make([]string, n)
+		for i := range n {
+			name, _ := q.CaptureName(uint32(i))
+			names[i] = name
+		}
+		q.captureNames = names
+	}
 	return q, nil
 }
 
@@ -116,16 +126,10 @@ func (q *Query) CaptureName(index uint32) (string, bool) {
 
 // CaptureNames returns all capture names in capture-index order.
 func (q *Query) CaptureNames() []string {
-	n := q.CaptureCount()
-	if n == 0 {
+	if q == nil || q.ptr == nil || len(q.captureNames) == 0 {
 		return nil
 	}
-	names := make([]string, n)
-	for i := range n {
-		name, _ := q.CaptureName(uint32(i))
-		names[i] = name
-	}
-	return names
+	return slices.Clone(q.captureNames)
 }
 
 // CaptureIndexForName resolves a capture name to its numeric capture index.
@@ -212,7 +216,7 @@ func (q *Query) execRaw(tree *Tree, rootDescIdx uint32, srcPtr *C.uint8_t, srcLe
 	}
 	defer C.ta_query_result_free(cRes)
 
-	captureNames := q.CaptureNames()
+	captureNames := q.captureNames
 	matchCount := int(cRes.match_count)
 	captureCount := int(cRes.capture_count)
 
