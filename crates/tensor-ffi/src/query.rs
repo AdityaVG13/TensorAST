@@ -1,45 +1,91 @@
 //! Query compilation, inspection, disabling, and batch execution FFI entrypoints.
 
-use crate::tree::{make_ta_node, resolve_cursor};
+use crate::tree::{make_ta_node, node_key};
 use crate::types::{
-    TA_ERR_INVALID_RANGE, TA_ERR_NULL_ARG, TA_ERR_OUT_OF_RANGE, TA_ERR_QUERY, TA_OK, TaLanguage,
-    TaOwnedStr, TaQuery, TaQueryCapture, TaQueryMatch, TaQueryOptions, TaQueryResult, TaStatus,
-    TaStrView, TaTree, usize_to_u32,
+    TA_ERR_INVALID_ARG, TA_ERR_INVALID_RANGE, TA_ERR_NULL_ARG, TA_ERR_OUT_OF_RANGE, TA_ERR_QUERY,
+    TA_OK, TaLanguage, TaOwnedStr, TaQuery, TaQueryCapture, TaQueryMatch, TaQueryOptions,
+    TaQueryResult, TaStatus, TaStrView, TaTree, usize_to_u32,
 };
 use crate::{
     boxed_slice_into_raw, catch_ffi, catch_ffi_status, clear_err, free_boxed_slice, input_bytes,
     input_str, write_err, write_out_ptr,
 };
-use std::collections::HashMap;
 use tensor_syntax::{Node, Query, QueryCursor, StreamingIterator, Tree};
 
-/// Stable POD key identifying a node within a single tree without borrowing `Tree`'s atomics.
-type NodeKey = (usize, usize, usize, u16);
+/// Node-visit budget for resolving captures directly before falling back to the cached O(N) index.
+const DIRECT_RESOLVE_BUDGET: usize = 2048;
 
-fn node_key(node: Node<'_>) -> NodeKey {
-    (node.id(), node.start_byte(), node.end_byte(), node.kind_id())
+enum ResolveErr {
+    BudgetExceeded,
+    NotFound,
 }
 
-/// Build an O(V) map from `NodeKey` to `(preorder_descendant_idx, field_name)` for `tree`.
-fn build_descendant_map(tree: &Tree) -> HashMap<NodeKey, (u32, Option<&'_ str>)> {
-    let total = tree.root_node().descendant_count();
-    let mut map = HashMap::with_capacity(total);
-    let mut cursor = tree.walk();
-    loop {
-        let node = cursor.node();
-        map.insert(
-            node_key(node),
-            (usize_to_u32(cursor.descendant_index()), cursor.field_name()),
-        );
-        if cursor.goto_first_child() {
-            continue;
+fn count_subtree_budgeted(node: Node<'_>, budget: &mut usize) -> Result<u32, ResolveErr> {
+    let mut count = 0_u32;
+    let mut stack = vec![node];
+    while let Some(cur) = stack.pop() {
+        if *budget == 0 {
+            return Err(ResolveErr::BudgetExceeded);
         }
-        while !cursor.goto_next_sibling() {
-            if !cursor.goto_parent() {
-                return map;
+        *budget -= 1;
+        count = count.saturating_add(1);
+        for k in 0..cur.child_count() {
+            if let Some(child) = cur.child(k) {
+                stack.push(child);
             }
         }
     }
+    Ok(count)
+}
+
+/// Resolve `target`'s preorder `descendant_idx` and edge `field_name` without building a
+/// whole-tree index, aborting with [`ResolveErr::BudgetExceeded`] if more than `*budget` nodes
+/// would be visited.
+fn resolve_node_budgeted<'a>(
+    tree: &'a Tree,
+    target: Node<'a>,
+    budget: &mut usize,
+) -> Result<(u32, Option<&'a str>), ResolveErr> {
+    let root = tree.root_node();
+    if target == root {
+        return Ok((0, None));
+    }
+    let mut chain = Vec::new();
+    let mut cur = target;
+    while cur != root {
+        chain.push(cur);
+        cur = cur.parent().ok_or(ResolveErr::NotFound)?;
+    }
+
+    let mut desc_idx = 0_u32;
+    let mut parent = root;
+    let mut field_name = None;
+    for step in chain.into_iter().rev() {
+        desc_idx = desc_idx.saturating_add(1);
+        let child_count = parent.child_count();
+        let mut found = false;
+        for k in 0..child_count {
+            if *budget == 0 {
+                return Err(ResolveErr::BudgetExceeded);
+            }
+            *budget -= 1;
+            let Some(child) = parent.child(k) else {
+                continue;
+            };
+            if child == step {
+                field_name = parent.field_name_for_child(k);
+                found = true;
+                break;
+            }
+            let width = count_subtree_budgeted(child, budget)?;
+            desc_idx = desc_idx.saturating_add(width);
+        }
+        if !found {
+            return Err(ResolveErr::NotFound);
+        }
+        parent = step;
+    }
+    Ok((desc_idx, field_name))
 }
 
 /// Compile a query against `lang`.
@@ -222,6 +268,10 @@ pub unsafe extern "C" fn ta_query_disable_pattern(query: *mut TaQuery, pattern_i
 
 /// Execute `query` against the subtree rooted at `root_desc_idx` in `tree` and return all matches.
 ///
+/// If `src == NULL && len == 0`, uses `tree`'s stored source text; otherwise `src[0..len]` must
+/// match `tree`'s stored source bytes or [`TA_ERR_INVALID_ARG`] is returned.
+///
+/// `#set!` query properties are not exposed by the C ABI.
 /// Free the populated result with [`ta_query_result_free`].
 ///
 /// # Safety
@@ -231,7 +281,7 @@ pub unsafe extern "C" fn ta_query_disable_pattern(query: *mut TaQuery, pattern_i
 /// - `opts`, if non-null, must be a valid pointer to a `TaQueryOptions`.
 /// - `out` must be a valid, writable pointer to a `TaQueryResult`.
 /// - `err_out`, if non-null, must be a valid, writable pointer to a `TaOwnedStr`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ta_query_exec(
     query: *const TaQuery,
@@ -260,9 +310,25 @@ pub unsafe extern "C" fn ta_query_exec(
             unsafe { write_err(err_out, "tree pointer is null".to_owned()) };
             return Err(TA_ERR_NULL_ARG);
         };
-        // SAFETY: Caller guarantees `src` is valid for `len` bytes if `len > 0`.
-        let src_bytes = unsafe { input_bytes(src, len, err_out)? };
-        let Some(root_cursor) = resolve_cursor(&tree_ref.0, root_desc_idx) else {
+        let tree_src = tree_ref.tree.source().as_bytes();
+        let src_bytes = if src.is_null() && len == 0 {
+            tree_src
+        } else {
+            // SAFETY: Caller guarantees `src` is valid for `len` bytes if `len > 0`.
+            let passed = unsafe { input_bytes(src, len, err_out)? };
+            if passed != tree_src {
+                // SAFETY: `err_out` is null or writable.
+                unsafe {
+                    write_err(
+                        err_out,
+                        "query source bytes do not match tree source".to_owned(),
+                    );
+                }
+                return Err(TA_ERR_INVALID_ARG);
+            }
+            passed
+        };
+        let Some(root_node) = tree_ref.resolve_node(root_desc_idx) else {
             // SAFETY: `err_out` is null or writable.
             unsafe {
                 write_err(
@@ -272,31 +338,30 @@ pub unsafe extern "C" fn ta_query_exec(
             }
             return Err(TA_ERR_OUT_OF_RANGE);
         };
-        let root_node = root_cursor.node();
 
         let mut cursor = QueryCursor::new();
         // SAFETY: Caller guarantees `opts` is null or valid.
         if let Some(opts) = unsafe { opts.as_ref() } {
             if opts.start_byte != 0 || opts.end_byte != 0 {
-                if opts.start_byte > opts.end_byte {
+                let start = opts.start_byte as usize;
+                let end = if opts.end_byte == 0 {
+                    src_bytes.len()
+                } else {
+                    opts.end_byte as usize
+                };
+                if start > end {
                     // SAFETY: `err_out` is null or writable.
                     unsafe {
-                        write_err(
-                            err_out,
-                            format!(
-                                "invalid query byte range: {}..{}",
-                                opts.start_byte, opts.end_byte
-                            ),
-                        );
+                        write_err(err_out, format!("invalid query byte range: {start}..{end}"));
                     }
                     return Err(TA_ERR_INVALID_RANGE);
                 }
-                cursor.set_byte_range(opts.start_byte as usize..opts.end_byte as usize);
+                cursor.set_byte_range(start..end);
             }
             if opts.match_limit != 0 {
                 cursor.set_match_limit(opts.match_limit);
             }
-            if opts.max_start_depth != u32::MAX {
+            if opts.max_start_depth != 0 && opts.max_start_depth != u32::MAX {
                 cursor.set_max_start_depth(Some(opts.max_start_depth));
             }
         }
@@ -315,25 +380,95 @@ pub unsafe extern "C" fn ta_query_exec(
         let mut out_matches = Vec::with_capacity(raw_matches.len());
         let mut out_captures = Vec::new();
         if !raw_matches.is_empty() {
-            let desc_map = build_descendant_map(&tree_ref.0);
-            for (pattern_index, caps) in raw_matches {
-                let capture_start = usize_to_u32(out_captures.len());
-                let capture_count = usize_to_u32(caps.len());
-                for (node, capture_index) in caps {
-                    let (desc_idx, field_name) =
-                        desc_map.get(&node_key(node)).copied().unwrap_or((0, None));
-                    out_captures.push(TaQueryCapture {
-                        node: make_ta_node(tree, node, desc_idx, field_name),
-                        capture_index,
+            let mut resolved_directly = false;
+            if tree_ref.index.get().is_none() {
+                let mut budget = DIRECT_RESOLVE_BUDGET;
+                let mut direct_matches = Vec::with_capacity(raw_matches.len());
+                let mut direct_captures = Vec::new();
+                let mut ok = true;
+                'outer: for (pattern_index, caps) in &raw_matches {
+                    let capture_start = usize_to_u32(direct_captures.len());
+                    let capture_count = usize_to_u32(caps.len());
+                    for &(node, capture_index) in caps {
+                        match resolve_node_budgeted(&tree_ref.tree, node, &mut budget) {
+                            Ok((desc_idx, field_name)) => {
+                                direct_captures.push(TaQueryCapture {
+                                    node: make_ta_node(tree, node, desc_idx, field_name),
+                                    capture_index,
+                                    pad: 0,
+                                });
+                            }
+                            Err(ResolveErr::BudgetExceeded) => {
+                                ok = false;
+                                break 'outer;
+                            }
+                            Err(ResolveErr::NotFound) => {
+                                // SAFETY: `err_out` is null or writable.
+                                unsafe {
+                                    write_err(
+                                        err_out,
+                                        "internal error: captured node not found in tree"
+                                            .to_owned(),
+                                    );
+                                }
+                                return Err(TA_ERR_QUERY);
+                            }
+                        }
+                    }
+                    direct_matches.push(TaQueryMatch {
+                        pattern_index: usize_to_u32(*pattern_index),
+                        capture_start,
+                        capture_count,
                         pad: 0,
                     });
                 }
-                out_matches.push(TaQueryMatch {
-                    pattern_index: usize_to_u32(pattern_index),
-                    capture_start,
-                    capture_count,
-                    pad: 0,
-                });
+                if ok {
+                    out_matches = direct_matches;
+                    out_captures = direct_captures;
+                    resolved_directly = true;
+                }
+            }
+
+            if !resolved_directly {
+                let index = tree_ref.preorder_index();
+                for (pattern_index, caps) in raw_matches {
+                    let capture_start = usize_to_u32(out_captures.len());
+                    let capture_count = usize_to_u32(caps.len());
+                    for (node, capture_index) in caps {
+                        let Some(&desc_idx) = index.node_map.get(&node_key(node)) else {
+                            // SAFETY: `err_out` is null or writable.
+                            unsafe {
+                                write_err(
+                                    err_out,
+                                    "internal error: captured node not found in tree index"
+                                        .to_owned(),
+                                );
+                            }
+                            return Err(TA_ERR_QUERY);
+                        };
+                        let Some(entry) = index.get(desc_idx) else {
+                            // SAFETY: `err_out` is null or writable.
+                            unsafe {
+                                write_err(
+                                    err_out,
+                                    "internal error: captured node index out of bounds".to_owned(),
+                                );
+                            }
+                            return Err(TA_ERR_QUERY);
+                        };
+                        out_captures.push(TaQueryCapture {
+                            node: entry.stamped(tree),
+                            capture_index,
+                            pad: 0,
+                        });
+                    }
+                    out_matches.push(TaQueryMatch {
+                        pattern_index: usize_to_u32(pattern_index),
+                        capture_start,
+                        capture_count,
+                        pad: 0,
+                    });
+                }
             }
         }
 

@@ -27,7 +27,7 @@ pub extern "C" fn ta_language_name_at(index: usize) -> TaStrView {
     })
 }
 
-/// Resolve a catalog language by canonical name or alias.
+/// Resolve a catalog language by exact canonical name (no aliases).
 ///
 /// # Safety
 /// - `name` must be valid for `len` bytes when `len > 0`.

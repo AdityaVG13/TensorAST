@@ -9,6 +9,9 @@
 extern "C" {
 #endif
 
+/* C99 ABI version exposed by this header; compare against ta_abi_version() at startup. */
+#define TA_ABI_VERSION 1u
+
 typedef struct TaLanguage TaLanguage;
 typedef struct TaParser TaParser;
 typedef struct TaTree TaTree;
@@ -27,8 +30,17 @@ enum {
     TA_ERR_QUERY            = 7,
     TA_ERR_TAGS             = 8,
     TA_ERR_OUT_OF_RANGE     = 9,
-    TA_ERR_PANIC            = 10
+    TA_ERR_PANIC            = 10,
+    TA_ERR_INVALID_ARG      = 11
 };
+
+/*
+ * Error output contract (`TaOwnedStr *err_out`):
+ * - `err_out` may be NULL if the caller does not need error text.
+ * - If non-NULL, the function overwrites `*err_out` without freeing any prior value:
+ *   callers MUST call `ta_string_free(*err_out)` before reusing a previously populated slot.
+ * - On return, the caller owns `*err_out` and must free it with `ta_string_free`.
+ */
 
 /* Borrowed UTF-8 view (NOT NUL-terminated; valid while owning handle is alive, or static). */
 typedef struct {
@@ -107,10 +119,17 @@ typedef struct {
 } TaWalkNode;
 
 typedef struct {
-    uint32_t start_byte;      /* 0 with end_byte == 0 => unbounded */
+    /*
+     * Byte range filter:
+     * - start_byte == 0 && end_byte == 0 => unbounded (full document)
+     * - start_byte > 0  && end_byte == 0 => [start_byte, src_len)
+     * - start_byte == 0 && end_byte > 0  => [0, end_byte)
+     * - start_byte > end_byte (with end_byte > 0) => TA_ERR_INVALID_RANGE
+     */
+    uint32_t start_byte;
     uint32_t end_byte;
     uint32_t match_limit;     /* 0 => unlimited */
-    uint32_t max_start_depth; /* UINT32_MAX => unlimited */
+    uint32_t max_start_depth; /* 0 or UINT32_MAX => unlimited (zero-init {0} is valid) */
 } TaQueryOptions;
 
 typedef struct {
@@ -134,6 +153,11 @@ typedef struct {
     bool did_exceed_match_limit;
 } TaQueryResult;
 
+/*
+ * One extracted code-navigation tag.
+ * Note: `start_byte`/`end_byte` cover the whole matched construct, whereas
+ * `start_point`/`end_point` cover the `@name` range (matching `tensor-tags`).
+ */
 typedef struct {
     uint32_t start_byte;
     uint32_t end_byte;
@@ -165,8 +189,10 @@ uint32_t ta_abi_version(void);
 uint32_t ta_language_abi_version(void);
 void ta_string_free(TaOwnedStr s);
 void ta_ranges_free(TaRange *ptr, size_t len);
+/* Internal test hook: unconditionally panics inside catch_unwind and returns TA_ERR_PANIC. */
+TaStatus ta_test_trigger_panic(TaOwnedStr *err_out);
 
-/* Language */
+/* Language (ta_language_named accepts exact canonical catalog names only, no aliases) */
 size_t ta_language_count(void);
 TaStrView ta_language_name_at(size_t index);
 TaStatus ta_language_named(const uint8_t *name, size_t len, TaLanguage **out, TaOwnedStr *err_out);
@@ -181,7 +207,11 @@ uint32_t ta_language_abi_version_of(const TaLanguage *lang);
 bool ta_language_is_parseable(const TaLanguage *lang);
 TaStrView ta_language_query_pack(const TaLanguage *lang, const uint8_t *pack, size_t pack_len);
 
-/* Parser */
+/*
+ * Parser:
+ * - `ta_parser_parse` rejects non-UTF-8 input with TA_ERR_INVALID_UTF8.
+ * - Parse timeouts (set via `ta_parser_set_timeout_micros`) return TA_ERR_PARSE_REFUSED.
+ */
 TaParser *ta_parser_new(void);
 void ta_parser_free(TaParser *parser);
 TaStatus ta_parser_set_language(TaParser *parser, const TaLanguage *lang, TaOwnedStr *err_out);
@@ -190,7 +220,11 @@ TaStatus ta_parser_set_included_ranges(TaParser *parser, const TaRange *ranges, 
 void ta_parser_reset(TaParser *parser);
 TaStatus ta_parser_parse(TaParser *parser, const uint8_t *src, size_t len, const TaTree *old_tree, TaTree **out, TaOwnedStr *err_out);
 
-/* Tree */
+/*
+ * Tree:
+ * - `ta_tree_reparse` preserves the `included_ranges` and `timeout_micros` from the parser
+ *   that produced `tree` (and across `ta_tree_clone`).
+ */
 void ta_tree_free(TaTree *tree);
 TaTree *ta_tree_clone(const TaTree *tree);
 TaNode ta_tree_root_node(const TaTree *tree);
@@ -212,13 +246,19 @@ TaNode ta_node_next_sibling(const TaTree *tree, uint32_t desc_idx);
 TaNode ta_node_prev_sibling(const TaTree *tree, uint32_t desc_idx);
 TaNode ta_node_next_named_sibling(const TaTree *tree, uint32_t desc_idx);
 TaNode ta_node_prev_named_sibling(const TaTree *tree, uint32_t desc_idx);
+/* Half-open [start, end) byte range lookup; start > end returns null; empty range prefers right child. */
 TaNode ta_node_descendant_for_byte_range(const TaTree *tree, uint32_t desc_idx, uint32_t start, uint32_t end);
 TaNode ta_node_named_descendant_for_byte_range(const TaTree *tree, uint32_t desc_idx, uint32_t start, uint32_t end);
 TaOwnedStr ta_node_to_sexp(const TaTree *tree, uint32_t desc_idx);
 TaStatus ta_node_walk_preorder(const TaTree *tree, uint32_t root_desc_idx, TaWalkNode **out_ptr, size_t *out_len, TaOwnedStr *err_out);
 void ta_walk_nodes_free(TaWalkNode *ptr, size_t len);
 
-/* Query */
+/*
+ * Query:
+ * - `ta_query_exec`: if `src == NULL && len == 0`, uses `tree`'s stored source; otherwise
+ *   `src[0..len]` must match `tree`'s stored source bytes or TA_ERR_INVALID_ARG is returned.
+ * - `#set!` query properties are not exposed by the C ABI.
+ */
 TaStatus ta_query_new(const TaLanguage *lang, const uint8_t *src, size_t len, TaQuery **out, TaOwnedStr *err_out);
 void ta_query_free(TaQuery *query);
 size_t ta_query_pattern_count(const TaQuery *query);

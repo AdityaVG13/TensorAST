@@ -1,6 +1,8 @@
 //! `#[repr(C)]` ABI types, status codes, and opaque handles matching `include/tensorast.h`.
 
+use crate::tree::PreorderIndex;
 use std::ptr;
+use std::sync::OnceLock;
 use tensor_syntax::{InputEdit, Language, Parser, Point, Query, Range, TagsConfiguration, Tree};
 
 /// Status code returned by fallible `ta_*` entrypoints.
@@ -28,6 +30,8 @@ pub const TA_ERR_TAGS: TaStatus = 8;
 pub const TA_ERR_OUT_OF_RANGE: TaStatus = 9;
 /// A Rust panic was caught at the FFI boundary.
 pub const TA_ERR_PANIC: TaStatus = 10;
+/// A caller-supplied argument violated a precondition (e.g. mismatched query source bytes).
+pub const TA_ERR_INVALID_ARG: TaStatus = 11;
 
 /// Bitmask flag on [`TaNode::flags`]: node is named in the grammar.
 pub const TA_NODE_FLAG_NAMED: u8 = 1 << 0;
@@ -48,8 +52,25 @@ pub struct TaLanguage(pub(crate) Language);
 /// Opaque handle to a [`tensor_syntax::Parser`].
 pub struct TaParser(pub(crate) Parser);
 
-/// Opaque handle to a [`tensor_syntax::Tree`].
-pub struct TaTree(pub(crate) Tree);
+/// Opaque handle to a [`tensor_syntax::Tree`] with cached parser settings and a lazy O(N) preorder index.
+pub struct TaTree {
+    pub(crate) tree: Tree,
+    pub(crate) included_ranges: Vec<Range>,
+    pub(crate) timeout_micros: u64,
+    pub(crate) index: OnceLock<PreorderIndex>,
+}
+
+impl TaTree {
+    #[must_use]
+    pub(crate) fn new(tree: Tree, included_ranges: Vec<Range>, timeout_micros: u64) -> Self {
+        Self {
+            tree,
+            included_ranges,
+            timeout_micros,
+            index: OnceLock::new(),
+        }
+    }
+}
 
 /// Opaque handle to a [`tensor_syntax::Query`].
 pub struct TaQuery(pub(crate) Query);
@@ -310,13 +331,13 @@ pub struct TaWalkNode {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct TaQueryOptions {
-    /// Start byte (`0` with `end_byte == 0` means unbounded).
+    /// Start byte (`0` with `end_byte == 0` means unbounded; `start_byte > 0` with `end_byte == 0` means `start_byte..src_len`).
     pub start_byte: u32,
-    /// Exclusive end byte (`0` with `start_byte == 0` means unbounded).
+    /// Exclusive end byte (`0` means end of source when `start_byte > 0`, or unbounded when `start_byte == 0`).
     pub end_byte: u32,
     /// Maximum concurrent in-progress matches (`0` means unlimited).
     pub match_limit: u32,
-    /// Maximum start depth (`u32::MAX` means unlimited).
+    /// Maximum start depth (`0` or `u32::MAX` means unlimited, so zero-initialized `{0}` is valid).
     pub max_start_depth: u32,
 }
 

@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+publish = false
 description = "C99 ABI bindings for the compiler-free TensorAST syntax core"
 include = [
     "CONTRACT.md",
@@ -20,7 +21,7 @@ include = [
 crate-type = ["rlib", "staticlib", "cdylib"]
 
 [features]
-default = ["all-languages", "embed-compressed"]
+default = ["all-languages", "embed-compressed", "engine-compiler"]
 all-languages = ["tensor-syntax/all-languages"]
 embed-compressed = ["tensor-syntax/embed-compressed"]
 engine-compiler = ["tensor-syntax/engine-compiler"]

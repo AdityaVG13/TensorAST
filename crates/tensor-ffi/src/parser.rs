@@ -5,7 +5,7 @@ use crate::types::{
     TaLanguage, TaOwnedStr, TaParser, TaRange, TaStatus, TaTree,
 };
 use crate::{
-    catch_ffi, catch_ffi_status, clear_err, input_bytes, write_err, write_out_ptr,
+    catch_ffi, catch_ffi_status, clear_err, input_str, write_err, write_out_ptr,
 };
 use tensor_syntax::{Parser, Range};
 
@@ -143,7 +143,10 @@ pub unsafe extern "C" fn ta_parser_reset(parser: *mut TaParser) {
     });
 }
 
-/// Parse `src` bytes, optionally reusing `old_tree` after edits.
+/// Parse UTF-8 `src` bytes, optionally reusing `old_tree` after edits.
+///
+/// Rejects non-UTF-8 input with [`crate::TA_ERR_INVALID_UTF8`]. Parse timeouts return
+/// [`crate::TA_ERR_PARSE_REFUSED`].
 ///
 /// # Safety
 /// - `parser` must be a valid, exclusively owned pointer to a `TaParser`.
@@ -172,20 +175,22 @@ pub unsafe extern "C" fn ta_parser_parse(
             return Err(TA_ERR_NULL_ARG);
         };
         // SAFETY: Caller guarantees `src` is valid for `len` bytes if `len > 0`.
-        let bytes = unsafe { input_bytes(src, len, err_out)? };
+        let src_str = unsafe { input_str(src, len, err_out)? };
         // SAFETY: Caller guarantees `old_tree` is null or a valid live `TaTree`.
-        let old = unsafe { old_tree.as_ref() }.map(|t| &t.0);
+        let old = unsafe { old_tree.as_ref() }.map(|t| &t.tree);
         if parser.0.language().is_none() {
             // SAFETY: `err_out` is null or writable.
             unsafe { write_err(err_out, "parser has no language set".to_owned()) };
             return Err(TA_ERR_PARSE_REFUSED);
         }
-        let Some(tree) = parser.0.parse(bytes, old) else {
+        let Some(tree) = parser.0.parse(src_str, old) else {
             // SAFETY: `err_out` is null or writable.
             unsafe { write_err(err_out, "parse refused by engine".to_owned()) };
             return Err(TA_ERR_PARSE_REFUSED);
         };
-        let boxed = Box::into_raw(Box::new(TaTree(tree)));
+        let included_ranges = parser.0.included_ranges();
+        let timeout_micros = parser.0.timeout_micros();
+        let boxed = Box::into_raw(Box::new(TaTree::new(tree, included_ranges, timeout_micros)));
         // SAFETY: `out` was verified non-null above.
         unsafe { *out = boxed };
         Ok(TA_OK)

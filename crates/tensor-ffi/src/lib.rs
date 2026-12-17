@@ -34,13 +34,13 @@ pub use tree::{
     ta_tree_language, ta_tree_reparse, ta_tree_root_node, ta_tree_source, ta_walk_nodes_free,
 };
 pub use types::{
-    TA_ERR_INVALID_RANGE, TA_ERR_INVALID_UTF8, TA_ERR_LANGUAGE_LOAD, TA_ERR_NULL_ARG,
-    TA_ERR_OUT_OF_RANGE, TA_ERR_PANIC, TA_ERR_PARSE_REFUSED, TA_ERR_QUERY, TA_ERR_TAGS,
-    TA_ERR_UNKNOWN_LANGUAGE, TA_NODE_FLAG_ERROR, TA_NODE_FLAG_EXTRA, TA_NODE_FLAG_HAS_CHANGES,
-    TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING, TA_NODE_FLAG_NAMED, TA_OK, TA_WALK_NONE,
-    TaInputEdit, TaLanguage, TaNode, TaOwnedStr, TaParser, TaPoint, TaQuery, TaQueryCapture,
-    TaQueryMatch, TaQueryOptions, TaQueryResult, TaRange, TaStatus, TaStrView, TaTag, TaTagsConfig,
-    TaTagsResult, TaTree, TaWalkNode,
+    TA_ERR_INVALID_ARG, TA_ERR_INVALID_RANGE, TA_ERR_INVALID_UTF8, TA_ERR_LANGUAGE_LOAD,
+    TA_ERR_NULL_ARG, TA_ERR_OUT_OF_RANGE, TA_ERR_PANIC, TA_ERR_PARSE_REFUSED, TA_ERR_QUERY,
+    TA_ERR_TAGS, TA_ERR_UNKNOWN_LANGUAGE, TA_NODE_FLAG_ERROR, TA_NODE_FLAG_EXTRA,
+    TA_NODE_FLAG_HAS_CHANGES, TA_NODE_FLAG_HAS_ERROR, TA_NODE_FLAG_MISSING, TA_NODE_FLAG_NAMED,
+    TA_OK, TA_WALK_NONE, TaInputEdit, TaLanguage, TaNode, TaOwnedStr, TaParser, TaPoint, TaQuery,
+    TaQueryCapture, TaQueryMatch, TaQueryOptions, TaQueryResult, TaRange, TaStatus, TaStrView,
+    TaTag, TaTagsConfig, TaTagsResult, TaTree, TaWalkNode,
 };
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -60,6 +60,21 @@ pub extern "C" fn ta_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn ta_language_abi_version() -> u32 {
     usize_to_u32(tensor_syntax::LANGUAGE_VERSION)
+}
+
+/// Internal test hook that unconditionally panics inside [`catch_ffi_status`] to verify
+/// [`TA_ERR_PANIC`] unwinding across the C FFI boundary (e.g. under `release-ffi`).
+///
+/// # Safety
+/// `err_out`, if non-null, must be a valid, writable pointer to a `TaOwnedStr`.
+#[doc(hidden)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ta_test_trigger_panic(err_out: *mut TaOwnedStr) -> TaStatus {
+    // SAFETY: Caller guarantees `err_out` is null or writable.
+    unsafe { clear_err(err_out) };
+    catch_ffi_status(err_out, || {
+        panic!("intentional FFI panic test");
+    })
 }
 
 /// Free a heap-owned [`TaOwnedStr`]. Safe no-op if `s.ptr` is `NULL` or `s.len == 0`.

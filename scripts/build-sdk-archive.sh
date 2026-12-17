@@ -20,13 +20,14 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 
-# Product crates. `tensor-measure` is excluded: it measures the product and no
-# shipped caller links it. Every other workspace member must appear here; the
-# check below fails on drift in either direction.
+# Product crates. `tensor-measure` (dev harness) and `tensor-ffi` (unpublished
+# C99/cgo binding crate) are excluded; no shipped Rust SDK caller links them.
+# Every other workspace member must appear here; the check below fails on drift
+# in either direction.
 crates='tensor-digest tensor-vault tensor-epoch tensor-engine tensor-syntax
 tensor-identity tensor-index tensor-relation tensor-receipt tensor-lens
 tensor-cache tensor-codemode tensor-node tensor-adapter'
-excluded='tensor-measure'
+excluded='tensor-measure tensor-ffi'
 
 stamp=${1:-$(date -u +%Y%m%dT%H%M%SZ)}
 # Bounded build directory: honour an exported CARGO_TARGET_DIR (RCH convention)

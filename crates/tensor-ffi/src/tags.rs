@@ -61,7 +61,7 @@ pub unsafe extern "C" fn ta_tree_tags(
             unsafe { write_err(err_out, "tree pointer is null".to_owned()) };
             return Err(TA_ERR_NULL_ARG);
         };
-        let tags = match tree_ref.0.tags() {
+        let tags = match tree_ref.tree.tags() {
             Ok(tags) => tags,
             Err(err) => {
                 // SAFETY: `err_out` is null or writable.
@@ -76,7 +76,7 @@ pub unsafe extern "C" fn ta_tree_tags(
             *out = TaTagsResult {
                 tags: ptr,
                 count,
-                has_error: tree_ref.0.has_error(),
+                has_error: tree_ref.tree.has_error(),
             };
         }
         Ok(TA_OK)

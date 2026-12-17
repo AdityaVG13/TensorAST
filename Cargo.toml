@@ -35,6 +35,14 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 
+# Release profile for C FFI / Go cgo staticlib and cdylib builds: inherits
+# release optimization, but keeps panic = "unwind" so catch_unwind at the
+# extern "C" boundary translates Rust panics into TA_ERR_PANIC instead of
+# aborting the host process.
+[profile.release-ffi]
+inherits = "release"
+panic = "unwind"
+
 [profile.dev]
 # Test-correctness builds don't need optimization: opt-level 0 compiles
 # dramatically faster. Benchmarks/benches run under --release.
