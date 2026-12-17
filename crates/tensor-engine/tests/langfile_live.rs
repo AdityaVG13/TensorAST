@@ -408,3 +408,41 @@ fn incremental_reuse_crosses_compiled_and_loaded_owners() {
         assert_eq!(dump2(&cross), dump2(&parse(to, changed)));
     }
 }
+
+#[test]
+fn prepared_identity_discriminates_prepared_kind_lookup() {
+    use tensor_engine::query::{Query, QueryCursor};
+
+    let compiled = compile_grammar_json(r#"{
+        "name":"identity_lookup","extras":[],
+        "rules":{
+            "source":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"x"},{"type":"SYMBOL","name":"y"}]},
+            "x":{"type":"STRING","value":"x"},
+            "y":{"type":"STRING","value":"y"}
+        }
+    }"#, None).unwrap();
+    let [canonical, ..] = wire_owners(&compiled);
+    let mut variant = compiled.clone();
+    let index = |kind: &str| {
+        compiled.symbols.iter()
+            .position(|symbol| symbol.named && &*symbol.name == kind)
+            .unwrap()
+    };
+    variant.lookup_symbols.swap(index("x"), index("y"));
+    let [loaded, ..] = wire_owners(&variant);
+    let key = compiled.prepared_identity();
+    assert_eq!(key, canonical.prepared_identity());
+    let original = Query::new(&compiled, "(x) @picked").unwrap();
+    let fresh = Query::new(&loaded, "(x) @picked").unwrap();
+    let tree = parse(&loaded, b"x");
+    let captures = |query: &Query| QueryCursor::new().captures(query, tree.root(), b"x").len();
+    assert_eq!(captures(&original), 1);
+    assert_eq!(captures(&fresh), 0);
+    let resolved = if key == loaded.prepared_identity() { &original } else { &fresh };
+    assert_eq!(
+        captures(resolved),
+        captures(&fresh),
+        "cached query and freshly compiled query disagree on the same loaded tree"
+    );
+    assert_ne!(key, loaded.prepared_identity());
+}

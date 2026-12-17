@@ -568,6 +568,10 @@ impl Language {
     /// prepared queries and ownership checks on this value (the query packs a
     /// language file carries never change parsing and are excluded), never on the
     /// display name or grammar text alone.
+    ///
+    /// Version 2 binds effective kind lookups. Rebuild caches and identity
+    /// indexes keyed by version 1 prepared identities. Language file bytes
+    /// and artifact digests are unchanged.
     #[must_use]
     pub fn prepared_identity(&self) -> [u8; 32] {
         crate::langfile::prepared_identity(self)
