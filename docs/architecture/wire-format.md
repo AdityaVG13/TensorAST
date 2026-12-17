@@ -40,6 +40,11 @@
 | `5` | `scanner` | `scan/langfile.rs` | `ScannerConfig` primitive rows, context/guard flags, and nested `pattern` DFAs (charged to the shared `wire::Budget`). |
 | `6` | `queries` | `langfile/queries.rs` | Sorted `(name, payload)` prepared query packs (`Query::to_bytes` / `from_bytes`); validated on activation (`Language::query_pack`), excluded from `prepared_identity`. |
 
+The scanner checkpoint flags word is a `u32`. Bit 0 is `neutral_checkpoint`.
+Bit 1 is `missing_stateless`: recovery leaves scanner state unchanged for an
+inserted missing external token, and prepared identity distinguishes this
+policy. Older readers reject bit 1 rather than silently changing behavior.
+
 ## Footprint & Benchmarks
 
 Across all 40 shipped catalog images compiled for the Alpha checkpoint into `v11` files, total raw payload is `127,175,840 B` (`121.28 MiB`) and deterministic `gzip -9 -n` packaged size is `16,976,594 B` (`16.19 MiB`, `7.49x` compression ratio), ranging from `json` (`15,680 B` raw / `4,283 B` gz) to `scala` (`13,384,744 B` raw / `1,648,939 B` gz). Full per-grammar sizes, compile allocations, and load-time measurements live in [BENCHMARKS.md](../BENCHMARKS.md).

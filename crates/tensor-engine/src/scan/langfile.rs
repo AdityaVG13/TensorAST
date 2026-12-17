@@ -895,6 +895,10 @@ pub(crate) fn feed_identity(c: &ScannerConfig, h: &mut crate::langfile::Identity
         h.byte(0xc0);
         h.byte(c.layout_continuation);
     }
+    // Keep the historical prepared identity when this flag is false.
+    if c.missing_stateless {
+        h.byte(0xc1);
+    }
 }
 
 fn feed_strings(h: &mut crate::langfile::IdentityHasher, values: &[Box<[u8]>]) {
