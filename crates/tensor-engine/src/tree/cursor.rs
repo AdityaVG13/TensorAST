@@ -4,13 +4,14 @@ use super::{FieldId, NodeRef};
 /// A traversal cursor over every public child, including anonymous nodes/extras.
 #[derive(Clone, Debug)]
 pub struct TreeCursor<'t, 'l> {
-    path: Vec<(NodeRef<'t, 'l>, u32, u32)>,
+    // (node, child_index_in_parent, preorder_index, descendant_index)
+    path: Vec<(NodeRef<'t, 'l>, u32, u32, u32)>,
 }
 
 impl<'t, 'l> TreeCursor<'t, 'l> {
     pub(super) fn new(node: NodeRef<'t, 'l>) -> Self {
         Self {
-            path: vec![(node, 0, 0)],
+            path: vec![(node, 0, 0, 0)],
         }
     }
     /// Current node.
@@ -41,12 +42,12 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
     /// resets that frame's counter, even when the node is not the cursor root.
     #[must_use]
     pub fn descendant_index(&self) -> u32 {
-        self.path[self.path.len() - 1].2
+        self.path[self.path.len() - 1].3
     }
     /// Structural preorder used by the tree API's deterministic inventory.
     #[must_use]
     pub fn preorder_index(&self) -> u32 {
-        self.path[self.path.len() - 1].1
+        self.path[self.path.len() - 1].2
     }
     /// Move to the first public child; failure leaves the cursor unchanged.
     pub fn goto_first_child(&mut self) -> bool {
@@ -55,6 +56,7 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
         };
         self.path.push((
             child,
+            0,
             self.preorder_index().saturating_add(1),
             self.descendant_index().saturating_add(1),
         ));
@@ -71,22 +73,17 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
         }
         let depth = self.path.len() - 1;
         let parent = self.path[depth - 1].0;
-        let node = self.path[depth].0;
-        let mut next = None;
-        for i in 0..parent.child_count() {
-            if parent.child(i) == Some(node) {
-                next = parent.child(i.saturating_add(1));
-                break;
-            }
-        }
-        let Some(next) = next else {
+        let (node, child_idx, preorder, desc) = self.path[depth];
+        let next_idx = child_idx.saturating_add(1);
+        let Some(next) = parent.child(next_idx) else {
             return false;
         };
         let width = node.descendant_count();
         self.path[depth] = (
             next,
-            self.preorder_index().saturating_add(width),
-            self.descendant_index().saturating_add(width),
+            next_idx,
+            preorder.saturating_add(width),
+            desc.saturating_add(width),
         );
         true
     }
@@ -96,18 +93,16 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
             return false;
         };
         let parent = self.path[depth].0;
-        let Some(position) = parent.children().position(|child| child == self.node()) else {
+        let child_idx = self.path[depth + 1].1;
+        let Some(prev_idx) = child_idx.checked_sub(1) else {
             return false;
         };
-        let Some(previous) = position
-            .checked_sub(1)
-            .and_then(|i| u32::try_from(i).ok())
-            .and_then(|i| parent.child(i))
-        else {
+        let Some(previous) = parent.child(prev_idx) else {
             return false;
         };
         self.path[depth + 1] = (
             previous,
+            prev_idx,
             self.preorder_index()
                 .saturating_sub(previous.descendant_count()),
             0,
@@ -129,12 +124,14 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
         let mut offset = 1_u32;
         for (i, child) in node.children().enumerate() {
             if child.end_byte() > byte {
+                let child_idx = u32::try_from(i).ok()?;
                 self.path.push((
                     child,
+                    child_idx,
                     self.preorder_index().saturating_add(offset),
                     self.descendant_index().saturating_add(offset),
                 ));
-                return u32::try_from(i).ok();
+                return Some(child_idx);
             }
             offset = offset.saturating_add(child.descendant_count());
         }
@@ -173,6 +170,6 @@ impl<'t, 'l> TreeCursor<'t, 'l> {
     /// Reset to a new root, with depth and descendant index zero.
     pub fn reset(&mut self, node: NodeRef<'t, 'l>) {
         self.path.clear();
-        self.path.push((node, 0, 0));
+        self.path.push((node, 0, 0, 0));
     }
 }

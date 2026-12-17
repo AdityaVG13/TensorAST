@@ -129,7 +129,7 @@ struct Body {
     scanner_checkpoints: Option<crate::scan::reuse::Checkpoints>,
 }
 
-/// Per-node coordinates, parallel to [`Body::nodes`].
+/// Per-node coordinates and precomputed navigation indices, parallel to [`Body::nodes`].
 #[derive(Clone, Copy, Debug)]
 struct NodeGeom {
     identity: usize,
@@ -138,6 +138,10 @@ struct NodeGeom {
     /// Decoded-text byte span; node bytes become original offsets once a
     /// source map is attached.
     text: (u32, u32),
+    /// Ordinal position within the parent's public child list (`0` for root).
+    child_ordinal: u32,
+    /// Public descendant count including self (`>= 1`).
+    descendant_count: u32,
 }
 
 /// A genuinely copied node's identity and its unchanged public projection.
@@ -150,6 +154,57 @@ pub(crate) struct ReusedIdentity {
     pub end: u32,
     pub children: u32,
     pub flags: u8,
+}
+
+/// Precompute `child_ordinal` and `descendant_count` in one O(N) pass.
+fn populate_navigation_indices(
+    nodes: &[Node],
+    children: &[u32],
+    root: u32,
+    geometry: &mut [NodeGeom],
+) {
+    for n in nodes {
+        let start = n.first_child as usize;
+        let count = n.child_count as usize;
+        if let Some(slice) = children.get(start..start.saturating_add(count)) {
+            for (ord, &child_idx) in slice.iter().enumerate() {
+                if let Some(g) = geometry.get_mut(child_idx as usize) {
+                    g.child_ordinal = u32::try_from(ord).unwrap_or(u32::MAX);
+                }
+            }
+        }
+    }
+    if (root as usize) >= nodes.len() {
+        return;
+    }
+    let mut stack: Vec<(u32, bool)> = Vec::with_capacity(64);
+    stack.push((root, false));
+    while let Some((idx, expanded)) = stack.pop() {
+        let n = &nodes[idx as usize];
+        let start = n.first_child as usize;
+        let count = n.child_count as usize;
+        if !expanded {
+            if count == 0 {
+                continue;
+            }
+            stack.push((idx, true));
+            if let Some(slice) = children.get(start..start.saturating_add(count)) {
+                for &child_idx in slice {
+                    if (child_idx as usize) < nodes.len() {
+                        stack.push((child_idx, false));
+                    }
+                }
+            }
+        } else if let Some(slice) = children.get(start..start.saturating_add(count)) {
+            let mut total = 1_u32;
+            for &child_idx in slice {
+                if let Some(g) = geometry.get(child_idx as usize) {
+                    total = total.saturating_add(g.descendant_count);
+                }
+            }
+            geometry[idx as usize].descendant_count = total;
+        }
+    }
 }
 
 /// First target per (parent, field): children of each parent are allocated in
@@ -221,6 +276,8 @@ impl<'l> Tree<'l> {
                 points,
                 utf16: lines.utf16_pair(n.start, n.end, points),
                 text: (n.start, n.end),
+                child_ordinal: 0,
+                descendant_count: 1,
             });
             if n.symbol == ERROR
                 && n.flags & FLAG_HAS_ERROR == 0
@@ -230,6 +287,7 @@ impl<'l> Tree<'l> {
                 unexpected.push((u32::try_from(index).unwrap_or(u32::MAX), c));
             }
         }
+        populate_navigation_indices(&nodes, &children, root, &mut geometry);
         let edit = edit.unwrap_or_else(|| EditFacts::from_arena(&nodes, &children, root));
         Some(Self {
             language: GrammarRef::Borrowed(language),

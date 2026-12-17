@@ -109,7 +109,12 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     }
     /// Index of this node in its parent's public children.
     fn child_index(&self) -> Option<u32> {
-        self.parent()?
+        let parent = self.parent()?;
+        let ord = self.tree.body.geometry[self.index as usize].child_ordinal;
+        if parent.child(ord).is_some_and(|c| c.index == self.index) {
+            return Some(ord);
+        }
+        parent
             .children()
             .position(|n| n.index == self.index)
             .and_then(|i| u32::try_from(i).ok())
@@ -423,28 +428,44 @@ impl<'t, 'l> NodeRef<'t, 'l> {
             s <= start && end <= e && (start < e || s == e)
         };
         loop {
-            let child = node
-                .children()
-                .enumerate()
-                .find(|&(_, child)| {
-                    let range = child.range();
-                    if !contains(range) {
-                        return false;
-                    }
-                    // A collapsed child can contain its endpoint while the
-                    // half-open hidden group that exposes it does not.
-                    let (s, e) = span(range);
-                    s != e || child.query_parent_range().is_none_or(contains)
-                });
-            let Some((offset, child)) = child else { break };
+            let count = node.child_count();
+            let mut lo = 0_u32;
+            let mut hi = count;
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let Some(c) = node.child(mid) else { break };
+                if span(c.range()).1 < start {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let mut found = None;
+            for offset in lo..count {
+                let Some(child) = node.child(offset) else {
+                    break;
+                };
+                let range = child.range();
+                let (s, e) = span(range);
+                if s > end {
+                    break;
+                }
+                if !contains(range) {
+                    continue;
+                }
+                // A collapsed child can contain its endpoint while the
+                // half-open hidden group that exposes it does not.
+                if s != e || child.query_parent_range().is_none_or(contains) {
+                    found = Some((offset, child));
+                    break;
+                }
+            }
+            let Some((offset, child)) = found else { break };
             let fences = &node.tree.body.search_fences;
             let first = fences.partition_point(|fence| fence.parent < node.index);
             if fences[first..]
                 .iter()
-                .take_while(|fence| {
-                    fence.parent == node.index
-                        && fence.before_child <= u32::try_from(offset).unwrap_or(u32::MAX)
-                })
+                .take_while(|fence| fence.parent == node.index && fence.before_child <= offset)
                 .any(|fence| contains(node.project_range(fence.range)))
             {
                 break;
@@ -459,23 +480,43 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// First child extending beyond the byte, even when it starts after the byte.
     #[must_use]
     pub fn first_child_for_byte(&self, byte: u32) -> Option<Self> {
-        self.children().find(|n| n.end_byte() > byte)
+        let count = self.child_count();
+        let mut lo = 0_u32;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let c = self.child(mid)?;
+            if c.end_byte() <= byte {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        self.child(lo)
     }
     /// First named child extending beyond the byte.
     #[must_use]
     pub fn first_named_child_for_byte(&self, byte: u32) -> Option<Self> {
-        self.named_children().find(|n| n.end_byte() > byte)
+        let count = self.child_count();
+        let mut lo = 0_u32;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let c = self.child(mid)?;
+            if c.end_byte() <= byte {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo..count)
+            .filter_map(|i| self.child(i))
+            .find(Self::is_named)
     }
     /// Number of public descendants, including this node.
     #[must_use]
     pub fn descendant_count(&self) -> u32 {
-        let mut count = 0_u32;
-        let mut stack = vec![*self];
-        while let Some(node) = stack.pop() {
-            count = count.saturating_add(1);
-            stack.extend(node.children());
-        }
-        count
+        self.tree.body.geometry[self.index as usize].descendant_count
     }
     /// Start a cursor rooted at this node; it cannot move above this node.
     #[must_use]
