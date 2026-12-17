@@ -76,7 +76,12 @@ pub(super) fn builtin_ref(
 
 /// Whether `engine` is the embedded file of roster language `name`.
 pub(super) fn is_builtin(engine: &Arc<EngineLanguage>, name: &str) -> bool {
-    builtin_static(name).is_some_and(|builtin| Arc::ptr_eq(builtin, engine))
+    // A canonical owner cannot escape before its slot is published. Do not
+    // activate an embedded namesake merely to reject an independent owner.
+    builtin_index(name)
+        .and_then(|index| LANGS[index].get())
+        .and_then(|entry| entry.as_ref().ok())
+        .is_some_and(|builtin| Arc::ptr_eq(builtin, engine))
 }
 
 /// Licence text per embedded language, sorted by name.
@@ -186,6 +191,10 @@ fn inflate(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
         reason: "malformed gzip language file",
     })
 }
+
+#[cfg(all(test, feature = "lang-json"))]
+#[path = "../../tests/support/store_owner.rs"]
+mod store_owner_tests;
 
 #[cfg(all(test, feature = "lang-rust"))]
 mod tests {
