@@ -14,13 +14,13 @@ Current measurements live in [the benchmarks ledger](BENCHMARKS.md), system rule
 | [Lexer and grammar compiler](#lexer-and-grammar-compiler) | `area:lexer-compiler` | `lexgen/`, `lexer/`, `lr/`, `compile/assemble/` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 | [Languages and recipes](#languages-and-recipes) | `area:languages` | `grammars/`, `recipes/`, `scan/`, `catalog.rs`, `build.rs` | [Add a language](../.github/ISSUE_TEMPLATE/add-language.yml) |
 | [Drop-in syntax and query API](#drop-in-syntax-and-query-api) | `area:api` | `tree/`, `query/`, `language.rs`, `tensor-syntax` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
-| [Bindings and platforms](#bindings-and-platforms) | `area:bindings-platforms` | `tensor-node`, `tensor-syntax/store/`, host toolchains | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
+| [Bindings and platforms](#bindings-and-platforms) | `area:bindings-platforms` | `tensor-node`, `tensor-ffi`, `bindings/go`, `tensor-syntax/store/`, host toolchains | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 | [Semantic workspace and agent efficiency](#semantic-workspace-and-agent-token-efficiency) | `area:semantic-workspace` | `tensor-epoch`, `tensor-identity` through `tensor-codemode` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 | [Formal verification (TLA+ and Lean)](#formal-verification-tla-and-lean) | `area:formal-verification` | `langfile/`, `parse/recovery/`, `parse/reuse.rs`, `tensor-epoch`, `tensor-relation`, `tensor-cache` | [Workstream task](../.github/ISSUE_TEMPLATE/workstream.yml) |
 
 ## Zero dependencies (pure native Rust)
 
-Ten of the fifteen workspace crates (`L0`, `L7-L12`, and `tensor-measure`) already link zero external libraries across all features, and eleven of fifteen do so when `tensor-engine` builds without its optional `compiler` feature. The remaining goal is replacing every external library crate across the compiler, syntax facade, and adapters with native workspace implementations. (`curl` is treated purely as an install-time download helper in `store::add`, not as a program dependency.)
+Eleven of the sixteen workspace crates (`L0`, `L7-L12`, `tensor-ffi`, and `tensor-measure`) already link zero external libraries across all features, and twelve of sixteen do so when `tensor-engine` builds without its optional `compiler` feature. The remaining goal is replacing every external library crate across the compiler, syntax facade, and adapters with native workspace implementations. (`curl` is treated purely as an install-time download helper in `store::add`, not as a program dependency.)
 
 - [ ] Replace `miniz_oxide` in `tensor-syntax` (`build.rs`, `.tlang.gz` loading, and tarball extraction) with a native DEFLATE/gzip decoder or native compressed framing (`crates/tensor-syntax/src/facade/gzip.rs`, `crates/tensor-syntax/src/store/tar.rs`).
 - [ ] Replace `bumpalo` in [`crates/tensor-syntax/src/facade/query.rs`](../crates/tensor-syntax/src/facade/query.rs) with a small native chunked bump arena for capture slices.
@@ -80,7 +80,8 @@ Adding a language requires zero per-language Rust parser or recovery code: suppl
 Bindings are thin language wrappers around the Rust core so tools written in other languages can parse, query, and use workspaces natively without reimplementing the engine.
 
 - [ ] Harden the existing Node.js native module ([`crates/tensor-node`](../crates/tensor-node/CONTRACT.md)) across Linux, macOS `aarch64`, and Windows, add an npm `package.json` plus TypeScript `.d.ts` definitions, and evaluate async N-API ergonomics alongside synchronous calls.
-- [ ] Build first-party bindings for Python, Go, C ABI, and WebAssembly (WASM), with clean FFI patterns so more language bindings can be added later.
+- [x] Ship first-party C99 ABI ([`crates/tensor-ffi`](../crates/tensor-ffi/CONTRACT.md)) and Go bindings ([`bindings/go`](../bindings/go/README.md)) verified on Linux `x86_64` in CI (`--profile release-ffi`, `go test -race`).
+- [ ] Build first-party bindings for Python and WebAssembly (WASM), and qualify Go/C99 FFI bindings on macOS and Windows.
 - [x] Qualify macOS `aarch64` native compiles, clippy, `tensor-syntax`/`tensor-adapter`/`tensor-codemode` tests, N-API module (`node_core.js`), live `tensorast add --all` recipe fetches, and downloadable Alpha SDK archive verification (`scripts/verify-native.sh --run`, `scripts/build-sdk-archive.sh`, and `scripts/verify-sdk.sh --run`).
 - [ ] Qualify Windows (`x86_64-pc-windows-msvc`) native compiles, tests, `tensor-node` N-API builds, live `store::add` fetches, `build.rs` auto-bootstrap, Windows store/URI paths, refreshed Linux Alpha SDK archive verification, and `crates.io` publication prep.
 - [x] Enforce workspace invariants, clippy, workspace tests, 4-way sharded engine tests, syntax feature tests, macOS `cargo check`, and Rust `1.95` floor checks on `main` and pull requests via [`.github/workflows/pr.yml`](../.github/workflows/pr.yml).

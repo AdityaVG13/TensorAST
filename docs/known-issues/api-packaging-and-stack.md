@@ -24,7 +24,7 @@ Tracked against [`crates/tensor-syntax/CONTRACT.md`](../../crates/tensor-syntax/
 - [ ] Windows (`x86_64-pc-windows-msvc`) host compiles, native/store/SDK tests, and `tensor-node` N-API addon qualification
 - [ ] `crates.io` publication across the `14` workspace product crates
 - [ ] `npm` package publication for `crates/tensor-node` (`package.json`, TypeScript `.d.ts` definitions, and prebuilt platform binaries)
-- [ ] Browser/WASM compilation target plus first-party Python, Go, and C ABI bindings
+- [ ] Browser/WASM compilation target plus first-party Python bindings (C99 ABI in [`crates/tensor-ffi`](../../crates/tensor-ffi/CONTRACT.md) and Go bindings in [`bindings/go`](../../bindings/go/README.md) are shipped on Linux `x86_64`; macOS/Windows Go qualification pending)
 
 ## Public syntax, query, and edit API gaps
 

@@ -232,6 +232,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: stable
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
@@ -241,8 +242,10 @@ jobs:
           cache: false
       - name: Check C99 header syntax
         run: gcc -std=c99 -Wall -Wextra -Werror -fsyntax-only crates/tensor-ffi/include/tensorast.h
-      - name: Build tensor-ffi static library
-        run: cargo build --release -p tensor-ffi --locked
+      - name: Clippy (tensor-ffi)
+        run: cargo clippy -p tensor-ffi --no-deps --all-targets -- -D warnings
+      - name: Build tensor-ffi static library (release-ffi)
+        run: cargo build --profile release-ffi -p tensor-ffi --locked
       - name: Vet and test Go bindings (with race detector)
         working-directory: bindings/go
         run: |

@@ -72,7 +72,10 @@ All C symbols are prefixed `ta_` and all C types are prefixed `Ta`:
   `free()`.
 - Every `ta_*_free` entrypoint is a safe no-op on `NULL` / empty values.
 - No Rust panic ever unwinds across an `extern "C"` boundary: every entrypoint
-  wraps execution in `std::panic::catch_unwind`.
+  wraps execution in `std::panic::catch_unwind`. Shipped FFI builds must use
+  `--profile release-ffi` (which sets `panic = "unwind"` instead of
+  `[profile.release]`'s `panic = "abort"`) so panics are caught and reported as
+  `TA_ERR_PANIC` rather than aborting the host process.
 
 ## Error model
 
@@ -81,6 +84,23 @@ and accept an optional `TaOwnedStr *err_out` out-parameter. No thread-local
 error buffer is used, avoiding races when host runtimes (such as Go goroutines)
 migrate across OS threads between calls. On `TA_OK`, `*err_out` (if non-null) is
 cleared to `{NULL, 0}` with zero allocation.
+
+## Determinism
+
+Returned trees, node snapshots, query matches, and tags are deterministic when
+the delegated `tensor-syntax` inputs and options are deterministic. Opaque
+handle addresses are process-local allocations and are not stable across
+processes. No background threads, timers, or asynchronous scheduling are
+introduced by this crate.
+
+## Fuel, cancellation and call boundary
+
+Calls run synchronously on the invoking host thread. Parse duration can be
+bounded ahead of time via `ta_parser_set_timeout_micros` (which returns
+`TA_ERR_PARSE_REFUSED` if the timeout expires); there is no cancellation token
+or external mechanism to cancel an in-flight parse from C or Go other than
+configuring a parser timeout before calling `ta_parser_parse` or
+`ta_tree_reparse`. No latency guarantee follows from a timeout setting.
 
 ## Unsafe boundary
 
@@ -92,12 +112,13 @@ an inline `// SAFETY:` justification.
 
 ## Feature flags
 
-- `default = ["all-languages", "embed-compressed"]`: embeds all 40 shipped
-  languages gzip-compressed (lazy one-time inflation on first activation) with
-  the compiler-free runtime.
+- `default = ["all-languages", "embed-compressed", "engine-compiler"]`: embeds
+  all 40 shipped languages gzip-compressed (lazy one-time inflation on first
+  activation) with `engine-compiler` enabled so `#match?` regex predicates in
+  shipped query packs compile out of the box.
 - `all-languages`: forwards `tensor-syntax/all-languages`.
 - `embed-compressed`: forwards `tensor-syntax/embed-compressed`.
-- `engine-compiler`: optional, forwards `tensor-syntax/engine-compiler`.
+- `engine-compiler`: forwards `tensor-syntax/engine-compiler`.
 
 ## Tests
 
