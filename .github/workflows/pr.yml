@@ -223,3 +223,28 @@ jobs:
           cargo check --workspace --locked
           cargo check -p tensor-engine --no-default-features --locked
           cargo check -p tensor-syntax --no-default-features --features embed-compressed,all-languages --locked
+
+  go-bindings:
+    name: Go Bindings (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+      - name: Check C99 header syntax
+        run: gcc -std=c99 -Wall -Wextra -Werror -fsyntax-only crates/tensor-ffi/include/tensorast.h
+      - name: Build tensor-ffi static library
+        run: cargo build --release -p tensor-ffi --locked
+      - name: Vet and test Go bindings (with race detector)
+        working-directory: bindings/go
+        run: |
+          go vet ./...
+          go test -v -race -count=1 ./...

@@ -2,9 +2,9 @@
 
 [`scripts/check_invariants.py`](../../scripts/check_invariants.py) mechanically verifies the workspace dependency DAG (`L0` primitives -> `L1` engine -> `L6` facade -> `L7..L13` semantic and host stack; `L99` dev-only harness), checks every Markdown link, forbids `tree-sitter` in `Cargo.toml` / `Cargo.lock`, and enforces zero per-language literals, zero `unsafe`, zero `.unwrap()`, zero stdout/stderr print macros, and zero thread/process spawns in non-test `tensor-engine` source.
 
-## Workspace Crate Stack (`15` Members, `400` `.rs` Files)
+## Workspace Crate Stack (`16` Members, `407` `.rs` Files)
 
-Counts reflect workspace source and test files across all 15 crates at the Alpha checkpoint.
+Counts reflect workspace source and test files across all 16 crates.
 
 | Layer | Crate | Direct Workspace Deps | `src/` Files | All `.rs` Files | Role |
 |---|---|---|---|---|---|
@@ -22,8 +22,9 @@ Counts reflect workspace source and test files across all 15 crates at the Alpha
 | `L12` | [`tensor-cache`](../../crates/tensor-cache/CONTRACT.md) | `index`, `lens`, `receipt`, `identity`, `digest` | `1` | `2` | Horizon and boundary view cache with `latency_q99` tracking |
 | `L13` | [`tensor-codemode`](../../crates/tensor-codemode/CONTRACT.md) | `syntax`, `epoch`, `vault`, `identity`, `index`, `relation`, `lens`, `cache`, `receipt` | `4` | `8` | Stateless JSON adapter, `CoreSession` orchestrator, stdio JSON CLI |
 | `L13` | [`tensor-node`](../../crates/tensor-node/CONTRACT.md) | `syntax`, `codemode` | `1` | `2` | Synchronous N-API `cdylib` host bindings (`f64`-validated counts) |
+| `L13` | [`tensor-ffi`](../../crates/tensor-ffi/CONTRACT.md) | `syntax` (runtime) | `7` | `7` | C99 ABI `rlib`/`staticlib`/`cdylib` (`include/tensorast.h`) backing Go and native bindings |
 | `L99` | [`tensor-measure`](../../crates/tensor-measure/CONTRACT.md) | product crates (dev-only) | `2` | `2` | Counting-allocator benchmark binary (`--complete`); excluded from SDK |
-| **Sum** | **All 15 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`262`** | **`400`** | `test/` files add `138` `.rs` files |
+| **Sum** | **All 16 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`269`** | **`407`** | `test/` files add `138` `.rs` files |
 
 ## Intra-Crate Separation (`tensor-engine`)
 
