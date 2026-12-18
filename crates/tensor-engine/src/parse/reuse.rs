@@ -29,8 +29,10 @@
 //! unit: `reproducible_nodes` fences the nearest public parent of every hidden
 //! leaf, and `kept` propagates that verdict upward. A hidden nonterminal is
 //! harmless: either its subtree ends in a hidden leaf (fenced) or its end is
-//! its last visible descendant's end, which the copy also shows. Zero-width
-//! leaves are excluded by `det`.
+//! its last visible descendant's end, which the copy also shows. A hidden
+//! extra is the exception: a direct-edge copy cannot carry the
+//! `FLAG_EXTRA_SCOPE` of the children it exposes, so `kept` refuses their
+//! parent. Zero-width leaves are excluded by `det`.
 
 use super::actions;
 use super::builder::{Builder, Edge};

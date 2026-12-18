@@ -618,4 +618,8 @@ fn hidden_extra_rules_publish_ordinary_children_with_their_own_fields() {
     let named: Vec<_> = item.children_by_field_name("name").map(|n| n.start_byte()).collect();
     assert_eq!(named, [3]);
     assert_eq!(item.field_name_for_child(2), Some("name"));
+    // Reference negation calls `ts_node_child_by_field_id`, which skips the extra.
+    let negated = tensor_engine::query::Query::new(&compiled, "(item !name) @i").unwrap();
+    let matches = tensor_engine::query::QueryCursor::new().matches(&negated, tree.root(), b"a #b = 1");
+    assert_eq!(matches.len(), 1);
 }

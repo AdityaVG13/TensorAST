@@ -329,11 +329,26 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// its children (reference: every ERROR across 14 grammars' corpora).
     #[must_use]
     pub fn child_by_field_id(&self, field: FieldId) -> Option<Self> {
+        self.lookup_field_with(field, || true).continue_value().flatten()
+    }
+
+    pub(crate) fn lookup_field_with(
+        &self,
+        field: FieldId,
+        mut permit: impl FnMut() -> bool,
+    ) -> std::ops::ControlFlow<(), Option<Self>> {
+        use std::ops::ControlFlow::{Break, Continue};
         if field == 0 || self.is_error() {
-            return None;
+            return Continue(None);
         }
-        let mut work: Vec<_> = self.children().rev().map(|child| (child, true)).collect();
-        while let Some((child, hidden_fields)) = work.pop() {
+        let mut work = vec![(*self, 0, true)];
+        while let Some((parent, position, hidden_fields)) = work.pop() {
+            let Some(child) = parent.child(position) else { continue };
+
+            if !permit() {
+                return Break(());
+            }
+            work.push((parent, position + 1, hidden_fields));
             if child.extra_scoped() {
                 continue;
             }
@@ -346,7 +361,7 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 .binary_search_by_key(&(child.node().parent, field), |entry| (entry.0, entry.1))
                 && self.tree.body.lookup_fields[at].2 == child.index
             {
-                return Some(child);
+                return Continue(Some(child));
             }
             let inherited = self
                 .tree
@@ -355,10 +370,10 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 .binary_search(&(child.index, field))
                 .is_ok();
             if child.field_id() == field && !inherited {
-                return Some(child);
+                return Continue(Some(child));
             }
             if inherited {
-                work.extend(child.children().rev().map(|child| (child, true)));
+                work.push((child, 0, true));
             } else if hidden_fields
                 && child.node().flags & FLAG_NESTED == 0
                 && !self.tree.language.grammar_is_visible(child.grammar_id())
@@ -366,10 +381,10 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 // Consult this hidden rule's own field edges, not fields owned
                 // by its separately aliased children. Inherited entries above
                 // explicitly delegate when a deeper owner must be consulted.
-                work.extend(child.children().rev().map(|child| (child, false)));
+                work.push((child, 0, false));
             }
         }
-        None
+        Continue(None)
     }
     /// First child carrying a field name.
     #[must_use]
