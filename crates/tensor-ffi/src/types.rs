@@ -52,20 +52,18 @@ pub struct TaLanguage(pub(crate) Language);
 /// Opaque handle to a [`tensor_syntax::Parser`].
 pub struct TaParser(pub(crate) Parser);
 
-/// Opaque handle to a [`tensor_syntax::Tree`] with cached parser settings and a lazy O(N) preorder index.
+/// Opaque handle to a [`tensor_syntax::Tree`] with cached parser timeout and a lazy O(N) preorder index.
 pub struct TaTree {
     pub(crate) tree: Tree,
-    pub(crate) included_ranges: Vec<Range>,
     pub(crate) timeout_micros: u64,
     pub(crate) index: OnceLock<PreorderIndex>,
 }
 
 impl TaTree {
     #[must_use]
-    pub(crate) fn new(tree: Tree, included_ranges: Vec<Range>, timeout_micros: u64) -> Self {
+    pub(crate) fn new(tree: Tree, timeout_micros: u64) -> Self {
         Self {
             tree,
-            included_ranges,
             timeout_micros,
             index: OnceLock::new(),
         }

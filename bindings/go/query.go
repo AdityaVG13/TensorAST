@@ -9,16 +9,19 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"sync"
 	"unsafe"
 )
 
 // Query is a compiled tree-sitter S-expression query for a specific [Language].
 //
-// Once configured (via DisableCapture / DisablePattern), a Query is safe for
-// concurrent execution across goroutines. Call Close when finished.
+// Query methods are safe for concurrent use across goroutines; readers share an
+// internal read lock while DisableCapture, DisablePattern, and Close take the
+// write lock. Call Close when finished.
 //
 // Note: `#set!` query properties are not exposed by this API.
 type Query struct {
+	mu           sync.RWMutex
 	ptr          *C.TaQuery
 	captureNames []string
 }
@@ -61,7 +64,12 @@ type QueryResult struct {
 
 // NewQuery compiles an S-expression query source against lang.
 func NewQuery(lang *Language, source string) (*Query, error) {
-	if lang == nil || lang.ptr == nil {
+	if lang == nil {
+		return nil, ErrClosed
+	}
+	lang.mu.RLock()
+	defer lang.mu.RUnlock()
+	if lang.ptr == nil {
 		return nil, ErrClosed
 	}
 	ptr, n := cStringBytes(source)
@@ -88,7 +96,12 @@ func NewQuery(lang *Language, source string) (*Query, error) {
 
 // Close releases the underlying native query. Close is idempotent.
 func (q *Query) Close() {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.ptr == nil {
 		return
 	}
 	runtime.SetFinalizer(q, nil)
@@ -98,7 +111,12 @@ func (q *Query) Close() {
 
 // PatternCount returns the number of patterns in the query.
 func (q *Query) PatternCount() int {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return 0
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return 0
 	}
 	n := int(C.ta_query_pattern_count(q.ptr))
@@ -108,7 +126,12 @@ func (q *Query) PatternCount() int {
 
 // CaptureCount returns the number of distinct capture names in the query.
 func (q *Query) CaptureCount() int {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return 0
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return 0
 	}
 	n := int(C.ta_query_capture_count(q.ptr))
@@ -118,7 +141,12 @@ func (q *Query) CaptureCount() int {
 
 // CaptureName returns the capture name at index, or ("", false) if out of bounds.
 func (q *Query) CaptureName(index uint32) (string, bool) {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return "", false
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return "", false
 	}
 	defer runtime.KeepAlive(q)
@@ -131,7 +159,12 @@ func (q *Query) CaptureName(index uint32) (string, bool) {
 
 // CaptureNames returns all capture names in capture-index order.
 func (q *Query) CaptureNames() []string {
-	if q == nil || q.ptr == nil || len(q.captureNames) == 0 {
+	if q == nil {
+		return nil
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil || len(q.captureNames) == 0 {
 		return nil
 	}
 	return slices.Clone(q.captureNames)
@@ -139,7 +172,12 @@ func (q *Query) CaptureNames() []string {
 
 // CaptureIndexForName resolves a capture name to its numeric capture index.
 func (q *Query) CaptureIndexForName(name string) (uint32, bool) {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return 0, false
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return 0, false
 	}
 	ptr, n := cStringBytes(name)
@@ -150,10 +188,14 @@ func (q *Query) CaptureIndexForName(name string) (uint32, bool) {
 	return uint32(outIdx), ok
 }
 
-// DisableCapture disables a capture by name. Must not be called concurrently
-// with [Query.Exec].
+// DisableCapture disables a capture by name.
 func (q *Query) DisableCapture(name string) {
-	if q == nil || q.ptr == nil {
+	if q == nil {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.ptr == nil {
 		return
 	}
 	ptr, n := cStringBytes(name)
@@ -162,10 +204,14 @@ func (q *Query) DisableCapture(name string) {
 	runtime.KeepAlive(q)
 }
 
-// DisablePattern disables the pattern at patternIndex. Must not be called
-// concurrently with [Query.Exec].
+// DisablePattern disables the pattern at patternIndex.
 func (q *Query) DisablePattern(patternIndex int) {
-	if q == nil || q.ptr == nil || patternIndex < 0 {
+	if q == nil || patternIndex < 0 {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.ptr == nil {
 		return
 	}
 	C.ta_query_disable_pattern(q.ptr, C.size_t(patternIndex))
@@ -174,7 +220,12 @@ func (q *Query) DisablePattern(patternIndex int) {
 
 // Exec runs the query over the entire tree using the source stored in tree.
 func (q *Query) Exec(tree *Tree, opts *QueryOptions) (*QueryResult, error) {
-	if q == nil || q.ptr == nil || tree == nil {
+	if q == nil || tree == nil {
+		return nil, ErrClosed
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return nil, ErrClosed
 	}
 	tree.mu.RLock()
@@ -191,7 +242,12 @@ func (q *Query) Exec(tree *Tree, opts *QueryOptions) (*QueryResult, error) {
 // predicates against src. Pass nil/empty src to use the tree's stored source;
 // passing non-empty bytes that do not match the tree's source returns an error.
 func (q *Query) ExecNode(node Node, src []byte, opts *QueryOptions) (*QueryResult, error) {
-	if q == nil || q.ptr == nil || node.tree == nil {
+	if q == nil || node.tree == nil {
+		return nil, ErrClosed
+	}
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	if q.ptr == nil {
 		return nil, ErrClosed
 	}
 	node.tree.mu.RLock()

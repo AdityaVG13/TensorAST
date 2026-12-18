@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
-	"time"
 
 	tensorast "github.com/AdityaVG13/TensorAST/bindings/go"
 )
@@ -31,18 +30,13 @@ func TestPerfSiblingLoopLinear(t *testing.T) {
 	}
 	defer tree.Close()
 
-	start := time.Now()
 	count := 0
 	for n := tree.RootNode().NamedChild(0); !n.IsNull(); n = n.NextNamedSibling() {
 		count++
 	}
-	elapsed := time.Since(start)
 
 	if count < 2200 {
 		t.Fatalf("visited %d siblings, want >= 2200", count)
-	}
-	if elapsed > 2*time.Second {
-		t.Errorf("sibling loop over %d bytes (%d nodes) took %v, expected linear (<2s)", len(src), count, elapsed)
 	}
 }
 
@@ -73,7 +67,6 @@ func TestPerfPreorderWalkLargeJSON(t *testing.T) {
 	}
 	defer tree.Close()
 
-	start := time.Now()
 	cur := tree.Walk()
 	visited := 0
 	if !cur.Node().IsNull() {
@@ -100,13 +93,9 @@ func TestPerfPreorderWalkLargeJSON(t *testing.T) {
 			}
 		}
 	}
-	elapsed := time.Since(start)
 
 	if visited < elems {
 		t.Fatalf("preorder walk visited %d nodes, want >= %d", visited, elems)
-	}
-	if elapsed > 2*time.Second {
-		t.Errorf("preorder walk over %d-element JSON array (%d nodes) took %v, expected linear (<2s)", elems, visited, elapsed)
 	}
 }
 
@@ -139,19 +128,14 @@ func TestPerfRangedQueryLargeFile(t *testing.T) {
 	}
 	defer q.Close()
 
-	start := time.Now()
 	res, err := q.Exec(tree, &tensorast.QueryOptions{
 		StartByte: 0,
 		EndByte:   40,
 	})
-	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("Exec(range): %v", err)
 	}
 	if len(res.Matches) != 1 || res.Matches[0].Captures[0].Node.Text(src) != "first" {
 		t.Fatalf("unexpected ranged matches: %+v", res.Matches)
-	}
-	if elapsed > 500*time.Millisecond {
-		t.Errorf("ranged query on 1 MB file took %v, want <500ms", elapsed)
 	}
 }

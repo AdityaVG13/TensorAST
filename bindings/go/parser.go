@@ -50,12 +50,17 @@ func (p *Parser) Close() {
 
 // SetLanguage configures the grammar used for subsequent parses.
 func (p *Parser) SetLanguage(lang *Language) error {
-	if p == nil || lang == nil || lang.ptr == nil {
+	if p == nil || lang == nil {
 		return ErrClosed
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ptr == nil {
+		return ErrClosed
+	}
+	lang.mu.RLock()
+	defer lang.mu.RUnlock()
+	if lang.ptr == nil {
 		return ErrClosed
 	}
 	var errOut C.TaOwnedStr

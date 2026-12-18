@@ -52,11 +52,12 @@ go test -v -race ./...
 ```
 
 On Linux, `cgo.go` links `libtensor_ffi.a` statically from
-`target/release-ffi` (falling back to `target/release` and `target/debug`), so
-`go test` and compiled Go binaries run without `LD_LIBRARY_PATH`. On macOS,
-`cgo.go` embeds an `rpath` to `target/release-ffi`, `target/release`, and
-`target/debug` (**macOS is currently untested**; CI runs the Go suite on Ubuntu
-Linux only).
+`target/release-ffi` (built with `cargo build --profile release-ffi -p tensor-ffi`,
+falling back to `target/debug`), so `go test` and compiled Go binaries run
+without `LD_LIBRARY_PATH`. On macOS, `cgo.go` embeds an `rpath` to
+`target/release-ffi` and `target/debug` (**macOS is currently untested**; CI
+runs the Go suite on Ubuntu Linux only). `target/release` is intentionally
+excluded because the workspace `[profile.release]` uses `panic = "abort"`.
 
 At package initialization, `cgo.go` verifies `ABIVersion()` against the header's
 `TA_ABI_VERSION` and panics with a rebuild hint if the linked `libtensor_ffi`

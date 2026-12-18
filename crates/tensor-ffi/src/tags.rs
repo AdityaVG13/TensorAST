@@ -5,8 +5,8 @@ use crate::types::{
     TaTagsConfig, TaTagsResult, TaTree, usize_to_u32,
 };
 use crate::{
-    boxed_slice_into_raw, catch_ffi, catch_ffi_status, clear_err, free_boxed_slice, input_bytes,
-    input_str, write_err, write_out_ptr,
+    boxed_slice_into_raw, catch_ffi, catch_ffi_status, clear_err, free_boxed_slice, input_str,
+    write_err, write_out_ptr,
 };
 use tensor_syntax::{Tag, TagsConfiguration, TagsContext};
 
@@ -176,9 +176,9 @@ pub unsafe extern "C" fn ta_tags_generate(
             return Err(TA_ERR_NULL_ARG);
         };
         // SAFETY: Caller guarantees `src` is valid for `len` bytes if `len > 0`.
-        let src_bytes = unsafe { input_bytes(src, len, err_out)? };
+        let src_str = unsafe { input_str(src, len, err_out)? };
         let mut ctx = TagsContext::new();
-        let (iter, has_error) = match ctx.generate_tags(&cfg_ref.0, src_bytes, None) {
+        let (iter, has_error) = match ctx.generate_tags(&cfg_ref.0, src_str.as_bytes(), None) {
             Ok(pair) => pair,
             Err(err) => {
                 // SAFETY: `err_out` is null or writable.

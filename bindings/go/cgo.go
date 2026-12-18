@@ -2,8 +2,8 @@ package tensorast
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../crates/tensor-ffi/include
-#cgo linux LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-Bstatic -ltensor_ffi -Wl,-Bdynamic -lm -ldl -lpthread
-#cgo darwin LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -Wl,-rpath,${SRCDIR}/../../target/release-ffi -Wl,-rpath,${SRCDIR}/../../target/release -Wl,-rpath,${SRCDIR}/../../target/debug -ltensor_ffi -lm -ldl
+#cgo linux LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/debug -Wl,-Bstatic -ltensor_ffi -Wl,-Bdynamic -lm -ldl -lpthread
+#cgo darwin LDFLAGS: -L${SRCDIR}/../../target/release-ffi -L${SRCDIR}/../../target/debug -Wl,-rpath,${SRCDIR}/../../target/release-ffi -Wl,-rpath,${SRCDIR}/../../target/debug -ltensor_ffi -lm -ldl
 #include "tensorast.h"
 */
 import "C"

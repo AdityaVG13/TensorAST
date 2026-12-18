@@ -21,15 +21,20 @@ enum ResolveErr {
 }
 
 fn count_subtree_budgeted(node: Node<'_>, budget: &mut usize) -> Result<u32, ResolveErr> {
+    if *budget == 0 {
+        return Err(ResolveErr::BudgetExceeded);
+    }
+    *budget -= 1;
     let mut count = 0_u32;
     let mut stack = vec![node];
     while let Some(cur) = stack.pop() {
-        if *budget == 0 {
+        count = count.saturating_add(1);
+        let child_count = cur.child_count();
+        if (child_count as usize) > *budget {
             return Err(ResolveErr::BudgetExceeded);
         }
-        *budget -= 1;
-        count = count.saturating_add(1);
-        for k in 0..cur.child_count() {
+        *budget -= child_count as usize;
+        for k in 0..child_count {
             if let Some(child) = cur.child(k) {
                 stack.push(child);
             }
@@ -53,6 +58,10 @@ fn resolve_node_budgeted<'a>(
     let mut chain = Vec::new();
     let mut cur = target;
     while cur != root {
+        if *budget == 0 {
+            return Err(ResolveErr::BudgetExceeded);
+        }
+        *budget -= 1;
         chain.push(cur);
         cur = cur.parent().ok_or(ResolveErr::NotFound)?;
     }
@@ -327,7 +336,7 @@ pub unsafe extern "C" fn ta_query_exec(
                 }
                 return Err(TA_ERR_INVALID_ARG);
             }
-            passed
+            tree_src
         };
         let Some(root_node) = tree_ref.resolve_node(root_desc_idx) else {
             // SAFETY: `err_out` is null or writable.

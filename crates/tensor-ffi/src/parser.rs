@@ -5,7 +5,7 @@ use crate::types::{
     TaLanguage, TaOwnedStr, TaParser, TaRange, TaStatus, TaTree,
 };
 use crate::{
-    catch_ffi, catch_ffi_status, clear_err, input_str, write_err, write_out_ptr,
+    catch_ffi, catch_ffi_status, clear_err, input_slice, input_str, write_err, write_out_ptr,
 };
 use tensor_syntax::{Parser, Range};
 
@@ -106,18 +106,9 @@ pub unsafe extern "C" fn ta_parser_set_included_ranges(
             unsafe { write_err(err_out, "parser pointer is null".to_owned()) };
             return Err(TA_ERR_NULL_ARG);
         };
-        let converted: Vec<Range> = if len == 0 {
-            Vec::new()
-        } else {
-            if ranges.is_null() {
-                // SAFETY: `err_out` is null or writable.
-                unsafe { write_err(err_out, "ranges pointer is null with non-zero len".to_owned()) };
-                return Err(TA_ERR_NULL_ARG);
-            }
-            // SAFETY: `ranges` is non-null and caller guarantees `len` valid `TaRange` items.
-            let slice = unsafe { std::slice::from_raw_parts(ranges, len) };
-            slice.iter().copied().map(Range::from).collect()
-        };
+        // SAFETY: Caller guarantees `ranges` is valid for `len` `TaRange` items if `len > 0`.
+        let slice = unsafe { input_slice(ranges, len, err_out)? };
+        let converted: Vec<Range> = slice.iter().copied().map(Range::from).collect();
         match parser.0.set_included_ranges(&converted) {
             Ok(()) => Ok(TA_OK),
             Err(err) => {
@@ -188,9 +179,8 @@ pub unsafe extern "C" fn ta_parser_parse(
             unsafe { write_err(err_out, "parse refused by engine".to_owned()) };
             return Err(TA_ERR_PARSE_REFUSED);
         };
-        let included_ranges = parser.0.included_ranges();
         let timeout_micros = parser.0.timeout_micros();
-        let boxed = Box::into_raw(Box::new(TaTree::new(tree, included_ranges, timeout_micros)));
+        let boxed = Box::into_raw(Box::new(TaTree::new(tree, timeout_micros)));
         // SAFETY: `out` was verified non-null above.
         unsafe { *out = boxed };
         Ok(TA_OK)

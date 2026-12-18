@@ -2,8 +2,8 @@
 
 ## Purpose and layer
 
-L13. `tensor-ffi` exports the compiler-free `tensor-syntax` core through a
-stable C99 ABI (`rlib` + `staticlib` + `cdylib`) declared in
+L13. `tensor-ffi` exports the `tensor-syntax` core through a stable C99 ABI
+(`rlib` + `staticlib` + `cdylib`) declared in
 [`include/tensorast.h`](include/tensorast.h). It is the shared FFI foundation
 for foreign language bindings (Go first, with C, Python, and Zig able to bind
 the same surface).
@@ -16,8 +16,8 @@ dependencies.
 
 - [`include/tensorast.h`](include/tensorast.h): Hand-maintained C99 header
   declaring all `Ta*` types, `TA_*` constants, and `ta_*` entrypoints.
-- [`src/lib.rs`](src/lib.rs): Crate root, ABI version entrypoints, shared
-  memory/error/panic-isolation helpers, and Rust ABI unit tests.
+- [`src/lib.rs`](src/lib.rs): Crate root, ABI version entrypoints, and shared
+  memory/error/panic-isolation helpers.
 - [`src/types.rs`](src/types.rs): `#[repr(C)]` POD value types, opaque handle
   wrappers, status codes, and node flag bitmasks matching `tensorast.h`.
 - [`src/language.rs`](src/language.rs): Language catalog inspection, loading,
@@ -110,6 +110,42 @@ remain unchanged. Every pointer-taking `extern "C"` function is `pub unsafe
 extern "C" fn` with a `# Safety` doc section, and every `unsafe` block carries
 an inline `// SAFETY:` justification.
 
+- **`Send` / `Sync` on `PreorderIndex` (`src/tree.rs`):** `PreorderIndex` is an
+  internal field of `TaTree` initialized lazily via `OnceLock`. Its cached
+  `TaNode` snapshots store `tree = NULL` (stamped on return) and point `kind_ptr`
+  / `field_ptr` only to immutable UTF-8 symbol/field strings owned by the
+  `Arc`-backed `Language` inside the same `TaTree` (or `'static` literals). The
+  index is never exposed outside `TaTree`, is read-only after initialization,
+  and is dropped on `ta_tree_edit` or `ta_tree_free`, so `unsafe impl Send` and
+  `unsafe impl Sync` are sound.
+- **Borrowed pointer lifetimes:** `TaNode.kind_ptr`, `TaNode.field_ptr`, and
+  every returned `TaStrView` (`ta_tree_source`, `ta_language_selection_name`,
+  `ta_language_name`, `ta_language_query_pack`, `ta_query_capture_name`,
+  `ta_node_field_name_for_child`) borrow memory owned by the corresponding
+  `TaTree`, `TaLanguage`, or `TaQuery` handle (or static catalog data). They are
+  valid only while that owning handle remains alive and unmutated (for trees,
+  until `ta_tree_edit` or `ta_tree_free`).
+- **Exclusive access vs shared reads:**
+  - Exclusive (`&mut`) access is required for `ta_tree_edit`,
+    `ta_query_disable_capture`, `ta_query_disable_pattern`, every
+    `ta_parser_*` call, and every `ta_*_free` destructor; callers must serialize
+    these against all other operations on the same handle.
+  - Shared (`&`) read calls on `TaLanguage`, `TaTree`, `TaQuery`, and
+    `TaTagsConfig` (navigation, queries, tags, metadata) are safe concurrently
+    across threads while no exclusive call is in flight.
+- **Caller obligations:**
+  - Every non-null pointer must be valid, properly aligned for its C type, and
+    readable/writable for the full requested element count (`len == 0` accepts
+    `NULL`; `len > isize::MAX / size_of::<T>()` or misaligned pointers are
+    rejected with `TA_ERR_INVALID_ARG`).
+  - Input and output buffers must not alias/overlap (`out`, `err_out`, and input
+    slices must be disjoint writable/readable regions).
+  - Owned aggregate results (`TaQueryResult`, `TaTagsResult`, `TaOwnedStr`,
+    `TaRange *`, `TaWalkNode *`) own any nested heap allocations (such as
+    `TaTag.syntax_type_ptr` and `TaTag.docs_ptr`); callers must free each result
+    exactly once via its paired `ta_*_free` function and never free nested
+    fields individually.
+
 ## Feature flags
 
 - `default = ["all-languages", "embed-compressed", "engine-compiler"]`: embeds
@@ -122,11 +158,23 @@ an inline `// SAFETY:` justification.
 
 ## Tests
 
-- Rust ABI unit tests in [`src/lib.rs`](src/lib.rs) verify ABI version, language
-  lookup, parsing, node navigation, out-of-bounds `desc_idx` handling,
-  incremental edit/reparse/changed ranges, batch query execution with options
-  and disable filters, shipped and custom tags generation, and null/UTF-8 error
-  handling. Run with `cargo test -p tensor-ffi --profile test-fast`.
+- Core ABI unit tests in [`tests/ffi_unit.rs`](tests/ffi_unit.rs) (5 tests):
+  `abi_and_catalog`, `language_lookup_and_errors`,
+  `parse_navigate_edit_reparse_query_and_tags_go`,
+  `custom_tags_query_options_ranges_and_siblings`, and
+  `walk_preorder_full_subtree_leaf_and_errors`.
+- Regression, scaling, panic, and catalog tests in
+  [`tests/ffi_regression.rs`](tests/ffi_regression.rs) (9 tests):
+  `abi_version_and_forced_panic`,
+  `parse_rejects_non_utf8`,
+  `reparse_preserves_included_ranges_and_timeout`,
+  `child_by_field_name_parity_including_csharp_error`,
+  `query_options_zero_init_lone_start_byte_and_src_validation`,
+  `engine_compiler_regex_catalog_and_packs`,
+  `perf_scaling_sibling_walk_preorder_and_ranged_query`,
+  `rejects_oversized_slices_and_invalid_utf8_tags`, and
+  `edited_tree_query_and_shifted_included_ranges_reparse`.
+- Run all 14 Rust FFI tests with `cargo test -p tensor-ffi`.
 - C99 header validation: `gcc -std=c99 -Wall -Wextra -Werror -fsyntax-only crates/tensor-ffi/include/tensorast.h`.
 
 ## Status and limits

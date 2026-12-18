@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish = false
-description = "C99 ABI bindings for the compiler-free TensorAST syntax core"
+description = "C99 ABI bindings for the TensorAST syntax core"
 include = [
     "CONTRACT.md",
     "Cargo.toml",

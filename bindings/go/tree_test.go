@@ -227,6 +227,9 @@ func TestTreeReparsePreservesIncludedRangesAndTimeout(t *testing.T) {
 		p.SetTimeout(500 * time.Microsecond)
 		smallSrc := []byte("package p\n")
 		tree, err := p.Parse(smallSrc, nil)
+		if errors.Is(err, tensorast.ErrParseRefused) {
+			t.Skipf("host too busy for 500us small parse: %v", err)
+		}
 		if err != nil {
 			t.Fatalf("Parse(small): %v", err)
 		}

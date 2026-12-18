@@ -398,7 +398,6 @@ pub unsafe extern "C" fn ta_tree_clone(tree: *const TaTree) -> *mut TaTree {
         };
         Box::into_raw(Box::new(TaTree::new(
             tree.tree.clone(),
-            tree.included_ranges.clone(),
             tree.timeout_micros,
         )))
     })
@@ -527,8 +526,9 @@ pub unsafe extern "C" fn ta_tree_reparse(
             unsafe { write_err(err_out, err.to_string()) };
             return Err(TA_ERR_PARSE_REFUSED);
         }
-        if !tree.included_ranges.is_empty()
-            && let Err(err) = parser.set_included_ranges(&tree.included_ranges)
+        let tree_ranges = tree.tree.included_ranges();
+        if tree_ranges != parser.included_ranges()
+            && let Err(err) = parser.set_included_ranges(&tree_ranges)
         {
             // SAFETY: `err_out` is null or writable.
             unsafe { write_err(err_out, err.to_string()) };
@@ -542,11 +542,7 @@ pub unsafe extern "C" fn ta_tree_reparse(
             unsafe { write_err(err_out, "reparse refused by engine".to_owned()) };
             return Err(TA_ERR_PARSE_REFUSED);
         };
-        let boxed = Box::into_raw(Box::new(TaTree::new(
-            new_tree,
-            tree.included_ranges.clone(),
-            tree.timeout_micros,
-        )));
+        let boxed = Box::into_raw(Box::new(TaTree::new(new_tree, tree.timeout_micros)));
         // SAFETY: `out` was verified non-null above.
         unsafe { *out = boxed };
         Ok(TA_OK)

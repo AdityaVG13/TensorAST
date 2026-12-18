@@ -107,7 +107,7 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 |---|---|
 | **Shipped languages today** | `40` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
-| **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
+| **Zero-dependency progress** | `10 / 16` crates link zero external libraries across all features (`11 / 16` including compiler-free `tensor-engine`; `tensor-ffi` embeds `tensor-syntax` with `miniz_oxide` for gzip loading and `bumpalo` for query execution in default features) |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; `all-languages` compresses from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows tracked on [Roadmap](docs/ROADMAP.md) |
 

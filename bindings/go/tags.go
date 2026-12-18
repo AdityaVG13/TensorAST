@@ -7,6 +7,7 @@ import "C"
 
 import (
 	"runtime"
+	"sync"
 	"unsafe"
 )
 
@@ -59,9 +60,10 @@ type TagsResult struct {
 
 // TagsConfiguration is a compiled tags extraction configuration for a [Language].
 //
-// A TagsConfiguration is safe for concurrent use across goroutines. Call Close
-// when finished.
+// A TagsConfiguration is safe for concurrent use and concurrent Close across
+// goroutines. Call Close when finished.
 type TagsConfiguration struct {
+	mu  sync.RWMutex
 	ptr *C.TaTagsConfig
 }
 
@@ -92,11 +94,13 @@ func (t *Tree) Tags() (*TagsResult, error) {
 
 // NewTagsConfiguration compiles a custom tags configuration from tagsQuery and
 // an optional localsQuery (pass "" if unused).
-//
-// Note: passing the shipped C# ("csharp") or Swift ("swift") query packs fails
-// due to known limitations in the upstream core packs.
 func NewTagsConfiguration(lang *Language, tagsQuery, localsQuery string) (*TagsConfiguration, error) {
-	if lang == nil || lang.ptr == nil {
+	if lang == nil {
+		return nil, ErrClosed
+	}
+	lang.mu.RLock()
+	defer lang.mu.RUnlock()
+	if lang.ptr == nil {
 		return nil, ErrClosed
 	}
 	tPtr, tLen := cStringBytes(tagsQuery)
@@ -117,7 +121,12 @@ func NewTagsConfiguration(lang *Language, tagsQuery, localsQuery string) (*TagsC
 
 // Close releases the underlying native tags configuration. Close is idempotent.
 func (c *TagsConfiguration) Close() {
-	if c == nil || c.ptr == nil {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ptr == nil {
 		return
 	}
 	runtime.SetFinalizer(c, nil)
@@ -127,7 +136,12 @@ func (c *TagsConfiguration) Close() {
 
 // Generate parses src and extracts all symbol tags defined by this configuration.
 func (c *TagsConfiguration) Generate(src []byte) (*TagsResult, error) {
-	if c == nil || c.ptr == nil {
+	if c == nil {
+		return nil, ErrClosed
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.ptr == nil {
 		return nil, ErrClosed
 	}
 	ptr, n := cBytes(src)

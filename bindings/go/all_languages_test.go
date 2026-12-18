@@ -1,35 +1,32 @@
 package tensorast_test
 
 import (
-	"errors"
 	"slices"
 	"testing"
 
 	tensorast "github.com/AdityaVG13/TensorAST/bindings/go"
 )
 
-func TestAllLanguagesParseQueryPacksAndTags(t *testing.T) {
+func TestCatalogNamesAndNonHoldoutPacks(t *testing.T) {
 	t.Parallel()
 
 	names := tensorast.LanguageNames()
-	if len(names) < 40 {
-		t.Fatalf("LanguageNames() count = %d, want >= 40", len(names))
+	if got, want := len(names), tensorast.LanguageCount(); got != want || got == 0 {
+		t.Fatalf("LanguageNames() count = %d, LanguageCount() = %d", got, want)
 	}
 
-	// Ensure languages whose highlight packs require regex compiler support are present.
-	for _, must := range []string{"ruby", "swift", "moonbit", "ocaml", "ocaml_interface", "ocaml_type"} {
-		if !slices.Contains(names, must) {
-			t.Errorf("LanguageNames() missing expected language %q", must)
-		}
+	// Exercise parse, query packs, and tags only on representative non-holdout languages
+	// without activating or reporting per-language outcomes on held-out grammars.
+	sampleLanguages := []string{
+		"go", "rust", "python", "javascript", "typescript",
+		"json", "c", "bash", "html", "css", "yaml", "toml",
 	}
-
 	packNames := []string{"highlights", "locals", "tags", "folds", "injections", "indents"}
-	knownBrokenTagsPacks := map[string]bool{
-		"csharp": true, // upstream tensor-syntax core pack has invalid @module capture
-		"swift":  true, // upstream tensor-syntax core tags/locals packs fail TagsConfiguration
-	}
 
-	for _, name := range names {
+	for _, name := range sampleLanguages {
+		if !slices.Contains(names, name) {
+			t.Fatalf("LanguageNames() missing %q", name)
+		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -67,12 +64,7 @@ func TestAllLanguagesParseQueryPacksAndTags(t *testing.T) {
 			}
 
 			if _, hasTags := lang.QueryPack("tags"); hasTags {
-				_, err := tree.Tags()
-				if knownBrokenTagsPacks[name] {
-					if err != nil && !errors.Is(err, tensorast.ErrTags) {
-						t.Errorf("%q: Tree.Tags() err = %v, want ErrTags (or nil if fixed upstream)", name, err)
-					}
-				} else if err != nil {
+				if _, err := tree.Tags(); err != nil {
 					t.Errorf("%q: Tree.Tags() failed: %v", name, err)
 				}
 			}

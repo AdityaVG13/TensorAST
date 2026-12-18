@@ -5,13 +5,18 @@ package tensorast
 */
 import "C"
 
-import "runtime"
+import (
+	"runtime"
+	"sync"
+)
 
 // Language is an immutable handle to a compiled TensorAST grammar.
 //
-// Language handles are safe for concurrent read-only use across goroutines.
-// Call Close when done to release the underlying native handle deterministically.
+// Language handles are safe for concurrent read-only use and concurrent Close
+// across goroutines. Call Close when done to release the underlying native
+// handle deterministically.
 type Language struct {
+	mu  sync.RWMutex
 	ptr *C.TaLanguage
 }
 
@@ -26,7 +31,12 @@ func newLanguageHandle(ptr *C.TaLanguage) *Language {
 
 // Close releases the underlying native language handle. Close is idempotent.
 func (l *Language) Close() {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ptr == nil {
 		return
 	}
 	runtime.SetFinalizer(l, nil)
@@ -125,7 +135,12 @@ func LanguageLoadInstalled(name string) (*Language, error) {
 // SelectionName returns the canonical roster selection name of the language,
 // or an empty string if the language is closed or anonymous.
 func (l *Language) SelectionName() string {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return ""
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.ptr == nil {
 		return ""
 	}
 	defer runtime.KeepAlive(l)
@@ -135,7 +150,12 @@ func (l *Language) SelectionName() string {
 // Name returns the grammar's self-reported name, or an empty string if closed
 // or unavailable.
 func (l *Language) Name() string {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return ""
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.ptr == nil {
 		return ""
 	}
 	defer runtime.KeepAlive(l)
@@ -145,7 +165,12 @@ func (l *Language) Name() string {
 // ABIVersion returns the ABI version of the compiled language artifact, or 0
 // if the handle is closed.
 func (l *Language) ABIVersion() uint32 {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return 0
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.ptr == nil {
 		return 0
 	}
 	defer runtime.KeepAlive(l)
@@ -155,7 +180,12 @@ func (l *Language) ABIVersion() uint32 {
 // IsParseable reports whether the language has a parseable grammar artifact
 // available in this build.
 func (l *Language) IsParseable() bool {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.ptr == nil {
 		return false
 	}
 	defer runtime.KeepAlive(l)
@@ -165,7 +195,12 @@ func (l *Language) IsParseable() bool {
 // QueryPack returns a built-in query pack (such as "highlights", "tags",
 // "locals", "indents", or "injections") for the language, if present.
 func (l *Language) QueryPack(pack string) (string, bool) {
-	if l == nil || l.ptr == nil {
+	if l == nil {
+		return "", false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.ptr == nil {
 		return "", false
 	}
 	defer runtime.KeepAlive(l)
@@ -181,7 +216,7 @@ func (l *Language) QueryPack(pack string) (string, bool) {
 // Parse is a convenience helper that parses src with a temporary [Parser]
 // configured for this language. For repeated parses, reuse a [Parser].
 func (l *Language) Parse(src []byte) (*Tree, error) {
-	if l == nil || l.ptr == nil {
+	if l == nil {
 		return nil, ErrClosed
 	}
 	p := NewParser()
@@ -194,7 +229,7 @@ func (l *Language) Parse(src []byte) (*Tree, error) {
 
 // ParseString is a zero-copy convenience helper equivalent to l.Parse([]byte(src)).
 func (l *Language) ParseString(src string) (*Tree, error) {
-	if l == nil || l.ptr == nil {
+	if l == nil {
 		return nil, ErrClosed
 	}
 	p := NewParser()
