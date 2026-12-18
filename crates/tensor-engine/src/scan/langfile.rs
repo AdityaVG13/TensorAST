@@ -74,7 +74,7 @@ pub(crate) fn encode(c: &ScannerConfig) -> Vec<u8> {
     w.u8(c.layout_continuation);
     w.u16(c.tab);
     // Former padding: unknown checkpoint flags are rejected by older readers.
-    w.u32(u32::from(c.neutral_checkpoint));
+    w.u32(u32::from(c.neutral_checkpoint) | (u32::from(c.missing_stateless) << 1));
     w.u64(c.sentinel.map_or(u64::MAX, |n| n as u64));
     w.bytes(&c.layout_comment);
     w.list(&c.delimiters, |w, d| {
@@ -433,7 +433,7 @@ pub(crate) fn decode(mut r: Reader<'_>, storage: &Bytes) -> Result<ScannerConfig
     let layout_continuation = r.u8()?;
     let tab = r.u16()?;
     let flags = r.u32()?;
-    r.check(flags & !1 == 0, "invalid scanner checkpoint flags")?;
+    r.check(flags & !3 == 0, "invalid scanner checkpoint flags")?;
     let sentinel = match r.u64()? {
         u64::MAX => None,
         n => Some(usize::try_from(n).map_err(|_| r.error("scanner sentinel overflow"))?),
@@ -460,6 +460,7 @@ pub(crate) fn decode(mut r: Reader<'_>, storage: &Bytes) -> Result<ScannerConfig
         layout_comment,
         layout_continuation,
         neutral_checkpoint: flags & 1 != 0,
+        missing_stateless: flags & 2 != 0,
         unconditional,
         starts: crate::derived::Derived::default(),
         modes: crate::derived::Derived::default(),
@@ -893,6 +894,13 @@ pub(crate) fn feed_identity(c: &ScannerConfig, h: &mut crate::langfile::Identity
     if c.layout_continuation != 0 {
         h.byte(0xc0);
         h.byte(c.layout_continuation);
+    }
+    // Keep the historical prepared identity when this flag is false.
+    if c.missing_stateless {
+        h.byte(0xc1);
+    }
+    if c.neutral_checkpoint {
+        h.byte(0xc2);
     }
 }
 

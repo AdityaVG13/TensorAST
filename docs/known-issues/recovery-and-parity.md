@@ -36,10 +36,6 @@ Perl 5.34.1 and 5.44.0 both print `first` and exit with status 7 under `-Mstrict
 - [ ] Simplify [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering instead of stacked order-dependent filters.
 - [ ] Investigate the [clean-input slowdown](../architecture/recovery-plan.md#shared-repair-replay) without dropping checks for cancellation, scanner state or complete tree output.
 
-### EOF missing nomination and arbitration
-
-- [ ] Preserve the reduced final leaf in an EOF error (open PR #46). Count missing tokens inside unfinished extras and avoid duplicate stop candidates (open PR #48).
-
 ### Error-mode unknown-byte coalescing
 
 - [ ] Classify extras using the error state, not the state before the error (open PR #32). Preserve children of hidden extras (open PR #47).

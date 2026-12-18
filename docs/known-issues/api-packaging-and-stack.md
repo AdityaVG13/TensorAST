@@ -23,7 +23,6 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 
 - [ ] Match the reference walk for [`Tree::changed_ranges`](../../crates/tensor-engine/src/tree/edit.rs) when edits cross hidden nodes or extras (open PR #43).
 - [ ] Match reference state numbering, error-state admission and [lookahead order](../../crates/tensor-engine/src/compile/assemble/states/layout.rs). The [engine contract](../../crates/tensor-engine/CONTRACT.md) does not guarantee these.
-- [ ] Give compiled and loaded copies of the same language the same `prepared_identity`. Different table layouts can prevent subtree reuse (open PR #31).
 - [ ] Match the reference capture stream for matches that release captures before they finish. On a node `a "b" a`, the trailing-anchor pattern `(p (a) @c "b" .)` streams both `a` in the reference but only the second in the engine. Under an enclosing node step, `(q (p (a) @c "b"))` streams the second `a`, which never completes, in the reference but not in the engine. Open PR #28 fixes a step anchored to the previous sibling.
 - [ ] Account for the Unix DOT API difference. The [syntax facade](../../crates/tensor-syntax/CONTRACT.md) requires `AsFd`, so callers cannot pass a bare `RawFd`.
 - [ ] Evaluate capture pairs for `#any-eq?` and `#any-not-eq?` instead of accepting them unconditionally. Keep invalid UTF-8 bytes distinct from replacement characters in `#match?`.
