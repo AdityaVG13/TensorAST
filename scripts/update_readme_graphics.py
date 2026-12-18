@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+TAGS_NOT_APPLICABLE = ("html", "json")
+
 
 @dataclass(frozen=True)
 class Theme:
@@ -72,13 +74,13 @@ LIGHT_THEME = Theme(
 )
 
 
-def count_boxes(text: str) -> tuple[int, int]:
-    done = len(re.findall(r"^\s*- \[[xX]\]", text, re.MULTILINE))
-    open_items = len(re.findall(r"^\s*- \[ \]", text, re.MULTILINE))
-    return done, open_items
+def count_open(text: str, source: str) -> int:
+    closed = re.search(r"^\s*- \[[xX]\]", text, re.MULTILINE)
+    assert closed is None, f"{source} lists a closed item; delete it and count it in docs/progress.toml"
+    return len(re.findall(r"^\s*- \[ \]", text, re.MULTILINE))
 
 
-def parse_sections(md_text: str) -> dict[str, tuple[int, int]]:
+def parse_sections(md_text: str, source: str) -> dict[str, int]:
     sections: dict[str, list[str]] = {}
     current = "_top"
     sections[current] = []
@@ -88,7 +90,7 @@ def parse_sections(md_text: str) -> dict[str, tuple[int, int]]:
             sections.setdefault(current, [])
         else:
             sections.setdefault(current, []).append(line)
-    return {name: count_boxes("\n".join(lines)) for name, lines in sections.items()}
+    return {name: count_open("\n".join(lines), source) for name, lines in sections.items()}
 
 
 def gather_metrics(root: Path) -> dict[str, object]:
@@ -114,55 +116,57 @@ def gather_metrics(root: Path) -> dict[str, object]:
     # 2. Shipped recipe count
     recipe_count = len(list((root / "recipes").glob("*.recipe")))
 
-    # 3. Roadmap section counts (done, open)
-    roadmap_sections = parse_sections((root / "docs" / "ROADMAP.md").read_text(encoding="utf-8"))
+    # 3. Closed counts live in docs/progress.toml; the docs list open items only
+    progress = tomllib.loads((root / "docs" / "progress.toml").read_text(encoding="utf-8"))
+    closed_roadmap: dict[str, int] = progress["roadmap"]
+    closed_issues: dict[str, int] = progress["known-issues"]
+
+    roadmap_path = root / "docs" / "ROADMAP.md"
+    roadmap_sections = parse_sections(roadmap_path.read_text(encoding="utf-8"), str(roadmap_path))
+    unknown = sorted(set(closed_roadmap) - set(roadmap_sections))
+    assert not unknown, f"docs/progress.toml names roadmap sections that do not exist: {unknown}"
 
     def rm_counts(*titles: str) -> tuple[int, int]:
-        done = sum(roadmap_sections.get(t, (0, 0))[0] for t in titles)
-        open_n = sum(roadmap_sections.get(t, (0, 0))[1] for t in titles)
+        done = sum(closed_roadmap.get(t, 0) for t in titles)
+        open_n = sum(roadmap_sections.get(t, 0) for t in titles)
         return done, open_n
 
+    count_open((root / "docs" / "KNOWN_ISSUES.md").read_text(encoding="utf-8"), "KNOWN_ISSUES.md")
+
     # 4. Known issues & drop-in readiness sections (settled, open)
-    ki_recovery = count_boxes(
-        (root / "docs" / "known-issues" / "recovery-and-parity.md").read_text(encoding="utf-8")
+    def issue_page(name: str) -> str:
+        return (root / "docs" / "known-issues" / f"{name}.md").read_text(encoding="utf-8")
+
+    ki_recovery = (
+        closed_issues["recovery-and-parity"],
+        count_open(issue_page("recovery-and-parity"), "recovery-and-parity.md"),
     )
-    ki_perf = count_boxes(
-        (root / "docs" / "known-issues" / "performance-and-compiler.md").read_text(encoding="utf-8")
+    ki_perf = (
+        closed_issues["performance-and-compiler"],
+        count_open(issue_page("performance-and-compiler"), "performance-and-compiler.md"),
     )
-    api_sections = parse_sections(
-        (root / "docs" / "known-issues" / "api-packaging-and-stack.md").read_text(encoding="utf-8")
+    api_sections = parse_sections(issue_page("api-packaging-and-stack"), "api-packaging-and-stack.md")
+    api_groups = (
+        "Public syntax, query, and edit API gaps",
+        "Packaging and platform qualification",
+        "Storage, semantic, and host stack (L0 and L7-L13)",
     )
     ki_api = (
-        sum(
-            api_sections.get(s, (0, 0))[0]
-            for s in (
-                "Public syntax, query, and edit API gaps",
-                "Packaging and platform qualification",
-                "Storage, semantic, and host stack (L0 and L7-L13)",
-            )
-        ),
-        sum(
-            api_sections.get(s, (0, 0))[1]
-            for s in (
-                "Public syntax, query, and edit API gaps",
-                "Packaging and platform qualification",
-                "Storage, semantic, and host stack (L0 and L7-L13)",
-            )
-        ),
+        sum(closed_issues[s] for s in api_groups),
+        sum(api_sections.get(s, 0) for s in api_groups),
     )
-    safe_shipped_done, safe_shipped_open = api_sections.get(
-        "Drop-in safe API baseline (shipped)", (0, 0)
-    )
-    api_gaps_done, api_gaps_open = api_sections.get(
-        "Public syntax, query, and edit API gaps", (0, 0)
-    )
-    dist_done, dist_open = api_sections.get(
-        "Drop-in platform and registry readiness", (0, 0)
-    )
+    safe_shipped_done = closed_issues["Drop-in safe API baseline (shipped)"]
+    safe_shipped_open = api_sections.get("Drop-in safe API baseline (shipped)", 0)
+    api_gaps_done = closed_issues["Public syntax, query, and edit API gaps"]
+    api_gaps_open = api_sections.get("Public syntax, query, and edit API gaps", 0)
+    dist_done = closed_issues["Drop-in platform and registry readiness"]
+    dist_open = api_sections.get("Drop-in platform and registry readiness", 0)
 
-    recipe_texts = [p.read_text(encoding="utf-8") for p in sorted((root / "recipes").glob("*.recipe"))]
-    tags_packs = sum(1 for txt in recipe_texts if "file query tags " in txt)
-    highlights_packs = sum(1 for txt in recipe_texts if "file query highlights " in txt)
+    recipes = {p.stem: p.read_text(encoding="utf-8") for p in sorted((root / "recipes").glob("*.recipe"))}
+    tags_recipes = {name: txt for name, txt in recipes.items() if name not in TAGS_NOT_APPLICABLE}
+    tags_applicable = len(tags_recipes)
+    tags_packs = sum(1 for txt in tags_recipes.values() if "file query tags " in txt)
+    highlights_packs = sum(1 for txt in recipes.values() if "file query highlights " in txt)
 
     # 5. Benchmark & latency metrics with verified defaults
     bench = (root / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
@@ -217,7 +221,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
     assert dist_done + dist_open > 0, "missing section: Drop-in platform and registry readiness"
 
     recovery_pct = (nh_pct + ho_pct) / 2.0
-    query_pack_pct = 100.0 * (tags_packs + highlights_packs) / (2.0 * recipe_count)
+    query_pack_pct = 50.0 * (tags_packs / tags_applicable + highlights_packs / recipe_count)
     safe_api_done = safe_shipped_done + api_gaps_done
     safe_api_total = max(1, safe_shipped_done + safe_shipped_open + api_gaps_done + api_gaps_open)
     safe_api_pct = 100.0 * safe_api_done / safe_api_total
@@ -230,6 +234,7 @@ def gather_metrics(root: Path) -> dict[str, object]:
         "zero_dep_crates": zero_dep_crates,
         "recipe_count": recipe_count,
         "tags_packs": tags_packs,
+        "tags_applicable": tags_applicable,
         "highlights_packs": highlights_packs,
         "clean_pct": clean_pct,
         "nh_pct": nh_pct,
@@ -736,6 +741,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
 
     recipes = int(m["recipe_count"])
     tags_packs = int(m["tags_packs"])
+    tags_applicable = int(m["tags_applicable"])
     highlights_packs = int(m["highlights_packs"])
     clean_pct = float(m["clean_pct"])
     nh_pct = float(m["nh_pct"])
@@ -778,7 +784,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
         ),
         (
             "Query Packs (Tags & Highlights)",
-            f"{query_pack_pct:.1f}% · {tags_packs}/{recipes} tags · {highlights_packs}/{recipes} highlights",
+            f"{query_pack_pct:.1f}% · {tags_packs}/{tags_applicable} tags · {highlights_packs}/{recipes} highlights",
             query_pack_pct / 100.0,
             theme.blue,
             "0.42s",
@@ -794,7 +800,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
         ),
         (
             "Platforms & Package Registries",
-            f"{dist_pct:.1f}% · macOS + Linux N-API · no Win / WASM / registries",
+            f"{dist_pct:.1f}% · macOS, Linux + Windows N-API · no WASM / registries",
             dist_pct / 100.0,
             theme.purple,
             "0.62s",

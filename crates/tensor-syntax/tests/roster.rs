@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use tensor_syntax::{Language, LanguageBundle, LanguageSpec, SPECS};
 
+#[path = "../src/facade/gzip.rs"]
+mod gzip;
 #[path = "support/lanes.rs"]
 mod lanes;
 #[path = "support/parser.rs"]

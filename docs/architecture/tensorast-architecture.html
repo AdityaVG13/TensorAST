@@ -487,7 +487,7 @@
     <div class="section">
       <div class="section-head">
         <h2>Current checks (v0.1.1)</h2>
-        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS compile check). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
+        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS and Windows compile checks, Windows workspace tests). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>
@@ -523,22 +523,22 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>262</code> Rust source files across 15 workspace crates organized into <code>14</code> architectural families, with <code>3038</code> unique-symbol cross-file references indexed below (role sources: doc=256, comment=1, stem=5).</p>
+        <p><strong>Convergence:</strong> <code>268</code> Rust source files across 15 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
-        <h2>All 262 workspace source files</h2>
-        <p>Open any family drawer or file reference summary. Links point to declaration lines (<code>path#Lline</code>); reference edges reflect static unique-symbol scans outside <code>#[cfg(test)]</code>, not runtime call graphs.</p>
+        <h2>All 268 workspace source files</h2>
+        <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
       </div>
       <div class="chips">
         <a class="chip" href="#fam-compiler">Compile Pipeline (L1)<b>42</b></a>
         <a class="chip" href="#fam-lexical">Lexical Compiler &amp; Runtime DFA (L1)<b>14</b></a>
         <a class="chip" href="#fam-wire">Language File Wire Codec (L1)<b>11</b></a>
         <a class="chip" href="#fam-model">Core Language &amp; State Model (L1)<b>3</b></a>
-        <a class="chip" href="#fam-runtime">Single-Stack Runtime Driver (L1)<b>22</b></a>
-        <a class="chip" href="#fam-recovery">Bounded Symbolic Recovery (L1)<b>48</b></a>
+        <a class="chip" href="#fam-runtime">Single-Stack Runtime Driver (L1)<b>23</b></a>
+        <a class="chip" href="#fam-recovery">Bounded Symbolic Recovery (L1)<b>53</b></a>
         <a class="chip" href="#fam-scanner">External Scanner Primitives (L1)<b>17</b></a>
         <a class="chip" href="#fam-tree_query">Public Tree &amp; Query Engine (L1)<b>30</b></a>
         <a class="chip" href="#fam-core">Control, Hashing &amp; Engine Root (L1)<b>4</b></a>
@@ -1059,7 +1059,7 @@
         </ul>
       </details>
       <details class="group" id="fam-runtime">
-        <summary><span><strong>Single-Stack Runtime Driver (L1)</strong><small>Zero-GLR shift/reduce driver, nonterminal-extra frames, Input/ScanState snapshots, DecisionPlan runner, and Builder.</small></span><b class="count">22 files</b></summary>
+        <summary><span><strong>Single-Stack Runtime Driver (L1)</strong><small>Zero-GLR shift/reduce driver, nonterminal-extra frames, Input/ScanState snapshots, DecisionPlan runner, and Builder.</small></span><b class="count">23 files</b></summary>
         <ul class="files">
           <li id="file-tensor-engine-parse-actions">
             <div class="file-name"><small>crates/tensor-engine/src/parse/</small><a href="../../crates/tensor-engine/src/parse/actions.rs#L12">actions.rs</a><br><span class="kind">runtime</span></div>
@@ -1130,6 +1130,10 @@
               <details class="edges"><summary>References <b>17 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-language">language.rs</a>, <a href="#file-tensor-engine-parse-builder">parse/builder.rs</a>, <a href="#file-tensor-engine-parse-deferred">parse/deferred.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-identity-field">tensor-identity/field.rs</a>, <a href="#file-tensor-identity-orbit">tensor-identity/orbit.rs</a>, (+5 more)</p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-engine-parse-deferred-repaired-end">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/deferred/</small><a href="../../crates/tensor-engine/src/parse/deferred/repaired_end.rs#L10">repaired_end.rs</a><br><span class="kind">runtime</span></div>
+            <div class="file-role"><p>Resolves rule-order ties between a direct row and wrappers of its last value at a repaired end of input.</p></div>
           </li>
           <li id="file-tensor-engine-parse-deferred-version-law">
             <div class="file-name"><small>crates/tensor-engine/src/parse/deferred/</small><a href="../../crates/tensor-engine/src/parse/deferred/version_law.rs#L9">version_law.rs</a><br><span class="kind">runtime</span></div>
@@ -1218,7 +1222,7 @@
         </ul>
       </details>
       <details class="group" id="fam-recovery">
-        <summary><span><strong>Bounded Symbolic Recovery (L1)</strong><small>Acyclic tree-free recovery machine, identity-merged RecoveryDag, EndBorrowClass isolation, and single-seam Builder publish.</small></span><b class="count">48 files</b></summary>
+        <summary><span><strong>Bounded Symbolic Recovery (L1)</strong><small>Acyclic tree-free recovery machine, identity-merged RecoveryDag, EndBorrowClass isolation, and single-seam Builder publish.</small></span><b class="count">53 files</b></summary>
         <ul class="files">
           <li id="file-tensor-engine-parse-error">
             <div class="file-name"><small>crates/tensor-engine/src/parse/</small><a href="../../crates/tensor-engine/src/parse/error.rs#L10">error.rs</a><br><span class="kind">recovery</span></div>
@@ -1261,6 +1265,10 @@
               <details class="edges"><summary>References <b>11 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-parse-deferred">parse/deferred.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-engine-parse-recovery-shadow">parse/recovery/shadow.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-identity-evidence">tensor-identity/evidence.rs</a>, <a href="#file-tensor-identity-orbit">tensor-identity/orbit.rs</a>, <a href="#file-tensor-relation-lib">tensor-relation/lib.rs</a>, <a href="#file-tensor-engine-tree">tree.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-engine-parse-recovery-dag-returns">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/dag/</small><a href="../../crates/tensor-engine/src/parse/recovery/dag/returns.rs#L10">returns.rs</a><br><span class="kind">recovery</span></div>
+            <div class="file-role"><p>Orders return targets and tracks which owners have resumed.</p></div>
           </li>
           <li id="file-tensor-engine-parse-recovery-eof">
             <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/</small><a href="../../crates/tensor-engine/src/parse/recovery/eof.rs#L12">eof.rs</a><br><span class="kind">recovery</span></div>
@@ -1353,6 +1361,10 @@
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-codemode-core">tensor-codemode/core.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-relation-lib">tensor-relation/lib.rs</a>, <a href="#file-tensor-syntax-facade-projection">tensor-syntax/facade/projection.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
           </li>
+          <li id="file-tensor-engine-parse-recovery-frontier-dispute">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/frontier/</small><a href="../../crates/tensor-engine/src/parse/recovery/frontier/dispute.rs#L13">dispute.rs</a><br><span class="kind">recovery</span></div>
+            <div class="file-role"><p>Compares competing repairs for shared shifts and retained callers.</p></div>
+          </li>
           <li id="file-tensor-engine-parse-recovery-frontier-dominance">
             <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/frontier/</small><a href="../../crates/tensor-engine/src/parse/recovery/frontier/dominance.rs#L17">dominance.rs</a><br><span class="kind">recovery</span></div>
             <div class="file-role"><p>Frontier state types, origin tracking, snapshot-evaluated DAG dominance, and return-pricing predicates.</p>
@@ -1402,6 +1414,10 @@
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-grammar-mod">grammar/mod.rs</a>, <a href="#file-tensor-engine-language">language.rs</a>, <a href="#file-tensor-engine-parse-builder">parse/builder.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-engine-parse-input-decisions">parse/input/decisions.rs</a>, <a href="#file-tensor-engine-states">states.rs</a>, <a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-engine-tree">tree.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
           </li>
+          <li id="file-tensor-engine-parse-recovery-machine-resume">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/machine/</small><a href="../../crates/tensor-engine/src/parse/recovery/machine/resume.rs#L12">resume.rs</a><br><span class="kind">recovery</span></div>
+            <div class="file-role"><p>Checks how a return changed the caller and what progress followed.</p></div>
+          </li>
           <li id="file-tensor-engine-parse-recovery-machine-return-ops">
             <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/machine/</small><a href="../../crates/tensor-engine/src/parse/recovery/machine/return_ops.rs#L15">return_ops.rs</a><br><span class="kind">recovery</span></div>
             <div class="file-role"><p>Return-to-caller machinery, stack projection, leading-fence stripping, and repair-site predicates on <code>Machine</code>.</p>
@@ -1422,6 +1438,10 @@
               <details class="edges"><summary>References <b>2 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-syntax-facade-projection">tensor-syntax/facade/projection.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-engine-parse-recovery-nominate-boundary">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/nominate/</small><a href="../../crates/tensor-engine/src/parse/recovery/nominate/boundary.rs#L11">boundary.rs</a><br><span class="kind">recovery</span></div>
+            <div class="file-role"><p>Prepares a rejected repetition or completed literal for nomination.</p></div>
           </li>
           <li id="file-tensor-engine-parse-recovery-nominate-cohort">
             <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/nominate/</small><a href="../../crates/tensor-engine/src/parse/recovery/nominate/cohort.rs#L31">cohort.rs</a><br><span class="kind">recovery</span></div>
@@ -1527,6 +1547,10 @@
               <details class="edges"><summary>References <b>6 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-parse-builder">parse/builder.rs</a>, <a href="#file-tensor-engine-parse-deferred">parse/deferred.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-lens-types">tensor-lens/types.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-engine-parse-recovery-session-pressure">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/session/</small><a href="../../crates/tensor-engine/src/parse/recovery/session/pressure.rs#L10">pressure.rs</a><br><span class="kind">recovery</span></div>
+            <div class="file-role"><p>Checks whether competing returns fit within the parser's version limit.</p></div>
           </li>
           <li id="file-tensor-engine-parse-recovery-session-returns">
             <div class="file-name"><small>crates/tensor-engine/src/parse/recovery/session/</small><a href="../../crates/tensor-engine/src/parse/recovery/session/returns.rs#L44">returns.rs</a><br><span class="kind">recovery</span></div>
@@ -2471,7 +2495,7 @@
       </div>
     </div>
 
-    <p class="footer">TensorAST · 15 Workspace Crates · Wire v11 · Rust 1.95+ · 262 source files · 14 families · 3038 indexed references · v0.1.1</p>
+    <p class="footer">TensorAST · 15 Workspace Crates · Wire v11 · Rust 1.95+ · 267 source files · 14 families · v0.1.1</p>
   </div>
 </body>
 </html>

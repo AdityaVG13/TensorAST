@@ -55,7 +55,7 @@ The crate root re-exports the types below and exposes three public modules:
   `Language::parse_path`, `ParseFailure`, and the tree-sitter call shape `Parser`
   (`new`, `set_language`, `parse`,
   `reset`, `set_timeout_micros`, `set_included_ranges`, `set_cancellation_flag`,
-  `set_logger`, `print_dot_graphs` on Unix), plus `parse_utf16_le`,
+  `set_logger`, `print_dot_graphs` on Unix and Windows), plus `parse_utf16_le`,
   `parse_utf16_be`, `parse_with`, `parse_with_options`, `parse_custom_encoding`
   and the `*_with_options` variants. Like the reference, `Parser` owns its
   configuration: no lifetime parameter, `Send + Sync`, and `set_logger` takes a
@@ -388,7 +388,10 @@ its own: every metadata query (`name`, `abi_version`, `metadata`,
 `node_kind_for_id`, `field_name_for_id`, `next_state`, supertypes, prepared and
 artifact identity) reads its shipped language file, decoded once per process
 alongside cached `PACKS` and `TAG_CONFIGS`, so a dormant handle answers what an
-activated one does.
+activated one does. `LanguageBundle::builtins()` entries reuse that same decode,
+so they compare equal to the activated roster handle. Any other bytes, even an
+equal copy or a prefix of the shipped file, are decoded and validated as
+supplied data and compare unequal.
 
 ## Error model
 
@@ -427,6 +430,10 @@ cancellation flags, query limits and engine `Invocation` values share explicit
 call permission. Logger and progress callbacks execute inside the triggering
 call. No host thread, watcher or background loop is created. DOT output is
 emitted within the initiating parse or explicit tree call; no trace daemon.
+A parse writes its graph only after its final cancellation, timeout and
+progress check, so a refused parse writes nothing. Once writing starts it
+cannot be cancelled; a write error refuses the parse (`Resource` at `Publish`)
+and may leave a partial graph.
 Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
@@ -459,11 +466,24 @@ under Miri the third, and `tests/store.rs` with `mmap` the fourth.
 
 ## Feature flags
 
+Cargo unifies features across the dependency graph, so one crate that enables
+`embed-compressed` compresses every language file embedded in that build. Only
+final binaries and host packages enable it; a library leaves it off and never
+turns it on by default. The workspace end products forward it as their own
+opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
+`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
+`identity-reopen` never activates a language, so it links no language file
+and has no such feature. The cost is memory: each activated language's
+inflated file stays on the heap until the process exits (all 40 together are
+about 121 MiB, see [wire format](../../docs/architecture/wire-format.md)),
+where a raw build reads it from the binary's read-only data.
+
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
-  predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
-  and ocaml highlight packs need them).
+  predicates outside the bounded subset can use Unicode classes and richer syntax.
 - `--no-default-features`: compiler-free runtime. Language loading, prepared
-  query packs and the bounded-regex subset still work.
+  query packs and the bounded-regex subset still work. The subset includes
+  grouped alternatives, optional groups and scalar dots with repetition.
+  All shipped query sources compile in this mode; this is not full regex parity.
 - `lang-<name>` per row and `all-languages` embed languages (none by default);
   `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
   smaller binaries with lazy one-time inflation on first use; `add`
@@ -473,8 +493,10 @@ Dependencies: `tensor-digest` (artifact digests), `tensor-engine` (the only
 syntax authority), optional `memmap2` (`mmap`); gzip language files and
 tarballs inflate natively (`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
-type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
-call duplicates the descriptor with `BorrowedFd::try_clone_to_owned`, keeping
+type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
+Windows they take `&impl std::os::windows::io::AsHandle` where the reference
+takes `&impl AsRawHandle`, so a bare `RawHandle` does not compile. Each call
+duplicates the descriptor or handle with `try_clone_to_owned`, keeping
 `#[forbid(unsafe_code)]` on `facade`. Like the reference's `fdopen(fd, "a")`,
 output is appended to the end of a seekable file, and `print_dot_graphs`
 ignores a descriptor that refuses writes, such as a read-only file. Downloads
@@ -497,6 +519,9 @@ sh scripts/regenerate-language-files.sh rust json  # named rows only
 
 The gzip *bytes* are reproducible only on the same gzip implementation; across
 hosts move the raw `target/langfile/<name>.tlang` files instead.
+`sh scripts/check_language_files.sh` rebuilds every row under
+`target/langfile/staged` (`regenerate-language-files.sh --stage-images`) and
+fails if any shipped image's decompressed SHA-256 differs from the fresh build.
 
 One row by hand, same steps:
 
@@ -553,12 +578,13 @@ qualification is open, and first use (activation, cold tables) is charged to the
 Parity is measured by `tests/roster.rs`, not asserted by this document. Known
 divergences at this alpha are recorded row by row, with evidence paths, in
 `docs/KNOWN_ISSUES.md` and `docs/known-issues/api-packaging-and-stack.md`: public parser
-state graphs and lookahead order, `subtypes_for_supertype`, query error text,
+state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 
-Distribution limits: tests cover only the mirror path of `add`; downloads,
-the build-script bootstrap and Windows paths are untested.
+Distribution limits: tests cover only the mirror path of `add`, on Linux and
+Windows CI; downloads, the build-script bootstrap and the `write_once` rename
+fallback for file systems without hard links are untested.
 
 Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
 WASM engine replacement, arbitrary application migration or language-standard

@@ -55,7 +55,9 @@ fn json_inputs() -> Vec<(String, Vec<u8>)> {
 }
 
 fn decompressed_language(name: &str) -> Vec<u8> {
-    let packed = read(repo().join(format!("crates/tensor-syntax/src/languages/{name}.tlang.gz")));
+    let packed = read(repo().join(format!(
+        "crates/tensor-syntax/src/languages/{name}.tlang.gz"
+    )));
     gzip::inflate_gzip(&packed).unwrap()
 }
 
@@ -101,7 +103,11 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
             4,
             "unknown file role",
         ),
-        (base.replace("grammar.json ab", "grammar.json AB"), 3, "not a SHA-256"),
+        (
+            base.replace("grammar.json ab", "grammar.json AB"),
+            3,
+            "not a SHA-256",
+        ),
         (
             format!("{base}file grammar other/grammar.json {digest}\n"),
             4,
@@ -145,9 +151,14 @@ fn every_recipe_input_is_the_repository_input() {
     let notices = tensor_syntax::third_party_notices();
     for recipe in store::recipes() {
         let name = &recipe.name;
-        let on_disk = std::fs::read_to_string(repo().join("recipes").join(format!("{name}.recipe")))
-            .expect("root recipe file");
-        assert_eq!(&Recipe::parse(&on_disk).unwrap(), recipe, "{name} root recipe");
+        let on_disk =
+            std::fs::read_to_string(repo().join("recipes").join(format!("{name}.recipe")))
+                .expect("root recipe file");
+        assert_eq!(
+            &Recipe::parse(&on_disk).unwrap(),
+            recipe,
+            "{name} root recipe"
+        );
         let spec = tensor_syntax::SPECS
             .iter()
             .find(|spec| spec.name == recipe.name)
@@ -201,6 +212,11 @@ fn every_recipe_input_is_the_repository_input() {
         notices.len(),
         licensed,
         "one notice per embedded licensed language"
+    );
+    assert_eq!(
+        licensed,
+        store::recipes().len(),
+        "every shipped language carries its licence"
     );
 }
 

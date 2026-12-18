@@ -9,6 +9,8 @@ use tensor_adapter::{AdapterLimits, LspAdapter, LspProvider};
 use tensor_index::Workspace;
 use tensor_syntax::Language;
 
+const INTERPRETER: &str = if cfg!(windows) { "python" } else { "python3" };
+
 fn python() -> &'static Language {
     static PYTHON: OnceLock<Language> = OnceLock::new();
     PYTHON.get_or_init(|| Language::named("python").expect("roster"))
@@ -88,7 +90,7 @@ fn python_project(label: &str, files: &[(&str, &str)]) -> (PathBuf, Workspace) {
 }
 
 fn python_adapter(script: &str, max_message_bytes: usize) -> LspAdapter {
-    let provider = LspProvider::new("python3", "python").with_arguments(["-u", "-c", script]);
+    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", script]);
     LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(2),
         max_message_bytes,
@@ -108,7 +110,7 @@ fn one_lsp_adapter_collects_cross_file_python_evidence_with_utf16_coordinates() 
     let provider = LspProvider::from_json(
         &serde_json::json!({
             "name": "fixture-lsp",
-            "program": "python3",
+            "program": INTERPRETER,
             "arguments": ["-u", "-c", SERVER],
             "languageId": "python"
         })
@@ -181,7 +183,9 @@ fn ambiguous_definition_answers_are_not_multiple_bindings() {
         "\"result\":[{\n            \"targetUri\":target,\n            \"targetRange\":{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":15}},\n            \"targetSelectionRange\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":10}}\n        },{\n            \"targetUri\":target,",
     );
     assert_ne!(server, SERVER);
-    let adapter = LspAdapter::new(LspProvider::new("python3", "python").with_arguments(["-u", "-c", &server]));
+    let adapter = LspAdapter::new(
+        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &server]),
+    );
     let evidence = adapter
         .collect(&workspace, &root, "main.py")
         .expect("collect");

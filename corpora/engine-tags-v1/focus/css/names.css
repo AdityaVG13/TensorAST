@@ -1,0 +1,17 @@
+@namespace svg url(http://www.w3.org/2000/svg);
+
+@property --spin {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@-webkit-keyframes pulse {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+svg|circle {
+  -webkit-animation: pulse 1s infinite;
+  transform: rotate(var(--spin));
+}

@@ -162,7 +162,9 @@ dependency graph, and is never used by product code.
 
 ## Feature flags
 
-None.
+- `embed-compressed` (off by default): enables `tensor-syntax/embed-compressed`,
+  so the `# activate` rows time the first activation of gzip-embedded language
+  files (one inflate each) instead of raw ones.
 
 ## Tests
 

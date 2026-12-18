@@ -1,19 +1,19 @@
 //! Identity-merged bounded recovery version DAG (`RecoveryDag`), collision-free
-//! `RecoveryBucketKey`, append-only `SavedErrorArena`, packed `EquivalenceClass`
+//! `RecoveryBucketKey`, packed `EquivalenceClass`
 //! (`MAX_PACKED_EDGES = 4`), and bounded stack-suffix compatibility verification.
 //! Layer 2 inside `dag/` (depends on `budget`, `dominance`, `facts`, `frontier`, `machine`).
 
+use super::super::facts::{SUMMARY_DEPTH, TREE};
+use super::super::frontier::{distinct_shift_callers, progress_dominates};
+use super::super::machine::{Head, HeadPhase, Machine, StackId};
 use super::budget::{
     EvictionRank, LOOKAHEAD_CONFIRM, MAX_ACTIVE_CLASSES, MAX_PACKED_EDGES,
     MIN_PURE_STRUCTURAL_SLOTS, STACK_VERIFY_DEPTH, active_beam_cap, charge_work, max_packed_edges,
 };
 use super::dominance::{
-    EDGE_EOF_SUB_SKIP, EDGE_NORMAL_PATH, JoinedSeedMask, RepairEdge, SavedErrorListId,
-    cross_class_dominates, strictly_dominates,
+    EDGE_EOF_SUB_SKIP, JoinedSeedMask, RepairEdge, SavedErrorListId, cross_class_dominates,
+    strictly_dominates,
 };
-use super::super::facts::{SUMMARY_DEPTH, TREE};
-use super::super::frontier::{SavedErrorFrame, distinct_shift_callers, progress_dominates};
-use super::super::machine::{Head, HeadPhase, Machine, StackId, Step};
 use crate::control::{Refusal, Work};
 use crate::language::END;
 use crate::parse::input::Input;
@@ -37,46 +37,6 @@ pub(crate) struct RecoveryBucketKey {
     pub(crate) enclosure_public: u16,
 }
 
-#[derive(Clone)]
-struct SavedErrorListNode {
-    pub(crate) parent: Option<SavedErrorListId>,
-    pub(crate) frame: SavedErrorFrame,
-}
-
-/// Append-only arena interning `SavedErrorFrame` chains via `SavedErrorListId`
-/// so `RepairEdge` stays `Copy` and `Extra::Enter`/`Leave` inside error islands
-/// avoids deep cloning.
-#[derive(Default)]
-pub(crate) struct SavedErrorArena {
-    nodes: Vec<SavedErrorListNode>,
-}
-
-impl SavedErrorArena {
-    pub(crate) fn intern_slice(&mut self, frames: &[SavedErrorFrame]) -> Option<SavedErrorListId> {
-        let mut head = None;
-        for frame in frames {
-            let id = SavedErrorListId(u32::try_from(self.nodes.len()).ok()?);
-            self.nodes.push(SavedErrorListNode {
-                parent: head,
-                frame: frame.clone(),
-            });
-            head = Some(id);
-        }
-        head
-    }
-
-    pub(crate) fn to_vec(&self, mut head: Option<SavedErrorListId>) -> Vec<SavedErrorFrame> {
-        let mut out = Vec::new();
-        while let Some(id) = head {
-            let node = &self.nodes[id.0 as usize];
-            out.push(node.frame.clone());
-            head = node.parent;
-        }
-        out.reverse();
-        out
-    }
-}
-
 /// Equivalence class packing up to `MAX_PACKED_EDGES = 4` Pareto-undominated
 /// derivation edges at one verified `(RecoveryBucketKey, saved_errors_head, suffix)`.
 pub(crate) struct EquivalenceClass {
@@ -93,6 +53,7 @@ pub(crate) enum EdgeInsertOutcome {
     Inserted,
     Deduplicated,
     Rejected,
+    AtCapacity,
 }
 
 impl EquivalenceClass {
@@ -139,8 +100,9 @@ impl EquivalenceClass {
         let in_error = best.is_some_and(RepairEdge::in_error);
         let best_cost = best.map_or(u32::MAX, RepairEdge::effective_cost);
         let best_dynamic = best.map_or(i32::MIN, |e| e.dynamic);
-        let best_line_plus_visible =
-            best.map_or(u32::MAX, |e| e.line_penalty.saturating_add(e.visible_weight));
+        let best_line_plus_visible = best.map_or(u32::MAX, |e| {
+            e.line_penalty.saturating_add(e.visible_weight)
+        });
         let best_missing_count = self
             .edges()
             .map(|e| e.missing_count)
@@ -171,7 +133,7 @@ impl EquivalenceClass {
         }
     }
 
-    fn group_sort_key(&self, pack_group: u16, count: usize) -> (u32, Reverse<i32>, u32, u16) {
+    fn group_sort_key(&self, pack_group: usize, count: usize) -> (u32, Reverse<i32>, u32, usize) {
         let mut best: Option<&RepairEdge> = None;
         for slot in &self.edges[..count] {
             if let Some(edge) = slot.as_ref()
@@ -197,7 +159,7 @@ impl EquivalenceClass {
         if count <= 1 {
             return;
         }
-        let mut keys = [(u32::MAX, Reverse(i32::MIN), u32::MAX, u16::MAX); MAX_PACKED_EDGES];
+        let mut keys = [(u32::MAX, Reverse(i32::MIN), u32::MAX, usize::MAX); MAX_PACKED_EDGES];
         for (i, slot) in self.edges[..count].iter().enumerate() {
             if let Some(edge) = slot.as_ref() {
                 keys[i] = self.group_sort_key(edge.pack_group, count);
@@ -318,7 +280,7 @@ impl EquivalenceClass {
             self.sort_edges();
             return Ok((EdgeInsertOutcome::Inserted, 1));
         }
-        Ok((EdgeInsertOutcome::Rejected, 1))
+        Ok((EdgeInsertOutcome::AtCapacity, 1))
     }
 
     fn select_packed_evict_slot(&self, incoming: &RepairEdge) -> Option<usize> {
@@ -352,7 +314,7 @@ impl EquivalenceClass {
         self.len -= 1;
     }
 
-    pub(crate) fn remove_group(&mut self, pack_group: u16) {
+    pub(crate) fn remove_group(&mut self, pack_group: usize) {
         let mut i = 0;
         while i < self.len() {
             if self.edges[i].is_some_and(|e| e.pack_group == pack_group) {
@@ -363,7 +325,7 @@ impl EquivalenceClass {
         }
     }
 
-    pub(crate) fn retain_group(&mut self, pack_group: u16) {
+    pub(crate) fn retain_group(&mut self, pack_group: usize) {
         let mut i = 0;
         while i < self.len() {
             if self.edges[i].is_some_and(|e| e.pack_group != pack_group) {
@@ -376,7 +338,7 @@ impl EquivalenceClass {
 }
 
 #[must_use]
-fn edge_order_key(edge: &RepairEdge) -> (u32, Reverse<i32>, u32, u8, u16) {
+fn edge_order_key(edge: &RepairEdge) -> (u32, Reverse<i32>, u32, usize, usize) {
     (
         edge.effective_cost(),
         Reverse(edge.dynamic),
@@ -402,10 +364,18 @@ fn same_origin_closed(a: &RepairEdge, b: &RepairEdge) -> bool {
 fn same_semantic_handle(a: &RepairEdge, b: &RepairEdge) -> bool {
     a.owner == b.owner
         && a.head.stack == b.head.stack
+        && a.head.cursor == b.head.cursor
+        && a.head.phase == b.head.phase
+        && a.saved_errors_head == b.saved_errors_head
+        && a.head.look == b.head.look
+        && a.head.journal == b.head.journal
+        && a.head.frame == b.head.frame
         && a.missing_count == b.missing_count
         && a.skipped_count == b.skipped_count
-        && a.in_error() == b.in_error()
-        && (a.flags & EDGE_NORMAL_PATH) == (b.flags & EDGE_NORMAL_PATH)
+        && a.flags == b.flags
+        && a.halted_raw == b.halted_raw
+        && a.public_leaf == b.public_leaf
+        && a.contextual_end == b.contextual_end
         && same_origin_closed(a, b)
 }
 
@@ -515,10 +485,18 @@ fn verify_stack_compatible_up_to(
         if max_depth.is_none() {
             charge_work(work, pos, 1)?;
         }
-        let Some(a_id) = next_non_extra(machine, &mut a_cur, floor) else {
-            return Ok(next_non_extra(machine, &mut b_cur, floor).is_none());
+        let left = machine
+            .next_non_extra(a_cur, floor, pos)?
+            .map(|(id, _)| id)
+            .filter(|id| Some(*id) != floor);
+        let right = machine
+            .next_non_extra(b_cur, floor, pos)?
+            .map(|(id, _)| id)
+            .filter(|id| Some(*id) != floor);
+        let Some(a_id) = left else {
+            return Ok(right.is_none());
         };
-        let Some(b_id) = next_non_extra(machine, &mut b_cur, floor) else {
+        let Some(b_id) = right else {
             return Ok(false);
         };
         if a_id == b_id {
@@ -595,68 +573,15 @@ fn class_edges_stack_compatible(
     Ok(true)
 }
 
-fn next_non_extra(
-    machine: &Machine<'_>,
-    cursor: &mut Option<StackId>,
-    floor: Option<StackId>,
-) -> Option<StackId> {
-    while let Some(id) = *cursor {
-        if Some(id) == floor {
-            *cursor = None;
-            return None;
-        }
-        let node = machine.arena.stack(id);
-        if node.value.flags & FLAG_EXTRA == 0 {
-            return Some(id);
-        }
-        *cursor = node.parent;
-    }
-    None
-}
-
-/// Bounded journal scan extracting `(confirmed_clean_shifts, missing_count, skipped_count)`
-/// along `head.journal`.
 pub(crate) fn journal_repair_metrics(
     machine: &Machine<'_>,
     head: Head,
     work: Work<'_>,
 ) -> Result<(u16, u16, u16), Refusal> {
-    let mut clean_tail = 0_u16;
-    let mut tail_broken = false;
-    let mut missing = 0_u16;
-    let mut skipped = 0_u16;
-    let mut jcur = head.journal;
-    let mut walked = 0usize;
     charge_work(work, head.cursor.pos, 1)?;
-    while let Some(jid) = jcur {
-        if walked >= 64 {
-            break;
-        }
-        let node = machine.arena.journal(jid);
-        match node.step {
-            Step::Shift { extra, .. } => {
-                if !tail_broken && !extra {
-                    clean_tail = clean_tail.saturating_add(1);
-                }
-            }
-            Step::Missing { .. } => {
-                tail_broken = true;
-                missing = missing.saturating_add(1);
-            }
-            Step::Skip { .. } => {
-                tail_broken = true;
-                skipped = skipped.saturating_add(1);
-            }
-            Step::Reduce { .. }
-            | Step::Return { .. }
-            | Step::EnterExtra(_)
-            | Step::LeaveExtra
-            | Step::DissolveExtras(_) => {}
-        }
-        jcur = node.parent;
-        walked += 1;
-    }
-    Ok((clean_tail, missing, skipped))
+    Ok(head
+        .journal
+        .map_or((0, 0, 0), |id| machine.arena.journal(id).window.counts()))
 }
 
 #[must_use]
@@ -676,10 +601,63 @@ pub(crate) fn compute_line_and_error_metrics(
     (line_penalty, error_bytes)
 }
 
+fn needs_caller_confirmation(
+    machine: &Machine<'_>,
+    cheaper: &RepairEdge,
+    peer: &RepairEdge,
+    work: Work<'_>,
+) -> Result<bool, Refusal> {
+    if cheaper.owner != peer.owner
+        || cheaper.head.cursor != peer.head.cursor
+        || cheaper.head.phase != HeadPhase::Normal
+        || peer.head.phase != HeadPhase::Normal
+        || cheaper.missing_count != 0
+        || peer.missing_count != 0
+        || (cheaper.skipped_count == 0 && peer.skipped_count == 0)
+        || !distinct_shift_callers(machine, cheaper.head, peer.head)
+    {
+        return Ok(false);
+    }
+    if cheaper.skipped_count > LOOKAHEAD_CONFIRM
+        && let Some(progress) =
+            machine.completed_return_progress(cheaper.head, peer.head, LOOKAHEAD_CONFIRM, work)?
+    {
+        return Ok(!progress_dominates(cheaper.cost, progress, peer.cost));
+    }
+    let tip = machine.arena.stack(cheaper.head.stack).value;
+    let mut progress = cheaper.nodes.saturating_sub(tip.visible_weight);
+    if cheaper.skipped_count > 0
+        && let Some(boundary) = machine.shared_return(cheaper.head, peer.head, work)?
+    {
+        if !boundary.kept_reduced {
+            let peer_state = machine.arena.stack(peer.head.stack).value.state;
+            if (!boundary.coalesced && boundary.preserves_enclosure) || !boundary.popped_caller()
+                || (machine
+                    .summary_at(tip.state, cheaper.head.cursor.pos)?
+                    .single_reduction
+                    .is_none()
+                    && machine
+                        .summary_at(peer_state, peer.head.cursor.pos)?
+                        .single_reduction
+                        .is_none())
+            {
+                return Ok(false);
+            }
+        }
+        progress = progress.saturating_sub(u32::from(boundary.coalesced));
+    } else if peer.skipped_count == 0
+        || machine
+            .shared_return(peer.head, cheaper.head, work)?
+            .is_none_or(|boundary| !boundary.popped_without_new_error())
+    {
+        return Ok(false);
+    }
+    Ok(!progress_dominates(cheaper.cost, progress, peer.cost))
+}
+
 /// Bounded identity-merged DAG over active recovery equivalence classes.
 pub(crate) struct RecoveryDag {
     pub(crate) classes: Vec<EquivalenceClass>,
-    pub(crate) saved_errors: SavedErrorArena,
     pub(crate) next_seq: u32,
 }
 
@@ -688,7 +666,6 @@ impl RecoveryDag {
     pub(crate) fn new() -> Self {
         Self {
             classes: Vec::new(),
-            saved_errors: SavedErrorArena::default(),
             next_seq: 0,
         }
     }
@@ -747,6 +724,7 @@ impl RecoveryDag {
         let mut dom_action: Option<(usize, bool)> = None;
 
         for (idx, cls) in self.classes.iter().enumerate() {
+            charge_work(work, key.pos, 1)?;
             if cls.edges().any(|e| e.pack_group == edge.pack_group) {
                 target_idx = Some(idx);
                 break;
@@ -873,6 +851,7 @@ impl RecoveryDag {
     /// Prune dominated equivalence classes under two-regime Pareto dominance (`MAX_PRUNE_SPREAD = 4000`).
     pub(crate) fn prune_dominated(
         &mut self,
+        machine: &Machine<'_>,
         input: &Input<'_, '_, '_>,
         source: Option<&[u8]>,
         end_byte: u32,
@@ -908,7 +887,9 @@ impl RecoveryDag {
                 let Some(aj) = cand_cls.best_edge() else {
                     continue;
                 };
-                if cross_class_dominates(aj, &bi, global_rem, end_byte, has_eof_sub) {
+                if cross_class_dominates(aj, &bi, global_rem, end_byte, has_eof_sub)
+                    && !needs_caller_confirmation(machine, aj, &bi, work)?
+                {
                     keep[i] = false;
                     evictions += 1;
                     break;

@@ -15,8 +15,9 @@ use tensor_engine::{LangFileError, Language as EngineLanguage};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_languages.rs"));
 
-static LANGS: [OnceLock<Result<Arc<EngineLanguage>, LanguageActivationError>>; BUILTIN_COUNT] =
-    [const { OnceLock::new() }; BUILTIN_COUNT];
+type Decoded = Result<Arc<EngineLanguage>, LangFileError>;
+
+static LANGS: [OnceLock<Decoded>; BUILTIN_COUNT] = [const { OnceLock::new() }; BUILTIN_COUNT];
 
 type PackSlot = OnceLock<Option<Result<Query, LanguageActivationError>>>;
 type PackTable = OnceLock<Vec<(Box<str>, PackSlot)>>;
@@ -42,12 +43,20 @@ pub(super) fn builtin_digest(name: &str) -> Option<[u8; 32]> {
 }
 
 /// The process-lifetime decode slot of builtin entry `index`.
-fn entry(index: usize) -> &'static Result<Arc<EngineLanguage>, LanguageActivationError> {
-    LANGS[index].get_or_init(|| {
-        decode_static(BUILTIN_LANGUAGES[index].1)
-            .map(Arc::new)
-            .map_err(LanguageActivationError::from)
-    })
+fn entry(index: usize) -> &'static Decoded {
+    LANGS[index].get_or_init(|| decode_static(BUILTIN_LANGUAGES[index].1).map(Arc::new))
+}
+
+/// The process-lifetime decode of roster language `name` and its digest, when
+/// `bytes` is that language's shipped file itself (same address and length).
+/// `None` for any other slice, which the caller validates as supplied bytes.
+pub(super) fn shared_builtin(name: &str, bytes: &[u8]) -> Option<(Decoded, [u8; 32])> {
+    let index = builtin_index(name)?;
+    if !std::ptr::eq(BUILTIN_LANGUAGES[index].1, bytes) {
+        return None;
+    }
+    let engine = entry(index).as_ref().map(Arc::clone).map_err(Clone::clone);
+    Some((engine, BUILTIN_DIGESTS[index]))
 }
 
 /// A roster language's embedded file. A row whose feature is off refuses with
@@ -60,12 +69,19 @@ pub(super) fn builtin_ref(
     name: &'static str,
 ) -> Result<&'static Arc<EngineLanguage>, LanguageActivationError> {
     let index = builtin_index(name).ok_or(LanguageActivationError::not_embedded(name))?;
-    entry(index).as_ref().map_err(|&error| error)
+    entry(index)
+        .as_ref()
+        .map_err(|error| LanguageActivationError::from(error.clone()))
 }
 
 /// Whether `engine` is the embedded file of roster language `name`.
 pub(super) fn is_builtin(engine: &Arc<EngineLanguage>, name: &str) -> bool {
-    builtin_static(name).is_some_and(|builtin| Arc::ptr_eq(builtin, engine))
+    // A canonical owner cannot escape before its slot is published. Do not
+    // activate an embedded namesake merely to reject an independent owner.
+    builtin_index(name)
+        .and_then(|index| LANGS[index].get())
+        .and_then(|entry| entry.as_ref().ok())
+        .is_some_and(|builtin| Arc::ptr_eq(builtin, engine))
 }
 
 /// Licence text per embedded language, sorted by name.
@@ -103,7 +119,7 @@ fn builtin_pack_by_index(
 ) -> Option<Result<&'static Query, LanguageActivationError>> {
     let engine = match entry(index) {
         Ok(engine) => engine,
-        Err(error) => return Some(Err(*error)),
+        Err(error) => return Some(Err(error.clone().into())),
     };
     let table = PACKS[index].get_or_init(|| {
         engine
@@ -190,10 +206,15 @@ fn inflate(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
     member.inflate().ok_or_else(malformed)
 }
 
+#[cfg(all(test, feature = "lang-json"))]
+#[path = "../../tests/support/store_owner.rs"]
+mod store_owner_tests;
+
 #[cfg(all(test, feature = "lang-rust"))]
 mod tests {
-    use super::{builtin, builtin_bytes, builtin_digest};
+    use super::{builtin, builtin_bytes, builtin_digest, builtin_static, shared_builtin};
     use crate::gzip::{inflate_gzip, is_gzip};
+    use std::sync::Arc;
 
     #[test]
     fn embedded_builtin_encoding_matches_embed_compressed_feature() {
@@ -223,5 +244,29 @@ mod tests {
             assert_eq!(tensor_engine::sha256::sha256(bytes), digest);
         }
         assert!(builtin("rust").is_ok());
+    }
+
+    #[test]
+    fn builtin_bundle_entries_reuse_the_shared_builtin_decode() {
+        let (Some(bytes), Some(builtin)) = (builtin_bytes("rust"), builtin_static("rust")) else {
+            panic!("lang-rust must embed and activate rust");
+        };
+        let Some((Ok(shared), digest)) = shared_builtin("rust", bytes) else {
+            panic!("the shipped slice itself must reuse the shared decode");
+        };
+        assert!(Arc::ptr_eq(&shared, builtin));
+        assert_eq!(Some(digest), builtin_digest("rust"));
+        let copy = bytes.to_vec();
+        assert!(
+            shared_builtin("rust", &copy).is_none(),
+            "equal bytes at another address are supplied data and validate on their own"
+        );
+        assert!(shared_builtin("rust", &bytes[..bytes.len() - 8]).is_none());
+        let Ok(Some(language)) = super::super::LanguageBundle::builtins().named("rust") else {
+            panic!("the builtin bundle must select rust");
+        };
+        assert!(language
+            .engine()
+            .is_some_and(|engine| std::ptr::eq(engine, Arc::as_ptr(builtin))));
     }
 }

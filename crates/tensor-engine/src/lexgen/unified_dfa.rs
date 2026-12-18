@@ -16,7 +16,7 @@ use crate::grammar::{PreparedGrammar, Rule};
 use crate::language::SymbolId;
 use crate::lexer::{
     DEAD, ExternalArb, LexTables, UnifiedAccept, UnifiedDfa, UnifiedDfaPartition,
-    next_token_unified_direct, next_token_with_word_boundary, rank,
+    direct_probes, next_token_with_word_boundary, rank,
 };
 use crate::scan::ScannerConfig;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -1085,6 +1085,12 @@ pub(super) fn verify_fast_path_equivalence(
     };
 
     let sep_prefix = sample_paths(tables.separator_start, 2);
+    let meter = |units, bytes| {
+        budget.work("lexgen", units).is_ok()
+            && (bytes == 0 || budget.alloc("lexgen", bytes, 1).is_ok())
+    };
+    // One reach memo for every mode: its answers depend on the tables only.
+    let mut direct = direct_probes(tables, &meter);
     for mode_idx in 0..tables.modes.len() {
         let mode_id = u16::try_from(mode_idx).unwrap_or(u16::MAX);
         let mode = &tables.modes[mode_idx];
@@ -1109,14 +1115,8 @@ pub(super) fn verify_fast_path_equivalence(
                 None,
                 Some(&mut wb_fast),
             );
-            let uni = next_token_unified_direct(
-                tables,
-                mode_id,
-                sample,
-                0,
-                None,
-                Some(&mut wb_uni),
-            );
+            let uni = direct(mode_id, sample, &mut wb_uni);
+            budget.work("lexgen", 0)?;
             if fast != uni || wb_fast != wb_uni {
                 return Err(error(format!(
                     "unified DFA fast-path mismatch in mode {mode_id} on {sample:?}: fast={fast:?} (wb={wb_fast:?}) != unified={uni:?} (wb={wb_uni:?})"
@@ -1133,7 +1133,9 @@ mod tests {
     use super::super::TokenSet;
     use crate::compile::control::{Budget, CompileLimits};
     use crate::grammar::{load, prepare};
-    use crate::lexer::{Eof, Mode, next_token_unified_recovery, next_token_with_control};
+    use crate::lexer::{
+        Eof, Mode, next_token_unified_direct, next_token_unified_recovery, next_token_with_control,
+    };
     use crate::vocab;
 
     /// Expose `TokenSet` helper for tests verifying partitioned fallback under reduced limits.
@@ -1313,7 +1315,16 @@ mod tests {
             assert_eq!(tok.map(|(t, _)| t.symbol), Some(facts.symbols[sym_idx]));
         }
         // Prefix-blocked check: mode 0 has "aa", recovery mask includes mode 1's "bb".
-        let rec = next_token_unified_recovery(&tables, 0, b"bb", 0, |_| false, false, None);
+        let rec = next_token_unified_recovery(
+            &tables,
+            0,
+            b"bb",
+            0,
+            |_| false,
+            false,
+            None,
+            &mut crate::lexer::ReachMemo::default(),
+        );
         assert_eq!(rec.map(|m| m.token.symbol), Some(facts.symbols[1]));
     }
 
@@ -1364,9 +1375,17 @@ mod tests {
                                 {"type": "STRING", "value": "ss"},
                                 {"type": "SYMBOL", "name": "sep_b"}
                             ]
+                        },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                {"type": "STRING", "value": "tt"},
+                                {"type": "SYMBOL", "name": "rival"}
+                            ]
                         }
                     ]
                 },
+                "rival": {"type": "PATTERN", "value": " @@@@@@| %%%%%%"},
                 "sep_a": {"type": "STRING", "value": " @@@@@@"},
                 "sep_b": {"type": "STRING", "value": " $$$$$$"},
                 "id": {"type": "PATTERN", "value": "[a-z]+"}
@@ -1382,6 +1401,13 @@ mod tests {
         // Compile full Language + roundtrip through Language::from_bytes to verify packed & unpacked agreement.
         let compiled = crate::compile_grammar_json(grammar_json, None).expect("compile");
         let loaded = crate::Language::from_bytes(&compiled.to_bytes()).expect("roundtrip");
+        for (source, kind) in [(b"qq @@@@@@", "sep_a"), (b"tt @@@@@@", "rival")] {
+            for language in [&compiled, &loaded] {
+                let tree = crate::parse::parse(language, source);
+                assert!(!tree.root().has_error());
+                assert_eq!(tree.root().child(1).expect("spelling").kind(), kind);
+            }
+        }
         let eq_sym = (0..compiled.symbol_count())
             .find_map(|idx| {
                 let id = u16::try_from(idx).ok()?;
@@ -1409,6 +1435,7 @@ mod tests {
                     0,
                     tok,
                     None,
+                    &mut crate::lexer::ReachMemo::default(),
                 );
                 if compiled.table.actions(sid, eq_sym).is_empty() {
                     widened_mode = Some((m, tok));
@@ -1434,6 +1461,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &loaded.lexer,
@@ -1442,6 +1470,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         // Verify tight PartitionLimits preserves distinct flags when modes split across partitions.
@@ -1475,6 +1504,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &part_built.tables,
@@ -1483,6 +1513,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         let tight = Budget::new(CompileLimits {
@@ -1490,5 +1521,56 @@ mod tests {
             ..CompileLimits::default()
         });
         assert!(super::super::build(&grammar, &automaton, &vocab, None, None, &tight).is_err());
+    }
+
+    #[test]
+    fn masked_walk_stops_once_no_admitted_accept_is_reachable() {
+        use crate::control::{Invocation, RefusalKind};
+        let grammar = r#"{
+            "name": "long_rival",
+            "rules": {
+                "root": { "type": "REPEAT", "content": { "type": "CHOICE", "members": [
+                    { "type": "SEQ", "members": [{ "type": "STRING", "value": "a" }, { "type": "SYMBOL", "name": "id" }] },
+                    { "type": "SEQ", "members": [{ "type": "STRING", "value": "b" }, { "type": "SYMBOL", "name": "blob" }] }
+                ] } },
+                "id": { "type": "PATTERN", "value": "[x-z]+" },
+                "blob": { "type": "PATTERN", "value": "x[^;]*;" }
+            }
+        }"#;
+        let Ok(compiled) = crate::compile_grammar_json(grammar, None) else {
+            panic!("compile failed");
+        };
+        let Ok(reloaded) = crate::Language::from_bytes(&compiled.to_bytes()) else {
+            panic!("reload failed");
+        };
+        let src = format!("xy{}", " q".repeat(16_384));
+        let fuel = 4096;
+        for language in [&compiled, &reloaded] {
+            let lexer = &language.lexer;
+            let (mut short, mut refused) = (0, 0);
+            let modes = u16::try_from(lexer.modes.len()).unwrap_or(u16::MAX);
+            for mode in 0..modes {
+                let starved = Invocation::new(fuel);
+                let bounded =
+                    next_token_unified_direct(lexer, mode, src.as_bytes(), 0, Some(&starved), None);
+                let unlimited = next_token_unified_direct(lexer, mode, src.as_bytes(), 0, None, None);
+                match starved.failure() {
+                    None => {
+                        assert_eq!(bounded, unlimited);
+                        if let Some((token, _)) = unlimited {
+                            assert_eq!((token.start, token.end), (0, 2));
+                            short += 1;
+                        }
+                    }
+                    Some(refusal) => {
+                        assert_eq!(refusal.kind, RefusalKind::Fuel);
+                        assert_eq!(bounded, None);
+                        refused += 1;
+                    }
+                }
+            }
+            assert!(short > 0, "a mode admitting only the short token stops early");
+            assert!(refused > 0, "a mode admitting the long token walks on and refuses");
+        }
     }
 }

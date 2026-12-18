@@ -16,9 +16,6 @@ include = [
 ]
 
 [features]
-# `Query::new` needs the engine's regex compiler for `#match?` patterns beyond the
-# compiler-free ASCII subset (groups inside a sequence, `.`, Unicode classes):
-# ruby, swift, moonbit and ocaml highlights.scm all use them.
 default = ["engine-compiler"]
 engine-compiler = ["tensor-engine/compiler"]
 # `tensor_syntax::store::add`: fetch, verify and compile recipes into the store.
