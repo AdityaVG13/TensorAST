@@ -80,6 +80,7 @@ UPSTREAM = {
     "yaml": ("tree-sitter-grammars/tree-sitter-yaml", "v0.7.2", [("crate", "tree-sitter-yaml", "0.7.2")]),
     "yaml_v0_5_0": ("ikatyang/tree-sitter-yaml", "v0.5.0", [("npm", "tree-sitter-yaml", "0.5.0"), ("crate", "tree-sitter-yaml", "0.0.1")]),
     "toml": ("ikatyang/tree-sitter-toml", "v0.5.1", [("npm", "tree-sitter-toml", "0.5.1"), ("crate", "tree-sitter-toml", "0.20.0")]),
+    "protobuf": ("coder3101/tree-sitter-proto", "0.6.1", [("crate", "tree-sitter-proto", "0.6.1")]),
     "go_v0_20_0": ("tree-sitter/tree-sitter-go", "v0.20.0", [("crate", "tree-sitter-go", "0.20.0"), ("npm", "tree-sitter-go", "0.20.0")]),
     "javascript_v0_20_1": ("tree-sitter/tree-sitter-javascript", "v0.20.1", [("crate", "tree-sitter-javascript", "0.20.1"), ("npm", "tree-sitter-javascript", "0.20.1")]),
     "typescript_v0_20_3": ("tree-sitter/tree-sitter-typescript", "v0.20.3", [("crate", "tree-sitter-typescript", "0.20.3"), ("npm", "tree-sitter-typescript", "0.20.3")]),

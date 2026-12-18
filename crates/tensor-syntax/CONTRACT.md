@@ -190,8 +190,8 @@ S-expression shows `ERROR` / `MISSING` nodes where recovery happened.
 ## Roster
 
 41 languages, each with its own `lang-<name>` feature (`all-languages` enables
-every one): 34 primary grammars and six older-reference schema variants,
-covering 26 programming-language families and five data, markup or style
+every one): 35 primary grammars and six older-reference schema variants,
+covering 26 programming-language families and six data, schema, markup or style
 formats. TypeScript ships `typescript` and `tsx`; OCaml ships three grammars.
 Name, then the file extensions (and exact file names) that select it:
 
