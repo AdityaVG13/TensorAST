@@ -64,3 +64,46 @@ fn a_terminal_extra_in_error_mode_is_shifted_even_where_the_stacked_state_shifts
         ],
     );
 }
+
+// Tree-sitter 0.25.10 runs the ordinary shift first, then the nonterminal
+// extra entry, and only then a terminal extra's in-place shift. Both extras
+// here start with '!', which also terminates an ordinary item.
+#[test]
+fn nonterminal_extra_entry_precedes_a_terminal_extra_on_the_same_token() {
+    let grammar = r#"{
+     "name":"duplex",
+     "rules":{
+       "doc":{"type":"REPEAT","content":{"type":"SYMBOL","name":"item"}},
+       "item":{"type":"SEQ","members":[
+           {"type":"STRING","value":"["},{"type":"PATTERN","value":"[a-z]+"},
+           {"type":"STRING","value":"]"},{"type":"SYMBOL","name":"mark"}
+       ]},
+       "mark":{"type":"STRING","value":"!"},
+       "note":{"type":"SEQ","members":[
+          {"type":"SYMBOL","name":"mark"},{"type":"STRING","value":";"}
+       ]}
+     },
+     "extras":[{"type":"SYMBOL","name":"mark"},{"type":"SYMBOL","name":"note"}]
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "[a]!",
+                "8d0636e754370de5d129c9d2c3728e29e323d94fd85c23f425da0bd057eb1ec5",
+            ),
+            (
+                "!;[a]!",
+                "9774cd7c6014e81f46604f8ac11f7974b05937fc1afbd7b400287929e376a0b1",
+            ),
+            (
+                "[a]]!;",
+                "59dc51de86b9bfa48837999a6f0ab11d49274f77f79efc5ebf928ac7a74be5a9",
+            ),
+            (
+                "[a]]!;[b]!",
+                "75caa74229b27668f165c7c7bcab384b7c7bba126ad6b50caa1d7c8a6dd74b12",
+            ),
+        ],
+    );
+}
