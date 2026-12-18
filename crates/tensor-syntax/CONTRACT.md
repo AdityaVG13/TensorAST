@@ -100,7 +100,7 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
 
 The safe API is the compatibility target. This crate does not expose
 tree-sitter's raw C ABI (`TSParser*` / `c_lib`) or generator interfaces;
-TensorAST's own C99 ABI lives in [`crates/tensor-ffi`](../tensor-ffi/CONTRACT.md).
+the workspace's own C99 ABI lives in [`crates/tensor-ffi`](../tensor-ffi/CONTRACT.md).
 
 ## Quickstart
 
@@ -534,7 +534,7 @@ raw C ABI (`c_lib` / `TSParser*`), WASM engine replacement, arbitrary
 application migration or language-standard compiler behavior; no preprocessing,
 type checking, macro execution or evaluation; no semantic-write authority beyond
 what evidence, ambiguity and the explicitly supported operations allow. `c_lib`
-is not mirrored: tree-sitter's raw C ABI is out of scope (TensorAST's own C99
+is not mirrored: tree-sitter's raw C ABI is out of scope (the workspace's own C99
 ABI is provided by [`crates/tensor-ffi`](../tensor-ffi/CONTRACT.md)). For verified workspace parity, latency, and SDK runs, see
 [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md) in the repository root.
 See the repository root `NOTICE.md` and

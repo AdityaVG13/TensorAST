@@ -381,7 +381,7 @@ fn custom_tags_query_options_ranges_and_siblings() {
             TA_OK
         );
         assert_eq!(view_to_str(ta_language_selection_name(lang)), "python");
-        assert!(!view_to_str(ta_language_name(lang)).is_empty());
+        assert_ne!(view_to_str(ta_language_name(lang)), "");
         ta_language_free(lang);
 
         let go = b"go";

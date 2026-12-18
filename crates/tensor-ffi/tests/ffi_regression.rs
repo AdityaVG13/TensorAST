@@ -82,7 +82,7 @@ fn abi_version_and_forced_panic() {
     assert_eq!(st, TA_ERR_PANIC);
     // SAFETY: `err` was populated by `ta_test_trigger_panic`.
     let msg = unsafe { owned_to_string(err) };
-    assert!(!msg.is_empty(), "expected non-empty panic error message");
+    assert_ne!(msg, "", "expected non-empty panic error message");
 }
 
 #[test]
