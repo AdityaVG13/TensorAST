@@ -21,8 +21,8 @@ The store is one caller-owned directory:
 
 ```
 <dir>/vault/                  member blobs, named by 64-char lowercase hex
-<dir>/CURRENT                 one root id, newline terminated
-<dir>/JOURNAL                 published root ids, newline terminated, append-only
+<dir>/CURRENT                 `<root id> <generation>`, newline terminated
+<dir>/JOURNAL                 `<generation> <root id>` lines, append-only
 <dir>/LEASE                   advisory lock target (empty marker)
 <dir>/.tmp-<pid>-<n>          transient pointer temp, renamed onto CURRENT
 ```
@@ -52,17 +52,22 @@ Publisher:
   including the vault and receipt roots.
 - `load(id)` decodes the manifest and runs `verify`.
 - `stage(&root)` writes the manifest to the vault without moving `CURRENT`.
-- `publish(id, expected)` takes the lease, re-checks the parent, atomically
-  replaces `CURRENT`, then appends to `JOURNAL` best-effort.
+- `publish(id, expected)` takes the lease, re-checks the parent, gives the
+  root a generation one above any in `CURRENT` or the tail of `JOURNAL`,
+  atomically replaces `CURRENT`, then appends to `JOURNAL` best-effort.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
-- `recover()` returns the current root, or the newest journal entry that still
-  loads. A corrupt `CURRENT` keeps evidence in its leading hex digits.
+- `recover()` returns the readable root with the highest generation: a
+  journaled root newer than `CURRENT` (a power loss undid its rename), else the
+  current root, else the newest journal entry that still loads. A root
+  published again later outranks its earlier publication because it carries a
+  new generation. A corrupt `CURRENT` keeps evidence in its leading hex digits.
   Sixteen or more (64 bits) identify the one intact root they begin, which is
   recovered even when the journal missed that publish. Fewer could match by
   chance, so they only guard the fallback: when they match an intact root the
   journal does not record, recovery fails closed instead of rolling that root
   back.
-- `repair()` rewrites `CURRENT` to the recovered root under the lease. It
+- `repair()` republishes the recovered root under the lease with a new
+  generation. It
   recovers again under the lease and yields `Conflict` when the pointer or the
   recovered root changed since the first look, so a root a concurrent publisher
   journaled in between is never rolled back.
@@ -100,8 +105,10 @@ produce the same bytes, so the digest is a stable name.
 - A process crash before the rename leaves the previous pointer authoritative;
   a process crash after it leaves the new pointer authoritative. Readers never
   see a half-written pointer. Power loss is different: directory sync is best
-  effort. An older intact pointer can survive even when the journal records a
-  newer child. Recovery trusts the intact pointer; audit can reveal divergence.
+  effort, so an older intact pointer can survive while the synced journal
+  records a newer publication. Generations order the two, and recovery returns
+  the newer one. A publication whose rename and journal line are both lost is
+  not recoverable.
 - `stage` verifies before it writes, so an unverifiable manifest is never
   stored as a candidate.
 - `load` is all-or-nothing: bad catalogs, missing members and tampered bytes
@@ -120,8 +127,12 @@ produce the same bytes, so the digest is a stable name.
   journaled root.
 - Root ids are the SHA-256 of the encoded manifest; a root never aliases another
   root's id.
-- `CURRENT` is written as exactly 64 lowercase hex digits plus a newline, or is
-  absent. Readers accept either hex case; anything else is a decode error.
+- `CURRENT` is written as 64 lowercase hex digits, a space, a decimal
+  generation of at least 1 and a newline, or is absent. Readers accept either
+  hex case; anything else, including a missing newline, is a decode error.
+- Generations grow with every publish and repair, read under the lease, so a
+  journal's readable lines are in increasing order and its tail holds the
+  maximum. Of equal generations, the later line wins.
 
 ## Error model
 
@@ -196,6 +207,7 @@ None. The default feature set is the whole crate.
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
 - `repair_never_rolls_back_a_root_journaled_after_it_looked` (`JOURNAL` FIFO forces the interleaving)
 - `a_torn_journal_append_does_not_hide_later_roots`
+- `recovery_restores_the_newest_publication_after_a_lost_rename`
 - `write_only_journal_preserves_publishes_with_or_without_a_torn_line` (Unix)
 - `corrupt_pointer_scan_reads_only_manifests`
 - `journal_failure_does_not_fail_a_published_pointer`
