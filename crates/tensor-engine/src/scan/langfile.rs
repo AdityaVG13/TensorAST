@@ -899,6 +899,9 @@ pub(crate) fn feed_identity(c: &ScannerConfig, h: &mut crate::langfile::Identity
     if c.missing_stateless {
         h.byte(0xc1);
     }
+    if c.neutral_checkpoint {
+        h.byte(0xc2);
+    }
 }
 
 fn feed_strings(h: &mut crate::langfile::IdentityHasher, values: &[Box<[u8]>]) {

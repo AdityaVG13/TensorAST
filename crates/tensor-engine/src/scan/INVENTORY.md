@@ -36,6 +36,15 @@ stack (quoted template, interpolation, directive, heredoc) that only scanned
 tokens push and pop, and a popped stack would let an inserted directive closer
 relex `;}` as template text.
 
+HCL quotes, `${` and `%{` all push the same punctuation frame. Closing quotes
+and both kinds of `}` pop one frame. This tracks depth, not context type. At
+`DEPTH` (64 punctuation frames) the next such opener cannot match. For example,
+32 nested quoted interpolations around `"a"` need 65 frames and exceed that
+limit even though the reference accepts them. Heredoc identifiers use a
+separate pending queue, not this limit. The scanner does not preserve their
+order relative to punctuation or set `neutral_checkpoint` for an empty stack.
+Recovery admits the quote opener but not all six punctuation rows.
+
 Any entry may set `recovery: true`: the row answers in the error lexing mode.
 The reference lexes ERROR with every external valid, so the answer is the
 scanner's own and is per-row data (no grammar property predicts it). Only
