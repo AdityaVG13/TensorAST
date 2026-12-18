@@ -1,5 +1,5 @@
 use super::replace_section;
-use super::fixture::{literal_langfile, literal_langfile_version, literal_langfile_with, packed_literal_lexer, packed_literal_table};
+use super::fixture::{Block, literal_langfile, literal_langfile_version, literal_langfile_with, packed_literal_lexer, packed_literal_table};
 use super::wire::{accepts_lexer_poison, array, load_all, numbers, patch, rejects_poison, section, u64_at};
 use tensor_engine::Language;
 use tensor_engine::dump::dump2;
@@ -492,19 +492,19 @@ fn v11_malformed_bounds_and_monotonicity_are_rejected() {
 
 #[cfg(feature = "compiler")]
 #[test]
-fn v6_through_v10_to_bytes_upgrades_to_valid_v11_roundtrip() {
-    for version in [7_u32, 10] {
+fn v6_through_v11_to_bytes_upgrades_to_valid_v12_roundtrip() {
+    for version in [7_u32, 10, 11] {
         let old_bytes = literal_langfile_version(b'x', false, version);
-        let old_lang = Language::from_bytes(&old_bytes).expect("v6..=v10 loads");
+        let old_lang = Language::from_bytes(&old_bytes).expect("v6..=v11 loads");
         let old_id = old_lang.prepared_identity();
         let upgraded = old_lang.to_bytes();
         assert_eq!(
             &upgraded[8..12],
-            &11_u32.to_le_bytes(),
-            "to_bytes always emits v11 header"
+            &super::VERSION.to_le_bytes(),
+            "to_bytes always emits current version header"
         );
         for reloaded in load_all(&upgraded) {
-            let reloaded = reloaded.expect("upgraded v11 reloads cleanly");
+            let reloaded = reloaded.expect("upgraded v12 reloads cleanly");
             assert_eq!(reloaded.prepared_identity(), old_id);
             assert_eq!(reloaded.to_bytes(), upgraded);
             assert_eq!(dump2(&parse(&reloaded, b"x")), dump2(&parse(&old_lang, b"x")));
@@ -512,15 +512,96 @@ fn v6_through_v10_to_bytes_upgrades_to_valid_v11_roundtrip() {
     }
 
     // Legacy v10 artifact with ABI 14 (`!has_subtype_table()`) must preserve
-    // misplaced-layout fallback across both direct v10 load and v11 upgrade.
+    // misplaced-layout fallback across both direct v10 load and v12 upgrade.
     let v10_abi14 = patch(&literal_langfile_version(b'x', false, 10), 68, 14, 4);
     let old_abi14 = Language::from_bytes(&v10_abi14).expect("v10 abi 14 loads");
     let old_abi14_id = old_abi14.prepared_identity();
     let upgraded_abi14 = old_abi14.to_bytes();
     for reloaded in load_all(&upgraded_abi14) {
-        let reloaded = reloaded.expect("upgraded abi 14 v11 reloads");
+        let reloaded = reloaded.expect("upgraded abi 14 v12 reloads");
         assert_eq!(reloaded.prepared_identity(), old_abi14_id);
         assert_eq!(reloaded.to_bytes(), upgraded_abi14);
         assert_eq!(dump2(&parse(&reloaded, b"x")), dump2(&parse(&old_abi14, b"x")));
+    }
+}
+
+#[test]
+fn packed_table_width3_exception_bounds_never_panic() {
+    let build = |values: &[u32]| {
+        let base = literal_langfile();
+        let mut table = Block::default();
+        table.u32(0); // start
+        table.u32(0);
+        table.count(4); // states
+        for (action_row, goto_row) in [(0, 0), (1, 1), (2, 1), (3, 2)] {
+            table.u32(action_row);
+            table.u32(goto_row);
+            table.u16(0);
+            table.u16(0);
+        }
+        table.count(4); // action_rows (row 3 uses mask 4 with 3 exceptions)
+        for (first, default, mask, exceptions) in
+            [(0, 0, 0, 3), (0, 1, 2, 3), (0, 2, 2, 3), (0, 1, 4, 4)]
+        {
+            table.u32(first);
+            table.u32(default);
+            table.u32(mask);
+            table.u32(exceptions);
+        }
+        table.count(3); // goto_rows
+        for (first, default, mask, exceptions) in [(0, 2, 1, 3), (0, 0, 3, 3), (0, 0, 1, 1)] {
+            table.u32(first);
+            table.u32(default);
+            table.u32(mask);
+            table.u32(exceptions);
+        }
+        table.count(5); // masks (mask 4 selects all 3 symbols 0, 1, 2)
+        for (count, offset) in [(1, 0), (1, 1), (1, 2), (0, 3), (1, 3)] {
+            table.u16(0);
+            table.u16(count);
+            table.u32(offset);
+        }
+        table.count(4); // mask words
+        for word in [2, 4, 1, 0b111] {
+            table.u64(word);
+        }
+        table.numbers_with_width(3, values);
+        table.numbers(&[1]); // goto_values
+        table.count(0); // implicit identity action sets
+        table.count(3); // action_records: Shift 1, Reduce 0, Accept
+        for (tag, count, value) in [(0, 0, 1), (2, 1, 0), (4, 0, 0)] {
+            table.u8(tag);
+            table.u8(0);
+            table.u16(count);
+            table.u32(value);
+        }
+        table.count(1); // external_valid
+        table.count(0);
+        table.count(0); // end_cells
+        table.count(4); // state_end_policy (Forbidden = 0xFFFE)
+        for _ in 0..4 {
+            table.u16(0xFFFE);
+        }
+        table.align();
+        table.count(1); // layout_fallback
+        table.u64(0);
+        replace_section(&base, 2, table.finish())
+    };
+
+    let valid = Language::from_bytes(&build(&[2, 1, 0])).expect("valid width-3 table loads");
+    for sym in 0..=2 {
+        assert!(
+            !valid.table.actions(3, sym).is_empty(),
+            "valid width-3 exception sym {sym}"
+        );
+    }
+
+    let bad = Language::from_bytes(&build(&[0, 1, 0x10_0000]))
+        .expect("lazy row proof allows load before access");
+    for sym in 0..=2 {
+        assert!(
+            bad.table.actions(3, sym).is_empty(),
+            "out-of-range width-3 exception sym {sym} must not panic or serve"
+        );
     }
 }

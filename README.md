@@ -37,7 +37,7 @@ Because every language runs through the same engine, incremental reparsing on ed
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
-      <img src="docs/assets/architecture-dark.svg" alt="TensorAST System Architecture across compile plane, wire v11 storage, runtime driver, recovery zone, and semantic stack" width="900" />
+      <img src="docs/assets/architecture-dark.svg" alt="TensorAST System Architecture across compile plane, wire v12 storage, runtime driver, recovery zone, and semantic stack" width="900" />
     </picture>
   </a>
 </div>

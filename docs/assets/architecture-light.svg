@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1648 968" width="1648" height="968" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST System Architecture</title>
-  <desc id="desc">Universal syntax engine and semantic workspace architecture across Compile Plane, Wire v11 Storage, Runtime and Syntax Plane, Recovery and Work-Fuel Zone, and Semantic Stack L7 to L13.</desc>
+  <desc id="desc">Universal syntax engine and semantic workspace architecture across Compile Plane, Wire v12 Storage, Runtime and Syntax Plane, Recovery and Work-Fuel Zone, and Semantic Stack L7 to L13.</desc>
   <defs>
     <style>
       svg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Public Sans', system-ui, sans-serif; }
@@ -38,7 +38,7 @@
   <rect x="0.5" y="0.5" width="1647" height="967" rx="14" fill="#ffffff"/>
   <rect x="8.5" y="8.5" width="1631" height="951" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
   <text x="34" y="38"><tspan class="hdr-kicker">TENSORAST · SYSTEM ARCHITECTURE</tspan><tspan class="hdr-sub" dx="18">Languages compile to .tlang data · One std-only single-stack Rust engine (L0-L13)</tspan></text>
-  <text x="1614" y="38" text-anchor="end" class="hdr-meta">Rust 1.95+ · Wire v11 · v0.1.1</text>
+  <text x="1614" y="38" text-anchor="end" class="hdr-meta">Rust 1.95+ · Wire v12 · v0.1.1</text>
   <line x1="24" y1="54" x2="1624" y2="54" stroke="#d8dee4" stroke-width="1"/>
   <g transform="translate(8, 52)">
 
@@ -48,7 +48,7 @@
             <text x="356" y="46" class="blab">Compile Plane (L1 · feature = compiler)</text>
 
             <rect x="970" y="24" width="592" height="158" rx="12" class="b-region"/>
-            <text x="988" y="46" class="blab">Wire &amp; L0 Storage (v11 · Vault / Epoch)</text>
+            <text x="988" y="46" class="blab">Wire &amp; L0 Storage (v12 · Vault / Epoch)</text>
 
             <rect x="338" y="220" width="1224" height="408" rx="12" class="b-region"/>
             <text x="356" y="242" class="blab">Runtime &amp; Syntax Plane (L1 std-only · L6 facade)</text>
@@ -75,10 +75,10 @@
 
             <!-- Wire artifact down along y=200 corridor into Driver (792) & Facade (1424) -->
             <path d="M1088 162 L1088 200 L792 200 L792 262" class="arr sec" marker-end="url(#ahSec)"/>
-            <text x="950" y="193" class="al" text-anchor="middle">from_bytes (v6..=v11)</text>
+            <text x="950" y="193" class="al" text-anchor="middle">from_bytes (v6..=v12)</text>
 
             <path d="M1140 162 L1140 200 L1424 200 L1424 262" class="arr sec" marker-end="url(#ahSec)"/>
-            <text x="1282" y="193" class="al" text-anchor="middle">v11 store / embed</text>
+            <text x="1282" y="193" class="al" text-anchor="middle">v12 store / embed</text>
 
             <!-- Row 2: Zero-GLR Fast-Path -->
             <line x1="276" y1="312" x2="358" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>

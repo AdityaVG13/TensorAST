@@ -9,7 +9,7 @@ use crate::language::{
 };
 
 #[cfg(feature = "compiler")]
-pub(super) fn encode(language: &Language) -> Vec<u8> {
+pub(super) fn encode(language: &Language) -> (Vec<u8>, bool) {
     let mut w = Writer::new();
     w.bytes(language.name.as_bytes());
     let mut pool = Vec::new();
@@ -46,8 +46,8 @@ pub(super) fn encode(language: &Language) -> Vec<u8> {
         w.bool(language.grammar_is_visible(u16::try_from(i).unwrap_or(u16::MAX)));
     }
     w.list(&language.lookup_symbols, |w, &id| w.u16(id));
-    super::states::encode(&language.public_states, &mut w);
-    w.finish()
+    let has_order = super::states::encode(&language.public_states, &language.table, &mut w);
+    (w.finish(), has_order)
 }
 
 fn text(r: &Reader<'_>, bytes: &[u8]) -> Result<Box<str>> {
@@ -169,8 +169,13 @@ pub(super) fn decode(
         "public alias symbol out of range",
     )?;
     if version >= 9 {
-        language.public_states =
-            super::states::decode(&mut r, language.symbols.len(), storage, has_lookahead_order)?;
+        language.public_states = super::states::decode(
+            &mut r,
+            version,
+            language.symbols.len(),
+            storage,
+            has_lookahead_order,
+        )?;
     }
     r.finish()?;
     Ok(language)

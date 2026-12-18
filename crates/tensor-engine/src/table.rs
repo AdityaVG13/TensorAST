@@ -127,7 +127,7 @@ pub struct ParseTable {
     /// recovery fallback without consulting `supertypes` at runtime.
     pub(crate) layout_fallback: Vec<u64>,
     indices: Vec<StateIndex>,
-    packed: Option<PackedTable>,
+    packed: Option<std::sync::Arc<PackedTable>>,
 }
 
 impl ParseTable {
@@ -140,7 +140,7 @@ impl ParseTable {
         Self {
             start,
             external_valid,
-            packed: Some(packed),
+            packed: Some(std::sync::Arc::new(packed)),
             ..Self::default()
         }
     }
@@ -171,11 +171,15 @@ impl ParseTable {
     }
 
     pub(crate) fn packed_rows(&self) -> Option<&PackedTable> {
-        self.packed.as_ref()
+        self.packed.as_deref()
     }
 
     pub(crate) fn packed_rows_mut(&mut self) -> Option<&mut PackedTable> {
-        self.packed.as_mut()
+        self.packed.as_mut().and_then(std::sync::Arc::get_mut)
+    }
+
+    pub(crate) fn packed_rows_arc(&self) -> Option<std::sync::Arc<PackedTable>> {
+        self.packed.clone()
     }
 
     /// Start state.
@@ -313,7 +317,7 @@ impl ParseTable {
     #[must_use]
     pub(crate) fn end_cells_count(&self) -> usize {
         self.packed
-            .as_ref()
+            .as_deref()
             .map_or(self.end_cells.len(), PackedTable::end_cells_count)
     }
 
@@ -330,7 +334,7 @@ impl ParseTable {
     #[must_use]
     pub(crate) fn has_v11_end_policy(&self) -> bool {
         self.packed
-            .as_ref()
+            .as_deref()
             .map_or(!self.state_end_policy.is_empty() || !self.end_cells.is_empty(), PackedTable::has_v11_tail)
     }
 

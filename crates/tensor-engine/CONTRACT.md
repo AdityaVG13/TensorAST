@@ -113,18 +113,21 @@ Source tree by layer; each row is a real directory or file.
 
 ## Language-file contract
 
-`langfile/` owns the wire format (magic `TALANG\0\0`). `VERSION = 11`,
+`langfile/` owns the wire format (magic `TALANG\0\0`). `VERSION = 12`,
 `SECTIONS = 7`, header `72 + 7*16 = 184` bytes (`176` for v6); readers accept
-versions 6 through 11 (`(6..=VERSION)`) and refuse others by number instead of
+versions 6 through 12 (`(6..=VERSION)`) and refuse others by number instead of
 reinterpreting them. The seven sections are vocabulary (with the v9/v10/v11
-public-state graph, ordered lookaheads and execution-frame origins),
+public-state graph, ordered lookaheads and execution-frame origins, encoded in
+v12 as `parse_table`-derived rows with `global_self`/`global_const`, interned
+sparse patches, and pooled `LookaheadOrder`),
 productions, parse tables (with v11 `MaterializedEndCell`s, `state_end_policy`,
 and `layout_fallback` bitset), lexer tables (with v11 `UnifiedDfa` partitions,
 `mode_bitsets`, `direct_masks`, `recovery_mode_masks`, and `external_arb`, see
 [`docs/architecture/lexer.md`](../../docs/architecture/lexer.md)), deferred
 decisions, scanner configuration and query packs. When `Language::to_bytes`
 re-encodes a packed `v6..=v10` artifact, it appends canonical conservative v11
-tail metadata so reloaded bytes always validate as v11. The header carries
+tail metadata; `v6..=v11` public states upgrade to canonical v12 derived
+encoding so reloaded bytes always validate as v12. The header carries
 optional grammar package semantic-version metadata; it is not part of behavior
 identity. See [`docs/architecture/wire-format.md`](../../docs/architecture/wire-format.md).
 
@@ -319,7 +322,7 @@ Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into
 
 | Target / Module | Entry / Files | Covers |
 |---|---|---|
-| `langfile` (`--no-default-features` compatible) | `tests/langfile.rs` -> `langfile/{activation,packed_tables,budgets,deferred,aggregate_budget,fixture}.rs`, `crucible.rs`, `kernel.rs`; without `compiler` also `query.rs` -> `query/{aggregate_budget,observations,predicates}.rs` | Language-file conformance (`v11` literal fixtures, `v6..=v10` backward read + `to_bytes()` upgrade, wire budgets, zero-copy packed tables) and the two research modules' fuel/seal gates. Without `compiler` it also replays the query files that `engine`'s ignored `query::observations::` tests export to `TA_ENGINE_QUERY_FILES`. |
+| `langfile` (`--no-default-features` compatible) | `tests/langfile.rs` -> `langfile/{activation,packed_tables,budgets,deferred,aggregate_budget,fixture}.rs`, `crucible.rs`, `kernel.rs`; without `compiler` also `query.rs` -> `query/{aggregate_budget,observations,predicates}.rs` | Language-file conformance (`v12` derived public states and pooled lookahead orders, `v11` literal fixtures, `v6..=v11` backward read + `to_bytes()` upgrade, wire budgets, zero-copy packed tables) and the two research modules' fuel/seal gates. Without `compiler` it also replays the query files that `engine`'s ignored `query::observations::` tests export to `TA_ENGINE_QUERY_FILES`. |
 | `engine` (`--features compiler`) | `tests/engine.rs` -> `parity.rs`, `compile.rs`, `grammar.rs`, `vocab.rs`, `lr.rs`, `resolve.rs`, `lexer.rs`, `lexer/unified_masked_dfa.rs`, `scan.rs`, `scan_eof.rs`, `scan_heredoc.rs`, `langfile_live.rs`, `parse.rs`, `tree.rs`, `tree/edits.rs`, `parse/encoding.rs`, `query.rs`, `soak.rs`, `unseen.rs` | Complete TSDUMP/2 parity floors, compile stages against oracle dumps, unified masked DFA recovery/partition controls, scanner EOF/heredoc primitives, live compiled-vs-wire equality, edit/encoding/query checks, full corpus soak roundtrips, and unseen synthetic grammars. |
 | Library unit tests | `cargo test -p tensor-engine --lib` (`src/parse/recovery/mod.rs` -> `tests/parse/recovery_{deferred,eof,extra_frame,nested_eof_caller,end_cell,dag}.rs`, plus `tests/query/small_query_budget.rs`) | Direct internal invariants for `EndBorrowClass`, `RecoveryDag`, extra-frame unwind, EOF nomination, and compact query codec bounds. |
 
@@ -328,8 +331,8 @@ external observations or checked-in corpora, not to this engine's own output.
 
 ## Status and limits
 
-Implemented: grammar compilation, language-file write/read for versions 6-11
-(the encoder writes version 11; versions 6-10 remain loadable and upgrade cleanly
+Implemented: grammar compilation, language-file write/read for versions 6-12
+(the encoder writes version 12; versions 6-11 remain loadable and upgrade cleanly
 on `to_bytes()`), deterministic recognition without GLR, bounded `RecoveryDag` +
 `EndBorrowClass` + `UnifiedDfa` recovery, tree/edit/range APIs, queries and
 predicates, and control refusals. Complete TSDUMP/2 parity is the acceptance

@@ -6,7 +6,7 @@ use tensor_engine::dump::dump2;
 use tensor_engine::parse::parse;
 
 fn literal_langfile_with_public_order(order: Option<[u8; 2]>) -> Vec<u8> {
-    let base = literal_langfile();
+    let base = literal_langfile_version(b'x', false, 11);
     let mut head = base[..72].to_vec();
     head[24] = u8::from(order.is_some());
     let mut sections: Vec<_> = (0..7)
@@ -66,6 +66,444 @@ fn packed_lookahead_order_is_independent_of_successor_lookup() {
     for order in [[0, 0], [1, 2], [0, 1]] {
         assert!(Language::from_owned_bytes(literal_langfile_with_public_order(Some(order))).is_err());
     }
+}
+
+/// Hand-crafted v12 `vocab` section exercising `DerivedRows`, `global_self`,
+/// `global_const`, `no_exec` states, add/mod/del patches, shared patches, and
+/// pooled `LookaheadOrder`.
+fn literal_v12_derived_langfile(
+    global_self: &[u16],
+    global_const: &[(u16, u16)],
+    patches: (&[u32], &[u32], &[(u16, u16)]),
+    origins: &[u16],
+    count: usize,
+    order: Option<(&[u32], &[u32], &[u8])>,
+) -> Vec<u8> {
+    let (patch_ids, patch_spans, patch_entries) = patches;
+    let base = literal_langfile_version(b'x', false, 12);
+    let mut head = base[..72].to_vec();
+    head[24] = u8::from(order.is_some());
+    let mut sections: Vec<_> = (0..7)
+        .map(|i| {
+            let begin = section(&base, i);
+            let length = u64_at(&base, 80 + i * 16);
+            base[begin..begin + length].to_vec()
+        })
+        .collect();
+    let vocab = &mut sections[0];
+    vocab.truncate(vocab.len() - 16);
+    let mut trailer = Block::default();
+    trailer.count(count);
+    trailer.count(origins.len());
+    for &origin in origins {
+        trailer.u16(origin);
+    }
+    trailer.align();
+    trailer.count(global_self.len());
+    for &sym in global_self {
+        trailer.u16(sym);
+    }
+    trailer.align();
+    trailer.count(global_const.len());
+    for &(sym, next) in global_const {
+        trailer.u16(sym);
+        trailer.u16(next);
+    }
+    trailer.align();
+    trailer.numbers(patch_ids);
+    trailer.numbers(patch_spans);
+    trailer.count(patch_entries.len());
+    for &(sym, val) in patch_entries {
+        trailer.u16(sym);
+        trailer.u16(val);
+    }
+    trailer.align();
+    if let Some((ord_ids, ord_spans, ord_data)) = order {
+        trailer.numbers(ord_ids);
+        trailer.numbers(ord_spans);
+        trailer.bytes(ord_data);
+    }
+    vocab.extend(trailer.finish());
+    assemble(&head, sections)
+}
+
+#[test]
+fn v12_derived_public_states_patches_globals_and_pooled_order() {
+    // Base fixture has 3 symbols (0=end, 1=x, 2=source) and 4 exec states:
+    //   state 0: action(1 -> Shift 1), goto(2 -> 2)
+    //   state 1: action(0 -> Reduce 0)
+    //   state 2: action(0 -> Accept)
+    //   state 3: action(1 -> Accept), goto(2 -> 1)
+    // Map origins = [1, 2, 2, INVALID], count = 4 (ps 0 and ps 3 are no_exec).
+    // global_self = [1], global_const = [(2, 1)]:
+    //   ps 0: no_exec (ERROR). globals do NOT apply to ps 0.
+    //         patch 1 adds sym 2 -> 1. Result ps 0: [(2, 1)].
+    //   ps 1: exec 0 -> sym 1 -> 2, sym 2 -> 2. globals don't override exec.
+    //         patch 2 modifies sym 2 -> 1. Result ps 1: [(1, 2), (2, 1)].
+    //   ps 2: exec 1 -> sym 0 -> 0. globals add sym 1 -> 2 (self) and sym 2 -> 1 (const).
+    //         patch 3 deletes real exec entry sym 0 (u16::MAX). Result ps 2: [(1, 2), (2, 1)].
+    //   ps 3: no_exec. globals add sym 1 -> 3 (self) and sym 2 -> 1 (const).
+    //         patch 4 adds sym 0 -> 2. Result ps 3: [(0, 2), (1, 3), (2, 1)].
+    // Share pooled order [1, 0] on ps 1 (width 2) and ps 2 (width 2).
+    let bytes = literal_v12_derived_langfile(
+        &[1],
+        &[(2, 1)],
+        (
+            &[1, 2, 3, 4],
+            &[0, 1, 2, 3, 4],
+            &[(2, 1), (2, 1), (0, u16::MAX), (0, 2)],
+        ),
+        &[1, 2, 2, u16::MAX],
+        4,
+        Some((&[0, 1, 1, 0], &[0, 2], &[1, 0])),
+    );
+    let lang = Language::from_bytes(&bytes).expect("valid v12 derived");
+    assert_eq!(lang.public_states.len(), 4);
+    assert_eq!(lang.public_states.symbols(0).unwrap().collect::<Vec<_>>(), [2]);
+    assert_eq!(lang.public_states.symbols(1).unwrap().collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(lang.public_states.symbols(2).unwrap().collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(lang.public_states.symbols(3).unwrap().collect::<Vec<_>>(), [0, 1, 2]);
+    // Query each edge twice to exercise both TransMemo miss and hit paths.
+    for _ in 0..2 {
+        assert_eq!(lang.public_states.next_state(0, 1), 0); // globals excluded from ps 0
+        assert_eq!(lang.public_states.next_state(0, 2), 1); // no_exec added on ps 0
+        assert_eq!(lang.public_states.next_state(1, 1), 2); // exec Shift -> origin
+        assert_eq!(lang.public_states.next_state(1, 2), 1); // modified
+        assert_eq!(lang.public_states.next_state(2, 0), 0); // real exec entry deleted
+        assert_eq!(lang.public_states.next_state(2, 1), 2); // global_self
+        assert_eq!(lang.public_states.next_state(2, 2), 1); // global_const
+        assert_eq!(lang.public_states.next_state(3, 0), 2); // no_exec added
+        assert_eq!(lang.public_states.next_state(3, 1), 3); // no_exec global_self
+        assert_eq!(lang.public_states.next_state(3, 2), 1); // no_exec global_const
+    }
+
+    #[cfg(feature = "compiler")]
+    {
+        let reencoded = lang.to_bytes();
+        assert_eq!(reencoded, bytes, "v12 derived roundtrip must be byte-identical");
+        let reloaded = Language::from_bytes(&reencoded).expect("v12 reload");
+        assert_eq!(reloaded.public_states, lang.public_states);
+        assert_eq!(reloaded.prepared_identity(), lang.prepared_identity());
+    }
+
+    // Mismatched pooled order width on ps 3 (order length 2 vs row width 3) returns natural order without panic.
+    let mismatch = literal_v12_derived_langfile(
+        &[1],
+        &[(2, 1)],
+        (
+            &[1, 2, 3, 4],
+            &[0, 1, 2, 3, 4],
+            &[(2, 1), (2, 1), (0, u16::MAX), (0, 2)],
+        ),
+        &[1, 2, 2, u16::MAX],
+        4,
+        Some((&[0, 1, 1, 1], &[0, 2], &[1, 0])),
+    );
+    let mlang = Language::from_bytes(&mismatch).expect("mismatched order width loads");
+    assert_eq!(mlang.public_states.symbols(3).unwrap().collect::<Vec<_>>(), [0, 1, 2]);
+}
+
+fn with_shift_extra_action_0(bytes: &[u8]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    let mut pos = section(&out, 2) + 8;
+    let _ = array(&out, &mut pos, 12); // states
+    let _ = array(&out, &mut pos, 16); // action_rows
+    let _ = array(&out, &mut pos, 16); // goto_rows
+    let _ = array(&out, &mut pos, 8); // masks
+    let _ = array(&out, &mut pos, 8); // words
+    let _ = super::wire::numbers(&out, &mut pos); // action_values
+    let _ = super::wire::numbers(&out, &mut pos); // goto_values
+    let _ = array(&out, &mut pos, 4); // offsets
+    let (actions_start, _) = array(&out, &mut pos, 8); // action_records
+    // Action 0: Shift { state: 3, extra: true } targeting INVALID origin state 3.
+    out[actions_start..actions_start + 8].copy_from_slice(&[1, 0, 0, 0, 3, 0, 0, 0]);
+    out
+}
+
+#[test]
+fn v12_shift_extra_derives_self_global_const_and_roundtrips() {
+    // Without global_const: ShiftExtra(3 -> INVALID) derives self for ps > 0 and ERROR for ps == 0.
+    let ps1_self = with_shift_extra_action_0(&literal_v12_derived_langfile(
+        &[],
+        &[],
+        (&[0, 0, 0], &[0], &[]),
+        &[1, 2, 2, u16::MAX],
+        3,
+        None,
+    ));
+    let lang = Language::from_bytes(&ps1_self).expect("v12 shift_extra self");
+    assert_eq!(lang.public_states.symbols(1).unwrap().collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(lang.public_states.next_state(1, 1), 1);
+    assert_eq!(lang.public_states.next_state(1, 2), 2);
+
+    let ps0_self = with_shift_extra_action_0(&literal_v12_derived_langfile(
+        &[],
+        &[],
+        (&[0, 0, 0], &[0], &[]),
+        &[0, 2, 2, u16::MAX],
+        3,
+        None,
+    ));
+    let lang0 = Language::from_bytes(&ps0_self).expect("v12 shift_extra ps 0");
+    assert_eq!(lang0.public_states.next_state(0, 1), 0);
+
+    // With global_const[(1, 2)]: ShiftExtra(3 -> INVALID) derives 2 for ps > 0 and ERROR for ps == 0.
+    let ps1_const = with_shift_extra_action_0(&literal_v12_derived_langfile(
+        &[],
+        &[(1, 2)],
+        (&[0, 0, 0], &[0], &[]),
+        &[1, 2, 2, u16::MAX],
+        3,
+        None,
+    ));
+    let lang_c = Language::from_bytes(&ps1_const).expect("v12 shift_extra global_const");
+    assert_eq!(lang_c.public_states.next_state(1, 1), 2);
+    assert_eq!(lang_c.public_states.next_state(1, 2), 2);
+
+    let ps0_const = with_shift_extra_action_0(&literal_v12_derived_langfile(
+        &[],
+        &[(1, 2)],
+        (&[0, 0, 0], &[0], &[]),
+        &[0, 2, 2, u16::MAX],
+        3,
+        None,
+    ));
+    let lang_c0 = Language::from_bytes(&ps0_const).expect("v12 shift_extra global_const ps 0");
+    assert_eq!(lang_c0.public_states.next_state(0, 1), 0);
+
+    // Upgrade v11 ShiftExtra fixture -> v12 and verify exact identity & roundtrip.
+    #[cfg(feature = "compiler")]
+    {
+        let base = literal_langfile_version(b'x', false, 11);
+        let head = base[..72].to_vec();
+        let mut sections: Vec<_> = (0..7)
+            .map(|i| {
+                let begin = section(&base, i);
+                let length = u64_at(&base, 80 + i * 16);
+                base[begin..begin + length].to_vec()
+            })
+            .collect();
+        let vocab = &mut sections[0];
+        vocab.truncate(vocab.len() - 16);
+        let mut trailer = Block::default();
+        trailer.count(3);
+        trailer.count(0); // ps 0
+        trailer.count(2); // ps 1: ShiftExtra -> self (1), goto -> 2
+        trailer.u16(1);
+        trailer.u16(1);
+        trailer.u16(2);
+        trailer.u16(2);
+        trailer.count(1); // ps 2: Reduce 0
+        trailer.u16(0);
+        trailer.u16(0);
+        trailer.count(4);
+        for origin in [1, 2, 2, u16::MAX] {
+            trailer.u16(origin);
+        }
+        vocab.extend(trailer.finish());
+        let v11_bytes = with_shift_extra_action_0(&assemble(&head, sections));
+        let v11 = Language::from_bytes(&v11_bytes).expect("v11 shift_extra loads");
+        let v12_bytes = v11.to_bytes();
+        assert_eq!(&v12_bytes[8..12], &12_u32.to_le_bytes());
+        let v12 = Language::from_bytes(&v12_bytes).expect("v12 upgraded shift_extra loads");
+        assert_eq!(v12.public_states, v11.public_states);
+        assert_eq!(v12.prepared_identity(), v11.prepared_identity());
+        assert_eq!(v12.to_bytes(), v12_bytes);
+    }
+}
+
+#[cfg(feature = "compiler")]
+#[test]
+fn v11_corrupt_ordered_row_upgrades_to_valid_v12() {
+    let mut corrupt = literal_langfile_with_public_order(Some([1, 0]));
+    let base = literal_langfile_version(b'x', false, 11);
+    let ps_start = section(&base, 0) + (u64_at(&base, 80) - 16);
+    // Overwrite state 1's first transition symbol (after count=3, row0 len=0, row1 len=2) with 99 (>= 3 symbols).
+    corrupt[ps_start + 24..ps_start + 26].copy_from_slice(&99_u16.to_le_bytes());
+    let v11 = Language::from_bytes(&corrupt).expect("lazy v11 load");
+    let v12_bytes = v11.to_bytes();
+    assert_eq!(&v12_bytes[8..12], &12_u32.to_le_bytes());
+    assert_eq!(
+        v12_bytes[24] & 1,
+        0,
+        "ORDERED_LOOKAHEAD must clear when no valid permutation survives"
+    );
+    assert!(Language::from_bytes(&v12_bytes).is_ok());
+}
+
+#[test]
+fn v12_malformed_derived_public_states_are_refused_or_unserved() {
+    let ok_origins = &[1, 2, 2, u16::MAX];
+    // count == 0 with ORDERED_LOOKAHEAD
+    assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+        &[], &[], (&[], &[0], &[]), &[], 0, Some((&[], &[0], &[])),
+    ))
+    .is_err());
+    // origin out of range
+    assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+        &[], &[], (&[0, 0], &[0], &[]), &[1, 2, 2, 0], 2, None,
+    ))
+    .is_err());
+    // global_self unsorted / duplicate / out of range
+    for bad_self in [&[2, 1][..], &[1, 1][..], &[3][..]] {
+        assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+            bad_self, &[], (&[0, 0, 0], &[0], &[]), ok_origins, 3, None,
+        ))
+        .is_err());
+    }
+    // global_const overlaps global_self, unsorted, bad sym, bad next
+    for (gself, gconst) in [
+        (&[1][..], &[(1, 0)][..]),
+        (&[][..], &[(2, 0), (1, 0)][..]),
+        (&[][..], &[(3, 0)][..]),
+        (&[][..], &[(1, 3)][..]),
+    ] {
+        assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+            gself, gconst, (&[0, 0, 0], &[0], &[]), ok_origins, 3, None,
+        ))
+        .is_err());
+    }
+    // patch_spans invalid (nonzero start, non-monotonic, tail mismatch) and patch_ids out of range
+    for (pids, pspans, pentries) in [
+        (&[0, 0, 0][..], &[1, 2][..], &[(1, 0), (2, 0)][..]),
+        (&[0, 0, 0][..], &[0, 1, 1][..], &[(1, 0)][..]),
+        (&[0, 0, 0][..], &[0, 2][..], &[(1, 0)][..]),
+        (&[2, 0, 0][..], &[0, 1][..], &[(1, 0)][..]),
+    ] {
+        assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+            &[], &[], (pids, pspans, pentries), ok_origins, 3, None,
+        ))
+        .is_err());
+    }
+    // invalid pooled order: identity permutation, duplicate, all-zero ord_ids
+    for (oids, ospans, odata) in [
+        (&[0, 1, 0][..], &[0, 2][..], &[0, 1][..]),
+        (&[0, 1, 0][..], &[0, 2][..], &[0, 0][..]),
+        (&[0, 0, 0][..], &[0, 2][..], &[1, 0][..]),
+    ] {
+        assert!(Language::from_owned_bytes(literal_v12_derived_langfile(
+            &[], &[], (&[0, 0, 0], &[0], &[]), ok_origins, 3, Some((oids, ospans, odata)),
+        ))
+        .is_err());
+    }
+    // lazy corrupt patch entries (unsorted, bad symbol, bad target) are never served
+    for bad_patch in [
+        &[(2, 0), (1, 0)][..],
+        &[(3, 0)][..],
+        &[(1, 3)][..],
+    ] {
+        let len = u32::try_from(bad_patch.len()).unwrap();
+        let bytes = literal_v12_derived_langfile(
+            &[], &[], (&[1, 0, 0], &[0, len], bad_patch), ok_origins, 3, None,
+        );
+        let lang = Language::from_bytes(&bytes).expect("lazy patch proof");
+        assert!(lang.public_states.symbols(0).is_none());
+        assert_eq!(lang.public_states.next_state(0, 1), 0);
+    }
+}
+
+fn literal_v12_width3_langfile(
+    patch_ids: &[u32],
+    patch_spans: &[u32],
+    patch_entries: &[(u16, u16)],
+    origins: &[u16],
+    count: usize,
+    order: Option<(&[u32], &[u32], &[u8])>,
+) -> Vec<u8> {
+    let base = literal_langfile_version(b'x', false, 12);
+    let mut head = base[..72].to_vec();
+    head[24] = u8::from(order.is_some());
+    let mut sections: Vec<_> = (0..7)
+        .map(|i| {
+            let begin = section(&base, i);
+            let length = u64_at(&base, 80 + i * 16);
+            base[begin..begin + length].to_vec()
+        })
+        .collect();
+    let vocab = &mut sections[0];
+    vocab.truncate(vocab.len() - 16);
+    let mut trailer = Block::default();
+    trailer.count(count);
+    trailer.count(origins.len());
+    for &origin in origins {
+        trailer.u16(origin);
+    }
+    trailer.align();
+    trailer.count(0); // global_self
+    trailer.count(0); // global_const
+    trailer.numbers_with_width(3, patch_ids);
+    trailer.numbers(patch_spans);
+    trailer.count(patch_entries.len());
+    for &(sym, val) in patch_entries {
+        trailer.u16(sym);
+        trailer.u16(val);
+    }
+    trailer.align();
+    if let Some((ord_ids, ord_spans, ord_data)) = order {
+        trailer.numbers_with_width(3, ord_ids);
+        trailer.numbers(ord_spans);
+        trailer.bytes(ord_data);
+    }
+    vocab.extend(trailer.finish());
+    assemble(&head, sections)
+}
+
+#[test]
+fn v12_width3_numbers_validate_every_element() {
+    let origins = &[1, 2, 2, u16::MAX];
+    // Case 1: valid uniform width-3 length-6 arrays (previously rejected as 256 > 1).
+    let valid = literal_v12_width3_langfile(
+        &[1, 1, 1, 1, 1, 1],
+        &[0, 2],
+        &[(1, 2), (2, 1)],
+        origins,
+        6,
+        Some((&[0, 1, 1, 1, 1, 1], &[0, 2], &[1, 0])),
+    );
+    let lang = Language::from_bytes(&valid).expect("valid width-3 v12");
+    assert_eq!(lang.public_states.symbols(1).unwrap().collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(lang.public_states.next_state(5, 1), 2);
+
+    // Case 2: out-of-range patch id at index 2 (previously dropped and accepted).
+    let bad_patch = literal_v12_width3_langfile(
+        &[0, 0, 2],
+        &[0, 1],
+        &[(1, 2)],
+        origins,
+        3,
+        None,
+    );
+    assert_eq!(
+        Language::from_bytes(&bad_patch).expect_err("out-of-range patch id").reason,
+        "patch id out of range"
+    );
+
+    // Case 3: out-of-range lookahead id at index 2 (previously dropped and accepted).
+    let bad_order = literal_v12_width3_langfile(
+        &[0, 0, 0],
+        &[0],
+        &[],
+        origins,
+        3,
+        Some((&[0, 1, 2], &[0, 2], &[1, 0])),
+    );
+    assert_eq!(
+        Language::from_bytes(&bad_order).expect_err("out-of-range lookahead id").reason,
+        "lookahead id out of range"
+    );
+}
+
+#[cfg(feature = "compiler")]
+#[test]
+fn v11_public_order_upgrades_to_v12_with_identical_semantics_and_identity() {
+    let v11_bytes = literal_langfile_with_public_order(Some([1, 0]));
+    let v11 = Language::from_bytes(&v11_bytes).expect("v11 loads");
+    let v12_bytes = v11.to_bytes();
+    assert_eq!(&v12_bytes[8..12], &12_u32.to_le_bytes());
+    let v12 = Language::from_bytes(&v12_bytes).expect("v12 loads");
+    assert_eq!(v12.prepared_identity(), v11.prepared_identity());
+    assert_eq!(v12.public_states, v11.public_states);
+    assert_eq!(v12.to_bytes(), v12_bytes);
 }
 
 #[test]

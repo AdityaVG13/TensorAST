@@ -34,7 +34,7 @@ without any viewer.
 | facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
-| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,tar,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v11` installation, `curl` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
+| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,tar,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, `curl` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
 
 ## Public surface
 

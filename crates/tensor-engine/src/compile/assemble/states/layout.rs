@@ -379,7 +379,7 @@ pub(super) fn lookahead_order(
             }
         }
     }
-    Ok((!bytes.is_empty()).then(|| LookaheadOrder {
+    Ok((!bytes.is_empty()).then(|| LookaheadOrder::Direct {
         bytes: Bytes::owned(bytes),
         offsets,
     }))

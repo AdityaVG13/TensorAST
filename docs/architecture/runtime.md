@@ -1,6 +1,6 @@
 # Universal Runtime Architecture
 
-With `default-features = false`, `tensor-engine` ships no compiler code, no regex compiler dependencies, and no language-specific branches. Valid code runs through one fast shift/reduce loop with a single stack, and syntax errors fall back to a bounded repair search that stops cleanly when its work budget runs out. Any validated `.tlang` file (`v6..=v11`) runs through this same driver.
+With `default-features = false`, `tensor-engine` ships no compiler code, no regex compiler dependencies, and no language-specific branches. Valid code runs through one fast shift/reduce loop with a single stack, and syntax errors fall back to a bounded repair search that stops cleanly when its work budget runs out. Any validated `.tlang` file (`v6..=v12`) runs through this same driver.
 
 ## Call Boundary & `Invocation` (`control.rs`, `parse/parser.rs`)
 

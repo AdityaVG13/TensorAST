@@ -69,15 +69,10 @@ pub enum LogType {
     Lex,
 }
 
-enum LookaheadRow {
-    Public(u16),
-    Legacy(Vec<u16>),
-}
-
 /// Symbols admitted by a grammar state. The iterator retains its language.
 pub struct LookaheadIterator {
     language: Language,
-    symbols: LookaheadRow,
+    symbols: Box<[u16]>,
     next: usize,
     current: Option<u16>,
 }
@@ -534,17 +529,24 @@ impl Default for Parser {
     }
 }
 
-fn state_symbols(language: &Language, state: u16) -> Option<LookaheadRow> {
+fn state_symbols(language: &Language, state: u16) -> Option<Box<[u16]>> {
     let engine = language.engine()?;
     if !engine.public_states.is_empty() {
-        return (usize::from(state) < engine.public_states.len())
-            .then_some(LookaheadRow::Public(state));
+        if usize::from(state) >= engine.public_states.len() {
+            return None;
+        }
+        return Some(
+            engine
+                .public_states
+                .symbols(state)
+                .map_or_else(Box::default, Iterator::collect),
+        );
     }
     let state = u32::from(state);
     if state as usize >= engine.table.state_count() {
         return None;
     }
-    Some(LookaheadRow::Legacy(
+    Some(
         engine
             .table
             .action_cells(state)
@@ -552,7 +554,7 @@ fn state_symbols(language: &Language, state: u16) -> Option<LookaheadRow> {
             .map(|(symbol, _)| symbol)
             .chain(engine.table.goto_cells(state).map(|(symbol, _)| symbol))
             .collect(),
-    ))
+    )
 }
 
 impl LookaheadIterator {
@@ -628,23 +630,18 @@ impl LookaheadIterator {
         let current = &mut self.current;
         std::iter::from_fn(move || {
             let engine = engine?;
-            next_lookahead_symbol(engine, symbols, next, current)
-                .map(|symbol| engine.symbol_name(symbol))
+            next_lookahead_symbol(symbols, next, current).map(|symbol| engine.symbol_name(symbol))
         })
         .fuse()
     }
 }
 
 fn next_lookahead_symbol(
-    engine: &tensor_engine::Language,
-    symbols: &LookaheadRow,
+    symbols: &[u16],
     next: &mut usize,
     current: &mut Option<u16>,
 ) -> Option<u16> {
-    *current = match symbols {
-        LookaheadRow::Public(state) => engine.public_states.symbols(*state)?.nth(*next),
-        LookaheadRow::Legacy(row) => row.get(*next).copied(),
-    };
+    *current = symbols.get(*next).copied();
     if current.is_some() {
         *next += 1;
     }
@@ -655,12 +652,7 @@ impl Iterator for LookaheadIterator {
     type Item = u16;
 
     fn next(&mut self) -> Option<u16> {
-        next_lookahead_symbol(
-            self.language.engine()?,
-            &self.symbols,
-            &mut self.next,
-            &mut self.current,
-        )
+        next_lookahead_symbol(&self.symbols, &mut self.next, &mut self.current)
     }
 }
 

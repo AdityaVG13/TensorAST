@@ -1,9 +1,10 @@
 //! Validated versioned language files with byte-backed parser and lexer rows.
 //! All integers are little-endian; checked reads need no alignment or native casts.
 //! Parser exceptions are rank-indexed and packed integers use 1-4 bytes.
-//! Version 8 adds grammar ABI and public kind-lookup identities. Versions 6 and 7
-//! remain loadable; incompatible versions are
-//! refused rather than reinterpreted. Structural
+//! Version 8 adds grammar ABI and public kind-lookup identities. Version 12
+//! derives public states from `parse_table` with pooled lookahead orders.
+//! Versions 6 through 11 remain loadable and upgrade on `to_bytes()`;
+//! incompatible versions are refused rather than reinterpreted. Structural
 //! validation happens at load; parser row/action checks are cached on first use.
 
 pub(crate) mod compact;
@@ -27,7 +28,7 @@ use wire::Writer;
 
 const MAGIC: &[u8; 8] = b"TALANG\0\0";
 /// Wire-format version written by the encoder; the loader accepts 6 through this.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 const SECTIONS: usize = 7;
 const HEADER: usize = 72 + SECTIONS * 16;
 const ORDERED_LOOKAHEAD: u64 = 1;
@@ -235,8 +236,9 @@ pub(crate) fn require(condition: bool, reason: &'static str) -> Result<()> {
 
 #[cfg(feature = "compiler")]
 pub(crate) fn encode(language: &Language) -> Vec<u8> {
+    let (vocab_section, has_order) = vocab::encode(language);
     let sections = [
-        vocab::encode(language),
+        vocab_section,
         vocab::encode_productions(&language.productions),
         parse_table::encode(&language.table),
         lexer::encode(&language.lexer),
@@ -250,11 +252,7 @@ pub(crate) fn encode(language: &Language) -> Vec<u8> {
     w.u32(VERSION);
     w.u32(u32::try_from(SECTIONS).unwrap_or(u32::MAX));
     w.u64(length as u64);
-    w.u64(if language.public_states.order.is_some() {
-        ORDERED_LOOKAHEAD
-    } else {
-        0
-    });
+    w.u64(if has_order { ORDERED_LOOKAHEAD } else { 0 });
     w.raw(&language.grammar_digest); // provenance, not a load-time integrity scan
     match language.metadata {
         Some([major, minor, patch]) => w.raw(&[1, major, minor, patch]),
@@ -467,6 +465,9 @@ fn decode_with_limit<const LIMIT: usize>(storage: compact::Bytes) -> Result<Lang
     language.deferred = deferred::decode(deferred_section, &language, &arity, storage)?;
     if let Some(packed) = language.table.packed_rows_mut() {
         packed.bind_decisions(language.deferred.len());
+    }
+    if let Some(table) = language.table.packed_rows_arc() {
+        language.public_states.bind_table(table);
     }
     validate::language(&language)?;
     Ok(language)
