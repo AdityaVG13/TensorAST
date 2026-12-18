@@ -152,6 +152,29 @@ fn catalogs_are_all_or_nothing_and_reject_damage() {
 }
 
 #[test]
+fn member_damage_is_not_a_metadata_failure() {
+    let dir = directory("member-damage");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"old"), None).unwrap();
+    let next = root_with(&store, Some(a), b"new");
+    let b = store.commit(&next, Some(a)).unwrap();
+    let member = store.vault().root().join(BlobId::from_bytes(sha256(b"new")).hex());
+    #[cfg(unix)]
+    {
+        let saved = member.with_extension("saved");
+        fs::rename(&member, &saved).unwrap();
+        std::os::unix::fs::symlink(&member, &member).unwrap();
+        assert!(matches!(store.repair(), Err(RootError::Io(_))));
+        assert_eq!(store.current().unwrap(), Some(b));
+        fs::rename(saved, &member).unwrap();
+    }
+    fs::write(member, b"bad").unwrap();
+    assert!(store.load(b).is_err());
+    fs::rename(dir.join("CURRENT"), dir.join("old-pointer")).unwrap();
+    assert_eq!(store.repair().unwrap().unwrap().id, a);
+}
+
+#[test]
 fn kill_between_stage_and_publish_keeps_previous_root() {
     if let Ok(dir) = std::env::var("TA_EPOCH_CRASH_CHILD") {
         crash_child(Path::new(&dir));
@@ -216,6 +239,28 @@ fn crash_child(root: &Path) -> ! {
         std::thread::sleep(Duration::from_secs(1));
     }
     std::process::exit(1)
+}
+
+#[cfg(unix)]
+#[test]
+fn unsyncable_vault_cannot_advance_pointer() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = directory("vault-barrier");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"a"), None).unwrap();
+    let next = root_with(&store, Some(a), b"b");
+    let b = store.stage(&next).unwrap();
+    let path = store.vault().root();
+    let original = fs::metadata(path).unwrap().permissions();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o111)).unwrap();
+    let denied = fs::File::open(path).is_err();
+    let result = store.publish(b, Some(a));
+    fs::set_permissions(path, original).unwrap();
+    if denied {
+        assert!(matches!(result, Err(RootError::Io(_))));
+        assert_eq!(store.current().unwrap(), Some(a));
+    }
 }
 
 #[test]
@@ -926,6 +971,19 @@ fn journal_failure_does_not_fail_a_published_pointer() {
     assert_eq!(audit.current, Some(second_id));
     assert!(!audit.current_journaled);
     assert!(!audit.is_chain(), "an unwritten journal cannot prove the chain");
+}
+
+#[test]
+fn audit_rejects_disconnected_histories() {
+    let dir = directory("two-first-roots");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"a"), None).unwrap();
+    fs::rename(dir.join("CURRENT"), dir.join("old-pointer")).unwrap();
+    let b = store.commit(&root_with(&store, None, b"b"), None).unwrap();
+    let audit = store.audit().unwrap();
+    assert_eq!(audit.roots, vec![a, b]);
+    assert_eq!(audit.current, Some(b));
+    assert!(!audit.is_chain());
 }
 
 #[test]
