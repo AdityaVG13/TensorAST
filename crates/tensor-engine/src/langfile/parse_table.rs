@@ -7,7 +7,8 @@ use crate::table::ParseTable;
 
 /// Rows feed in their canonical wire form, so compiled rows and the language
 /// file `Language::to_bytes` writes for them bind one identity. The stream is
-/// the one loaded tables always fed, so a language file keeps its identity.
+/// the one loaded tables always fed; the version 2 tag in
+/// `langfile::prepared_identity` still moves every identity.
 pub(crate) fn feed_identity(table: &ParseTable, h: &mut crate::langfile::IdentityHasher) {
     let state_count = table.state_count();
     let rows = canonical_rows(table);

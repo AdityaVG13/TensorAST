@@ -196,13 +196,12 @@ pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
             h.u16le(s);
         }
     }
-    h.usizele(language.public_symbols.len());
-    for &s in &language.public_symbols {
-        h.u16le(s);
-    }
-    h.usizele(language.grammar_visible.len());
-    for &v in &language.grammar_visible {
-        h.flag(v);
+    // Effective alias and visibility maps, as `Language::to_bytes` writes them:
+    // an omitted map and its explicit expansion hash the same way.
+    for i in 0..language.symbols.len() {
+        let id = u16::try_from(i).unwrap_or(crate::language::ERROR);
+        h.u16le(language.public_symbol(id));
+        h.flag(language.grammar_is_visible(id));
     }
     h.usizele(language.productions.len());
     for p in &language.productions {
@@ -210,7 +209,7 @@ pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
         h.i32le(p.dynamic_precedence);
         h.usizele(p.children.len());
         for c in &p.children {
-            h.u16le(c.alias.unwrap_or(crate::language::ERROR));
+            h.u32le(c.alias.map_or(u32::MAX, u32::from));
             h.u16le(c.field);
         }
         h.usizele(p.rhs.len());

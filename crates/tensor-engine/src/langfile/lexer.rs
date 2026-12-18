@@ -228,8 +228,8 @@ pub(crate) fn validate(t: &LexTables, symbols: usize) -> Result<()> {
 
 /// DFA rows feed in their canonical wire form, so compiled tables and the
 /// language file `Language::to_bytes` writes for them bind one identity. The
-/// stream is the one loaded tables always fed, so a language file keeps its
-/// identity.
+/// row stream is the one loaded tables always fed; the version 2 tag in
+/// `langfile::prepared_identity` still moves every identity.
 pub(crate) fn feed_identity(t: &LexTables, h: &mut super::IdentityHasher) {
     h.usizele(t.class_count);
     h.u32le(t.separator_start);

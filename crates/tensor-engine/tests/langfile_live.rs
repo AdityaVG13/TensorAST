@@ -336,6 +336,22 @@ fn a_parse_table_change_moves_the_prepared_identity_on_every_owner() {
     );
 }
 
+#[test]
+fn prepared_identity_distinguishes_explicit_error_alias() {
+    let mut compiled = compile_grammar_json(ASSOCIATIVE_GRAMMAR, None).unwrap();
+    let [loaded, ..] = wire_owners(&compiled);
+    let rule = compiled
+        .productions
+        .iter_mut()
+        .find(|p| p.children.len() == 3)
+        .unwrap();
+    let mut children = rule.children.to_vec();
+    children[1].alias = Some(tensor_engine::language::ERROR);
+    rule.children = children.into();
+    assert_ne!(dump2(&parse(&compiled, b"n-n")), dump2(&parse(&loaded, b"n-n")));
+    assert_ne!(compiled.prepared_identity(), loaded.prepared_identity());
+}
+
 fn grammar_dirs(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .expect("grammar directory")
@@ -445,4 +461,20 @@ fn prepared_identity_discriminates_prepared_kind_lookup() {
         "cached query and freshly compiled query disagree on the same loaded tree"
     );
     assert_ne!(key, loaded.prepared_identity());
+}
+
+#[test]
+fn omitted_public_maps_bind_the_identity_of_their_written_form() {
+    let compiled = compile_grammar_json(r#"{"name":"identity_maps","extras":[],"rules":{
+        "source":{"type":"CHOICE","members":[{"type":"SYMBOL","name":"x"},{"type":"SYMBOL","name":"y"}]},
+        "x":{"type":"STRING","value":"x"},"y":{"type":"STRING","value":"y"}}}"#, None).unwrap();
+    let mut omitted = compiled.clone();
+    omitted.public_symbols.clear();
+    omitted.grammar_visible.clear();
+    for id in 0..u16::try_from(compiled.symbols.len()).unwrap() {
+        assert_eq!(omitted.public_symbol(id), compiled.public_symbol(id), "alias map is the identity");
+        assert_eq!(omitted.grammar_is_visible(id), compiled.grammar_is_visible(id), "visibility is the default");
+    }
+    let [loaded, ..] = wire_owners(&omitted);
+    assert_eq!(loaded.prepared_identity(), omitted.prepared_identity());
 }

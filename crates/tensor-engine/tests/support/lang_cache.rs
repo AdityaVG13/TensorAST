@@ -191,13 +191,19 @@ pub fn compile_pair(grammar: &str, scanner: Option<&str>) -> (Language, Language
 
 /// Loads `bytes` (the encoding of `compiled`) and checks the loaded owner against it.
 /// The returned owner is untouched: every lazy wire plan is still unmaterialized, so
-/// callers exercise first-use plan decoding. Plan and round-trip checks run on a
-/// separate wire owner of the same bytes.
+/// callers exercise first-use plan decoding. Plan, identity and round-trip checks run
+/// on a separate wire owner of the same bytes: hashing the identity decodes every plan.
 pub fn wire_twin(compiled: &Language, bytes: &[u8]) -> Language {
     let loaded = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_loaded_matches_compiled(compiled, &loaded);
     let check = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_deferred_plans_match(compiled, &check);
+    assert_eq!(
+        check.prepared_identity(),
+        compiled.prepared_identity(),
+        "prepared_identity {}",
+        compiled.name
+    );
     assert_wire_round_trip(&check, bytes, &compiled.name);
     loaded
 }
@@ -221,8 +227,7 @@ pub fn assert_deferred_plans_match(compiled: &Language, check: &Language) {
 /// languages. `table`, `lexer`, `scanner` (which embeds `Regex::tables: LexTables`),
 /// and `deferred` (eager `DecisionPlan`s vs lazy `WirePlans`) differ by storage layout
 /// between compiler output and packed `.tlang` images, so they are verified by parse,
-/// controlled-parse, and query behavior instead of structural equality. Both owners
-/// still bind one `prepared_identity`: tables feed it in their canonical wire form.
+/// controlled-parse, and query behavior instead of structural equality.
 pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     let name = &compiled.name;
     assert_eq!(loaded.name, compiled.name, "name {name}");
@@ -239,11 +244,6 @@ pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     assert_eq!(loaded.productions, compiled.productions, "productions {name}");
     assert_eq!(loaded.public_states, compiled.public_states, "public_states {name}");
     assert_eq!(loaded.queries, compiled.queries, "queries {name}");
-    assert_eq!(
-        loaded.prepared_identity(),
-        compiled.prepared_identity(),
-        "prepared_identity {name}"
-    );
 }
 
 /// Wire round trip: re-encoding the loaded owner reproduces the image exactly, and
