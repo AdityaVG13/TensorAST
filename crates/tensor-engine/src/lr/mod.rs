@@ -139,7 +139,7 @@ pub struct Automaton {
     /// numbering. Empty when built without a public vocabulary.
     pub public_observation: PublicObservation,
     /// Per internal terminal, a bit mask of terminals that cannot be added beside it.
-    /// Used only by lexer construction when adjacency distinguishes identical literals.
+    /// Used by lexer construction to share compatible token and separator prefixes.
     pub lexical_blockers: Vec<Vec<u64>>,
     /// Per internal token, other tokens that match its spelling or continue it.
     /// Public layout uses these facts to distinguish otherwise equal actions.
@@ -214,10 +214,11 @@ pub(crate) fn build_with_vocab(
     automaton.lexical_rivals_bounded = rivals_bounded;
     let count = grammar.tokens.len();
     budget.work("lr", count)?;
-    if grammar
-        .tokens
-        .iter()
-        .any(|t| t.immediate && t.from_string || t.literal_nul())
+    if !grammar.separators.is_empty()
+        || grammar
+            .tokens
+            .iter()
+            .any(|t| t.immediate && t.from_string || t.literal_nul())
     {
         let words = count.div_ceil(64);
         storage::<Vec<u64>>(budget, count)?;

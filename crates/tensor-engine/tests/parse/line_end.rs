@@ -1232,3 +1232,82 @@ fn skipped_invisible_layout_boundary_charges_zero_tree_cost() {
     assert_eq!(err.kind, RefusalKind::Fuel);
     assert_eq!(low_fuel.failure().map(|f| f.kind), Some(RefusalKind::Fuel));
 }
+
+#[test]
+fn scanner_only_delimiters_do_not_split_an_unknown_run() {
+    assert_cached_dumps(
+        Grammar::R,
+        &[
+            (
+                "a[b}]",
+                "490e3cce9bcec6156481f23aa94543f8027952ab16098dce713faca44ee21882",
+            ),
+            (
+                "a(b])",
+                "8178814aae033dfc85e43a9e486dc7cfd2438cf83d3514853d5ea690c7fc315c",
+            ),
+            (
+                "a[b } ]",
+                "d6887cd0eda505ea9a16689cd64193aa14faad610b2aafcf089c6100e0802930",
+            ),
+            (
+                "a[b}=]",
+                "6910b2e014213885c493c73a1fb9153c0fe02652aba308696f76275d9250bedc",
+            ),
+            (
+                "a[b]",
+                "063f1b2013fa60e35bf873f3ba8446301e543bdd1ad9ff8982c059ba7ccf13a7",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn inserted_closer_cannot_turn_an_unknown_run_into_an_outer_delimiter() {
+    assert_cached_dumps(
+        Grammar::R,
+        &[
+            (
+                "{a[b}",
+                "7662fee1642b53c451605f43664faeb23cdbcfaeaa34839b8be528066ece3a9f",
+            ),
+            (
+                "f(a[b)",
+                "ca2333d366f2be0152e1bb2305170373705f9a8862cc155cc0708d92ad8df68d",
+            ),
+            (
+                "{a[b ]}",
+                "afa9cede4794dc32ea4050b96889380222724c0ff409edb23fe143146f2d5333",
+            ),
+            (
+                "a[-x} b",
+                "df10404c1f30a7c25d3d78f344c84a018152897d7cb2e7d417a2a684e9e7c59c",
+            ),
+            (
+                "a[b}]<-1",
+                "074dc65d95eb46c82c017a875e0fab1af73d8695c73d83083fa9de990f0c7471",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn finishing_a_nested_value_stops_at_a_real_choice() {
+    assert_cached_dumps(
+        Grammar::R,
+        &[
+            (
+                "{a[-while(b)d<-c+1",
+                "6628f39376fbb17026f0b14df85ecb7f079b927750e088c77e30ad5279eccf40",
+            ),
+            (
+                "{a[-----x",
+                "c71044430c8f08b9433a5530e2e207a4cd82d4478deb3a1026dccfc8f3ebdc5a",
+            ),
+            (
+                "{a[-while(b)d<-c+z",
+                "f7034b7021cd1607d128146f77922a329ccd0dba755237ff0ca1b0434bfc108a",
+            ),
+        ],
+    );
+}

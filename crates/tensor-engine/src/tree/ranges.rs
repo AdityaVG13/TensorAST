@@ -1,6 +1,6 @@
 //! Public coordinates. Columns count bytes, and only LF advances the row.
 use super::Tree;
-use crate::control::{charge, Control, Phase};
+use crate::control::{Control, Phase, charge};
 use std::fmt;
 
 /// A zero-based (row, byte-column) pair.
@@ -262,6 +262,7 @@ impl Tree<'_> {
             return Some(());
         }
         let allow = |byte| charge(control, Phase::Ranges, byte, 1);
+        self.body.parsed_whole_input = ranges == [FULL_RANGE];
         self.body.included_ranges.clear();
         for &range in ranges {
             if !allow(range.start_byte) {
@@ -269,6 +270,7 @@ impl Tree<'_> {
             }
             self.body.included_ranges.push(range);
         }
+        self.body.window_points = self.window_points(ranges, control)?;
         for i in 0..self.body.nodes.len() {
             let node = self.body.nodes[i];
             if !allow(node.start) {
@@ -308,25 +310,144 @@ impl Tree<'_> {
         if ranges.as_slice() == [FULL_RANGE] {
             return self.line_point(byte, row);
         }
-        // A window keeps the caller's declared `start_point` as the origin of
-        // every point inside it, and its declared `end_point` is never
-        // consulted: the reference reads 5:6 -> 7:2 for `json --tree-ranges
-        // 1 2 5 6 5 7 4 6 7 0 7 2`, and 0:9 for a window declaring 1:0 whose
-        // bytes end nine columns past its start (`gaps`).
-        let mut i = ranges
+        let i = ranges
             .partition_point(|r| r.start_byte <= byte)
             .saturating_sub(1);
-        if end && i > 0 && ranges[i].start_byte == byte && ranges[i - 1].end_byte == byte {
-            i -= 1;
-        }
         let range = ranges[i];
+        if end
+            && range.start_byte == byte
+            && i > 0
+            && ranges[i - 1].end_byte == byte
+            && let Some(points) = self.body.window_points.get(i - 1)
+        {
+            return points.1;
+        }
+        let start = self
+            .body
+            .window_points
+            .get(i)
+            .map_or(range.start_point, |p| p.0);
         add_point(
-            range.start_point,
+            start,
             sub_point(
                 self.line_point(byte, row),
                 self.line_point(range.start_byte, &mut 0),
             ),
         )
+    }
+
+    fn token_reach(
+        &self,
+        windows: &[Range],
+        control: Option<&dyn Control>,
+    ) -> Option<Vec<u32>> {
+        let mut ends = vec![0; windows.len()];
+        let original = |byte| {
+            self.body.source.as_ref().map_or(byte, |s| s.lexical_location(byte).0)
+        };
+        let nodes = self.body.nodes.iter().map(|n| (n.start, n.end, n.child_count == 0));
+        let hidden = self.body.search_fences.iter().map(|f| {
+            (f.range.start_byte, f.range.end_byte, true)
+        });
+        for (start, end, leaf) in nodes.chain(hidden) {
+            if !charge(control, Phase::Ranges, end, 1) {
+                return None;
+            }
+            if !leaf || start == end {
+                continue;
+            }
+            let byte = original(start);
+            let index = windows.partition_point(|span| span.end_byte <= byte);
+            if windows.get(index).is_some_and(|span| span.start_byte <= byte) {
+                ends[index] = ends[index].max(original(end));
+            }
+        }
+        Some(ends)
+    }
+
+    /// Start and end point of each declared window in the caller's point space,
+    /// or nothing for a single window, whose declared points are used directly.
+    ///
+    /// At a touching boundary, carry the last token's position, not skipped
+    /// padding. A token crossing the boundary carries its consumed prefix.
+    /// When the carry is not on an earlier row, use its row and the larger
+    /// of its column and the declared column.
+    /// It then spans the rows and columns of its own bytes. The declared end of
+    /// the window, or of the empty windows after it, replaces that extent only
+    /// when it lies on a later row than the bytes reach, the window touches the
+    /// next one or is followed by empty windows, and a token ends exactly at the
+    /// window's end. So an empty marker between tokens moves what follows, while
+    /// a marker inside a token does not. Empty windows take the end point of the
+    /// window they follow.
+    pub(super) fn window_points(
+        &self,
+        windows: &[Range],
+        control: Option<&dyn Control>,
+    ) -> Option<Vec<(Point, Point)>> {
+        let lexical = &self.body.included_ranges;
+        let mut points = Vec::new();
+        if windows.len() < 2 {
+            return Some(points);
+        }
+        let mut i = 0;
+        let mut previous: Option<(u32, Point)> = None;
+        let token_reach = self.token_reach(windows, control)?;
+        let mut through = 0;
+        while i < windows.len() {
+            let span = windows[i];
+            if !charge(control, Phase::Ranges, lexical[i].start_byte, 1) {
+                return None;
+            }
+            let mut next = i + 1;
+            while let Some(empty) = windows.get(next)
+                && empty.start_byte == span.end_byte
+                && empty.end_byte == span.end_byte
+            {
+                if !charge(control, Phase::Ranges, lexical[next].start_byte, 1) {
+                    return None;
+                }
+                next += 1;
+            }
+            let mut start = span.start_point;
+            if let Some((end, prior)) = previous
+                && end == span.start_byte
+                && prior.0 >= start.0
+            {
+                start = (prior.0, prior.1.max(start.1));
+            }
+            let origin = self.line_point(span.start_byte, &mut 0);
+            let delta = sub_point(self.line_point(span.end_byte, &mut 0), origin);
+            let last = windows[next - 1];
+            let trailing = if next == windows.len() && next > i + 1 {
+                last.start_point
+            } else {
+                last.end_point
+            };
+            through = through.max(token_reach[i]);
+            let mut extent = delta;
+            if through == span.end_byte && through > span.start_byte
+                && trailing.0 > span.start_point.0.saturating_add(delta.0)
+                && (windows.get(next).is_some_and(|s| s.start_byte == span.end_byte)
+                    || next > i + 1)
+            {
+                extent = sub_point(trailing, span.start_point);
+            }
+            let end = add_point(start, extent);
+            points.push((start, end));
+            points.resize(next, (end, end));
+            previous = if through > span.start_byte {
+                let consumed = if through >= span.end_byte {
+                    end
+                } else {
+                    add_point(start, sub_point(self.line_point(through, &mut 0), origin))
+                };
+                Some((span.end_byte, consumed))
+            } else {
+                previous.filter(|p| p.0 == span.start_byte).map(|p| (span.end_byte, p.1))
+            };
+            i = next;
+        }
+        Some(points)
     }
 
     /// Point of `byte` in the tree's own line table or, once a source map is

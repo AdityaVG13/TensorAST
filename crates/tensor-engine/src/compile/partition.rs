@@ -1,6 +1,23 @@
 //! Stable equivalence classes shared by LR and assembled-table minimization.
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::hash::Hash;
+
+pub(crate) fn row_priority(
+    error: usize,
+    start: usize,
+    width: impl Fn(usize) -> usize,
+) -> impl Fn(usize) -> (u8, Reverse<usize>) {
+    move |id| {
+        if id == error {
+            (0, Reverse(0))
+        } else if id == start {
+            (1, Reverse(0))
+        } else {
+            (2, Reverse(width(id)))
+        }
+    }
+}
 
 pub(crate) fn number<K: Hash + Eq>(keys: Vec<K>, class: &mut [u32]) -> usize {
     let mut ids = HashMap::with_capacity(keys.len());

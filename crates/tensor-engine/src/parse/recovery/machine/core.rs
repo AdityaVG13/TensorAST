@@ -6,18 +6,19 @@ use super::arena::{Arena, IslandId, JournalId, StackId, StackValue};
 #[cfg(test)]
 use crate::control::Control;
 use crate::control::{Phase, Refusal, Work};
-use crate::language::{END, Language, ProductionInfo, SymbolId, SymbolRole};
+use crate::language::{END, ERROR, Language, ProductionInfo, SymbolId, SymbolRole};
 use crate::lexer::Token;
 use crate::parse::deferred::ProbeCursor;
 use crate::parse::input::Input;
 use crate::parse::recovery::facts::{
-    DEFERRED_CACHE_CAP, MISSING, RECOVERY_COST, RecoveryIndex, deferred_plan_actions,
+    DEFERRED_CACHE_CAP, EndState, MISSING, RECOVERY_COST, RecoveryIndex, RowSummary,
+    deferred_plan_actions,
 };
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
 use crate::tree::{FLAG_EXTRA, FLAG_HAS_ERROR, FLAG_MISSING};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::parse::recovery) enum HeadPhase {
     Normal,
     PausedAtError,
@@ -117,6 +118,17 @@ pub(in crate::parse::recovery) enum Step {
     },
 }
 
+impl From<&Step> for super::arena::JournalEvent {
+    fn from(step: &Step) -> Self {
+        match step {
+            Step::Shift { extra: false, .. } => Self::Shift,
+            Step::Missing { .. } => Self::Missing,
+            Step::Skip { .. } => Self::Skip,
+            _ => Self::Other,
+        }
+    }
+}
+
 pub(in crate::parse::recovery) enum RecoveryOutcome {
     Continue(Head),
     Inadmissible,
@@ -137,6 +149,7 @@ struct ReducedHandle {
     start: u32,
     end: u32,
     weight: u32,
+    folded_extras: u32,
     error: bool,
     err_cost: u32,
     is_error_node: bool,
@@ -145,6 +158,7 @@ struct ReducedHandle {
 
 pub(in crate::parse::recovery) struct Machine<'a> {
     pub(in crate::parse::recovery) arena: Arena<'a, Step>,
+    pub(in crate::parse::recovery) verified_returns: std::cell::Cell<Option<[JournalId; 2]>>,
     language: &'a Language,
     index: &'a RecoveryIndex,
     work: Work<'a>,
@@ -195,6 +209,7 @@ impl<'a> Machine<'a> {
         Ok((
             Self {
                 arena,
+                verified_returns: std::cell::Cell::new(None),
                 language,
                 index,
                 work,
@@ -353,26 +368,97 @@ impl<'a> Machine<'a> {
         state: StateId,
     ) -> Result<&'a [Action], Refusal> {
         self.index
-            .potential_reductions(self.language, state, self.work, 0)
+            .potential_reductions(self.language, state, self.work, None)
+    }
+
+    pub(in crate::parse::recovery) fn reductions_before(
+        &self,
+        head: Head,
+    ) -> Result<&'a [Action], Refusal> {
+        let state = self.arena.stack(head.stack).value.state;
+        self.index.potential_reductions(
+            self.language,
+            state,
+            self.work,
+            head.look.map(|look| look.token),
+        )
     }
 
     pub(in crate::parse::recovery) fn hidden_unit_action(
         &self,
         state: StateId,
     ) -> Result<Option<Action>, Refusal> {
+        self.hidden_unit_at(state, 0)
+    }
+
+    pub(in crate::parse::recovery) fn hidden_unit_at(
+        &self,
+        state: StateId,
+        pos: u32,
+    ) -> Result<Option<Action>, Refusal> {
         self.index
-            .hidden_unit_action(self.language, state, self.work, 0)
+            .hidden_unit_action(self.language, state, self.work, pos as usize)
     }
 
     pub(in crate::parse::recovery) fn productions_of(
         &self,
         lhs: SymbolId,
-    ) -> impl Iterator<Item = &'a crate::language::ProductionInfo> {
-        self.index.productions_of(self.language, lhs)
+        pos: u32,
+    ) -> Result<impl Iterator<Item = &'a crate::language::ProductionInfo> + use<'a>, Refusal> {
+        self.index
+            .productions_of(self.language, lhs, self.work, pos)
     }
 
-    pub(in crate::parse::recovery) fn end_states(&self) -> &'a [StateId] {
-        self.index.end_states(self.language)
+    pub(in crate::parse::recovery) fn boundary_reduction(
+        &self,
+        top: StackValue,
+        token: Token,
+    ) -> Result<Option<Action>, Refusal> {
+        let table = &self.language.table;
+        let [
+            step @ Action::Reduce {
+                child_count: 1.., ..
+            },
+        ] = table.actions(top.state, END)
+        else {
+            return Ok(None);
+        };
+        let local = table.actions(top.state, token.symbol);
+        if !local.is_empty() {
+            return Ok((local == [*step]).then_some(*step));
+        }
+        let states = &self.language.public_states;
+        if states.origin(top.state) != top.public
+            || states.transition(top.public, token.symbol) != PublicState::ERROR
+            || states.transition(top.public, END) != PublicState::ERROR
+        {
+            return Ok(None);
+        }
+        let pos = token.start as usize;
+        let mut witnessed = false;
+        let mode = table.modes(top.state).map(|m| m.1);
+        for peer in self
+            .index
+            .peer_rows(self.language, top.state, self.work, pos)?
+        {
+            self.work.require(pos, 1)?;
+            let cell = table.actions(peer, token.symbol);
+            if cell.is_empty() {
+                continue;
+            }
+            if cell != [*step] || table.modes(peer).map(|m| m.1) != mode {
+                return Ok(None);
+            }
+            witnessed = true;
+        }
+        Ok(witnessed.then_some(*step))
+    }
+
+    pub(in crate::parse::recovery) fn end_states(
+        &self,
+        pos: u32,
+    ) -> Result<&'a [EndState], Refusal> {
+        self.index.end_states(self.language, self.work, pos)
     }
 
     /// Force a grammar-valid reduction independent of lookahead (for bounded potential-reduction pasts).
@@ -439,7 +525,7 @@ impl<'a> Machine<'a> {
         Ok(Some(next))
     }
 
-    pub(super) fn next_non_extra(
+    pub(in crate::parse::recovery) fn next_non_extra(
         &self,
         mut cur: Option<StackId>,
         floor: Option<StackId>,
@@ -454,7 +540,11 @@ impl<'a> Machine<'a> {
             if Some(id) == floor {
                 break;
             }
-            cur = node.parent;
+            cur = if floor.is_some() {
+                node.parent
+            } else {
+                node.recovery_parent
+            };
         }
         Ok(None)
     }
@@ -481,6 +571,10 @@ impl<'a> Machine<'a> {
         };
         let (mut start, mut weight, mut error, mut err_cost, mut is_error_node) =
             (at, 0u32, false, 0u32, false);
+        let mut folded_extras = 0u32;
+        let mut has_folded_error = false;
+        let held = head.look.map(|look| look.token.symbol);
+        let mut has_held_symbol = false;
         let mut empty_end = (child_count == 0).then_some(at);
         let mut saw_non_extra = false;
         let Some(caller_id) =
@@ -490,6 +584,7 @@ impl<'a> Machine<'a> {
                 error |= v.contained_err;
                 is_error_node |= v.is_error_node;
                 if let Some(child_idx) = slot {
+                    has_held_symbol |= held == Some(v.symbol);
                     if !saw_non_extra {
                         empty_end = v.empty_end;
                         saw_non_extra = true;
@@ -499,6 +594,10 @@ impl<'a> Machine<'a> {
                         .get(child_idx)
                         .is_some_and(|c| c.alias.is_some());
                     weight = weight.saturating_add(if aliased { 1 } else { v.visible_weight });
+                } else if v.span.0 < v.span.1 && self.language.is_visible(v.symbol) {
+                    has_folded_error |=
+                        v.symbol == ERROR && v.flags == (FLAG_EXTRA | FLAG_HAS_ERROR);
+                    folded_extras = folded_extras.saturating_add(1);
                 }
             })?
         else {
@@ -509,11 +608,31 @@ impl<'a> Machine<'a> {
             start,
             end,
             weight,
+            folded_extras: if has_folded_error && !has_held_symbol {
+                folded_extras
+            } else {
+                0
+            },
             error,
             err_cost,
             is_error_node,
             empty_end,
         }))
+    }
+
+    fn wrapper_has_exit(&self, rhs: &[SymbolId], caller: StateId, held: SymbolId) -> bool {
+        let [open, middle @ .., close] = rhs else {
+            return false;
+        };
+        if self.paired_closer(*open) != Some(*close) {
+            return false;
+        }
+        let [body] = middle else { return true };
+        let table = &self.language.table;
+        !table.actions(caller, held).is_empty()
+            || table
+                .goto(caller, *body)
+                .is_some_and(|state| !table.actions(state, *close).is_empty())
     }
 
     fn apply_reduce_core(
@@ -540,7 +659,7 @@ impl<'a> Machine<'a> {
         let at = head.cursor.pos;
         let floor = self.floor(*head);
         let before = head.stack;
-        let top_pub = self.arena.stack(before).value.public;
+        let top = self.arena.stack(before).value;
         let Some(handle) = self.collect_reduce_handle(*head, rule, child_count, floor, at)? else {
             return Ok(false);
         };
@@ -569,6 +688,18 @@ impl<'a> Machine<'a> {
                 flags: if handle.error { FLAG_HAS_ERROR } else { 0 },
                 visible_weight: if language.is_visible(rule.lhs) {
                     1
+                } else if provisional
+                    && handle.folded_extras != 0
+                    && let Some(look) = head.look
+                    && look.token.start < look.token.end
+                    && !self.wrapper_has_exit(&rule.rhs, caller.state, look.token.symbol)
+                    && language
+                        .table
+                        .actions(top.state, look.token.symbol)
+                        .is_empty()
+                    && language.table.actions(target, look.token.symbol).is_empty()
+                {
+                    handle.weight.saturating_add(handle.folded_extras)
                 } else {
                     handle.weight
                 },
@@ -580,7 +711,7 @@ impl<'a> Machine<'a> {
         )?;
         head.stack = self.push_tail_onto(stack, Some((target, public, 0, false)))?;
         head.dynamic = head.dynamic.saturating_add(rule.dynamic_precedence);
-        let origin = head.look.map_or(top_pub, |look| look.origin);
+        let origin = head.look.map_or(top.public, |look| look.origin);
         self.record(
             head,
             Step::Reduce {
@@ -718,13 +849,27 @@ impl<'a> Machine<'a> {
         RecoveryIndex::state_reaches_end(self.language, state)
     }
 
-    pub(in crate::parse::recovery) fn state_has_shift(&self, state: StateId) -> Result<bool, Refusal> {
-        self.index
-            .state_has_shift(self.language, state, self.work, 0)
+    pub(in crate::parse::recovery) fn state_has_shift(
+        &self,
+        state: StateId,
+    ) -> Result<bool, Refusal> {
+        Ok(self.summary(state)?.has_shift)
     }
 
-    pub(in crate::parse::recovery) fn is_aliased_step(&self, symbol: SymbolId) -> bool {
-        self.index.is_aliased_step(symbol)
+    pub(in crate::parse::recovery) fn summary(
+        &self,
+        state: StateId,
+    ) -> Result<RowSummary, Refusal> {
+        self.summary_at(state, 0)
+    }
+
+    pub(in crate::parse::recovery) fn summary_at(
+        &self,
+        state: StateId,
+        pos: u32,
+    ) -> Result<RowSummary, Refusal> {
+        self.index
+            .summary(self.language, state, self.work, pos as usize)
     }
 
     /// Resolve a hypothetical zero-width `symbol` action in `head`'s current state,
@@ -826,6 +971,87 @@ impl<'a> Machine<'a> {
         self.record(head, step)
     }
 
+    fn keyword_as_word(
+        &self,
+        input: &Input<'_, '_, '_>,
+        head: Head,
+        look: Observation,
+    ) -> Option<Token> {
+        let floor = self.floor(head);
+        let mut entries = std::iter::successors(Some(head.stack), |&id| {
+            self.arena.stack(id).parent.filter(|_| Some(id) != floor)
+        })
+        .map(|id| {
+            let value = self.arena.stack(id).value;
+            (value.flags & FLAG_EXTRA == 0).then_some((value.state, value.public))
+        });
+        let live = crate::parse::input::KeywordStack {
+            origin: look.origin,
+            pos: head.cursor.pos,
+            entries: &mut entries,
+        };
+        let state = self.arena.stack(head.stack).value.state;
+        input.keyword_as_word(look.receiver, state, look.token, Some(live))
+    }
+
+    fn returned_unit(&self, head: Head, top: StackValue) -> Option<(StateId, SymbolId)> {
+        if !top.is_error_node || top.flags & FLAG_EXTRA == 0 || head.in_extra() {
+            return None;
+        }
+        let unit = self.arena.stack(self.arena.stack(head.stack).parent?);
+        let value = unit.value;
+        if value.state != top.state
+            || value.flags & (FLAG_EXTRA | FLAG_MISSING) != 0
+            || value.span.0 >= value.span.1
+            || value.span.1 != top.span.0
+            || top.span.1 != head.cursor.pos
+        {
+            return None;
+        }
+        let mut cursor = head.cursor;
+        let mut journal = head.journal;
+        let mut quote = None;
+        loop {
+            self.work.tick(head.cursor.pos as usize)?;
+            let ret = self.arena.journal(journal?);
+            let Step::Return {
+                popped: 0,
+                span,
+                caller_state,
+                ..
+            } = ret.step
+            else {
+                return None;
+            };
+            let skip = self.arena.journal(ret.parent?);
+            let Step::Skip {
+                look, extra: false, ..
+            } = skip.step
+            else {
+                return None;
+            };
+            if caller_state != top.state
+                || span != (top.span.0, cursor.pos)
+                || look.after != cursor
+                || look.token.end != cursor.pos
+                || look.token.start < span.0
+                || look.token.start >= span.1
+                || !self.is_quote_terminal(look.token.symbol)
+                || quote.is_some_and(|prior| prior != look.token.symbol)
+            {
+                return None;
+            }
+            if look.token.start == span.0 {
+                break;
+            }
+            cursor.pos = look.token.start;
+            quote = Some(look.token.symbol);
+            journal = skip.parent;
+        }
+        let caller = self.arena.stack(unit.parent?).value.state;
+        Some((caller, value.symbol))
+    }
+
     pub(in crate::parse::recovery) fn observe_with_origin(
         &mut self,
         input: &mut Input<'_, '_, '_>,
@@ -866,6 +1092,17 @@ impl<'a> Machine<'a> {
         } else {
             input.symbolic_observation(top.state, head.cursor, head_sym, origin, false)?
         };
+        if matches!(head.phase, HeadPhase::Normal)
+            && let Some(run) = head.look
+            && run.substituted_tail(input.end_byte())
+            && let Some((caller, unit)) = self.returned_unit(head, top)
+        {
+            let literal = input.completed_return_literal(head.cursor, run, caller, unit);
+            self.work.require_checkpoint(position as usize)?;
+            if let Some(look) = literal.filter(|look| self.is_closer_symbol(look.token.symbol)) {
+                head.look = Some(look);
+            }
+        }
         if !matches!(
             head.phase,
             HeadPhase::ErrorMode(_) | HeadPhase::InExtraFrame { .. }
@@ -883,9 +1120,7 @@ impl<'a> Machine<'a> {
                                 input.control(),
                             )
                             .is_some())
-                        || input
-                            .keyword_as_word(look.receiver, top.state, look.token, Some(look.origin))
-                            .is_some()
+                        || self.keyword_as_word(input, head, look).is_some()
                 })
                 || self.owned_error_unit_action(input, head)?.is_some();
             self.work.require_checkpoint(position as usize)?;
@@ -916,14 +1151,7 @@ impl<'a> Machine<'a> {
                 let Some(look) = head.look else {
                     return Ok(RecoveryOutcome::Inadmissible);
                 };
-                // Only reclassify a keyword that was validly lexed in an earlier state and
-                // became rejected after a reduction (`input.keyword_as_word`).
-                let word = input.keyword_as_word(
-                    look.receiver,
-                    top.state,
-                    look.token,
-                    Some(look.origin),
-                );
+                let word = self.keyword_as_word(input, head, look);
                 self.work.require_checkpoint(position as usize)?;
                 let Some(word) = word else {
                     return Ok(RecoveryOutcome::Inadmissible);
@@ -1173,6 +1401,20 @@ impl<'a> Machine<'a> {
         self.resolved_action_with_path(input, head, None)
     }
 
+    fn ends_in_insertion(&self, head: Head) -> Result<bool, Refusal> {
+        let mut cursor = head.journal;
+        while let Some(id) = cursor {
+            self.work.require(head.cursor.pos as usize, 1)?;
+            let entry = self.arena.journal(id);
+            match entry.step {
+                Step::Reduce { .. } => cursor = entry.parent,
+                Step::Missing { at, .. } => return Ok(at == head.cursor.pos),
+                _ => return Ok(false),
+            }
+        }
+        Ok(false)
+    }
+
     fn owned_error_unit_action(
         &mut self,
         input: &Input<'_, '_, '_>,
@@ -1225,6 +1467,74 @@ impl<'a> Machine<'a> {
         Ok(act)
     }
 
+    fn unit_reaches_caller(
+        &self,
+        input: &Input<'_, '_, '_>,
+        head: Head,
+        top: StackValue,
+        look: Observation,
+        action: Action,
+    ) -> Result<bool, Refusal> {
+        let floor = self.floor(head);
+        let mut cur = Some(head.stack);
+        let mut prefix = std::iter::from_fn(|| {
+            let id = cur?;
+            self.work.tick(look.token.start as usize)?;
+            let node = self.arena.stack(id);
+            cur = if Some(id) == floor { None } else { node.parent };
+            Some(node.value)
+        })
+        .filter(|v| v.flags & FLAG_EXTRA == 0);
+        let continues = match (prefix.next(), prefix.next()) {
+            (Some(subject), Some(below)) => crate::parse::actions::caller_unit_continues(
+                self.language,
+                input,
+                top.state,
+                (below.state, below.public),
+                action,
+                Token {
+                    symbol: subject.symbol,
+                    start: subject.span.0,
+                    end: subject.span.1,
+                },
+                look.token,
+                prefix.map(|v| (v.state, v.public)),
+                Phase::Recover,
+            ),
+            _ => true,
+        };
+        self.work.require_checkpoint(head.cursor.pos as usize)?;
+        Ok(continues)
+    }
+
+    pub(in crate::parse::recovery) fn rejected_projection(
+        &self,
+        input: &Input<'_, '_, '_>,
+        head: Head,
+    ) -> Result<bool, Refusal> {
+        let Some(look) = head.look else {
+            return Ok(false);
+        };
+        let Some((_, top)) =
+            self.next_non_extra(Some(head.stack), self.floor(head), look.token.start)?
+        else {
+            return Ok(false);
+        };
+        let &[action @ Action::Reduce { child_count: 1, .. }] = self.actions(top.state, Some(look))
+        else {
+            return Ok(false);
+        };
+        if !self
+            .language
+            .symbol(top.symbol)
+            .is_some_and(|info| !info.visible && info.role == SymbolRole::NonTerminal)
+            || !crate::parse::actions::transparent_unit(self.language, action)
+        {
+            return Ok(false);
+        }
+        Ok(!self.unit_reaches_caller(input, head, top, look, action)?)
+    }
+
     fn check_unit_continuation(
         &mut self,
         input: &Input<'_, '_, '_>,
@@ -1236,34 +1546,7 @@ impl<'a> Machine<'a> {
         if !matches!(action, Action::Reduce { child_count: 1, .. }) {
             return Ok(Some(action));
         }
-        let floor = self.floor(head);
-        let first = self.next_non_extra(Some(head.stack), floor, look.token.start)?;
-        let second = match first {
-            Some((id, _)) if Some(id) != floor => {
-                self.next_non_extra(self.arena.stack(id).parent, floor, look.token.start)?
-            }
-            _ => None,
-        };
-        let continues = match (first, second) {
-            (Some((_, subject)), Some((_, below))) => crate::parse::actions::unit_continues(
-                self.language,
-                input,
-                top.state,
-                below.state,
-                action,
-                Token {
-                    symbol: subject.symbol,
-                    start: subject.span.0,
-                    end: subject.span.1,
-                },
-                look.token,
-                input.control(),
-                Phase::Recover,
-            ),
-            _ => true,
-        };
-        self.work.require_checkpoint(head.cursor.pos as usize)?;
-        if continues {
+        if self.unit_reaches_caller(input, head, top, look, action)? {
             Ok(Some(action))
         } else {
             self.owned_error_unit_action(input, head)
@@ -1289,6 +1572,37 @@ impl<'a> Machine<'a> {
                 None => return Ok(None),
             },
         };
+        if let Some(follow) = crate::parse::actions::ReductionFollow::direct(
+            self.language,
+            top.state,
+            initial,
+            look.token,
+        ) {
+            let mut prefix = std::mem::take(&mut self.prefix_scratch);
+            prefix.clear();
+            let caller = self.walk_handle_children(
+                head.stack,
+                self.floor(head),
+                follow.count,
+                head.cursor.pos,
+                |v, slot| {
+                    if slot.is_some() {
+                        prefix.push((v.state, v.symbol));
+                    }
+                },
+            )?;
+            let lost = caller.is_some_and(|id| {
+                follow.loses_nested_receiver(
+                    input,
+                    self.arena.stack(id).value.state,
+                    prefix.iter().rev().copied(),
+                    Phase::Recover,
+                )
+            });
+            self.prefix_scratch = prefix;
+            self.work.require_checkpoint(head.cursor.pos as usize)?;
+            return Ok((!lost).then_some(initial));
+        }
         let Some(action) = self.check_unit_continuation(input, head, top, look, initial)? else {
             return Ok(None);
         };
@@ -1302,6 +1616,8 @@ impl<'a> Machine<'a> {
             return Ok(cached);
         }
         let states = self.stack_to_states_core(head)?;
+        let after_insertion =
+            look.token.symbol == END && top.contained_err && self.ends_in_insertion(head)?;
         let outer_width = std::mem::replace(&mut input.repair_width, self.cohort_width);
         let selected = input.decide_owner(
             decision,
@@ -1312,6 +1628,7 @@ impl<'a> Machine<'a> {
             },
             &states,
             path,
+            after_insertion,
         );
         input.repair_width = outer_width;
         self.work.require_checkpoint(head.cursor.pos as usize)?;

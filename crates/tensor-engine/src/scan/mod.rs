@@ -102,7 +102,6 @@ impl ScannerConfig {
         heads::non_word_external(&self.entries, external)
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn entry_count(&self) -> usize {
         self.entries.len()
     }
@@ -156,6 +155,14 @@ impl ScannerConfig {
                     )
             })
             .then_some(self.tags.open.as_ref())
+    }
+
+    pub(crate) fn permits_error_restart(&self, row: u32) -> bool {
+        self.sentinel.is_none()
+            || self.entries.get(row as usize).is_some_and(|entry| {
+                entry.recovery
+                    || !matches!(entry.primitive, Primitive::Literal { stack, .. } if stack != StackOp::None)
+            })
     }
 
     /// An explicit EOF pop unwinds a frame through the recovery scanner.

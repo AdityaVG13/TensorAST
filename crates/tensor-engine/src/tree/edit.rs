@@ -1,6 +1,5 @@
 //! Edits relocate the old tree, not its syntax. Reparsing may therefore use a
 //! full parse while remaining observably equivalent to parsing without reuse.
-use super::ranges::{add_point, sub_point};
 use super::{
     FLAG_EXTRA, FLAG_HAS_CHANGES, FieldId, InputEdit, Node, NodeRef, Point, Projection, Range,
     Tree, ref_add_point, ref_sub_point,
@@ -122,21 +121,14 @@ fn shift_byte(byte: u32, edit: &InputEdit) -> u32 {
     }
 }
 
-fn shift(byte: u32, point: Point, edit: &InputEdit) -> (u32, Point) {
-    let start = shift_byte(byte, edit);
-    if byte >= edit.old_end_byte {
-        (
-            start,
-            add_point(
-                edit.new_end_position,
-                sub_point(point, edit.old_end_position),
-            ),
-        )
-    } else if byte > edit.start_byte {
-        (start, edit.new_end_position)
-    } else {
-        (byte, point)
+fn shift_window_boundary(byte: u32, point: Point, edit: &InputEdit) -> (u32, Point) {
+    if byte > edit.start_byte && byte < edit.old_end_byte {
+        return (edit.start_byte, edit.start_position);
     }
+    if byte.saturating_sub(edit.old_end_byte) > u32::MAX - edit.new_end_byte {
+        return (u32::MAX, Range::FULL.end_point);
+    }
+    relocate(byte, point, edit)
 }
 
 /// Reference handle relocation: a byte at or after the old edit end moves with
@@ -228,8 +220,8 @@ impl Tree<'_> {
                     edit.old_end_byte > fact.padding_start
                 };
             let points = &mut body.geometry[index as usize].points;
-            let (start, start_point) = shift(old.start, points.0, edit);
-            let (end, end_point) = shift(old.end, points.1, edit);
+            let (start, start_point) = relocate(old.start, points.0, edit);
+            let (end, end_point) = relocate(old.end, points.1, edit);
             *points = (start_point, end_point);
             let node = &mut body.nodes[index as usize];
             node.start = start;
@@ -257,16 +249,23 @@ impl Tree<'_> {
             .chain(body.query_parents.iter_mut().map(|(_, r)| r))
         {
             (range.start_byte, range.start_point) =
-                shift(range.start_byte, range.start_point, edit);
-            (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
+                relocate(range.start_byte, range.start_point, edit);
+            (range.end_byte, range.end_point) = relocate(range.end_byte, range.end_point, edit);
         }
-        for range in &mut body.included_ranges {
-            if range.end_byte == u32::MAX {
-                continue;
+        for (i, range) in body.included_ranges.iter_mut().enumerate() {
+            let start = |point| shift_window_boundary(range.start_byte, point, edit);
+            let end = |point| {
+                if range.end_byte == u32::MAX {
+                    (range.end_byte, point)
+                } else {
+                    shift_window_boundary(range.end_byte, point, edit)
+                }
+            };
+            if let Some(points) = body.window_points.get_mut(i) {
+                *points = (start(points.0).1, end(points.1).1);
             }
-            (range.start_byte, range.start_point) =
-                shift(range.start_byte, range.start_point, edit);
-            (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
+            (range.start_byte, range.start_point) = start(range.start_point);
+            (range.end_byte, range.end_point) = end(range.end_point);
         }
     }
 

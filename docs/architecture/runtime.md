@@ -20,8 +20,7 @@ Invocation + SourceMap + projected Ranges
   │
   ▼
 parse_core (ParseDriver::run_step)
-  ├─► try_eager_reduction: single non-extra Reduce in current state (no lex/scan needed;
-  │     skipped if unconditional scanner rows require consultation or stack has pending state)
+  ├─► try_eager_reduction: one non-extra Reduce, scanner-free rows and a checked lookahead
   ├─► acquire_or_recover -> Input::acquire / receiver::observation
   │     ├─► lexer::next_token_with_control (per-mode fast-path DFA)
   │     └─► scan::scan_next (transactional ScanState snapshot interned in Input)
@@ -39,6 +38,8 @@ parse_core (ParseDriver::run_step)
   ▼
 Builder::finish -> single linear public-view pass -> Tree<'l>
 ```
+
+A shared LR row can reduce on a token that the actual caller rejects. For a multi-child reduction with a real token, `ReductionFollow` in `parse/actions.rs` keeps that observation instead of eagerly re-lexing after the reduction. The driver and symbolic machine can leave the handle open for recovery when an inner caller can shift that token and the same handle, read from that caller, completes the same node but rejects the token. This check walks the live child symbols through the table, not the source or a representative production's RHS. A valid outer continuation or keyword fallback takes precedence.
 
 ### Nonterminal-Extra Frames (`parse/frames.rs`, `parse/mod.rs`)
 
