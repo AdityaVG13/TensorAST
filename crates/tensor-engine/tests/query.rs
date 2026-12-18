@@ -39,15 +39,26 @@ fn root() -> PathBuf {
 fn languages() -> &'static BTreeMap<String, Language> {
     static LANGUAGES: OnceLock<BTreeMap<String, Language>> = OnceLock::new();
     LANGUAGES.get_or_init(|| {
-        let names = ["json", "lua", "toml", "css", "html", "r"];
+        let names = [
+            ("json", "json"),
+            ("lua", "lua"),
+            ("toml", "toml"),
+            ("css", "css"),
+            ("html", "html"),
+            ("r", "r"),
+            ("hcl", "hcl"),
+            ("kotlin", "kotlin"),
+            ("perl", "perl"),
+            ("yaml_v0_5_0", "yaml/v0.5.0"),
+        ];
         let files = std::env::var_os("TA_ENGINE_QUERY_FILES").map(PathBuf::from);
         #[cfg(feature = "compiler")]
         {
             if let Some(files) = &files {
                 fs::create_dir_all(files).expect("prepared query language directory");
             }
-            par::map(&names, |&name| {
-                let (grammar, scanner) = lang_cache::load_repo_grammar(name);
+            par::map(&names, |&(name, dir)| {
+                let (grammar, scanner) = lang_cache::load_repo_grammar(dir);
                 let language = compile_grammar_json(&grammar, scanner.as_deref()).expect(name);
                 if let Some(files) = &files {
                     fs::write(files.join(format!("{name}.tlang")), language.to_bytes())
@@ -64,7 +75,7 @@ fn languages() -> &'static BTreeMap<String, Language> {
                 "TA_ENGINE_QUERY_FILES must name language files exported by the compiler-enabled query test",
             );
             let mut out = BTreeMap::new();
-            for name in names {
+            for (name, _) in names {
                 let bytes = fs::read(files.join(format!("{name}.tlang")))
                     .expect("actual prepared language file");
                 let language =
