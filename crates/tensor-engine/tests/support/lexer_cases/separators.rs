@@ -617,3 +617,61 @@ fn invocation_bounds_lexing_and_separator_rescans_without_shortening_tokens() {
         8192
     );
 }
+
+#[test]
+fn incomplete_separator_prefix_preserves_longer_ordinary_token() {
+    let language = compile(
+        vec![("root", choice(vec![string("x"), string("xy")]))],
+        None,
+        vec![pattern("xz")],
+    );
+    for image in [&language, &Language::from_bytes(&language.to_bytes()).unwrap()] {
+        assert_token(image, initial(image), b"xy", 0, "xy", (0, 2));
+        let tree = tensor_engine::parse::parse(image, b"xy");
+        assert!(!tree.root().has_error());
+        let child = tree.root().child(0).unwrap();
+        assert_eq!((child.kind(), child.start_byte(), child.end_byte()), ("xy", 0, 2));
+
+        let short = tensor_engine::parse::parse(image, b"x");
+        assert!(!short.root().has_error());
+        let short_child = short.root().child(0).unwrap();
+        assert_eq!(
+            (short_child.kind(), short_child.start_byte(), short_child.end_byte()),
+            ("x", 0, 1)
+        );
+
+        // A recognized token beats a skip-only separator continuation ('z').
+        assert_token(image, initial(image), b"xz", 0, "x", (0, 1));
+    }
+
+    // Negative control: when the separator itself completes on 'x', it forms a
+    // real boundary and stops the lower-precedence continuation to "xy".
+    let completed = compile(
+        vec![("root", choice(vec![string("x"), string("xy")]))],
+        None,
+        vec![pattern("x")],
+    );
+    for image in [&completed, &Language::from_bytes(&completed.to_bytes()).unwrap()] {
+        assert_token(image, initial(image), b"xy", 0, "x", (0, 1));
+    }
+}
+
+#[test]
+fn token_wrapped_extra_matches_its_declared_literal_token() {
+    for (extra, expected_kind, expected_extra) in [
+        (json!({"type": "TOKEN", "content": string("x")}), "x", true),
+        (immediate(string("x")), ":", false),
+    ] {
+        let language = compile(
+            vec![("root", seq(vec![string(":"), string("x"), string("!")]))],
+            None,
+            vec![extra],
+        );
+        for image in [&language, &Language::from_bytes(&language.to_bytes()).unwrap()] {
+            let tree = tensor_engine::parse::parse(image, b"x:x!");
+            assert!(!tree.root().has_error());
+            let first = tree.root().child(0).unwrap();
+            assert_eq!((first.kind(), first.is_extra()), (expected_kind, expected_extra));
+        }
+    }
+}
