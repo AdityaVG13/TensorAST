@@ -126,6 +126,8 @@ These measurements come after the Alpha checkpoint and do not replace its rows. 
 | `6,115`-row `TSDUMP/2` replay (2026-12-12) | External black-box oracle manifest (not bundled) | `5,447 / 5,449` live NH (`5,447 / 5,452` total); `598 / 663` aggregate | [Shared repair replay](architecture/recovery-plan.md#shared-repair-replay). Remaining: `perl 663`, stale pin `go 3804`, `3` quarantined `hcl` rows |
 | 100 external grammars, current generator | `Transfer checks` workflow on `ubuntu-latest` ([run](https://github.com/AdityaVG13/TensorAST/actions/runs/49935938184)) | `2,384 / 2,500` exact trees | `500 / 500` originals, `1,884 / 2,000` edits ([details](architecture/recovery-plan.md#one-hundred-external-specifications)) |
 | 100 external grammars, inferred generator | Same run | `2,363 / 2,500` exact trees | Same reference hashes as the current generator |
+| 41-language image regeneration and receipt check (2026-12-18) | `sh scripts/check_language_files.sh` (`ubuntu-latest` CI on PR #38 `6ab37f00`) and local Apple M5 Max staged build (`4m 17s`) | `41 / 41` raw `.tlang` SHA-256s + `284`-row `receipts.tsv` match fresh build | Adds `protobuf` (41 recipes) and version-independent receipt checks (`scripts/check_language_receipts.sh`, `16 / 16` cases) |
+| Bounded TLA+ models (2026-12-18) | `TLA2TOOLS=... TLC_WORKERS=8 sh formal/check.sh` (Apple M5 Max, OpenJDK 17, TLA+ tools v1.8.0) | `12 / 12` checks pass (`1m 24s`) | `EpochPublish` (`145,291,529` states, 5 mutants caught) + `RecoveryFuel` (`12,538` states, 5 mutant/control checks); see [formal/README.md](../formal/README.md) |
 
 ---
 
@@ -263,7 +265,7 @@ python3 scripts/check_invariants.py --strict-docs && git diff --check
 Target-host Linux `x86_64` verification lanes (one Cargo invocation at a time):
 
 ```sh
-# 1. Regenerate and load-validate all 40 .tlang.gz language images
+# 1. Regenerate and load-validate all 41 .tlang.gz language images and receipts.tsv
 sh scripts/regenerate-language-files.sh
 
 # 2. Clean-file release latency benchmark (21 samples, owned storage)
@@ -281,10 +283,14 @@ python3 scripts/fetch_external_grammars.py /path/to/cache
 TA_GRAMMAR_CACHE=/path/to/cache cargo test --locked -p tensor-syntax --profile test-fast --test roster \
   -- --ignored --nocapture external_grammar_transfer extended_grammar_transfer
 sh scripts/check_language_files.sh
+sh scripts/check_language_receipts.sh
 
 # 5. Native host and isolated SDK archive qualification
 sh scripts/verify-native.sh --run
 sh scripts/build-sdk-archive.sh
 sh scripts/verify-sdk.sh --check <EXTRACTED>
 sh scripts/verify-sdk.sh --run <EXTRACTED>
+
+# 6. Run bounded TLA+ models (requires Java 17+ and pinned tla2tools.jar)
+TLA2TOOLS=/path/to/tla2tools.jar sh formal/check.sh
 ```

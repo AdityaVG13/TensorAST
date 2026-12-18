@@ -2,7 +2,7 @@
 
 [`scripts/check_invariants.py`](../../scripts/check_invariants.py) mechanically verifies the workspace dependency DAG (`L0` primitives -> `L1` engine -> `L6` facade -> `L7..L13` semantic and host stack; `L99` dev-only harness), checks every Markdown link, forbids `tree-sitter` in `Cargo.toml` / `Cargo.lock`, and enforces zero per-language literals, zero `unsafe`, zero `.unwrap()`, zero stdout/stderr print macros, and zero thread/process spawns in non-test `tensor-engine` source.
 
-## Workspace Crate Stack (`16` Members, `410` `.rs` Files)
+## Workspace Crate Stack (`16` Members, `442` `.rs` Files)
 
 Counts reflect workspace source and test files across all 16 crates.
 
@@ -11,8 +11,8 @@ Counts reflect workspace source and test files across all 16 crates.
 | `L0` | [`tensor-digest`](../../crates/tensor-digest/CONTRACT.md) | (none) | `1` | `2` | Pure FIPS 180-4 SHA-256 and lowercase hex formatting |
 | `L0` | [`tensor-vault`](../../crates/tensor-vault/CONTRACT.md) | `digest` | `1` | `2` | Immutable content-addressed blob storage |
 | `L0` | [`tensor-epoch`](../../crates/tensor-epoch/CONTRACT.md) | `digest`, `vault` | `1` | `3` | Atomic `CURRENT`/`JOURNAL`/`LEASE` epoch catalog store |
-| `L1` | [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) | `digest` (+ optional compiler deps) | `194` | `281` | Universal grammar compiler (`feature = "compiler"`) and std-only runtime (`default-features = false`) |
-| `L6` | [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md) | `engine` (runtime), `digest` | `25` | `61` | Public syntax API, 41-row `catalog.rs`, offline `.tlang` store, `tags`, `tensorast` CLI |
+| `L1` | [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) | `digest` (+ optional compiler deps) | `200` | `305` | Universal grammar compiler (`feature = "compiler"`) and std-only runtime (`default-features = false`) |
+| `L6` | [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md) | `engine` (runtime), `digest` | `27` | `69` | Public syntax API, 41-row `catalog.rs`, offline `.tlang` store, `tags`, `tensorast` CLI |
 | `L7` | [`tensor-identity`](../../crates/tensor-identity/CONTRACT.md) | `syntax` (runtime), `digest`, `vault` | `12` | `13` | Orbits, worldlines, `Ambiguity`, graded `Evidence` (`E0..E5`), snapshot v9 |
 | `L8` | [`tensor-index`](../../crates/tensor-index/CONTRACT.md) | `syntax` (runtime), `identity`, `vault` | `6` | `7` | Multi-file `Workspace`, `Foam`, `Differential`, `Fossil`, `TAWS` v4 persistence |
 | `L8` | [`tensor-adapter`](../../crates/tensor-adapter/CONTRACT.md) | `identity`, `index` | `3` | `4` | Declarative `LspProvider` JSON-RPC bridge feeding E3 corroborations |
@@ -24,7 +24,7 @@ Counts reflect workspace source and test files across all 16 crates.
 | `L13` | [`tensor-node`](../../crates/tensor-node/CONTRACT.md) | `syntax`, `codemode` | `1` | `2` | Synchronous N-API `cdylib` host bindings (`f64`-validated counts) |
 | `L13` | [`tensor-ffi`](../../crates/tensor-ffi/CONTRACT.md) | `syntax` (runtime) | `7` | `9` | C99 ABI `rlib`/`staticlib`/`cdylib` (`include/tensorast.h`) backing Go and native bindings |
 | `L99` | [`tensor-measure`](../../crates/tensor-measure/CONTRACT.md) | product crates (dev-only) | `2` | `2` | Counting-allocator benchmark binary (`--complete`); excluded from SDK |
-| **Sum** | **All 16 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`269`** | **`410`** | `tests/` + `examples/` + `build.rs` add `141` `.rs` files |
+| **Sum** | **All 16 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`277`** | **`442`** | `tests/` + `examples/` + `build.rs` add `165` `.rs` files |
 
 ## Intra-Crate Separation (`tensor-engine`)
 
