@@ -36,7 +36,7 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 - [ ] Refresh Linux `x86_64` [native checks](../../scripts/verify-native.sh), [SDK packaging](../../scripts/build-sdk-archive.sh) and [extracted SDK verification](../../scripts/verify-sdk.sh) on the current images.
 - [ ] Qualify Windows `x86_64-pc-windows-msvc` builds and tests (open PR #40). Also verify store downloads, file URIs, SDK extraction and the [Node addon](../../crates/tensor-node/tests/node_core.js) on Windows.
 - [ ] Prepare the product crates for possible `crates.io` distribution. The SDK ships as an archive and `tensor-engine` disables publication.
-- [ ] Package `tensor-node` with a loader, `package.json` and TypeScript declarations (open PR #39). Shipping platform binaries and publishing to npm are separate steps.
+- [ ] Publish `tensor-node` to npm with prebuilt Linux `x86_64`, macOS `aarch64` and Windows binaries. The package layout (`package.json`, strict `index.d.ts`, and `index.js` loader for `linux-x64-gnu` and `darwin-arm64`) is in place; Windows support and npm publication remain open.
 - [ ] Provide Go and C bindings (open PR #52). Python and browser WebAssembly bindings are also missing.
 
 ## Packaging and platform qualification
