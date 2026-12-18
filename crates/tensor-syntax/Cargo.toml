@@ -10,7 +10,7 @@ description = "TensorAST public parse, tree, query and edit API"
 readme = false
 include = [
     "CONTRACT.md",
-    "Cargo.toml", "build.rs",
+    "Cargo.toml", "build.rs", "catalog.tsv",
     "src/**", "!src/languages/**", "recipes/**", "tests/**", "examples/**",
     "!**/._*", "!**/.DS_Store",
 ]
@@ -28,8 +28,9 @@ mmap = ["dep:memmap2"]
 # binary size ~7x in exchange for a one-time lazy inflate on first activation
 # of each language (unused languages pay zero runtime cost).
 embed-compressed = []
-# One feature per catalog row embeds that language's file (see build.rs); no
-# language is embedded by default.
+# Each `core` or `compat` row in catalog.tsv declares `lang-<name>` and joins
+# `all-languages`; `extended` rows embed only via `TENSORAST_EMBED_LANGUAGES`
+# or load from the store. No language is embedded by default.
 all-languages = [
     "lang-rust",
     "lang-python",

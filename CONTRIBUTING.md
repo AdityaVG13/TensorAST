@@ -18,7 +18,7 @@ Bug reports, performance profiles, dependency replacements, API requests, and ne
 
 Use [Workstream task or improvement](.github/ISSUE_TEMPLATE/workstream.yml) for general engineering work, matching the issue to one of the `area:*` roadmap labels (`area:zero-deps`, `area:speed`, `area:recovery`, `area:lexer-compiler`, `area:languages`, `area:api`, `area:bindings-platforms`, `area:semantic-workspace`, `area:formal-verification`).
 
-Use [Add a language](.github/ISSUE_TEMPLATE/add-language.yml) when requesting or contributing a grammar. TensorAST ships languages as data (`grammar.json`, optional declarative `scanner.json` and `.scm` query packs, a compiled `.tlang` artifact, and one selection row in [`crates/tensor-syntax/src/facade/catalog.rs`](crates/tensor-syntax/src/facade/catalog.rs)) rather than per-language Rust parser code.
+Use [Add a language](.github/ISSUE_TEMPLATE/add-language.yml) when requesting or contributing a grammar. TensorAST ships languages as data (`grammar.json`, optional declarative `scanner.json` and `.scm` query packs, a compiled `.tlang` artifact, and one selection row in [`crates/tensor-syntax/catalog.tsv`](crates/tensor-syntax/catalog.tsv)) rather than per-language Rust parser code.
 
 ## Rules every change must keep
 

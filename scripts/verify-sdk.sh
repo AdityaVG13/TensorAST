@@ -79,16 +79,23 @@ for forbidden in .git grammars corpora; do
 done
 # Catalog row ids, in roster order, read from the extraction's own manifest.
 catalog_ids() {
-    awk -F '"' 'NF >= 3 && $1 ~ /^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]*$/ { print $2 }' "$1"
+    awk -F '\t' '
+        { sub(/\r$/, "") }
+        /^($|#)/ { next }
+        NF != 7 { printf "%s:%d: expected 7 columns, found %d\n", FILENAME, NR, NF > "/dev/stderr"; bad = 1; exit 2 }
+        { n++; print $1 }
+        END { if (!bad && n == 0) { printf "%s: contains no language rows\n", FILENAME > "/dev/stderr"; exit 2 } }
+    ' "$1"
 }
-catalog="$syntax/src/facade/catalog.rs"
+catalog="$syntax/catalog.tsv"
 [ -f "$catalog" ] || {
     printf 'not an extracted SDK: %s is absent\n' "$catalog" >&2
     exit 2
 }
 recipes=$(find "$syntax/recipes" -maxdepth 1 -name '*.recipe' | wc -l | tr -d ' ')
 missing=
-for id in $(catalog_ids "$catalog"); do
+ids=$(catalog_ids "$catalog")
+for id in $ids; do
     [ -f "$syntax/recipes/$id.recipe" ] || missing="$missing $id"
 done
 [ -z "$missing" ] || {

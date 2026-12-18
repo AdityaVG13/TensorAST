@@ -22,50 +22,9 @@ FORBIDDEN_FILENAMES: tuple[str, ...] = (
     "final_final.rs",
 )
 
-# Forbidden per-language string literals inside crates/tensor-engine/src/**/*.rs
-# outside comments and #[cfg(test)] items.
-FORBIDDEN_LANG_LITERALS: frozenset[str] = frozenset(
-    {
-        "bash",
-        "c",
-        "c_sharp",
-        "cpp",
-        "csharp",
-        "css",
-        "dart",
-        "elixir",
-        "go",
-        "haskell",
-        "hcl",
-        "html",
-        "java",
-        "javascript",
-        "json",
-        "julia",
-        "kotlin",
-        "lua",
-        "moonbit",
-        "ocaml",
-        "ocaml_interface",
-        "ocaml_type",
-        "perl",
-        "php",
-        "postfix",
-        "proto",
-        "protobuf",
-        "python",
-        "r",
-        "ruby",
-        "rust",
-        "scala",
-        "swift",
-        "toml",
-        "tsx",
-        "typescript",
-        "yaml",
-        "zig",
-    }
-)
+# Static non-catalog language string literals banned inside
+# crates/tensor-engine/src/**/*.rs outside comments and #[cfg(test)] items.
+STATIC_FORBIDDEN_LANG_LITERALS: frozenset[str] = frozenset({"postfix", "proto"})
 
 LANG_LIT_RE = re.compile(r'"([a-zA-Z_][a-zA-Z0-9_-]*)"')
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)\s]+)?\)")
@@ -190,11 +149,58 @@ def check_cargo_tree_sitter_and_layers(root: Path, violations: list[Violation]) 
                 violations.append(Violation("no-tree-sitter", "Cargo.lock", line.strip()))
 
 
+def load_forbidden_lang_literals(root: Path, violations: list[Violation]) -> frozenset[str]:
+    catalog = root / "crates" / "tensor-syntax" / "catalog.tsv"
+    if not catalog.is_file():
+        violations.append(
+            Violation(
+                "catalog-missing",
+                "crates/tensor-syntax/catalog.tsv",
+                "canonical catalog.tsv is missing",
+            )
+        )
+        return STATIC_FORBIDDEN_LANG_LITERALS
+    literals: set[str] = set(STATIC_FORBIDDEN_LANG_LITERALS)
+    row_count = 0
+    for lineno, raw in enumerate(
+        catalog.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+    ):
+        line = raw.rstrip("\r")
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 7:
+            violations.append(
+                Violation(
+                    "catalog-format",
+                    f"crates/tensor-syntax/catalog.tsv:{lineno}",
+                    f"expected 7 tab-separated columns, found {len(parts)}",
+                )
+            )
+            continue
+        row_count += 1
+        literals.add(parts[0].lower())
+        for seg in parts[2].split("/"):
+            seg_l = seg.lower()
+            if seg_l and not re.match(r"^v\d", seg_l):
+                literals.add(seg_l)
+    if row_count == 0:
+        violations.append(
+            Violation(
+                "catalog-format",
+                "crates/tensor-syntax/catalog.tsv",
+                "catalog.tsv contains no language rows",
+            )
+        )
+    return frozenset(literals)
+
+
 def check_engine_source(root: Path, violations: list[Violation]) -> None:
     engine_src = root / "crates" / "tensor-engine" / "src"
     if not engine_src.is_dir():
         return
 
+    forbidden_literals = load_forbidden_lang_literals(root, violations)
     subtype_in_parse = 0
     for rs in sorted(engine_src.rglob("*.rs")):
         rel = rs.relative_to(root).as_posix()
@@ -207,7 +213,7 @@ def check_engine_source(root: Path, violations: list[Violation]) -> None:
                 subtype_in_parse += 1
             for match in LANG_LIT_RE.finditer(line):
                 lit = match.group(1).lower()
-                if lit in FORBIDDEN_LANG_LITERALS:
+                if lit in forbidden_literals:
                     violations.append(
                         Violation(
                             "zero-per-language-literal",

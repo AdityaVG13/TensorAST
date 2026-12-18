@@ -138,7 +138,7 @@
         <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 16 Rust crates.</p>
         <p class="subtitle" style="margin-top:0.5rem;"><a href="https://github.com/AdityaVG13/TensorAST" style="color:#a8c8dc;text-decoration:none;">GitHub Repo</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/README.md" style="color:#a8c8dc;text-decoration:none;">README</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/docs/ROADMAP.md" style="color:#a8c8dc;text-decoration:none;">Roadmap</a> · <a href="https://github.com/AdityaVG13/TensorAST/issues" style="color:#a8c8dc;text-decoration:none;">Issues</a> · <a href="https://github.com/AdityaVG13/TensorAST/releases" style="color:#a8c8dc;text-decoration:none;">Releases</a></p>
       </div>
-      <span class="meta">16 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · main (post-v0.1.1) · 2026-12-18</span>
+      <span class="meta">16 Crates · L0-L13 + L99 · Wire v12 · Rust 1.95+ · main (post-v0.1.1) · 2026-12-18</span>
     </div>
 
     <div class="section">
@@ -160,7 +160,7 @@
             <text x="356" y="46" class="blab">Compile Plane (L1 · feature = compiler)</text>
 
             <rect x="970" y="24" width="592" height="158" rx="12" class="b-region"/>
-            <text x="988" y="46" class="blab">Wire &amp; L0 Storage (v11 · Vault / Epoch)</text>
+            <text x="988" y="46" class="blab">Wire &amp; L0 Storage (v12 · Vault / Epoch)</text>
 
             <rect x="338" y="220" width="1224" height="408" rx="12" class="b-region"/>
             <text x="356" y="242" class="blab">Runtime &amp; Syntax Plane (L1 std-only · L6 facade)</text>
@@ -187,10 +187,10 @@
 
             <!-- Wire artifact down along y=200 corridor into Driver (792) & Facade (1424) -->
             <path d="M1088 162 L1088 200 L792 200 L792 262" class="arr sec" marker-end="url(#ahSec)"/>
-            <text x="950" y="193" class="al" text-anchor="middle">from_bytes (v6..=v11)</text>
+            <text x="950" y="193" class="al" text-anchor="middle">from_bytes (v6..=v12)</text>
 
             <path d="M1140 162 L1140 200 L1424 200 L1424 262" class="arr sec" marker-end="url(#ahSec)"/>
-            <text x="1282" y="193" class="al" text-anchor="middle">v11 store / embed</text>
+            <text x="1282" y="193" class="al" text-anchor="middle">v12 store / embed</text>
 
             <!-- Row 2: Zero-GLR Fast-Path -->
             <line x1="276" y1="312" x2="358" y2="312" class="arr flow" marker-end="url(#ahFlow)"/>
@@ -418,14 +418,14 @@
             <h2>Compile &amp; Wire Boundary (L1, L0)</h2>
             <ul>
               <li>8 compiler stages share one non-renewable <code>Budget</code> (16 MiB input, 134.2M cells, 12 GiB alloc, 180 s cooperative).</li>
-              <li>41 shipped <code>v11</code> images (Alpha 40-image total was 121.28 MiB raw / 16.19 MiB gzipped, plus <code>protobuf</code> and build-time <code>receipts.tsv</code> checks); <code>to_bytes()</code> upgrades <code>v6..=v10</code> tables cleanly.</li>
+              <li>41 shipped <code>v12</code> images (75.27 MiB raw / 12.46 MiB gzipped, macOS <code>gzip -9 -n</code>, build-time <code>receipts.tsv</code> checks); <code>to_bytes()</code> upgrades <code>v6..=v11</code> tables cleanly.</li>
             </ul>
           </div>
           <div>
             <h2>Zero-GLR Runtime &amp; Facade (L1, L6)</h2>
             <ul>
               <li>One shift/reduce stack (<code>Vec&lt;Entry&gt;</code>), byte-classed fast-path DFA, <code>DirectLexMemo</code> recovery probe cache, and <code>OnceLock</code> query structure index.</li>
-              <li><code>tensor-syntax</code> supports Rust <code>1.95+</code>, opt-in <code>embed-compressed</code> (~16.2 MiB vs 121.3 MiB raw), and compiler-free offline stores.</li>
+              <li><code>tensor-syntax</code> supports Rust <code>1.95+</code>, opt-in <code>embed-compressed</code> (~12.5 MiB vs 75.3 MiB raw), and compiler-free offline stores.</li>
             </ul>
           </div>
           <div>
@@ -448,7 +448,7 @@
         <div class="acard">
           <div class="status">Contract</div>
           <h3>Zero-Per-Language Engine</h3>
-          <p>Adding a grammar adds data (<code>grammars/</code>, <code>recipes/</code>, one <code>catalog.rs</code> row), never language-named branches in lexer, parser, recovery, or semantic crates.</p>
+          <p>Adding a grammar adds data (<code>grammars/</code>, <code>recipes/</code>, one <code>catalog.tsv</code> row), never language-named branches in lexer, parser, recovery, or semantic crates.</p>
           <p>Enforced mechanically across all non-test engine files by <code>scripts/check_invariants.py</code>.</p>
         </div>
         <div class="acard">
@@ -491,7 +491,7 @@
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, 4-way sharded engine tests, Windows checks, and Linux Go/C99 FFI race tests).</p>
-        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v11 images and <code>receipts.tsv</code>).</p>
+        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v12 images and <code>receipts.tsv</code>).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity (Alpha checkpoint)</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
         <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows SDK/bootstrap packaging, macOS/Windows Go qualification, and <code>tensor-node</code> npm publication are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
@@ -2038,8 +2038,8 @@
               </details></div>
           </li>
           <li id="file-tensor-syntax-facade-catalog">
-            <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/catalog.rs#L9">catalog.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>The one list of shipped languages.</p>
+            <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/catalog.rs#L1">catalog.rs</a><br><span class="kind">facade</span></div>
+            <div class="file-role"><p>Generated lookup index over <code>crates/tensor-syntax/catalog.tsv</code>.</p>
               <details class="edges"><summary>References <b>1 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-syntax-facade-projection">tensor-syntax/facade/projection.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
@@ -2095,7 +2095,7 @@
           </li>
           <li id="file-tensor-syntax-facade-roster">
             <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/roster.rs#L9">roster.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>The shipped roster: selection keys per language, expanded from <code>catalog!</code>(super::catalog).</p>
+            <div class="file-role"><p>The shipped roster: selection keys per language, generated from <code>crates/tensor-syntax/catalog.tsv</code> by <code>build.rs</code>.</p>
               <details class="edges"><summary>References <b>2 out · 5 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-syntax-facade-bundle">tensor-syntax/facade/bundle.rs</a></p></div><div><span>Used by</span><p><a href="#file-tensor-syntax-facade-bundle">tensor-syntax/facade/bundle.rs</a>, <a href="#file-tensor-syntax-facade-langfiles">tensor-syntax/facade/langfiles.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-mod">tensor-syntax/facade/mod.rs</a>, <a href="#file-tensor-syntax-lib">tensor-syntax/lib.rs</a></p></div></div>
               </details></div>
@@ -2490,12 +2490,12 @@
     <div class="section">
       <div class="section-head"><h2>What loads it</h2></div>
       <div class="band">
-        <p><strong>langfile::decode / Language::from_*bytes</strong> - Validates magic <code>TALANG\0\0</code>, versions <code>6..=11</code>, 7 aligned sections, <code>wire::Budget</code> (256 MiB cap), and cross-table bounds before activating zero-copy packed tables and DFAs.</p>
-        <p><strong>store::add &amp; query::Query::from_bytes</strong> - Verifies recipe inputs by SHA-256 into read-only <code>&lt;store&gt;/v11/&lt;key&gt;.tlang</code> entries, upgrades pre-v11 tables cleanly on <code>to_bytes()</code>, and loads precompiled query packs without compiler dependencies.</p>
+        <p><strong>langfile::decode / Language::from_*bytes</strong> - Validates magic <code>TALANG\0\0</code>, versions <code>6..=12</code>, 7 aligned sections, <code>wire::Budget</code> (256 MiB cap), and cross-table bounds before activating zero-copy packed tables and DFAs.</p>
+        <p><strong>store::add &amp; query::Query::from_bytes</strong> - Verifies recipe inputs by SHA-256 into read-only <code>&lt;store&gt;/v12/&lt;key&gt;.tlang</code> entries, upgrades pre-v12 tables cleanly on <code>to_bytes()</code>, and loads precompiled query packs without compiler dependencies.</p>
       </div>
     </div>
 
-    <p class="footer">TensorAST · 16 Workspace Crates · Wire v11 · Rust 1.95+ · 275 source files · 14 families · v0.1.1</p>
+    <p class="footer">TensorAST · 16 Workspace Crates · Wire v12 · Rust 1.95+ · 275 source files · 14 families · v0.1.1</p>
   </div>
 </body>
 </html>

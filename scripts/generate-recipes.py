@@ -28,7 +28,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 import tarfile
@@ -39,7 +38,7 @@ GRAMMARS = os.path.join(ROOT, "grammars")
 CRATE = os.path.join(ROOT, "crates", "tensor-syntax")
 RECIPES = os.path.join(ROOT, "recipes")
 LANGUAGES = os.path.join(CRATE, "src", "languages")
-CATALOG = os.path.join(CRATE, "src", "facade", "catalog.rs")
+CATALOG = os.path.join(CRATE, "catalog.tsv")
 CACHE = os.environ.get("TENSORAST_RECIPE_CACHE") or os.path.join(ROOT, "target", "recipe-sources")
 UA = "TensorAST"
 
@@ -118,12 +117,15 @@ def curl(url):
 
 def catalog():
     rows = []
-    pattern = re.compile(r'^\s*[A-Z][A-Z0-9_]*\s+"([^"]+)"\s+"([^"]+)"')
     with open(CATALOG, encoding="utf-8") as handle:
-        for line in handle:
-            match = pattern.match(line)
-            if match:
-                rows.append((match.group(1), match.group(2)))
+        for raw in handle:
+            line = raw.rstrip("\r\n")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) != 7:
+                raise ValueError(f"{CATALOG}: expected 7 columns, got {len(parts)}: {line!r}")
+            rows.append((parts[0], parts[2]))
     return rows
 
 

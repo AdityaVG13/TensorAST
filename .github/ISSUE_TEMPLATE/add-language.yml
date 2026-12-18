@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Adding a language to TensorAST requires zero per-language Rust parser code. A language ships as grammar data (`grammar.json`, optional `scanner.json` and `.scm` packs), a pinned recipe in `recipes/`, and one selection row in `crates/tensor-syntax/src/facade/catalog.rs`.
+        Adding a language to TensorAST requires zero per-language Rust parser code. A language ships as grammar data (`grammar.json`, optional `scanner.json` and `.scm` packs), a pinned recipe in `recipes/`, and one selection row in `crates/tensor-syntax/catalog.tsv`.
   - type: input
     id: language_name
     attributes:

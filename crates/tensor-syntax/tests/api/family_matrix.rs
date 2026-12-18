@@ -87,18 +87,49 @@ fn check_tree(node: Node<'_>, source: &str) {
     }
 }
 
+fn selected_specimens() -> Vec<Row> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &(name, _) in ROWS {
+        assert!(seen.insert(name), "duplicate specimen for {name}");
+        assert!(
+            Language::named(name).is_some(),
+            "specimen {name} has no catalog.tsv entry"
+        );
+    }
+    let mut embedded = std::collections::BTreeSet::new();
+    for language in Language::all() {
+        match language.activate() {
+            Ok(_) => {
+                embedded.insert(language.selection_name());
+            }
+            Err(error) if error.not_embedded.is_some() => {}
+            Err(error) => panic!(
+                "{}: embedded language failed to activate: {error}",
+                language.selection_name()
+            ),
+        }
+    }
+    assert!(!embedded.is_empty(), "expected at least one embedded language");
+    let missing: Vec<&str> = embedded
+        .iter()
+        .copied()
+        .filter(|name| !seen.contains(name))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "embedded language(s) missing family_matrix specimens: {missing:?}"
+    );
+    ROWS.iter()
+        .copied()
+        .filter(|&(name, _)| embedded.contains(name))
+        .collect()
+}
+
 #[test]
 fn every_shipped_image_meets_the_shared_contract() {
-    let mut catalog: Vec<_> = Language::all()
-        .iter()
-        .map(Language::selection_name)
-        .collect();
-    catalog.sort_unstable();
-    let mut specimens: Vec<_> = ROWS.iter().map(|row| row.0).collect();
-    specimens.sort_unstable();
-    assert_eq!(specimens, catalog, "one specimen per catalog entry");
+    let selected = selected_specimens();
     let (_, failures) = super::lanes::run(
-        ROWS,
+        &selected,
         |&(name, _)| name.to_owned(),
         |&(name, source)| {
             let language = Language::named(name).expect("roster entry");

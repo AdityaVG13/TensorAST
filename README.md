@@ -37,14 +37,14 @@ Because every language runs through the same engine, incremental reparsing on ed
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
-      <img src="docs/assets/architecture-dark.svg" alt="TensorAST System Architecture across compile plane, wire v11 storage, runtime driver, recovery zone, and semantic stack" width="900" />
+      <img src="docs/assets/architecture-dark.svg" alt="TensorAST System Architecture across compile plane, wire v12 storage, runtime driver, recovery zone, and semantic stack" width="900" />
     </picture>
   </a>
 </div>
 
 <p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (277 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
 
-- **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.rs`](crates/tensor-syntax/src/facade/catalog.rs), never a `<lang>.rs` parser module.
+- **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.tsv`](crates/tensor-syntax/catalog.tsv), never a `<lang>.rs` parser module.
 - **Explicit ownership, zero daemons:** No ambient threads, background watchers, or hidden caches; callers own every parse, fuel limit, cache, and epoch commit.
 - **Compiler-free runtime consumption:** Applications loading `.tlang` files (`default-features = false`) never pull grammar-compiler or regex-compilation dependencies.
 - **Zero `tree-sitter` code in the workspace:** No `tree-sitter` crates, C sources, or vendored parsers appear in workspace manifests or lockfiles; differential tests run against an external black-box oracle (removing remaining upstream package-archive URLs from `recipes/` is tracked in [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md)).

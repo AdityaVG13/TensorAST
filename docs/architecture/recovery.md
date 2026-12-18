@@ -34,7 +34,7 @@ Legacy `caller_end_reduction` linearly scanned `machine.end_states()` matching `
    - `EndBorrowClass::Forbidden` (`0xFFFE`): state has unshifted mandatory delimiters, lacks local reduction membership, fails predecessor reachability, or has exclusively self-nested callers.
    - `EndBorrowClass::MaterializedCell(u16)`: points to a deduplicated `MaterializedEndCell { prod_id: u32, arity: u16, lhs: SymbolId, flags: u8, _pad: u8 }` (`FLAG_FORBID_SELF_NESTED`, `FLAG_REQUIRES_GOTO_MATCH`).
 3. **Bounded Runtime Resolution (`eof/gates.rs::resolve_materialized_end_cell`):**
-   - For `v11` tables (`table.has_v11_end_policy()`), looks up `table.end_borrow_class(state)` and `table.end_cell(cell_id)` in $O(1)$.
+   - For `v11+` tables (`table.has_v11_end_policy()`), looks up `table.end_borrow_class(state)` and `table.end_cell(cell_id)` in $O(1)$.
    - Walks backward from `head.stack` across `cell.arity` **non-extra** (`flags & FLAG_EXTRA == 0`) stack entries, charging `Work` per node and **refusing immediately** if the walk hits `Machine::floor(head)` (`InExtraFrame` boundary) before counting `cell.arity` non-extra children.
    - Verifies `table.goto(caller_node.state, cell.lhs).is_some()` when `FLAG_REQUIRES_GOTO_MATCH` is set.
    - If `FLAG_FORBID_SELF_NESTED` is set, checks `has_self_nested_call_enclosure` / `has_self_nested_caller_chain` unconditionally, **regardless of whether external scanner tokens are valid**, preventing inner unclosed self-nested calls from borrowing an outer `END` closure.

@@ -1,8 +1,8 @@
-//! The shipped roster: selection keys per language, expanded from
-//! [`catalog!`](super::catalog). A roster entry carries no syntax; parsing uses
-//! the embedded language file of the same name, compiled from
-//! `grammars/<grammar>/grammar.json` (+ `scanner.json`). Selection itself is
-//! [`super::LanguageBundle`]'s.
+//! The shipped roster: selection keys per language, generated from
+//! `crates/tensor-syntax/catalog.tsv` by `build.rs`. A roster entry carries no
+//! syntax; parsing uses the embedded language file of the same name, compiled
+//! from `grammars/<grammar>/grammar.json` (+ `scanner.json`). Selection itself
+//! is [`super::LanguageBundle`]'s.
 
 /// Selection keys of one shipped language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,24 +22,4 @@ pub struct LanguageSpec {
     pub openers: &'static [&'static str],
 }
 
-macro_rules! roster {
-    ($($id:ident $name:literal $grammar:literal [$($ext:literal)*] [$($file:literal)*] [$($interp:literal)*] [$($open:literal)*];)*) => {
-        $(
-            #[doc = concat!("Roster entry `", $name, "`.")]
-            pub static $id: LanguageSpec = LanguageSpec {
-                name: $name,
-                grammar: $grammar,
-                extensions: &[$($ext),*],
-                filenames: &[$($file),*],
-                interpreters: &[$($interp),*],
-                openers: &[$($open),*],
-            };
-        )*
-        /// Every shipped language: 26 programming-language families (TypeScript
-        /// ships `typescript` and `tsx`; OCaml its three grammars), five formats,
-        /// and the six older-schema B pins (selected by name only).
-        pub static SPECS: &[&LanguageSpec] = &[$(&$id),*];
-    };
-}
-
-catalog!(roster);
+include!(concat!(env!("OUT_DIR"), "/catalog_roster.rs"));

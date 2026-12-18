@@ -143,17 +143,12 @@ impl Comb {
 }
 
 #[inline]
-fn word<const W: usize>(bytes: &[u8], index: usize) -> u32 {
+fn word<const W: usize>(bytes: &[u8]) -> u32 {
     match W {
-        1 => u32::from(bytes[index]),
-        2 => u32::from(u16_at(bytes, 2 * index)),
-        3 => u32::from_le_bytes([
-            bytes[3 * index],
-            bytes[3 * index + 1],
-            bytes[3 * index + 2],
-            0,
-        ]),
-        _ => u32_at(bytes, 4 * index),
+        1 => u32::from(bytes[0]),
+        2 => u32::from(u16_at(bytes, 0)),
+        3 => u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]),
+        _ => u32_at(bytes, 0),
     }
 }
 
@@ -161,17 +156,16 @@ fn word<const W: usize>(bytes: &[u8], index: usize) -> u32 {
 /// with no early exit let the compiler vectorize the whole array scan.
 fn max_le<const W: usize>(bytes: &[u8]) -> u32 {
     let mut lanes = [0_u32; 8];
-    let (chunks, rest) = bytes.as_chunks::<8>();
+    let (words, _) = bytes.as_chunks::<W>();
+    let (chunks, rest) = words.as_chunks::<8>();
     for chunk in chunks {
-        let words = chunk.as_chunks::<W>().0;
-        for (lane, bytes) in lanes.iter_mut().zip(words) {
-            *lane = (*lane).max(word::<W>(bytes, 0));
+        for (lane, entry) in lanes.iter_mut().zip(chunk) {
+            *lane = (*lane).max(word::<W>(entry));
         }
     }
-    let rest = rest.as_chunks::<W>().0;
     let mut max = lanes.into_iter().fold(0, u32::max);
-    for chunk in rest {
-        max = max.max(word::<W>(chunk, 0));
+    for entry in rest {
+        max = max.max(word::<W>(entry));
     }
     max
 }
@@ -284,4 +278,45 @@ fn set_bit(bits: &mut Vec<u64>, index: usize) {
         bits.resize(index / 64 + 1, 0);
     }
     bits[index / 64] |= 1 << (index % 64);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::max_le;
+
+    fn check_width<const W: usize>(peak: u32) {
+        let encode = |values: &[u32]| {
+            let mut out = Vec::with_capacity(values.len() * W);
+            for &v in values {
+                out.extend_from_slice(&v.to_le_bytes()[..W]);
+            }
+            out
+        };
+        for len in 0..=25 {
+            let uniform = vec![1_u32; len];
+            let expected = u32::from(len != 0);
+            assert_eq!(
+                max_le::<W>(&encode(&uniform)),
+                expected,
+                "width={W} len={len}"
+            );
+            for pos in 0..len {
+                let mut values = vec![1_u32; len];
+                values[pos] = peak;
+                assert_eq!(
+                    max_le::<W>(&encode(&values)),
+                    peak,
+                    "width={W} len={len} pos={pos}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn max_le_handles_all_widths_and_lengths() {
+        check_width::<1>(0xfe);
+        check_width::<2>(0x1234);
+        check_width::<3>(0x12_3456);
+        check_width::<4>(0x1234_5678);
+    }
 }

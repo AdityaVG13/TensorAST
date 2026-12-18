@@ -1,0 +1,49 @@
+# Canonical shipped language catalog (tab-separated, 7 columns).
+# Columns: name, tier, grammar_dir, extensions, filenames, interpreters, openers
+# List columns use ',' between items and '-' when empty.
+# Tiers:
+#   core      Cargo feature lang-<name> and Language::<NAME> constant.
+#   compat    Older-schema pin; Cargo feature lang-<name> and Language::<NAME> constant.
+#   extended  No Cargo feature or Language::* constant; load via Language::named/load_installed
+#             or embed at build time with TENSORAST_EMBED_LANGUAGES.
+rust	core	rust	rs	-	-	-
+python	core	python	py,pyi	-	python,python3	-
+javascript	core	javascript	js,mjs,cjs,jsx	-	node,bun,deno	-
+typescript	core	typescript	ts,mts,cts	-	-	-
+tsx	core	tsx	tsx	-	-	-
+go	core	go	go	-	-	-
+java	core	java	java	-	-	-
+c	core	c	c,h	-	-	-
+cpp	core	cpp	cc,cpp,cxx,hpp,hh,hxx,ipp,cu,cuh	-	-	-
+csharp	core	c_sharp	cs	-	-	-
+kotlin	core	kotlin	kt,kts	-	-	-
+ruby	core	ruby	rb	Gemfile,Rakefile	ruby	-
+php	core	php	php	-	php	-
+swift	core	swift	swift	-	-	-
+dart	core	dart	dart	-	-	-
+moonbit	core	moonbit	mbt,mbti,mbtx	-	-	-
+lua	core	lua	lua	-	lua	-
+bash	core	bash	sh,bash,zsh	-	bash,sh,zsh	-
+zig	core	zig	zig	-	-	-
+scala	core	scala	scala,sc	-	-	-
+haskell	core	haskell	hs	-	-	-
+elixir	core	elixir	ex,exs	-	elixir	-
+julia	core	julia	jl	-	julia	-
+perl	core	perl	pl,pm	-	perl	-
+r	core	r	r,R	-	Rscript	-
+hcl	core	hcl	hcl	-	-	-
+ocaml	core	ocaml/ocaml	ml	-	ocaml	-
+ocaml_interface	core	ocaml/ocaml-interface	mli	-	-	-
+ocaml_type	core	ocaml/ocaml_type	-	-	-	-
+json	core	json	json	-	-	{,[
+html	core	html	html,htm	-	-	<!,<html,<HTML
+css	core	css	css	-	-	-
+yaml	core	yaml	yaml,yml	-	-	-
+toml	core	toml	toml	Cargo.lock	-	-
+protobuf	core	protobuf	proto	-	-	-
+yaml_v0_5_0	compat	yaml/v0.5.0	-	-	-	-
+go_v0_20_0	compat	go/v0.20.0	-	-	-	-
+javascript_v0_20_1	compat	javascript/v0.20.1	-	-	-	-
+typescript_v0_20_3	compat	typescript/v0.20.3	-	-	-	-
+tsx_v0_20_3	compat	tsx/v0.20.3	-	-	-	-
+python_v0_20_4	compat	python/v0.20.4	-	-	-	-

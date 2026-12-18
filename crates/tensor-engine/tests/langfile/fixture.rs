@@ -29,15 +29,7 @@ impl Block {
         self.0.extend(b);
         self.align();
     }
-    pub(super) fn numbers(&mut self, values: &[u32]) {
-        let max = values.iter().copied().max().unwrap_or(0);
-        let width = if max <= 255 {
-            1
-        } else if max <= 65535 {
-            2
-        } else {
-            4
-        };
+    pub(super) fn numbers_with_width(&mut self, width: u32, values: &[u32]) {
         self.u32(width);
         self.u32(0);
         self.count(values.len());
@@ -46,6 +38,16 @@ impl Block {
                 .extend_from_slice(&value.to_le_bytes()[..width as usize]);
         }
         self.align();
+    }
+    pub(super) fn numbers(&mut self, values: &[u32]) {
+        let max = values.iter().copied().max().unwrap_or(0);
+        let width = match max {
+            0..=0xff => 1,
+            0x100..=0xffff => 2,
+            0x1_0000..=0xff_ffff => 3,
+            _ => 4,
+        };
+        self.numbers_with_width(width, values);
     }
     pub(super) fn finish(mut self) -> Vec<u8> {
         self.align();

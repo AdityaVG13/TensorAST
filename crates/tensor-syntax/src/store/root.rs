@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// The language-file wire-format version the store directory is keyed by.
-pub const LANGFILE_VERSION: u32 = 11;
+pub const LANGFILE_VERSION: u32 = 12;
 
 /// Store root: `TENSORAST_STORE`, else the OS cache directory plus `tensorast`.
 pub fn root_from(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
