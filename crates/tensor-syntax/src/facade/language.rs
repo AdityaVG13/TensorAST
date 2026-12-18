@@ -125,12 +125,21 @@ impl From<tensor_engine::LangFileError> for LanguageActivationError {
 
 /// The actionable refusal for a roster language this build does not embed.
 fn write_not_embedded(f: &mut std::fmt::Formatter<'_>, name: &str) -> std::fmt::Result {
-    write!(
-        f,
-        "language {name:?} is not embedded in this build: enable the tensor-syntax cargo \
-         feature `lang-{name}` (or `all-languages`), or install it with \
-         `tensorast add {name}` and load it with `Language::load_installed({name:?})`"
-    )
+    if super::catalog::has_cargo_feature(name) {
+        write!(
+            f,
+            "language {name:?} is not embedded in this build: enable the tensor-syntax cargo \
+             feature `lang-{name}` (or `all-languages`), or install it with \
+             `tensorast add {name}` and load it with `Language::load_installed({name:?})`"
+        )
+    } else {
+        write!(
+            f,
+            "language {name:?} is not embedded in this build: install it with \
+             `tensorast add {name}` and load it with `Language::load_installed({name:?})`, \
+             or rebuild with `TENSORAST_EMBED_LANGUAGES={name}`"
+        )
+    }
 }
 
 /// Load failure for a supplied artifact or descriptor.
@@ -212,18 +221,7 @@ impl From<&Language> for Language {
     }
 }
 
-macro_rules! language_constants {
-    ($($id:ident $name:literal $grammar:literal $ext:tt $file:tt $interp:tt $open:tt;)*) => {
-        impl Language {
-            $(
-                #[doc = concat!("Roster handle `", $name, "`; activates the shipped language file of the same name.")]
-                pub const $id: Self = Self::from_spec(&spec::$id);
-            )*
-        }
-    };
-}
-
-catalog!(language_constants);
+include!(concat!(env!("OUT_DIR"), "/catalog_constants.rs"));
 
 impl Language {
     const fn from_spec(spec: &'static LanguageSpec) -> Self {
@@ -287,7 +285,7 @@ impl Language {
         name: &str,
     ) -> Result<Self, crate::store::StoreError> {
         let (artifact_digest, engine) = crate::store::load(root, name)?;
-        let spec = spec::SPECS.iter().copied().find(|spec| spec.name == name);
+        let spec = super::catalog::spec_by_name(name);
         let mut lang = Self::from_engine(Arc::new(engine), spec, None, None);
         lang.artifact_digest = artifact_digest;
         Ok(lang)
@@ -323,11 +321,7 @@ impl Language {
     /// static roster and does not build the bundle.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        spec::SPECS
-            .iter()
-            .copied()
-            .find(|spec| spec.name == name)
-            .map(Self::build)
+        super::catalog::spec_by_name(name).map(Self::build)
     }
 
     /// Sniff `src` with [`LanguageBundle::from_source`]'s rule over the
@@ -798,3 +792,22 @@ impl std::fmt::Display for LanguageActivationError {
     }
 }
 impl std::error::Error for LanguageActivationError {}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::{Language, spec};
+
+    #[test]
+    fn named_lookup_matches_specs_and_constants() {
+        for entry in spec::SPECS {
+            assert_eq!(
+                Language::named(entry.name).map(|lang| lang.selection_name().to_owned()),
+                Some(entry.name.to_owned())
+            );
+        }
+        assert!(Language::named("not-a-language").is_none());
+        assert_eq!(Language::named("rust"), Some(Language::RUST));
+        assert_eq!(Language::named("protobuf"), Some(Language::PROTOBUF));
+        assert_eq!(Language::named("go_v0_20_0"), Some(Language::GO_V0_20_0));
+    }
+}

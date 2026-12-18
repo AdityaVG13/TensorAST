@@ -448,7 +448,7 @@
         <div class="acard">
           <div class="status">Contract</div>
           <h3>Zero-Per-Language Engine</h3>
-          <p>Adding a grammar adds data (<code>grammars/</code>, <code>recipes/</code>, one <code>catalog.rs</code> row), never language-named branches in lexer, parser, recovery, or semantic crates.</p>
+          <p>Adding a grammar adds data (<code>grammars/</code>, <code>recipes/</code>, one <code>catalog.tsv</code> row), never language-named branches in lexer, parser, recovery, or semantic crates.</p>
           <p>Enforced mechanically across all non-test engine files by <code>scripts/check_invariants.py</code>.</p>
         </div>
         <div class="acard">
@@ -2038,8 +2038,8 @@
               </details></div>
           </li>
           <li id="file-tensor-syntax-facade-catalog">
-            <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/catalog.rs#L9">catalog.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>The one list of shipped languages.</p>
+            <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/catalog.rs#L1">catalog.rs</a><br><span class="kind">facade</span></div>
+            <div class="file-role"><p>Generated lookup index over <code>crates/tensor-syntax/catalog.tsv</code>.</p>
               <details class="edges"><summary>References <b>1 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-syntax-facade-projection">tensor-syntax/facade/projection.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
@@ -2095,7 +2095,7 @@
           </li>
           <li id="file-tensor-syntax-facade-roster">
             <div class="file-name"><small>crates/tensor-syntax/src/facade/</small><a href="../../crates/tensor-syntax/src/facade/roster.rs#L9">roster.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>The shipped roster: selection keys per language, expanded from <code>catalog!</code>(super::catalog).</p>
+            <div class="file-role"><p>The shipped roster: selection keys per language, generated from <code>crates/tensor-syntax/catalog.tsv</code> by <code>build.rs</code>.</p>
               <details class="edges"><summary>References <b>2 out · 5 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-syntax-facade-bundle">tensor-syntax/facade/bundle.rs</a></p></div><div><span>Used by</span><p><a href="#file-tensor-syntax-facade-bundle">tensor-syntax/facade/bundle.rs</a>, <a href="#file-tensor-syntax-facade-langfiles">tensor-syntax/facade/langfiles.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-mod">tensor-syntax/facade/mod.rs</a>, <a href="#file-tensor-syntax-lib">tensor-syntax/lib.rs</a></p></div></div>
               </details></div>

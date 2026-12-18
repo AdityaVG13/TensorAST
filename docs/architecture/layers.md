@@ -14,7 +14,7 @@ Counts reflect workspace source and test files across all 16 crates.
 | `L0` | [`tensor-vault`](../../crates/tensor-vault/CONTRACT.md) | `digest` | `1` | `2` | Immutable content-addressed blob storage |
 | `L0` | [`tensor-epoch`](../../crates/tensor-epoch/CONTRACT.md) | `digest`, `vault` | `1` | `3` | Atomic `CURRENT`/`JOURNAL`/`LEASE` epoch catalog store |
 | `L1` | [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) | `digest` (+ optional compiler deps) | `200` | `305` | Universal grammar compiler (`feature = "compiler"`) and std-only runtime (`default-features = false`) |
-| `L6` | [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md) | `engine` (runtime), `digest` | `27` | `69` | Public syntax API, 41-row `catalog.rs`, offline `.tlang` store, `tags`, `tensorast` CLI |
+| `L6` | [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md) | `engine` (runtime), `digest` | `27` | `69` | Public syntax API, 41-row `catalog.tsv`, offline `.tlang` store, `tags`, `tensorast` CLI |
 | `L7` | [`tensor-identity`](../../crates/tensor-identity/CONTRACT.md) | `syntax` (runtime), `digest`, `vault` | `12` | `13` | Orbits, worldlines, `Ambiguity`, graded `Evidence` (`E0..E5`), snapshot v9 |
 | `L8` | [`tensor-index`](../../crates/tensor-index/CONTRACT.md) | `syntax` (runtime), `identity`, `vault` | `6` | `7` | Multi-file `Workspace`, `Foam`, `Differential`, `Fossil`, `TAWS` v4 persistence |
 | `L8` | [`tensor-adapter`](../../crates/tensor-adapter/CONTRACT.md) | `identity`, `index` | `3` | `4` | Declarative `LspProvider` JSON-RPC bridge feeding E3 corroborations |

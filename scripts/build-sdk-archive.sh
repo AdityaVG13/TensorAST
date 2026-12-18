@@ -83,7 +83,12 @@ sha256() {
 # Catalog row ids, in roster order. A row without a recipe cannot be installed,
 # so the archive's recipe inventory is derived from this list, never remembered.
 catalog_ids() {
-    awk -F '"' 'NF >= 3 && $1 ~ /^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]*$/ { print $2 }' "$1"
+    awk -F '\t' '
+        { sub(/\r$/, "") }
+        /^($|#)/ { next }
+        NF != 7 { printf "%s:%d: expected 7 columns, found %d\n", FILENAME, NR, NF > "/dev/stderr"; exit 2 }
+        { print $1 }
+    ' "$1"
 }
 
 unset RUSTUP_TOOLCHAIN RUSTC
@@ -188,16 +193,21 @@ for dir in "$root"/crates/*; do
     fi
 done
 python3 - "$root" "$stage/crates/tensor-syntax/recipes" <<'PY'
-import os, re, shutil, sys
+import os, shutil, sys
 root, dest = sys.argv[1], sys.argv[2]
 os.makedirs(dest, exist_ok=True)
 rows = {}
-pat = re.compile(r'^\s*[A-Z][A-Z0-9_]*\s+"([^"]+)"\s+"([^"]+)"')
-with open(os.path.join(root, "crates/tensor-syntax/src/facade/catalog.rs"), encoding="utf-8") as fh:
-    for line in fh:
-        m = pat.match(line)
-        if m:
-            rows[m.group(1)] = m.group(2)
+with open(os.path.join(root, "crates/tensor-syntax/catalog.tsv"), encoding="utf-8") as fh:
+    for lineno, raw in enumerate(fh, 1):
+        line = raw.rstrip("\r\n")
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 7:
+            sys.exit(f"catalog.tsv:{lineno}: expected 7 tab-separated columns, got {len(parts)}")
+        rows[parts[0]] = parts[2]
+if not rows:
+    sys.exit("catalog.tsv contained no language rows")
 def is_pin(n):
     return (n.startswith("v") and n[1:2].isdigit()) or (
         len(n) == 40 and all(c in "0123456789abcdefABCDEF" for c in n)
@@ -401,7 +411,7 @@ syntax="$out/extracted/packages/tensor-syntax-0.1.0"
 }
 recipes=$(find "$syntax/recipes" -maxdepth 1 -name '*.recipe' | wc -l | tr -d ' ')
 missing=
-for id in $(catalog_ids "$root/crates/tensor-syntax/src/facade/catalog.rs"); do
+for id in $(catalog_ids "$root/crates/tensor-syntax/catalog.tsv"); do
     [ -f "$syntax/recipes/$id.recipe" ] || missing="$missing $id"
 done
 supplied=$(sha256 "$sdk/mini.tlang") || {

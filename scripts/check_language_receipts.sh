@@ -28,15 +28,12 @@ cd "$root"
 name=${1:-toml}
 cargo=${CARGO:-cargo}
 
-grammar=$(awk -v want="$name" '
-    /^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]+"[^"]+"[[:space:]]+"[^"]+"/ {
-        row = $2
-        dir = $3
-        gsub(/"/, "", row)
-        gsub(/"/, "", dir)
-        if (row == want) print dir
-    }
-' crates/tensor-syntax/src/facade/catalog.rs)
+grammar=$(awk -F '\t' -v want="$name" '
+    { sub(/\r$/, "") }
+    /^($|#)/ { next }
+    NF != 7 { printf "catalog.tsv:%d: expected 7 columns, found %d\n", NR, NF > "/dev/stderr"; exit 2 }
+    $1 == want { print $3 }
+' crates/tensor-syntax/catalog.tsv)
 [ -n "$grammar" ] || {
     printf '%s: not a catalog row\n' "$name" >&2
     exit 2
@@ -76,7 +73,7 @@ trap cleanup EXIT
     mkdir -p "$src/facade" "$src/languages" recipes grammars/a scripts
     cp "$root/rust-toolchain.toml" .
     cp "$root/scripts/regenerate-language-files.sh" scripts/
-    printf 'A "a" "a"\n' >"$src/facade/catalog.rs"
+    printf 'a\tcore\ta\t-\t-\t-\t-\n' >crates/tensor-syntax/catalog.tsv
     : >recipes/a.recipe
     : >grammars/a/grammar.json
     printf 'a\tkey\t%064d\n' 1 >expected

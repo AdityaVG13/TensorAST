@@ -1,13 +1,47 @@
 // Usage: node node_core.js /path/to/libtensor_node.so-or-.node
+const fs = require("node:fs");
+const path = require("node:path");
 const core = require(process.argv[2]);
-const roster = [
-  "rust", "python", "javascript", "typescript", "tsx", "go", "java", "c", "cpp",
-  "csharp", "kotlin", "ruby", "php", "swift", "dart", "moonbit", "lua", "bash",
-  "zig", "scala", "haskell", "elixir", "julia", "perl", "r", "hcl", "ocaml",
-  "ocaml_interface", "ocaml_type", "json", "html", "css", "yaml", "toml", "protobuf",
-  "yaml_v0_5_0", "go_v0_20_0", "javascript_v0_20_1", "typescript_v0_20_3",
-  "tsx_v0_20_3", "python_v0_20_4",
-];
+
+function loadCatalogNames() {
+  const direct = path.resolve(__dirname, "../../tensor-syntax/catalog.tsv");
+  let catalogPath = fs.existsSync(direct) ? direct : null;
+  if (!catalogPath) {
+    const parent = path.resolve(__dirname, "../..");
+    const sibling = fs
+      .readdirSync(parent, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .find(
+        (entry) =>
+          entry.isDirectory() &&
+          entry.name.startsWith("tensor-syntax-") &&
+          fs.existsSync(path.join(parent, entry.name, "catalog.tsv")),
+      );
+    if (sibling) {
+      catalogPath = path.join(parent, sibling.name, "catalog.tsv");
+    }
+  }
+  if (!catalogPath) {
+    throw new Error("cannot locate tensor-syntax/catalog.tsv");
+  }
+  const rows = [];
+  const lines = fs.readFileSync(catalogPath, "utf8").split(/\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\r$/, "");
+    if (line === "" || line.startsWith("#")) continue;
+    const parts = line.split("\t");
+    if (parts.length !== 7) {
+      throw new Error(`${catalogPath}:${i + 1}: expected 7 tab-separated columns, got ${parts.length}`);
+    }
+    rows.push(parts[0]);
+  }
+  if (rows.length === 0) {
+    throw new Error(`catalog.tsv at ${catalogPath} contained no language rows`);
+  }
+  return rows;
+}
+
+const roster = loadCatalogNames();
 const names = core.languageNames();
 if (names.length !== roster.length) throw new Error(`expected ${roster.length} languages, got ${names.length}`);
 if (JSON.stringify(names) !== JSON.stringify(roster)) {
@@ -243,9 +277,7 @@ if (limited.fuel.tokens !== 100 || limited.intent.tokens !== 100) {
 if (!refusalOf(() => core.capsuleView("rust", "a.rs", src, "calls", "main", 8, "exact", 0, 3)).includes("token budget")) {
   throw new Error("capsule token limit not enforced");
 }
-const fs = require("node:fs");
 const os = require("node:os");
-const path = require("node:path");
 const store = fs.mkdtempSync(path.join(os.tmpdir(), "tensor-node-core-"));
 function coreCall(request) {
   const response = JSON.parse(core.coreExecute(JSON.stringify(request)));

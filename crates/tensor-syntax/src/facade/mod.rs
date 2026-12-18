@@ -2,7 +2,6 @@
 //!
 //! These names are the product seam: they load language files.
 
-#[macro_use]
 mod catalog;
 mod bundle;
 mod langfiles;

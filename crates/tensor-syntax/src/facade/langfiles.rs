@@ -4,8 +4,9 @@
 //! validates, never compiles `grammar.json`. With feature `embed-compressed`,
 //! the build script embeds `.tlang.gz` bytes directly and each language inflates
 //! lazily once on first activation; caller-supplied gzip language files always
-//! inflate here. Only languages whose `lang-<name>` feature is on are embedded;
-//! the build script resolves each from `TENSORAST_LANG_DIR` or the machine store.
+//! inflate here. Only languages selected by `lang-<name>` features or
+//! `TENSORAST_EMBED_LANGUAGES` are embedded; the build script resolves each
+//! from `TENSORAST_LANG_DIR` or the machine store.
 use super::roster::LanguageSpec;
 use super::tags::{self, TagsConfiguration};
 use super::{Language, LanguageActivationError, Query};

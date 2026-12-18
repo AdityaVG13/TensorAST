@@ -1,8 +1,8 @@
 #!/bin/sh
 # Regenerate every shipped language file from `grammars/` data.
 #
-# The catalog is the authority: one row per shipped image
-# (`crates/tensor-syntax/src/facade/catalog.rs`), the build script refuses a file
+# The catalog is the authority: one row per language
+# (`crates/tensor-syntax/catalog.tsv`), the build script refuses a file
 # without a row and a row without a file. For each row this script
 #
 #   1. compiles `grammars/<grammar dir>` (grammar.json + optional scanner.json,
@@ -41,7 +41,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 
-catalog=crates/tensor-syntax/src/facade/catalog.rs
+catalog=crates/tensor-syntax/catalog.tsv
 languages=crates/tensor-syntax/src/languages
 for path in "$catalog" "$languages"; do
     [ -e "$path" ] || {
@@ -50,17 +50,15 @@ for path in "$catalog" "$languages"; do
     }
 done
 
-# `RUST "name" "grammar dir" [...]` rows, one per shipped image.
-rows=$(awk '
-    /^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]+"[^"]+"[[:space:]]+"[^"]+"/ {
-        name = $2
-        grammar = $3
-        gsub(/"/, "", name)
-        gsub(/"/, "", grammar)
-        if (name != "" && grammar != "") print name, grammar
-    }
+# Tab-separated rows: name, tier, grammar_dir, ...
+rows=$(awk -F '\t' '
+    { sub(/\r$/, "") }
+    /^($|#)/ { next }
+    NF != 7 { printf "catalog.tsv:%d: expected 7 columns, found %d\n", NR, NF > "/dev/stderr"; exit 2 }
+    { print $1, $2, $3 }
 ' "$catalog")
-count=$(printf '%s\n' "$rows" | awk 'NF == 2 { n++ } END { print n + 0 }')
+count=$(printf '%s\n' "$rows" | awk 'NF == 3 { n++ } END { print n + 0 }')
+expected_count=$(printf '%s\n' "$rows" | awk 'NF == 3 && $2 != "extended" { n++ } END { print n + 0 }')
 # The catalog and the recipes are the same list: one row and one recipe per
 # shipped image, so neither is a constant to edit when a language is added.
 recipes=$(ls recipes/*.recipe 2>/dev/null | wc -l | tr -d ' ')
@@ -203,7 +201,7 @@ if [ -n "$selected" ]; then
         }
     done
 fi
-while read -r name grammar; do
+while read -r name tier grammar; do
     [ -n "$name" ] || continue
     if [ -n "$selected" ]; then
         match=0
@@ -211,6 +209,8 @@ while read -r name grammar; do
             [ "$want" = "$name" ] && match=1
         done
         [ "$match" -eq 1 ] || continue
+    elif [ "$tier" = "extended" ]; then
+        continue
     fi
     [ -f "grammars/$grammar/grammar.json" ] || {
         printf '%s: grammars/%s/grammar.json is absent\n' "$name" "$grammar" >&2
@@ -240,8 +240,8 @@ done <"$rows_file"
 
 kept=$(wc -l <"$manifest_tmp" | tr -d ' ')
 if [ -z "$selected" ]; then
-    [ "$kept" -eq "$count" ] || {
-        printf 'wrote %s images, expected %s\n' "$kept" "$count" >&2
+    [ "$kept" -eq "$expected_count" ] || {
+        printf 'wrote %s images, expected %s\n' "$kept" "$expected_count" >&2
         exit 1
     }
     mv "$manifest_tmp" "$manifest"

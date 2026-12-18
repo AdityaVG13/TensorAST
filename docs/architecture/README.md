@@ -4,7 +4,7 @@ TensorAST is one universal syntax and code-workspace stack written in Rust (acti
 
 ## System Laws
 
-1. **Zero-Per-Language Engine:** Adding a language changes data (`grammars/`, `recipes/`, one `catalog.rs` row) only, never parser, lexer, recovery, or semantic code. Enforced mechanically by [`scripts/check_invariants.py`](../../scripts/check_invariants.py).
+1. **Zero-Per-Language Engine:** Adding a language changes data (`grammars/`, `recipes/`, one `catalog.tsv` row) only, never parser, lexer, recovery, or semantic code. Enforced mechanically by [`scripts/check_invariants.py`](../../scripts/check_invariants.py).
 2. **One Pass, Bounded Fuel, Zero GLR:** Normal parsing maintains one shift/reduce stack (`Vec<Entry>`) and builds one reduction rope before linear public-view projection. Declared LR conflicts use compiled `DecisionPlan`s; syntax errors explore tree-free symbolic summaries over `Work` fuel.
 3. **Zero `tree-sitter` Dependencies:** No C library, generated parser crate, or runtime symbol from `tree-sitter` exists in workspace manifests or lockfiles. External oracle binaries are strictly black-box differential test fixtures.
 4. **Runtime Packaging Discipline:** Runtime parsing (`default-features = false`) contains zero compiler, `serde_json`, or `regex-syntax` payloads. External scanner behaviors use reusable primitives configured per language as data.

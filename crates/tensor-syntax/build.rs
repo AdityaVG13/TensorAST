@@ -1,4 +1,5 @@
-//! Resolve and embed the language files of the enabled `lang-<name>` features.
+//! Resolve and embed the language files selected by `lang-<name>` features or
+//! `TENSORAST_EMBED_LANGUAGES` from `catalog.tsv`.
 //!
 //! Recipes live at `recipes/<name>.recipe` in a packaged crate or
 //! `../../recipes/<name>.recipe` in the workspace checkout; `@` authored inputs
@@ -15,19 +16,15 @@
 //! image SHA-256 written by `scripts/regenerate-language-files.sh`, plus (in a
 //! checkout) every input `dump.rs` reads under `grammars/<dir>`. Verified bytes
 //! are staged in `OUT_DIR` before embedding so nothing re-reads the source path.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
 #[path = "src/facade/gzip.rs"]
 mod gzip;
-
-#[macro_use]
-#[path = "src/facade/catalog.rs"]
-mod catalog;
 
 #[allow(dead_code)]
 #[path = "src/store/recipe.rs"]
@@ -37,23 +34,39 @@ mod recipe;
 #[path = "src/store/root.rs"]
 mod root;
 
-macro_rules! roster_rows {
-    ($($id:ident $name:literal $grammar:literal $ext:tt $file:tt $interp:tt $open:tt;)*) => {
-        &[$(($name, $grammar)),*]
-    };
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tier {
+    Core,
+    Compat,
+    Extended,
 }
 
-const ROSTER: &[(&str, &str)] = catalog!(roster_rows);
+impl Tier {
+    fn has_cargo_feature(self) -> bool {
+        matches!(self, Self::Core | Self::Compat)
+    }
+}
+
+struct CatalogRow {
+    name: String,
+    tier: Tier,
+    grammar_dir: String,
+    extensions: Vec<String>,
+    filenames: Vec<String>,
+    interpreters: Vec<String>,
+    openers: Vec<String>,
+}
 
 const ENV: &[&str] = &[
     "TENSORAST_LANG_DIR",
     "TENSORAST_NO_FETCH",
     "TENSORAST_BOOTSTRAP",
+    "TENSORAST_EMBED_LANGUAGES",
     "DOCS_RS",
 ];
 
 struct LoadedRecipe {
-    grammar_dir: &'static str,
+    grammar_dir: String,
     recipe_path: PathBuf,
     parsed: recipe::Recipe,
     key: [u8; 32],
@@ -61,8 +74,8 @@ struct LoadedRecipe {
     bundled: Vec<(String, PathBuf)>,
 }
 
-struct Found {
-    name: &'static str,
+struct Found<'a> {
+    name: &'a str,
     path: PathBuf,
     digest: [u8; 32],
     license: Option<PathBuf>,
@@ -99,23 +112,25 @@ fn main() {
     );
     let out_dir = PathBuf::from(var("OUT_DIR").unwrap_or_else(|| fail("no OUT_DIR")));
     let dir = recipes_dir(&manifest);
-    println!("cargo:rerun-if-changed=src/facade/catalog.rs");
+    println!("cargo:rerun-if-changed=catalog.tsv");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed={}", dir.display());
     for name in ENV.iter().chain(root::ROOT_VARS) {
         println!("cargo:rerun-if-env-changed={name}");
     }
-    let recipes = load_recipes(&manifest, &dir);
-    check_features(&manifest);
-    let enabled: Vec<&'static str> = ROSTER
-        .iter()
-        .map(|&(name, _)| name)
-        .filter(|name| env::var_os(format!("CARGO_FEATURE_LANG_{}", name.to_uppercase())).is_some())
-        .collect();
+    let catalog = load_catalog(&manifest);
+    write_catalog(&out_dir, &catalog);
+    let recipes = load_recipes(&manifest, &dir, &catalog);
+    check_features(&manifest, &catalog);
     let embed = var("DOCS_RS").is_none() && var("TENSORAST_BOOTSTRAP").is_none();
     let embed_compressed = env::var_os("CARGO_FEATURE_EMBED_COMPRESSED").is_some();
-    let found = if embed && !enabled.is_empty() {
-        resolve(&manifest, &out_dir, &enabled, &recipes, embed_compressed)
+    let found = if embed {
+        let enabled = enabled_languages(&catalog);
+        if enabled.is_empty() {
+            Vec::new()
+        } else {
+            resolve(&manifest, &out_dir, &enabled, &recipes, embed_compressed)
+        }
     } else {
         Vec::new()
     };
@@ -123,7 +138,268 @@ fn main() {
     write_recipes(&out_dir, &recipes, env::var_os("CARGO_FEATURE_ADD").is_some());
 }
 
-fn load_recipes(manifest: &Path, dir: &Path) -> BTreeMap<&'static str, LoadedRecipe> {
+fn load_catalog(manifest: &Path) -> Vec<CatalogRow> {
+    let path = manifest.join("catalog.tsv");
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
+    let mut rows = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (index, raw) in text.lines().enumerate() {
+        let line_no = index + 1;
+        let line = raw.trim_end_matches('\r');
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 7 {
+            fail(&format!(
+                "catalog.tsv:{line_no}: expected 7 tab-separated columns (name, tier, grammar_dir, extensions, filenames, interpreters, openers), found {}",
+                fields.len()
+            ));
+        }
+        let name = fields[0];
+        let mut chars = name.bytes();
+        let valid_name = chars.next().is_some_and(|b| b.is_ascii_lowercase())
+            && chars.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !valid_name {
+            fail(&format!(
+                "catalog.tsv:{line_no}: invalid language name {name:?}: use lowercase ASCII letters, digits, and '_'"
+            ));
+        }
+        if matches!(name, "all" | "core" | "compat" | "extended") {
+            fail(&format!(
+                "catalog.tsv:{line_no}: language name {name:?} is reserved for TENSORAST_EMBED_LANGUAGES"
+            ));
+        }
+        if !seen.insert(name.to_owned()) {
+            fail(&format!("catalog.tsv:{line_no}: duplicate language name {name:?}"));
+        }
+        let tier = match fields[1] {
+            "core" => Tier::Core,
+            "compat" => Tier::Compat,
+            "extended" => Tier::Extended,
+            other => fail(&format!(
+                "catalog.tsv:{line_no}: unknown tier {other:?}: expected core, compat, or extended"
+            )),
+        };
+        let grammar_dir = fields[2];
+        let bad_dir = grammar_dir.is_empty()
+            || grammar_dir.starts_with('/')
+            || grammar_dir.contains('\\')
+            || grammar_dir.chars().any(char::is_whitespace)
+            || Path::new(grammar_dir)
+                .components()
+                .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)));
+        if bad_dir {
+            fail(&format!(
+                "catalog.tsv:{line_no}: invalid grammar_dir {grammar_dir:?}"
+            ));
+        }
+        rows.push(CatalogRow {
+            name: name.to_owned(),
+            tier,
+            grammar_dir: grammar_dir.to_owned(),
+            extensions: parse_list(fields[3], line_no, "extensions"),
+            filenames: parse_list(fields[4], line_no, "filenames"),
+            interpreters: parse_list(fields[5], line_no, "interpreters"),
+            openers: parse_list(fields[6], line_no, "openers"),
+        });
+    }
+    if rows.is_empty() {
+        fail("catalog.tsv contains no language rows");
+    }
+    rows
+}
+
+fn parse_list(field: &str, line_no: usize, column: &str) -> Vec<String> {
+    if field == "-" {
+        return Vec::new();
+    }
+    let mut items = Vec::new();
+    let mut seen = BTreeSet::new();
+    for item in field.split(',') {
+        if item.is_empty() || item.trim() != item {
+            fail(&format!(
+                "catalog.tsv:{line_no}: invalid {column} entry {item:?} (use '-' for empty list and ',' with no empty or padded entries)"
+            ));
+        }
+        if !seen.insert(item) {
+            fail(&format!(
+                "catalog.tsv:{line_no}: duplicate {column} entry {item:?}"
+            ));
+        }
+        items.push(item.to_owned());
+    }
+    items
+}
+
+fn format_list(items: &[String]) -> String {
+    let mut out = String::from("&[");
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        write!(out, "{item:?}").ok();
+    }
+    out.push(']');
+    out
+}
+
+fn write_spec(out: &mut String, prefix: &str, indent: &str, static_name: &str, row: &CatalogRow) {
+    writeln!(out, "{indent}{prefix}{static_name}: LanguageSpec = LanguageSpec {{").ok();
+    writeln!(out, "{indent}    name: {:?},", row.name).ok();
+    writeln!(out, "{indent}    grammar: {:?},", row.grammar_dir).ok();
+    writeln!(out, "{indent}    extensions: {},", format_list(&row.extensions)).ok();
+    writeln!(out, "{indent}    filenames: {},", format_list(&row.filenames)).ok();
+    writeln!(
+        out,
+        "{indent}    interpreters: {},",
+        format_list(&row.interpreters)
+    )
+    .ok();
+    writeln!(out, "{indent}    openers: {},", format_list(&row.openers)).ok();
+    writeln!(out, "{indent}}};").ok();
+}
+
+fn write_catalog(out_dir: &Path, catalog: &[CatalogRow]) {
+    let mut roster = String::new();
+    let mut extended = String::new();
+    let mut specs = String::from(
+        "/// Every shipped language in `catalog.tsv` order.\npub static SPECS: &[&LanguageSpec] = &[\n",
+    );
+    let mut constants = String::from("impl Language {\n");
+    let mut sorted: Vec<(&str, usize, bool)> = Vec::with_capacity(catalog.len());
+
+    for (index, row) in catalog.iter().enumerate() {
+        let upper = row.name.to_ascii_uppercase();
+        let has_feature = row.tier.has_cargo_feature();
+        sorted.push((row.name.as_str(), index, has_feature));
+        if has_feature {
+            writeln!(roster, "#[doc = \"Roster entry `{}`.\"]", row.name).ok();
+            writeln!(
+                constants,
+                "    #[doc = \"Roster handle `{}`; activates the shipped language file of the same name.\"]",
+                row.name
+            )
+            .ok();
+            writeln!(
+                constants,
+                "    pub const {upper}: Self = Self::from_spec(&spec::{upper});"
+            )
+            .ok();
+            write_spec(&mut roster, "pub static ", "", &upper, row);
+            writeln!(specs, "    &{upper},").ok();
+        } else {
+            let ident = format!("SPEC_{index}");
+            write_spec(&mut extended, "pub(super) static ", "    ", &ident, row);
+            writeln!(specs, "    &extended_specs::{ident},").ok();
+        }
+    }
+    if !extended.is_empty() {
+        roster.push_str("mod extended_specs {\n    use super::LanguageSpec;\n");
+        roster.push_str(&extended);
+        roster.push_str("}\n");
+    }
+    specs.push_str("];\n");
+    roster.push_str(&specs);
+    constants.push_str("}\n");
+
+    sorted.sort_by_key(|&(name, _, _)| name);
+    let mut index_rs = String::from("static SPECS_BY_NAME: &[(&str, usize, bool)] = &[\n");
+    for (name, idx, has_feature) in sorted {
+        writeln!(index_rs, "    ({name:?}, {idx}, {has_feature}),").ok();
+    }
+    index_rs.push_str(concat!(
+        "];\n",
+        "\n",
+        "pub(super) fn spec_by_name(name: &str) -> Option<&'static super::roster::LanguageSpec> {\n",
+        "    let pos = SPECS_BY_NAME\n",
+        "        .binary_search_by(|(entry, _, _)| (*entry).cmp(name))\n",
+        "        .ok()?;\n",
+        "    Some(super::roster::SPECS[SPECS_BY_NAME[pos].1])\n",
+        "}\n",
+        "\n",
+        "pub(super) fn has_cargo_feature(name: &str) -> bool {\n",
+        "    SPECS_BY_NAME\n",
+        "        .binary_search_by(|(entry, _, _)| (*entry).cmp(name))\n",
+        "        .is_ok_and(|pos| SPECS_BY_NAME[pos].2)\n",
+        "}\n",
+    ));
+
+    write_if_changed(&out_dir.join("catalog_roster.rs"), &roster);
+    write_if_changed(&out_dir.join("catalog_index.rs"), &index_rs);
+    write_if_changed(&out_dir.join("catalog_constants.rs"), &constants);
+}
+
+fn enabled_languages(catalog: &[CatalogRow]) -> Vec<&str> {
+    let mut selected: BTreeSet<&str> = BTreeSet::new();
+    for row in catalog {
+        if row.tier.has_cargo_feature()
+            && env::var_os(format!("CARGO_FEATURE_LANG_{}", row.name.to_ascii_uppercase()))
+                .is_some()
+        {
+            selected.insert(row.name.as_str());
+        }
+    }
+    if let Some(raw) = var("TENSORAST_EMBED_LANGUAGES") {
+        let Some(text) = raw.to_str() else {
+            fail("TENSORAST_EMBED_LANGUAGES must be valid UTF-8");
+        };
+        for part in text.split(',') {
+            let token = part.trim();
+            if token.is_empty() {
+                fail("TENSORAST_EMBED_LANGUAGES contains an empty entry");
+            }
+            match token {
+                "all" => {
+                    for row in catalog {
+                        selected.insert(row.name.as_str());
+                    }
+                }
+                "core" => {
+                    for row in catalog {
+                        if row.tier == Tier::Core {
+                            selected.insert(row.name.as_str());
+                        }
+                    }
+                }
+                "compat" => {
+                    for row in catalog {
+                        if row.tier == Tier::Compat {
+                            selected.insert(row.name.as_str());
+                        }
+                    }
+                }
+                "extended" => {
+                    for row in catalog {
+                        if row.tier == Tier::Extended {
+                            selected.insert(row.name.as_str());
+                        }
+                    }
+                }
+                name => {
+                    let Some(row) = catalog.iter().find(|row| row.name == name) else {
+                        fail(&format!(
+                            "TENSORAST_EMBED_LANGUAGES names unknown language {name:?}: add it to catalog.tsv first"
+                        ));
+                    };
+                    selected.insert(row.name.as_str());
+                }
+            }
+        }
+    }
+    catalog
+        .iter()
+        .map(|row| row.name.as_str())
+        .filter(|name| selected.contains(name))
+        .collect()
+}
+
+fn load_recipes<'a>(
+    manifest: &Path,
+    dir: &Path,
+    catalog: &'a [CatalogRow],
+) -> BTreeMap<&'a str, LoadedRecipe> {
     let pkg_version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
     let entries =
         fs::read_dir(dir).unwrap_or_else(|error| fail(&format!("{}: {error}", dir.display())));
@@ -138,11 +414,13 @@ fn load_recipes(manifest: &Path, dir: &Path) -> BTreeMap<&'static str, LoadedRec
         else {
             continue;
         };
-        let Some(&(name, grammar_dir)) = ROSTER.iter().find(|&&(name, _)| name == stem) else {
+        let Some(row) = catalog.iter().find(|row| row.name == stem) else {
             fail(&format!(
-                "recipes/{stem}.recipe has no row in src/facade/catalog.rs: add the row or remove the recipe"
+                "recipes/{stem}.recipe has no row in catalog.tsv: add the row or remove the recipe"
             ));
         };
+        let name = row.name.as_str();
+        let grammar_dir = row.grammar_dir.as_str();
         println!("cargo:rerun-if-changed={}", path.display());
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
@@ -174,7 +452,7 @@ fn load_recipes(manifest: &Path, dir: &Path) -> BTreeMap<&'static str, LoadedRec
         recipes.insert(
             name,
             LoadedRecipe {
-                grammar_dir,
+                grammar_dir: grammar_dir.to_owned(),
                 recipe_path: path,
                 parsed,
                 key,
@@ -183,7 +461,8 @@ fn load_recipes(manifest: &Path, dir: &Path) -> BTreeMap<&'static str, LoadedRec
             },
         );
     }
-    for &(name, _) in ROSTER {
+    for row in catalog {
+        let name = row.name.as_str();
         if !recipes.contains_key(name) {
             fail(&format!(
                 "catalog row {name:?} has no recipes/{name}.recipe: run scripts/generate-recipes.py or drop the row"
@@ -261,24 +540,85 @@ fn pack_dir(grammar: &Path) -> Result<Option<PathBuf>, String> {
     Ok(None)
 }
 
-fn check_features(manifest: &Path) {
+fn check_features(manifest: &Path, catalog: &[CatalogRow]) {
     let path = manifest.join("Cargo.toml");
     let text = fs::read_to_string(&path)
         .unwrap_or_else(|error| fail(&format!("{}: {error}", path.display())));
-    let all = text
-        .split("all-languages = [")
-        .nth(1)
-        .and_then(|rest| rest.split(']').next())
-        .unwrap_or("");
-    for &(name, _) in ROSTER {
-        let feature = format!("lang-{name}");
-        if !text
-            .lines()
-            .any(|line| line.trim_start().starts_with(&format!("{feature} = ")))
-            || !all.contains(&format!("\"{feature}\""))
+    let mut in_features = false;
+    let mut in_all_array = false;
+    let mut declared = BTreeSet::new();
+    let mut in_all = BTreeSet::new();
+    let collect_all = |slice: &str, out: &mut BTreeSet<String>| {
+        for entry in slice.split('"').skip(1).step_by(2) {
+            if let Some(name) = entry.strip_prefix("lang-") {
+                out.insert(name.to_owned());
+            }
+        }
+    };
+    for line in text.lines() {
+        let code = line.split('#').next().unwrap_or("").trim();
+        if code.is_empty() {
+            continue;
+        }
+        if in_all_array {
+            if let Some((before, _)) = code.split_once(']') {
+                collect_all(before, &mut in_all);
+                in_all_array = false;
+            } else {
+                collect_all(code, &mut in_all);
+            }
+            continue;
+        }
+        if code.starts_with('[') && code.ends_with(']') {
+            in_features = code == "[features]";
+            continue;
+        }
+        if !in_features {
+            continue;
+        }
+        if let Some(rest) = code.strip_prefix("all-languages")
+            && let Some(rhs) = rest.trim_start().strip_prefix('=')
+            && let Some(after_open) = rhs.trim_start().strip_prefix('[')
         {
+            if let Some((before, _)) = after_open.split_once(']') {
+                collect_all(before, &mut in_all);
+            } else {
+                collect_all(after_open, &mut in_all);
+                in_all_array = true;
+            }
+            continue;
+        }
+        if let Some(rest) = code.strip_prefix("lang-")
+            && let Some((name, _)) = rest.split_once('=')
+        {
+            declared.insert(name.trim().to_owned());
+        }
+    }
+    for row in catalog {
+        let name = row.name.as_str();
+        let feature = format!("lang-{name}");
+        if row.tier.has_cargo_feature() {
+            if !declared.contains(name) || !in_all.contains(name) {
+                fail(&format!(
+                    "catalog row {name:?} (tier {:?}) needs `{feature} = []` in Cargo.toml [features] and in `all-languages`",
+                    row.tier
+                ));
+            }
+        } else if declared.contains(name) || in_all.contains(name) {
             fail(&format!(
-                "catalog row {name:?} needs `{feature} = []` in Cargo.toml [features] and in `all-languages`"
+                "catalog row {name:?} is tier extended and must not declare `{feature}` in Cargo.toml (use TENSORAST_EMBED_LANGUAGES or the store instead)"
+            ));
+        }
+    }
+    let feature_rows: BTreeSet<&str> = catalog
+        .iter()
+        .filter(|row| row.tier.has_cargo_feature())
+        .map(|row| row.name.as_str())
+        .collect();
+    for name in declared.union(&in_all) {
+        if !feature_rows.contains(name.as_str()) {
+            fail(&format!(
+                "Cargo.toml declares `lang-{name}`, which is not a core or compat row in catalog.tsv"
             ));
         }
     }
@@ -293,13 +633,13 @@ struct ResolveCtx<'a> {
     embed_compressed: bool,
 }
 
-fn resolve(
+fn resolve<'a>(
     manifest: &Path,
     out_dir: &Path,
-    enabled: &[&'static str],
-    recipes: &BTreeMap<&'static str, LoadedRecipe>,
+    enabled: &[&'a str],
+    recipes: &BTreeMap<&'a str, LoadedRecipe>,
     embed_compressed: bool,
-) -> Vec<Found> {
+) -> Vec<Found<'a>> {
     let lang_dir = var("TENSORAST_LANG_DIR").map(PathBuf::from);
     if let Some(dir) = &lang_dir {
         println!("cargo:rerun-if-changed={}", dir.display());
@@ -316,7 +656,7 @@ fn resolve(
         out_dir,
         embed_compressed,
     };
-    let locate = |name: &'static str| locate(&ctx, name, &recipes[name]);
+    let locate = |name: &'a str| locate(&ctx, name, &recipes[name]);
     let mut found = Vec::new();
     let mut missing = Vec::new();
     for &name in enabled {
@@ -351,7 +691,7 @@ fn resolve(
     found
 }
 
-fn locate(ctx: &ResolveCtx<'_>, name: &'static str, loaded: &LoadedRecipe) -> Option<Found> {
+fn locate<'a>(ctx: &ResolveCtx<'_>, name: &'a str, loaded: &LoadedRecipe) -> Option<Found<'a>> {
     let hex = recipe::hex(&loaded.key);
     let mut candidates = Vec::new();
     if let Some(dir) = ctx.lang_dir {
@@ -561,7 +901,7 @@ fn check_receipt(
 /// Verify every file `dump.rs` reads under `grammars/<dir>` matches the recipe,
 /// catching unlisted or changed `scanner.json` / `*.scm` files and I/O errors.
 fn check_checkout_grammar_inputs(manifest: &Path, name: &str, loaded: &LoadedRecipe) {
-    let gdir = manifest.join("../../grammars").join(loaded.grammar_dir);
+    let gdir = manifest.join("../../grammars").join(&loaded.grammar_dir);
     println!("cargo:rerun-if-changed={}", gdir.display());
     let mut actual: BTreeMap<String, [u8; 32]> = BTreeMap::new();
     let grammar_path = gdir.join("grammar.json");
@@ -724,16 +1064,16 @@ fn failure(names: &[&str], store: Option<&Path>, reason: &str) -> String {
     );
     format!(
         "tensor-syntax has no compiled language file for: {list}. Each enabled `lang-<name>` \
-         feature embeds one, looked up in TENSORAST_LANG_DIR (`<name>.tlang[.gz]` or \
-         `<key>.tlang`), then in the store {store}, then installed automatically by \
-         `tensorast add`, which did not complete: {reason}. Fix: run `tensorast add {list}` \
-         where downloads work (`cargo install tensor-syntax --features cli --bin tensorast`) \
-         and point TENSORAST_STORE at that store, or set TENSORAST_LANG_DIR to a directory \
-         holding these files, or turn the features off."
+         feature or `TENSORAST_EMBED_LANGUAGES` entry embeds one, looked up in TENSORAST_LANG_DIR \
+         (`<name>.tlang[.gz]` or `<key>.tlang`), then in the store {store}, then installed \
+         automatically by `tensorast add`, which did not complete: {reason}. Fix: run \
+         `tensorast add {list}` where downloads work (`cargo install tensor-syntax --features cli \
+         --bin tensorast`) and point TENSORAST_STORE at that store, or set TENSORAST_LANG_DIR to a \
+         directory holding these files, or remove them from the features / TENSORAST_EMBED_LANGUAGES."
     )
 }
 
-fn write_languages(out_dir: &Path, found: &[Found], embed_compressed: bool) {
+fn write_languages(out_dir: &Path, found: &[Found<'_>], embed_compressed: bool) {
     let mut out = String::from(concat!(
         "#[allow(unused_macros)]\n",
         "macro_rules! aligned_bytes {\n",
@@ -777,7 +1117,7 @@ fn write_languages(out_dir: &Path, found: &[Found], embed_compressed: bool) {
 
 fn write_recipes(
     out_dir: &Path,
-    recipes: &BTreeMap<&'static str, LoadedRecipe>,
+    recipes: &BTreeMap<&str, LoadedRecipe>,
     bundle: bool,
 ) {
     let mut out = String::from("static RECIPES: &[(&str, &str)] = &[\n");

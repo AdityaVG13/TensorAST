@@ -31,7 +31,7 @@ without any viewer.
 | Area | Files | Responsibility |
 |---|---|---|
 | crate root & unsafe leaves | `src/lib.rs`, `src/arena.rs`, `src/capture_names.rs`, `src/digest.rs`, `src/streaming_iterator.rs` | Crate re-exports (`LANGUAGE_VERSION = 15`, `MIN_COMPATIBLE_LANGUAGE_VERSION = 13`, `third_party_notices`), audited `LoggerSlot` `Sync` wrapper, query capture arena, erased-lifetime `CaptureNames` holder, lazy `ArtifactDigest`, native `StreamingIterator` traits. |
-| facade core & catalog | `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog!` macro (`SPECS`), `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
+| facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
 | offline store & CLI | `src/store/{mod,recipe,root,add,fetch,tar,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v11` installation, `curl` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
@@ -204,10 +204,13 @@ S-expression shows `ERROR` / `MISSING` nodes where recovery happened.
 
 ## Roster
 
-41 languages, each with its own `lang-<name>` feature (`all-languages` enables
-every one): 35 primary grammars and six older-reference schema variants,
-covering 26 programming-language families and six data, schema, markup or style
-formats. TypeScript ships `typescript` and `tsx`; OCaml ships three grammars.
+41 languages in `catalog.tsv`: 35 `core` primary grammars and six `compat`
+older-reference schema variants, covering 26 programming-language families and
+six data, schema, markup or style formats. TypeScript ships `typescript` and
+`tsx`; OCaml ships three grammars. Each `core` or `compat` row declares its own
+`lang-<name>` feature (`all-languages` enables every `core`/`compat` row);
+future `extended` rows omit Cargo features and embed via
+`TENSORAST_EMBED_LANGUAGES` or load from the store.
 Name, then the file extensions (and exact file names) that select it:
 
 | name | selected by |
@@ -246,6 +249,7 @@ Name, then the file extensions (and exact file names) that select it:
 | css | .css |
 | yaml | .yaml .yml |
 | toml | .toml, Cargo.lock |
+| protobuf | .proto |
 | `yaml_v0_5_0`, `go_v0_20_0`, `javascript_v0_20_1`, `typescript_v0_20_3`, `tsx_v0_20_3`, `python_v0_20_4` | (by name only; older pins) |
 
 `#!` interpreter lines and a small set of leading openers also select
@@ -265,8 +269,9 @@ One language file per grammar, zero per-language code. `grammar.json`, an
 optional `scanner.json` (declarative external-token rules) and query packs
 compile into one `<name>.tlang` through `tensor_engine::recipe::build`, which
 the repository writer (`dump` example) and `store::add` share, so the same
-inputs give the same bytes. Shipping a language means a catalog row, a recipe
-and a feature, never parsing code. The same engine runs every language.
+inputs give the same bytes. Shipping a language means a `catalog.tsv` row and
+a recipe (plus a `lang-<name>` feature for `core`/`compat` rows), never parsing
+code. The same engine runs every language.
 
 By default, the embedded file is inflated at build time and aligned to 8 bytes
 in place (zero-copy views never depend on linker placement); its
@@ -335,8 +340,10 @@ buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
   store `.tlang` files at build time) instead of inflating them into `OUT_DIR`.
 - **Failure**: one paragraph naming the languages, the store,
   `TENSORAST_LANG_DIR`, `tensorast add` and why the automatic add stopped. A
-  roster language whose feature is off refuses with `NotEmbedded` naming
-  `lang-<name>`, `all-languages` and `load_installed`.
+  roster language whose file is not embedded refuses with `NotEmbedded`, naming
+  `lang-<name>`, `all-languages`, and `load_installed` for `core`/`compat` rows,
+  or `tensorast add`, `load_installed`, and `TENSORAST_EMBED_LANGUAGES` for
+  `extended` rows.
 - **Notices**: `third_party_notices()` is `(language, licence)` for every
   embedded language whose recipe pins a licence (perl ships none upstream).
 
@@ -493,10 +500,13 @@ where a raw build reads it from the binary's read-only data.
   query packs and the bounded-regex subset still work. The subset includes
   grouped alternatives, optional groups and scalar dots with repetition.
   All shipped query sources compile in this mode; this is not full regex parity.
-- `lang-<name>` per row and `all-languages` embed languages (none by default);
-  `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
-  smaller binaries with lazy one-time inflation on first use; `add`
-  (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
+- `lang-<name>` per `core` or `compat` row in `catalog.tsv` and
+  `all-languages` embed languages (none by default); `extended` rows embed
+  only via `TENSORAST_EMBED_LANGUAGES` (comma-separated names, `core`, `compat`,
+  `extended`, or `all`) or load from the store. `embed-compressed` embeds
+  enabled payloads gzip-compressed for smaller binaries with lazy one-time
+  inflation on first use; `add` (`store::add`), `cli` (the `tensorast` binary),
+  `mmap` (mapped loads).
 
 Dependencies: `tensor-digest` (artifact digests), `tensor-engine` (the only
 syntax authority), optional `memmap2` (`mmap`); gzip language files and
