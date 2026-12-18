@@ -11,6 +11,7 @@ use super::gates::{
 use super::primitives::{
     ReduceStop, apply_reduce_or_potential, completes_accepting_document, extract_stack_entries,
     observes_held, reduce_until_symbol, stack_accepts_end, stacks_match, top_non_extra,
+    walk_hidden_units,
 };
 use crate::control::{Phase, Refusal, Work};
 use crate::language::{END, ERROR, SymbolId, SymbolRole};
@@ -75,7 +76,7 @@ fn postfix_extension(
             continue;
         }
         seen.push(sym);
-        for prod in machine.productions_of(sym) {
+        for prod in machine.productions_of(sym, pos)? {
             work.require(pos as usize, 1)?;
             if let [child] = prod.rhs.as_ref() {
                 pending.push(*child);
@@ -251,65 +252,23 @@ pub(super) fn earlier_eof_caller_accepts(
     Ok(false)
 }
 
-/// Walk transparent hidden 1-child unit states from `probe` to `owner` and verify `owner`
-/// reduces. Returns `Some((walked_unit, owner_state))` when admitted, or `None` when rejected.
 pub(super) fn walk_hidden_unit_owner(
     machine: &mut Machine<'_>,
-    mut probe: Head,
+    probe: Head,
     slot_kind: EofSlotKind,
     work: Work<'_>,
-) -> Result<Option<(bool, StateId)>, Refusal> {
-    let mut walked = false;
-    for _ in 0..32 {
-        work.require(probe.cursor.pos as usize, 1)?;
-        let st = machine.arena.stack(probe.stack).value.state;
-        let language = machine.language();
-        let mut found: Option<Action> = None;
-        let mut valid_hidden = true;
-        for (_, cell) in language.table.action_cells(st) {
-            for &action in cell {
-                work.require(probe.cursor.pos as usize, 1)?;
-                match action {
-                    Action::Shift { extra: true, .. } => {}
-                    Action::Reduce { child_count: 1, .. }
-                        if found.is_none_or(|prev| {
-                            crate::parse::actions::same_node(language, prev, action)
-                        }) =>
-                    {
-                        found = Some(action);
-                    }
-                    _ => {
-                        valid_hidden = false;
-                        break;
-                    }
-                }
-            }
-            if !valid_hidden {
-                break;
-            }
-        }
-        let Some(only @ Action::Reduce { production, .. }) = found.filter(|_| valid_hidden) else {
-            break;
-        };
-        let is_hidden_unit = language.productions.get(production as usize).is_some_and(|rule| {
-            !language.grammar_is_visible(rule.lhs)
-                && !language.is_supertype(rule.lhs)
-                && rule.plain_step(0)
-                && !machine.is_aliased_step(rule.lhs)
-        });
-        if !is_hidden_unit {
-            break;
-        }
-        let Some(next) = machine.apply_potential_reduce(probe, only)? else {
-            return Ok(None);
-        };
-        probe = next;
-        walked = true;
+) -> Result<bool, Refusal> {
+    let state = machine.arena.stack(probe.stack).value.state;
+    if matches!(slot_kind, EofSlotKind::Caller(_)) && machine.summary(state)?.has_extra {
+        return Ok(true);
     }
-    let owner = machine.arena.stack(probe.stack).value.state;
+    let Some((head, walked)) = walk_hidden_units(machine, probe, 32, work)? else {
+        return Ok(false);
+    };
     if !walked {
-        return Ok(Some((false, owner)));
+        return Ok(true);
     }
+    let owner = machine.arena.stack(head.stack).value.state;
     let look_sym = match slot_kind {
         EofSlotKind::ScannerBoundary(sym, _) => sym,
         _ => END,
@@ -319,7 +278,7 @@ pub(super) fn walk_hidden_unit_owner(
         Some(Action::Reduce { .. })
     ) || (slot_kind.is_end_slot() && machine.potential_reductions(owner)?.len() == 1);
     work.require_checkpoint(probe.cursor.pos as usize)?;
-    Ok(owner_reduces.then_some((true, owner)))
+    Ok(owner_reduces)
 }
 
 /// Verify that a scanner-changing or scanner-boundary continuation reaches `Accept`
@@ -523,10 +482,15 @@ pub(super) fn eof_witness_valid(
         return Ok(None);
     }
     let pre_top = machine.arena.stack(ctx.pre_shift.stack).value;
-    let completed_prefix = ctx
-        .pre_shift_reduces
-        .iter()
-        .any(|a| matches!(a, Action::Reduce { child_count: 2.., .. }));
+    let completed_prefix = ctx.pre_shift_reduces.iter().any(|a| {
+        matches!(
+            a,
+            Action::Reduce {
+                child_count: 2..,
+                ..
+            }
+        )
+    });
     let sole_at_target = crate::parse::actions::only_reduction(
         machine.language(),
         target,
@@ -723,11 +687,15 @@ fn same_closer_slot_simple(
     let common = if projected_reduces.is_some() {
         ctx.pre_shift_reduces
             .iter()
-            .zip(
-                eff_alt_pre
-                    .iter()
-                    .filter(|a| matches!(a, Action::Reduce { child_count: 1.., .. })),
-            )
+            .zip(eff_alt_pre.iter().filter(|a| {
+                matches!(
+                    a,
+                    Action::Reduce {
+                        child_count: 1..,
+                        ..
+                    }
+                )
+            }))
             .take_while(|(a, b)| a == b)
             .count()
     } else {
@@ -873,12 +841,14 @@ pub(super) fn required_terminator(
     let pos = ctx.past.cursor.pos;
     let operand = binary_completion_operand(machine, probe, work)?;
     let direct_closed = match slot_kind.first_reduction() {
-        Some(red @ Action::Reduce { child_count: 2.., .. }) => {
-            machine.apply_potential_reduce(probe, red)?.map(|h| {
-                let n = machine.arena.stack(h.stack);
-                (n.value.symbol, n.depth_non_extra, n.value.span.0)
-            })
-        }
+        Some(
+            red @ Action::Reduce {
+                child_count: 2.., ..
+            },
+        ) => machine.apply_potential_reduce(probe, red)?.map(|h| {
+            let n = machine.arena.stack(h.stack);
+            (n.value.symbol, n.depth_non_extra, n.value.span.0)
+        }),
         _ => None,
     };
     let past_top = machine.arena.stack(ctx.past.stack).value;
@@ -910,24 +880,34 @@ pub(super) fn required_terminator(
             }
         }
         if rhs.as_slice() == [past_top.symbol, sym]
-            && past_top.span == (pos, pos)
             && !past_top.contained_err
             && past_top.flags & FLAG_EXTRA == 0
-            && ctx.pre_shift_reduces.is_empty()
-            && !ctx.scanner_changed
-            && stack_accepts_end(machine, probe, work)?
         {
-            continue;
+            let same_body = alt_pre_reduces.is_empty()
+                && past_top.span.0 < past_top.span.1
+                && machine.arena.stack(ctx.pre_shift.stack).value.span == past_top.span;
+            if same_body
+                && matches!(slot_kind, EofSlotKind::DirectEnd(_))
+                && direct_closed.is_some_and(|(_, _, start)| start < past_top.span.0)
+            {
+                continue;
+            }
+            if past_top.span == (pos, pos)
+                && ctx.pre_shift_reduces.is_empty()
+                && !ctx.scanner_changed
+                && stack_accepts_end(machine, probe, work)?
+            {
+                continue;
+            }
         }
         if let Some((op_val, owner)) = operand
             && rhs.len() == 2
         {
             let top_non_extra = top_non_extra(machine, after.stack, pos, work)?.map(|(_, _, v)| v);
             if top_non_extra.is_some_and(|s| s.span == (op_val.span.0, pos))
-                && after_inner_terminator(machine, after, chosen, work)?
-                    .is_some_and(|(_, next_lhs, next_rhs, _, _)| {
-                        next_lhs == owner && next_rhs.len() == 2
-                    })
+                && after_inner_terminator(machine, after, chosen, work)?.is_some_and(
+                    |(_, next_lhs, next_rhs, _, _)| next_lhs == owner && next_rhs.len() == 2,
+                )
             {
                 continue;
             }
@@ -951,7 +931,7 @@ pub(super) fn required_terminator(
             let prefix = &rhs[..rhs.len() - 1];
             (prefix == [lhs] && !language.grammar_is_visible(lhs))
                 || machine
-                    .productions_of(lhs)
+                    .productions_of(lhs, pos)?
                     .any(|o| o.rhs.as_ref() == prefix || o.rhs.is_empty())
         };
         if is_opt || postfix_extension(machine, ctx.past, lhs, &rhs, work)? {
@@ -1010,9 +990,10 @@ fn extends_same_list(
         return Ok(false);
     }
     let plain_word = |lhs: SymbolId| -> bool {
-        language.productions.iter().any(|rule| {
-            rule.lhs == lhs && rule.rhs.as_ref() == [req.word] && rule.plain_step(0)
-        })
+        language
+            .productions
+            .iter()
+            .any(|rule| rule.lhs == lhs && rule.rhs.as_ref() == [req.word] && rule.plain_step(0))
     };
     let repeated_word = || -> bool {
         language

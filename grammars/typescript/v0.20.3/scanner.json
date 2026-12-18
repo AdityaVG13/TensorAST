@@ -5,6 +5,7 @@
       "external": "_automatic_semicolon",
       "primitive": "terminator",
       "closers": "}",
+      "refuse": "[ \\t\\r\\x0B\\x0C]*\\}[ \\t\\r\\n\\x0B\\x0C]*:",
       "continuation": ".,;:*%/<>=([?^|&+-",
       "continuation_prefixes": [
         "!="
@@ -32,6 +33,7 @@
       "external": "_function_signature_automatic_semicolon",
       "primitive": "terminator",
       "closers": "}",
+      "refuse": "[ \\t\\r\\x0B\\x0C]*\\}[ \\t\\r\\n\\x0B\\x0C]*:",
       "continuation": ",;:{",
       "comments": [
         [

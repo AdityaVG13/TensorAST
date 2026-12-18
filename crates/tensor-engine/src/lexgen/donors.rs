@@ -7,7 +7,7 @@ use super::{SeparatorCloseContext, TokenSet, facts::TokenFacts};
 use crate::compile::{CompileError, control::Budget};
 use crate::grammar::{PreparedGrammar, Sym, SymKind};
 use crate::language::SymbolId;
-use crate::lr::{LrAction, LrState};
+use crate::lr::{Automaton, LrAction, LrState};
 use crate::scan::ScannerConfig;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
@@ -26,6 +26,22 @@ impl Cohort {
     fn observes(&self, token: u16) -> bool {
         let token = usize::from(token);
         self.members[token / 64] & (1 << (token % 64)) != 0
+    }
+
+    pub(super) fn include_prefixes(
+        &self,
+        prefixes: &[u16],
+        recognized: &mut Vec<u16>,
+        budget: &Budget,
+    ) -> Result<(), CompileError> {
+        budget.work("lexgen", prefixes.len())?;
+        for &id in prefixes {
+            if self.observes(id) {
+                budget.alloc("lexgen", 1, size_of::<u16>())?;
+                recognized.push(id);
+            }
+        }
+        Ok(())
     }
 
     fn observes_internal(&self, token: u16) -> bool {
@@ -50,6 +66,199 @@ struct CohortPool {
     members: Vec<u64>,
     conflicts: Vec<u64>,
     admits_end: bool,
+}
+
+impl CohortPool {
+    fn row(
+        automaton: &Automaton,
+        owner: usize,
+        tokens: impl ExactSizeIterator<Item = usize>,
+        prefixes: &[u16],
+        admits_end: bool,
+        budget: &Budget,
+    ) -> Result<Self, CompileError> {
+        let blockers = &automaton.lexical_blockers;
+        let words = blockers.len().div_ceil(64);
+        budget.alloc("lexgen", words, 2 * size_of::<u64>())?;
+        budget.work("lexgen", words.saturating_mul(2 + tokens.len()))?;
+        let mut members = vec![0u64; words];
+        let mut conflicts = vec![0u64; words];
+        for t in tokens {
+            let row = blockers
+                .get(t)
+                .filter(|r| r.len() == words)
+                .ok_or_else(|| super::error("invalid lexical conflict row"))?;
+            members[t / 64] |= 1 << (t % 64);
+            if let Some(rivals) = automaton.lexical_reuse_rivals.get(t) {
+                let search = 1 + rivals.len().checked_ilog2().unwrap_or(0) as usize;
+                budget.work("lexgen", prefixes.len().saturating_mul(search))?;
+                for &id in prefixes {
+                    let j = usize::from(id);
+                    if rivals.binary_search(&j).is_ok() {
+                        conflicts[j / 64] |= 1 << (j % 64);
+                    }
+                }
+            }
+            for (dst, src) in conflicts.iter_mut().zip(row) {
+                *dst |= src;
+            }
+        }
+        Ok(Self {
+            owner,
+            members,
+            conflicts,
+            admits_end,
+        })
+    }
+
+    fn place(
+        &self,
+        pools: &mut Vec<Self>,
+        sets: &[TokenSet],
+        observing: bool,
+        match_external: bool,
+        budget: &Budget,
+    ) -> Result<usize, CompileError> {
+        let (_, reserved, external) = &sets[self.owner];
+        let words = self.members.len();
+        for (index, pool) in pools.iter_mut().enumerate() {
+            budget.work("lexgen", 1 + words + reserved.len() + external.len())?;
+            let (_, peer_reserved, peer_external) = &sets[pool.owner];
+            if peer_reserved != reserved || match_external && peer_external != external {
+                continue;
+            }
+            if (0..words).any(|w| {
+                self.members[w] & !pool.members[w] & pool.conflicts[w] != 0
+                    || pool.members[w] & !self.members[w] & self.conflicts[w] != 0
+            }) {
+                continue;
+            }
+            if observing {
+                budget.work("lexgen", words.saturating_mul(2))?;
+                for w in 0..words {
+                    pool.members[w] |= self.members[w];
+                    pool.conflicts[w] |= self.conflicts[w];
+                }
+            }
+            pool.admits_end |= self.admits_end;
+            return Ok(index);
+        }
+        budget.alloc("lexgen", words, 2 * size_of::<u64>())?;
+        budget.work("lexgen", words.saturating_mul(2))?;
+        let index = pools.len();
+        pools.push(Self {
+            owner: self.owner,
+            members: self.members.clone(),
+            conflicts: self.conflicts.clone(),
+            admits_end: self.admits_end,
+        });
+        Ok(index)
+    }
+}
+
+fn widest_first(order: &mut [usize], sets: &[TokenSet], observing: &[bool]) {
+    order.sort_unstable_by_key(|&i| (!observing[i], std::cmp::Reverse(sets[i].0.len()), i));
+}
+
+pub(super) fn pattern_groups(
+    automaton: &Automaton,
+    election: Option<(&[u16], &[bool])>,
+    sets: &[TokenSet],
+    observing: &[bool],
+    facts: &TokenFacts,
+    word_conflicts: &[bool],
+    budget: &Budget,
+) -> Result<Vec<usize>, CompileError> {
+    budget.alloc(
+        "lexgen",
+        sets.len(),
+        (3 + usize::from(election.is_some())) * size_of::<usize>() + size_of::<CohortPool>(),
+    )?;
+    budget.work(
+        "lexgen",
+        sets.len()
+            .saturating_mul(3 + sets.len().checked_ilog2().unwrap_or(0) as usize),
+    )?;
+    let mut order: Vec<_> = (0..sets.len()).collect();
+    if let Some((modes, _)) = election {
+        budget.work("lexgen", modes.len())?;
+        let mut widths = vec![0; sets.len()];
+        for (state, &mode) in automaton
+            .states
+            .iter()
+            .zip(modes)
+            .take(automaton.decision_base as usize)
+        {
+            let width = &mut widths[usize::from(mode)];
+            *width = (*width).max(state.actions.len() + state.gotos.len());
+        }
+        order.sort_unstable_by_key(|&i| {
+            (
+                !observing[i],
+                i != 0,
+                std::cmp::Reverse(widths[i]),
+                sets[i].0.first().copied(),
+                i,
+            )
+        });
+    } else {
+        widest_first(&mut order, sets, observing);
+    }
+    let mut pools = Vec::with_capacity(sets.len());
+    let mut groups = vec![0; sets.len()];
+    let mut owners = vec![usize::MAX; sets.len()];
+    for index in order {
+        let valid = &sets[index].0;
+        budget.work("lexgen", 3 * valid.len())?;
+        let literal = super::receiver::literal_keywords(valid, facts.word, word_conflicts);
+        let tokens = valid.iter().map(|&t| {
+            let id = usize::from(t);
+            if !literal && facts.keywords[id] {
+                facts.word.unwrap_or(id)
+            } else {
+                id
+            }
+        });
+        let row = CohortPool::row(automaton, index, tokens, &[], false, budget)?;
+        let group = row.place(&mut pools, sets, observing[index], true, budget)?;
+        if owners[group] == usize::MAX && election.is_none_or(|(_, eligible)| eligible[index]) {
+            owners[group] = index;
+        }
+        groups[index] = group;
+    }
+    budget.work("lexgen", groups.len())?;
+    for group in &mut groups {
+        *group = owners[*group];
+    }
+    Ok(groups)
+}
+
+fn caller_ranks(
+    automaton: &Automaton,
+    modes: &[u16],
+    mode_count: usize,
+    budget: &Budget,
+) -> Result<Vec<usize>, CompileError> {
+    let count = (automaton.decision_base as usize).min(automaton.states.len());
+    budget.alloc("lexgen", count + 1 + mode_count, size_of::<usize>())?;
+    budget.work(
+        "lexgen",
+        mode_count + (count + 1).saturating_mul(2 + (count + 1).ilog2() as usize),
+    )?;
+    let mut rows = Vec::with_capacity(count + 1);
+    rows.push(count);
+    rows.extend(0..count);
+    let key = crate::compile::partition::row_priority(count, 0, |id| {
+        let row = &automaton.states[id];
+        row.actions.len() + row.gotos.len()
+    });
+    rows.sort_unstable_by_key(|&id| key(id));
+    let mut ranks = vec![usize::MAX; mode_count];
+    for (rank, &id) in rows.iter().enumerate().skip(1) {
+        let slot = &mut ranks[usize::from(modes[id])];
+        *slot = (*slot).min(rank);
+    }
+    Ok(ranks)
 }
 
 impl LiteralTwins {
@@ -152,16 +361,20 @@ impl LiteralTwins {
     pub(super) fn cohorts(
         &self,
         sets: &[TokenSet],
-        blockers: &[Vec<u64>],
+        (automaton, modes): (&Automaton, &[u16]),
         observing: &[bool],
         ends: Option<&[bool]>,
         borrowed_prefixes: bool,
         portable_literals: &[bool],
-        recovery: &[u16],
+        alphabet: &super::recovery::Alphabet,
         word: Option<usize>,
         budget: &Budget,
     ) -> Result<Vec<Cohort>, CompileError> {
-        if self.0.is_empty() && ends.is_none() && !borrowed_prefixes || blockers.is_empty() {
+        let super::recovery::Alphabet { recovery, prefixes } = alphabet;
+        let blockers = &automaton.lexical_blockers;
+        if blockers.is_empty()
+            || self.0.is_empty() && ends.is_none() && !borrowed_prefixes && prefixes.is_empty()
+        {
             return Ok(Vec::new());
         }
         let words = blockers.len().div_ceil(64);
@@ -190,27 +403,25 @@ impl LiteralTwins {
             sets.len().saturating_mul(2 + sets.len().ilog2() as usize),
         )?;
         let mut order: Vec<_> = (0..sets.len()).collect();
-        order.sort_unstable_by_key(|&i| (!observing[i], std::cmp::Reverse(sets[i].0.len()), i));
+        if prefixes.is_empty() {
+            widest_first(&mut order, sets, observing);
+        } else {
+            let ranks = caller_ranks(automaton, modes, sets.len(), budget)?;
+            order.sort_unstable_by_key(|&i| (!observing[i], ranks[i], i));
+        }
         let mut pools = Vec::with_capacity(sets.len());
         let mut internal_pools = shares_internal.then(|| Vec::with_capacity(sets.len()));
         let mut membership = vec![(0, false, None); sets.len()];
         for i in order {
-            let (valid, reserved, external) = &sets[i];
-            budget.alloc("lexgen", words, 2 * size_of::<u64>())?;
-            budget.work("lexgen", words.saturating_mul(2 + valid.len()))?;
-            let mut present = vec![0u64; words];
-            let mut blocked = vec![0u64; words];
-            for &t in valid {
-                let t = usize::from(t);
-                let row = blockers
-                    .get(t)
-                    .filter(|r| r.len() == words)
-                    .ok_or_else(|| super::error("invalid lexical conflict row"))?;
-                present[t / 64] |= 1 << (t % 64);
-                for (dst, src) in blocked.iter_mut().zip(row) {
-                    *dst |= src;
-                }
-            }
+            let (valid, _, external) = &sets[i];
+            let row = CohortPool::row(
+                automaton,
+                i,
+                valid.iter().copied().map(usize::from),
+                prefixes,
+                ends.is_some_and(|ends| ends[i]),
+                budget,
+            )?;
             // A word-reading mode can share the failed observation without
             // borrowing keyword admission. Its ordinary tokens must all be in
             // the error vocabulary, and no new token may shadow a local one.
@@ -222,47 +433,13 @@ impl LiteralTwins {
                             && valid.iter().all(|&id| portable_literals[usize::from(id)])
                 })
                 && (0..words).all(|w| {
-                    present[w] & !error[w] == 0 && (error[w] & !present[w]) & blocked[w] == 0
+                    row.members[w] & !error[w] == 0
+                        && (error[w] & !row.members[w]) & row.conflicts[w] == 0
                 });
-            let place = |pools: &mut Vec<CohortPool>, match_external| {
-                let accepts_end = ends.is_some_and(|ends| ends[i]);
-                for (index, pool) in pools.iter_mut().enumerate() {
-                    budget.work("lexgen", 1 + words + reserved.len() + external.len())?;
-                    let (_, peer_reserved, peer_external) = &sets[pool.owner];
-                    if peer_reserved != reserved || match_external && peer_external != external {
-                        continue;
-                    }
-                    if (0..words).any(|w| {
-                        present[w] & !pool.members[w] & pool.conflicts[w] != 0
-                            || pool.members[w] & !present[w] & blocked[w] != 0
-                    }) {
-                        continue;
-                    }
-                    if observing[i] {
-                        for w in 0..words {
-                            pool.members[w] |= present[w];
-                            pool.conflicts[w] |= blocked[w];
-                        }
-                    }
-                    pool.admits_end |= accepts_end;
-                    return Ok(index);
-                }
-                budget.alloc("lexgen", words, 2 * size_of::<u64>())?;
-                let index = pools.len();
-                pools.push(CohortPool {
-                    owner: i,
-                    members: present.clone(),
-                    conflicts: blocked.clone(),
-                    admits_end: accepts_end,
-                });
-                Ok::<_, CompileError>(index)
-            };
-            let index = place(&mut pools, true)?;
-            // Spelling can be shared across scanner masks. The normal pool
-            // still determines whether a scanner observation may be shared.
+            let index = row.place(&mut pools, sets, observing[i], true, budget)?;
             let internal = internal_pools
                 .as_mut()
-                .map(|pools| place(pools, false))
+                .map(|pools| row.place(pools, sets, observing[i], false, budget))
                 .transpose()?;
             membership[i] = (index, shares_error, internal);
         }
@@ -287,6 +464,7 @@ impl LiteralTwins {
     pub(super) fn retain(
         &self,
         cohort: Option<&Cohort>,
+        keyword_peers: Option<&[bool]>,
         recovery: &[u16],
         valid: &[u16],
         recognized: &mut Vec<u16>,
@@ -295,6 +473,15 @@ impl LiteralTwins {
         let search = 1 + recognized.len().checked_ilog2().unwrap_or(0) as usize;
         for &(adjacent, ordinary) in &self.0 {
             if let Some(cohort) = cohort {
+                if let Some(peers) = keyword_peers {
+                    budget.work("lexgen", 2 + search)?;
+                    if peers[usize::from(ordinary)]
+                        && !peers[usize::from(adjacent)]
+                        && recognized.binary_search(&adjacent).is_err()
+                    {
+                        continue;
+                    }
+                }
                 budget.work(
                     "lexgen",
                     4 * search + 2 * (1 + recovery.len().checked_ilog2().unwrap_or(0) as usize),
@@ -333,15 +520,15 @@ impl LiteralTwins {
 }
 
 type Mask<'a> = BTreeMap<&'a [u16], Vec<bool>>;
-fn donor_mask<'a, 'b>(
-    masks: &'b mut Mask<'a>,
-    external: &'a [u16],
+fn donor_mask<'a, K: Ord>(
+    masks: &'a mut BTreeMap<K, Vec<bool>>,
+    key: K,
     tokens: usize,
     budget: &Budget,
-) -> Result<&'b mut Vec<bool>, CompileError> {
-    Ok(match masks.entry(external) {
-        std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-        std::collections::btree_map::Entry::Vacant(e) => {
+) -> Result<&'a mut Vec<bool>, CompileError> {
+    Ok(match masks.entry(key) {
+        Entry::Occupied(e) => e.into_mut(),
+        Entry::Vacant(e) => {
             budget.alloc("lexgen", 1, tokens + 128)?;
             e.insert(vec![false; tokens])
         }
@@ -358,6 +545,7 @@ pub(super) struct Restricted<'a> {
     separator_closes: SeparatorCloses,
     extras: Vec<bool>,
     closing_donors: Vec<Vec<usize>>,
+    keyword_peers: BTreeMap<usize, Vec<bool>>,
     word: Option<u16>,
     word_literals: Vec<WordLiteral>,
 }
@@ -406,7 +594,7 @@ fn word_literals(
 /// A pure closing literal ends both the empty and populated forms of the
 /// same production group. The lexer can recognize its bytes after scanning
 /// in the receiver's own external context.
-fn paired_closing_literals(
+pub(super) fn paired_closing_literals(
     grammar: &PreparedGrammar,
     literals: &[bool],
     facts: &TokenFacts,
@@ -691,11 +879,81 @@ impl<'a> Restricted<'a> {
             separator_closes,
             extras,
             closing_donors: vec![Vec::new()],
+            keyword_peers: BTreeMap::new(),
             word: facts.word.and_then(|word| u16::try_from(word).ok()),
             word_literals,
         };
         restricted.index_modes(grammar, observing, &shared, facts, budget)?;
+        restricted.index_keyword_peers(&ctx, observing, facts, budget)?;
         Ok(restricted)
+    }
+
+    /// A failed keyword boundary can turn an entire recovery run into an
+    /// admitted terminator. Use the word context without that terminator to
+    /// distinguish other group endings from unrelated expression spellings.
+    fn index_keyword_peers(
+        &mut self,
+        ctx: &SeparatorCloseContext<'_>,
+        observing: &[bool],
+        facts: &TokenFacts,
+        budget: &Budget,
+    ) -> Result<(), CompileError> {
+        let (Some(scanner), Some(word)) = (ctx.scanner, self.word) else {
+            return Ok(());
+        };
+        let rows = u32::try_from(scanner.entry_count())
+            .map_err(|_| super::error("scanner rows exceed u32"))?;
+        for &end in ctx.external_ids {
+            budget.work("lexgen", 1 + scanner.entry_count().saturating_mul(2))?;
+            if !scanner.is_terminator(end)
+                || !(0..rows).any(|row| {
+                    scanner.substituted_eof(row, end)
+                        && crate::scan::recovery_run_symbol(scanner, row).is_some()
+                })
+            {
+                continue;
+            }
+            for (i, (valid, reserved, external)) in self.sets.iter().enumerate() {
+                budget.work("lexgen", 1 + external.len() + valid.len() * 3)?;
+                if !observing[i]
+                    || external.len() <= 1
+                    || !external.contains(&end)
+                    || valid.contains(&word)
+                    || !valid.iter().any(|&id| facts.keywords[usize::from(id)])
+                    || !valid.iter().any(|&id| self.closers[usize::from(id)])
+                {
+                    continue;
+                }
+                for &donor in &self.closing_donors[self.classes[i]] {
+                    let (other, held, mask) = &self.sets[donor];
+                    budget.work("lexgen", 1 + external.len() + reserved.len())?;
+                    if held != reserved || !external.iter().filter(|&&id| id != end).eq(mask) {
+                        continue;
+                    }
+                    budget.work("lexgen", (valid.len() + other.len()).saturating_mul(18))?;
+                    if !other.contains(&word)
+                        || !valid.iter().all(|&id| {
+                            self.closers[usize::from(id)] || other.binary_search(&id).is_ok()
+                        })
+                        || !other.iter().any(|&id| {
+                            self.closers[usize::from(id)] && valid.binary_search(&id).is_err()
+                        })
+                    {
+                        continue;
+                    }
+                    budget.work(
+                        "lexgen",
+                        1 + self.keyword_peers.len().checked_ilog2().unwrap_or(0) as usize,
+                    )?;
+                    let peers =
+                        donor_mask(&mut self.keyword_peers, i, self.literals.len(), budget)?;
+                    for &id in other {
+                        peers[usize::from(id)] = self.literals[usize::from(id)];
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn index_modes(
@@ -814,16 +1072,22 @@ impl<'a> Restricted<'a> {
         available: &mut Vec<u16>,
         cohort: Option<&Cohort>,
         budget: &Budget,
-    ) -> Result<(), CompileError> {
+    ) -> Result<Option<&[bool]>, CompileError> {
         let class = self.classes[index];
         let Some(group) = self.donors.get(class) else {
             available.clear();
-            return Ok(());
+            return Ok(None);
         };
+        if !self.keyword_peers.is_empty() {
+            budget.work("lexgen", 1 + self.keyword_peers.len().ilog2() as usize)?;
+        }
+        let peers = self.keyword_peers.get(&index).map(Vec::as_slice);
         let mut admitted = Vec::new();
         for (&mask, bits) in group {
             budget.work("lexgen", 1 + external.len().saturating_mul(16))?;
-            if external.iter().all(|id| mask.binary_search(id).is_ok()) {
+            if mask == external
+                || peers.is_none() && external.iter().all(|id| mask.binary_search(id).is_ok())
+            {
                 budget.alloc("lexgen", 1, size_of::<(bool, &[bool])>())?;
                 admitted.push((class == 0 || mask == external, bits));
             }
@@ -840,10 +1104,14 @@ impl<'a> Restricted<'a> {
             let token = usize::from(id);
             admitted.iter().any(|(share_patterns, bits)| {
                 (*share_patterns || self.literals[token]) && bits[token]
-            }) || borrowed.contains(&id)
+            }) || peers.is_some_and(|bits| bits[token])
+                || borrowed.contains(&id)
                 || loan == Some(id)
         });
-        self.select_word_literals(&self.sets[index].0, cohort, available, budget)
+        if peers.is_none() {
+            self.select_word_literals(&self.sets[index].0, cohort, available, budget)?;
+        }
+        Ok(peers)
     }
 
     fn borrow_closers(
@@ -1116,3 +1384,7 @@ pub(super) fn completed_eof(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../tests/lexer/paired_closers.rs"]
+mod paired_closer_tests;

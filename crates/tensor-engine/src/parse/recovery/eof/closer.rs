@@ -59,7 +59,7 @@ fn find_inner_closer_opener(
                     break;
                 }
                 if machine.is_nonterminal_or_aux(v.symbol)
-                    && let Some(closer) = opener_wrapper_closer(machine, v.symbol)
+                    && let Some(closer) = opener_wrapper_closer(machine, v.symbol, pos)?
                 {
                     if v.contained_err {
                         return Ok(None);
@@ -437,7 +437,7 @@ fn matches_observed_rhs(
     pos: u32,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
-    for rule in machine.productions_of(lhs) {
+    for rule in machine.productions_of(lhs, pos)? {
         work.require(pos as usize, children.len() + 1)?;
         if &rule.children[..] == children && &rule.rhs[..] == rhs {
             return Ok(true);
@@ -457,7 +457,7 @@ fn literal_boundary(
     let literal = if !machine.is_nonterminal_or_aux(symbol) {
         symbol
     } else {
-        let mut wrappers = machine.productions_of(symbol);
+        let mut wrappers = machine.productions_of(symbol, pos)?;
         let Some([literal]) = wrappers.next().map(|r| &r.rhs[..]) else {
             return Ok(false);
         };
@@ -521,16 +521,22 @@ fn nested_eof_close_accepts(
     Ok(false)
 }
 
-fn opener_wrapper_closer(machine: &Machine<'_>, sym: SymbolId) -> Option<SymbolId> {
+fn opener_wrapper_closer(
+    machine: &Machine<'_>,
+    sym: SymbolId,
+    pos: u32,
+) -> Result<Option<SymbolId>, Refusal> {
     let mut found = None;
-    for rule in machine.productions_of(sym) {
+    for rule in machine.productions_of(sym, pos)? {
         if let [only] = *rule.rhs {
-            let closer = machine.paired_closer(only)?;
+            let Some(closer) = machine.paired_closer(only) else {
+                return Ok(None);
+            };
             if found.is_some_and(|prior| prior != closer) {
-                return None;
+                return Ok(None);
             }
             found = Some(closer);
         }
     }
-    found
+    Ok(found)
 }

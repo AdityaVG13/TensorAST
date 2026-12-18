@@ -185,7 +185,7 @@ pub enum RecoveryEvent {
         pre_reduces: usize,
         /// Matched `EofSlotKind` label (`"none"`, `"direct"`, `"word"`, `"caller"`, `"enclosing"`, `"shared"`, `"scanner"`).
         slot: &'static str,
-        /// Gate verdict label (e.g., `"no_slot"`, `"gate_b_invis"`, `"gate_e_req_term"`, `"accept"`).
+        /// Gate verdict label (e.g., `"no_slot"`, `"gate_e_req_term"`, `"accept"`).
         verdict: &'static str,
     },
     /// Final winning session result selected for publication.

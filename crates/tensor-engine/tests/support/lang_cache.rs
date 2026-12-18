@@ -192,13 +192,19 @@ pub fn compile_pair(grammar: &str, scanner: Option<&str>) -> (Language, Language
 
 /// Loads `bytes` (the encoding of `compiled`) and checks the loaded owner against it.
 /// The returned owner is untouched: every lazy wire plan is still unmaterialized, so
-/// callers exercise first-use plan decoding. Plan and round-trip checks run on a
-/// separate wire owner of the same bytes.
+/// callers exercise first-use plan decoding. Plan, identity and round-trip checks run
+/// on a separate wire owner of the same bytes: hashing the identity decodes every plan.
 pub fn wire_twin(compiled: &Language, bytes: &[u8]) -> Language {
     let loaded = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_loaded_matches_compiled(compiled, &loaded);
     let check = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_deferred_plans_match(compiled, &check);
+    assert_eq!(
+        check.prepared_identity(),
+        compiled.prepared_identity(),
+        "prepared_identity {}",
+        compiled.name
+    );
     assert_wire_round_trip(&check, bytes, &compiled.name);
     loaded
 }
@@ -223,8 +229,6 @@ pub fn assert_deferred_plans_match(compiled: &Language, check: &Language) {
 /// and `deferred` (eager `DecisionPlan`s vs lazy `WirePlans`) differ by storage layout
 /// between compiler output and packed `.tlang` images, so they are verified by parse,
 /// controlled-parse, and query behavior instead of structural equality.
-/// `prepared_identity` is excluded for the same reason: `langfile::{lexer,parse_table}::feed_identity`
-/// currently hash dense vs packed forms differently; canonicalizing it is tracked separately.
 pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     let name = &compiled.name;
     assert_eq!(loaded.name, compiled.name, "name {name}");

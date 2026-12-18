@@ -11,7 +11,6 @@ use crate::scan::ScannerConfig;
 use crate::states::{LookaheadOrder, PublicState, Transition};
 use crate::table::{Action, ParseTable};
 use crate::vocab::Vocab;
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 /// Fix cohort position after transparent units and duplicate rows are folded.
@@ -97,15 +96,7 @@ pub(super) fn state_order(
         budget.work("assemble", work)?;
         order[1..].sort_unstable_by_key(|&id| (ranks[id], id));
     }
-    let key = |id| {
-        if id == error {
-            (0, Reverse(0))
-        } else if id == start {
-            (1, Reverse(0))
-        } else {
-            (2, Reverse(width(id)))
-        }
-    };
+    let key = crate::compile::partition::row_priority(error, start, width);
     if generator.uses_legacy_state_order() {
         legacy::sort(&mut order, |a, b| key(a) < key(b), budget)?;
     } else {

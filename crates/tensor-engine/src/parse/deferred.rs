@@ -127,9 +127,7 @@ impl FailedFrontier {
 
     fn dominated(&self, debt: u32, seeds: &[CohortSeed<'_>]) -> bool {
         self.heads.iter().any(|&((origin, _), count)| {
-            count.is_some_and(|n| {
-                super::recovery::progress_dominates(seeds[origin].2, n, debt)
-            })
+            count.is_some_and(|n| super::recovery::progress_dominates(seeds[origin].2, n, debt))
         })
     }
 }
@@ -322,6 +320,56 @@ pub(crate) struct DecisionPlan {
     pub(crate) nodes: Vec<DecisionNode>,
     pub(crate) summary: DecisionSummary,
     pub(crate) recognizer: Option<RecognizerStart>,
+}
+
+pub(super) enum DecisionBoundary {
+    Unrecognized,
+    Literal(ProbeToken),
+}
+
+impl DecisionPlan {
+    pub(super) fn rejects_prefix(
+        &self,
+        mut from: ProbeCursor,
+        control: Option<&dyn Control>,
+        mut observe: impl FnMut(StateId, ProbeCursor) -> Option<DecisionBoundary>,
+    ) -> bool {
+        let mut index = 0;
+        for _ in 0..self.nodes.len() {
+            let Some(node) = self.nodes.get(index) else {
+                break;
+            };
+            let [request] = node.probes.as_slice() else {
+                break;
+            };
+            if request.cursor != 0
+                || !permit(control, Phase::Recognize, from.pos, 1 + node.edges.len())
+            {
+                break;
+            }
+            let look = match observe(request.state, from) {
+                Some(DecisionBoundary::Unrecognized) => return true,
+                Some(DecisionBoundary::Literal(look)) => look,
+                None => break,
+            };
+            let accepts = |edge: &DecisionEdge| edge.tokens.as_slice() == [Some(look.token.symbol)];
+            if let [edge] = node.edges.as_slice()
+                && accepts(edge)
+                && edge.reuse.is_none()
+                && edge.cursors.as_slice() == [1]
+                && edge.group == GroupOp::None
+            {
+                index = edge.target as usize;
+                from = look.after;
+            } else {
+                return !node
+                    .edges
+                    .iter()
+                    .any(|edge| accepts(edge) || edge.tokens.as_slice() == [None]);
+            }
+        }
+        false
+    }
 }
 
 /// Deferred-decision tables emitted by the resolver.
@@ -872,6 +920,7 @@ pub fn choose_with_control(
 mod memo;
 pub(in crate::parse) mod normal;
 mod recognizer;
+mod repaired_end;
 pub(crate) mod version_law;
 
 #[derive(Clone, Copy, Debug)]
@@ -928,7 +977,7 @@ pub(super) trait Probe {
     fn certain(&self) -> bool {
         true
     }
-    fn unrecognized_after(&mut self, _from: ProbeCursor) -> bool {
+    fn unrecognized_after(&mut self, _from: ProbeCursor, _plan: &DecisionPlan) -> bool {
         false
     }
     fn normal_path(&mut self) -> Option<&mut normal::Path> {
@@ -967,6 +1016,12 @@ pub(super) trait Probe {
     fn context(&self) -> Option<&[super::facts::State]> {
         None
     }
+    fn failed_context(&self) -> Option<&[super::facts::State]> {
+        None
+    }
+    fn after_insertion(&self) -> bool {
+        false
+    }
     fn initial(&self) -> Option<Token> {
         None
     }
@@ -999,10 +1054,8 @@ pub(super) fn choose_with_probe(
     if !permit(control, Phase::Recognize, start.pos, 1) {
         return None;
     }
-    if plan(&language.deferred.plans, decision, control, start.pos)?
-        .recognizer
-        .is_none()
-    {
+    let compiled = plan(&language.deferred.plans, decision, control, start.pos)?;
+    if compiled.recognizer.is_none() {
         let ordinary = choose_with_control(
             &language.deferred,
             decision,
@@ -1011,14 +1064,35 @@ pub(super) fn choose_with_probe(
             start,
             control,
         );
+        if compiled.summary.mechanism == Mechanism::RuleOrder
+            && ordinary.is_some()
+            && ordinary.as_ref() == compiled.actions.first()
+            && probe
+                .initial()
+                .is_some_and(|t| t.symbol == crate::language::END)
+            && let Some(states) = probe.context()
+        {
+            let selected = compiled.repaired_end(
+                language,
+                states,
+                probe.after_insertion(),
+                control,
+                start.pos,
+            );
+            if control.is_some_and(|c| c.failure().is_some()) {
+                cache.clear();
+                return None;
+            }
+            return selected.or(ordinary);
+        }
         // A finite DFA proves an ordinary winner, not that the conflict token
         // itself was damaged. Only a real caller may follow its cached input
         // to the later failed boundary with the same tree-free recognizer.
         if ordinary.is_some()
-            || probe.context().is_none()
+            || (probe.context().is_none() && probe.failed_context().is_none())
             || !probe.repair_available()
             || probe.initial().is_none_or(|token| token.end == token.start)
-            || !probe.unrecognized_after(start)
+            || !probe.unrecognized_after(start, compiled)
             || !probe.certain()
             || control.is_some_and(|c| c.failure().is_some())
         {

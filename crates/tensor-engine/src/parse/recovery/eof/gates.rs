@@ -2,7 +2,7 @@
 //! Layer 1 of `eof/*` above `primitives`; imported by `sibling_gates`, `terminator_gates`,
 //! `slot_viability`, `exhausted`, and `arbitration` (strictly acyclic).
 
-use super::super::facts::{RECOVERY_COST, SUMMARY_DEPTH, State, state_has_any_extra};
+use super::super::facts::{RECOVERY_COST, SUMMARY_DEPTH, State};
 use super::super::frontier::Frontier;
 use super::super::machine::{
     Head, Machine, Observation, PreShiftPrefix, StackId, StackValue, Step,
@@ -224,11 +224,15 @@ fn close_inner_group_on_states(
     let mut found_act = None;
     for (_, cell) in language.table.action_cells(target_st) {
         work.require(pos as usize, 1)?;
-        if let Some(a) = cell
-            .iter()
-            .copied()
-            .find(|a| matches!(a, Action::Reduce { child_count: 2.., .. }))
-        {
+        if let Some(a) = cell.iter().copied().find(|a| {
+            matches!(
+                a,
+                Action::Reduce {
+                    child_count: 2..,
+                    ..
+                }
+            )
+        }) {
             found_act = Some(a);
             break;
         }
@@ -271,8 +275,9 @@ fn closed_group_blocks_return(
         else {
             return Ok(false);
         };
-        let has_shift = machine.state_has_shift(st)?;
-        let has_extra_entry = state_has_any_extra(language, st);
+        let summary = machine.summary(st)?;
+        let has_shift = summary.has_shift;
+        let has_extra_entry = summary.has_extra;
         if *child_count >= 2 {
             let blocks_return = if needs_extra {
                 observed_body && (extra_unit || (has_shift && has_extra_entry))
@@ -462,16 +467,15 @@ fn admits_optional_body_prefix(
 ) -> Result<bool, Refusal> {
     let language = machine.language();
     let rule = &language.productions[spec.production as usize];
-    for sibling in machine.productions_of(rule.lhs) {
+    for sibling in machine.productions_of(rule.lhs, spec.pos)? {
         work.require(spec.pos as usize, sibling.rhs.len() + 1)?;
         if let Some((&body, prefix)) = sibling.rhs.split_last()
             && prefix == rule.rhs.as_ref()
             && sibling.children.starts_with(&rule.children)
             && language.table.goto(spec.below_state, body).is_some()
             && (spec.held == END
-                || machine.productions_of(body).any(|bp| {
-                    bp.rhs.first() == Some(&spec.open_symbol)
-                        && bp.rhs.last() == Some(&spec.closer)
+                || machine.productions_of(body, spec.pos)?.any(|bp| {
+                    bp.rhs.first() == Some(&spec.open_symbol) && bp.rhs.last() == Some(&spec.closer)
                 }))
         {
             return Ok(true);
@@ -705,10 +709,11 @@ pub(in crate::parse::recovery) fn caller_end_reduction(
         return Ok(None);
     };
     let origins = &language.public_states.origins;
-    let end_states = machine.end_states();
+    let end_states = machine.end_states(pos)?;
     work.require(pos as usize, end_states.len().max(1))?;
     let mut reduction = None;
-    for &donor in end_states {
+    for row in end_states {
+        let donor = row.state;
         if origins.get(donor as usize) != Some(&public) {
             continue;
         }

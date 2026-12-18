@@ -1,4 +1,4 @@
-//! Unfinished EOF twin arbitration, recovered-duplicate rewind detection, and
+//! Unfinished EOF twin arbitration and
 //! deferred `InsertMissing` return forking. Imports only `super::dominance`.
 
 use super::dominance::{Frontier, PastTag};
@@ -9,11 +9,10 @@ use crate::parse::deferred::{ProbeCursor, plan as deferred_plan};
 use crate::parse::input::Input;
 use crate::parse::recovery::dag::budget::overflow_room;
 use crate::parse::recovery::machine::{
-    Head, HeadPhase, Machine, ObsOrigin, Observation, RecoveryOutcome, StackId, Step,
+    Head, HeadPhase, Machine, ObsOrigin, Observation, RecoveryOutcome, Step,
 };
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
-use crate::tree::FLAG_EXTRA;
 
 fn unfinished_twin_compatible(primary: &Frontier, twin: &Frontier, same_owner: bool) -> bool {
     primary.head.dynamic == twin.head.dynamic && (!same_owner || primary.owner == twin.owner)
@@ -260,207 +259,6 @@ fn unfinished_end(
         }
     }
     Ok(None)
-}
-
-/// Keep a return that shifted the replacement of a reduced token and its skip peer in the
-/// same round so both reach the merge before reducing (`recover_versions_replay::meets_recovered_duplicate`).
-pub(in crate::parse::recovery) fn meets_recovered_duplicate(
-    machine: &Machine<'_>,
-    input: &Input<'_, '_, '_>,
-    source: &[u8],
-    live: &[Frontier],
-    index: usize,
-    work: Work<'_>,
-) -> Result<bool, Refusal> {
-    let current = &live[index];
-    let peers = &live[index + 1..];
-    if peers.is_empty()
-        || current.cost == 0
-        || current.in_error()
-        || current.head.in_extra()
-    {
-        return Ok(false);
-    }
-    work.require(current.head.cursor.pos as usize, peers.len())?;
-    for peer in peers {
-        if peer.in_error()
-            || matches!(peer.head.phase, HeadPhase::Halted | HeadPhase::Finished { .. })
-            || peer.head.in_extra()
-            || peer.owner != current.owner
-            || peer.head.cursor != current.head.cursor
-            || peer.cost != current.cost
-            || peer.head.dynamic != current.head.dynamic
-        {
-            continue;
-        }
-        if rewinds_reduced_token(machine, input, source, current, peer, work)?
-            || rewinds_reduced_token(machine, input, source, peer, current, work)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn bounded_journal_steps(
-    machine: &Machine<'_>,
-    head: Head,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<Option<Vec<Step>>, Refusal> {
-    let mut out = Vec::new();
-    let mut next = head.journal;
-    while let Some(id) = next {
-        if out.len() >= 128 {
-            return Ok(None);
-        }
-        work.require(pos, 1)?;
-        let node = machine.arena.journal(id);
-        out.push(node.step);
-        next = node.parent;
-    }
-    out.reverse();
-    Ok(Some(out))
-}
-
-fn has_open_paired_group(
-    machine: &Machine<'_>,
-    stack: StackId,
-    pos: usize,
-    work: Work<'_>,
-) -> Result<bool, Refusal> {
-    let mut scan = Some(stack);
-    while let Some(id) = scan {
-        work.require(pos, 1)?;
-        let node = machine.arena.stack(id);
-        let v = node.value;
-        if v.flags & FLAG_EXTRA == 0 && v.span.0 < v.span.1 {
-            if machine.is_closer_symbol(v.symbol) {
-                return Ok(false);
-            }
-            if machine.is_paired_opener(v.symbol) {
-                return Ok(true);
-            }
-        }
-        scan = node.parent;
-    }
-    Ok(false)
-}
-
-fn rewinds_reduced_token(
-    machine: &Machine<'_>,
-    input: &Input<'_, '_, '_>,
-    source: &[u8],
-    rewound: &Frontier,
-    skipped: &Frontier,
-    work: Work<'_>,
-) -> Result<bool, Refusal> {
-    if rewound.pops == 0 || rewound.pops > 2 || skipped.pops != 0 {
-        return Ok(false);
-    }
-    let cursor = rewound.head.cursor;
-    let (Some(rewound_steps), Some(skipped_steps)) = (
-        bounded_journal_steps(machine, rewound.head, cursor.pos as usize, work)?,
-        bounded_journal_steps(machine, skipped.head, cursor.pos as usize, work)?,
-    ) else {
-        return Ok(false);
-    };
-    let Some(pop_at) = rewound_steps
-        .iter()
-        .position(|s| matches!(s, Step::Return { .. }))
-    else {
-        return Ok(false);
-    };
-    if pop_at > 0 && matches!(rewound_steps[pop_at - 1], Step::Skip { .. }) {
-        return Ok(false);
-    }
-    let [
-        Step::Return {
-            popped: pop_cnt,
-            span: pop_span,
-            ..
-        },
-        Step::Shift {
-            look: shift_look,
-            extra: false,
-            ..
-        },
-        ..,
-    ] = rewound_steps[pop_at..]
-    else {
-        return Ok(false);
-    };
-    if pop_cnt == 0 || pop_span.0 >= pop_span.1 || pop_span.1 > shift_look.token.start {
-        return Ok(false);
-    }
-    let Some(skip_at) = skipped_steps
-        .iter()
-        .position(|s| matches!(s, Step::Return { .. }))
-    else {
-        return Ok(false);
-    };
-    if skip_at < 2 {
-        return Ok(false);
-    }
-    let (
-        Step::Reduce {
-            action:
-                Action::Reduce {
-                    production,
-                    child_count: 1,
-                },
-            ..
-        },
-        Step::Skip {
-            look: skip_look,
-            extra: false,
-            ..
-        },
-        Step::Return {
-            popped: 0,
-            span: skip_span,
-            ..
-        },
-    ) = (
-        skipped_steps[skip_at - 2],
-        skipped_steps[skip_at - 1],
-        skipped_steps[skip_at],
-    )
-    else {
-        return Ok(false);
-    };
-    if skip_look.token != shift_look.token
-        || skip_span != (shift_look.token.start, shift_look.token.end)
-        || skip_look.after.pos != shift_look.token.end
-        || skip_look.after.snapshot != cursor.snapshot
-    {
-        return Ok(false);
-    }
-    let Some(rule) = machine.language().productions.get(production as usize) else {
-        return Ok(false);
-    };
-    if rule.rhs.as_ref() != [shift_look.token.symbol] || !rule.plain_step(0) {
-        return Ok(false);
-    }
-    let (Some(old), Some(replacement)) = (
-        source.get(pop_span.0 as usize..pop_span.1 as usize),
-        source.get(shift_look.token.start as usize..shift_look.token.end as usize),
-    ) else {
-        return Ok(false);
-    };
-    if old.len() != replacement.len() {
-        return Ok(false);
-    }
-    work.require(cursor.pos as usize, old.len())?;
-    if old != replacement {
-        return Ok(false);
-    }
-    if input.local_bracket_frame(cursor) {
-        return Ok(true);
-    }
-    work.require_checkpoint(cursor.pos as usize)?;
-    // Walk `skipped`'s stack for an unmatched paired opener (`recover_versions_replay::has_open_group`).
-    has_open_paired_group(machine, skipped.head.stack, cursor.pos as usize, work)
 }
 
 #[derive(Clone, Copy)]

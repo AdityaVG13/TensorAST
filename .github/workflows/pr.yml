@@ -46,6 +46,37 @@ jobs:
       - name: Clippy (gzip-embedded syntax facade)
         run: cargo clippy -p tensor-syntax --no-default-features --features embed-compressed,all-languages --all-targets -- -D warnings
 
+  node-package:
+    name: Node Package (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - name: Build the N-API addon
+        run: |
+          cargo build-napi
+          cp target/release/libtensor_node.so crates/tensor-node/tensor-node.linux-x64-gnu.node
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Loader smoke test (Node 22)
+        working-directory: crates/tensor-node
+        run: npm test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Loader smoke test, types and pack (Node 24)
+        working-directory: crates/tensor-node
+        run: |
+          npm test
+          npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types
+          npm pack --silent --dry-run --json | node tests/package_surface.js --pack-list
+
   workspace-tests:
     name: Workspace Tests (Linux)
     runs-on: ubuntu-latest
@@ -82,6 +113,13 @@ jobs:
               ["cargo", "test", "-p", "tensor-engine", "--doc", "--profile", "test-fast"]
           )
           PY
+
+      - name: Replay prepared queries without the compiler
+        env:
+          TA_ENGINE_QUERY_FILES: ${{ runner.temp }}/prepared-queries
+        run: |
+          cargo test -p tensor-engine --profile test-fast --test engine query::observations:: -- --ignored
+          cargo test -p tensor-engine --profile test-fast --no-default-features --test langfile -- --include-ignored
 
   engine-tests:
     name: Engine Tests (Linux, shard ${{ matrix.shard }}/4)
@@ -198,6 +236,8 @@ jobs:
         run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
       - name: Syntax facade tests (gzip-embedded language files)
         run: cargo test -p tensor-syntax --no-default-features --features embed-compressed,all-languages --lib --test api --test native --profile test-fast
+      - name: End-product tests (gzip-embedded language files)
+        run: cargo test -p tensor-codemode --features embed-compressed --profile test-fast
 
   cross-platform-check:
     name: Compile Check (${{ matrix.os }})
@@ -242,3 +282,4 @@ jobs:
           cargo check --workspace --locked
           cargo check -p tensor-engine --no-default-features --locked
           cargo check -p tensor-syntax --no-default-features --features embed-compressed,all-languages --locked
+          cargo check -p tensor-node -p tensor-codemode -p tensor-measure --features embed-compressed --locked

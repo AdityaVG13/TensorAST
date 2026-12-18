@@ -1,5 +1,6 @@
 //! grammar.json -> [`Language`]: the whole compiler pipeline in one place.
 
+use crate::grammar::Generator;
 use crate::language::Language;
 
 mod assemble;
@@ -92,12 +93,46 @@ pub fn compile_grammar_json_with_limits(
     scanner: Option<&str>,
     limits: CompileLimits,
 ) -> Result<(Language, CompileStats), CompileError> {
+    compile_target(grammar, scanner, limits, None)
+}
+
+impl Generator {
+    /// Compile with this target's generator conventions instead of the ones
+    /// inferred from `$schema` and `reserved`. The source digest still
+    /// identifies the unmodified bytes.
+    ///
+    /// # Errors
+    /// A semantic or resource refusal, as for [`compile_grammar_json_with_limits`].
+    pub fn compile(
+        self,
+        grammar: &str,
+        scanner: Option<&str>,
+        limits: CompileLimits,
+    ) -> Result<(Language, CompileStats), CompileError> {
+        compile_target(grammar, scanner, limits, Some(self))
+    }
+
+    /// Inspect the vocabulary that [`Self::compile`] would use.
+    ///
+    /// # Errors
+    /// A load, preparation or vocabulary refusal.
+    pub fn vocabulary_of(self, grammar: &str) -> Result<crate::vocab::Vocab, CompileError> {
+        vocabulary(grammar, Some(self), &control::Budget::default()).map(|(_, vocab)| vocab)
+    }
+}
+
+fn compile_target(
+    grammar: &str,
+    scanner: Option<&str>,
+    limits: CompileLimits,
+    target: Option<Generator>,
+) -> Result<(Language, CompileStats), CompileError> {
     let budget = control::Budget::new(limits);
     budget.input_bound(
         "load",
         grammar.len().checked_add(scanner.map_or(0, str::len)),
     )?;
-    let result = compile_with_budget(grammar, scanner, &budget);
+    let result = compile_with_budget(grammar, scanner, target, &budget);
     // Optional sufficient proofs may catch unsupported facts, but they may not
     // hide a resource refusal or publish a result after the caller's deadline.
     budget.check("assemble")?;
@@ -113,15 +148,19 @@ pub fn compile_grammar_json_with_limits(
 /// # Errors
 /// A load, preparation or vocabulary refusal, named by stage and grammar fact.
 pub fn vocabulary_of(grammar_json: &str) -> Result<crate::vocab::Vocab, CompileError> {
-    vocabulary(grammar_json, &control::Budget::default()).map(|(_, vocab)| vocab)
+    vocabulary(grammar_json, None, &control::Budget::default()).map(|(_, vocab)| vocab)
 }
 
 /// The pipeline prefix every later stage reads: load, prepare, number.
 fn vocabulary(
     grammar: &str,
+    target: Option<Generator>,
     budget: &control::Budget,
 ) -> Result<(crate::grammar::PreparedGrammar, crate::vocab::Vocab), CompileError> {
-    let input = crate::grammar::load::from_json(grammar, budget)?;
+    let mut input = crate::grammar::load::from_json(grammar, budget)?;
+    if let Some(generator) = target {
+        input.generator = generator;
+    }
     let prepared = crate::grammar::prepare::prepare(&input, budget)?;
     let vocab = crate::vocab::number(&prepared, budget)?;
     Ok((prepared, vocab))
@@ -157,7 +196,7 @@ pub fn compile_grammar_json_with_unified_max_states(
         "load",
         grammar.len().checked_add(scanner.map_or(0, str::len)),
     )?;
-    let (prepared, vocab) = vocabulary(grammar, &budget)?;
+    let (prepared, vocab) = vocabulary(grammar, None, &budget)?;
     let (automaton, deferred) = crate::resolve::build_with_vocab(&prepared, &vocab, &budget)?;
     let scanner = crate::scan::configure(&prepared, &vocab, scanner, &budget)?;
     let lex = crate::lexgen::build_with_unified_max_states(
@@ -179,9 +218,10 @@ pub fn compile_grammar_json_with_unified_max_states(
 fn compile_with_budget(
     grammar: &str,
     scanner: Option<&str>,
+    target: Option<Generator>,
     budget: &control::Budget,
 ) -> Result<Language, CompileError> {
-    let (prepared, vocab) = vocabulary(grammar, budget)?;
+    let (prepared, vocab) = vocabulary(grammar, target, budget)?;
     let (automaton, deferred) = crate::resolve::build_with_vocab(&prepared, &vocab, budget)?;
     let scanner = crate::scan::configure(&prepared, &vocab, scanner, budget)?;
     let lex = crate::lexgen::build(

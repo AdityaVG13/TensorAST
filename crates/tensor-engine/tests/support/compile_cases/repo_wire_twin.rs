@@ -35,7 +35,7 @@ const CASES: &[RepoCase] = &[
     },
     RepoCase {
         dir: "css",
-        packs: 1,
+        packs: 2,
         corpora: &["engine-css-v1", "engine-css-malformed-v1"],
         exts: &["css"],
         damaged: &[],
@@ -43,7 +43,7 @@ const CASES: &[RepoCase] = &[
     },
     RepoCase {
         dir: "hcl",
-        packs: 0,
+        packs: 2,
         corpora: &["engine-hcl-v1", "engine-hcl-malformed-v1"],
         exts: &["hcl"],
         damaged: &[],

@@ -6,16 +6,35 @@ use std::collections::HashSet;
 
 pub(super) struct PatternLoans {
     shadows: Vec<Vec<u16>>,
-    choices: Vec<Option<u16>>,
+    choices: Vec<Option<PatternChoice>>,
+}
+
+enum PatternChoice {
+    Borrow(u16),
+    Joined {
+        prior: Option<u16>,
+        pattern: u16,
+        companion: Option<u16>,
+    },
+    Prefer(u16),
+    Word(u16, Vec<u16>),
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum PatternEffect {
+    Unchanged,
+    Widened,
+    Literal,
+    Recheck,
 }
 
 impl PatternLoans {
     pub(super) fn build(
         ctx: SeparatorCloseContext<'_>,
         facts: &TokenFacts,
-        sets: &[TokenSet],
+        (sets, modes): (&[TokenSet], &[u16]),
         follow: &Follow,
-        recovery: &[u16],
+        (recovery, word_conflicts): (&[u16], &[bool]),
         separator_start: u32,
         budget: &Budget,
     ) -> Result<Self, CompileError> {
@@ -29,7 +48,7 @@ impl PatternLoans {
         budget.alloc(
             "lexgen",
             sets.len(),
-            size_of::<Option<u16>>() + size_of::<&TokenSet>(),
+            size_of::<Option<PatternChoice>>() + size_of::<&TokenSet>(),
         )?;
         let mut choices = Vec::with_capacity(sets.len());
         let mut offers = Vec::with_capacity(sets.len());
@@ -40,6 +59,11 @@ impl PatternLoans {
             }
         }
         let donors = PatternDonors {
+            automaton: ctx.automaton,
+            modes,
+            sets,
+            observing: &follow.observing,
+            word_conflicts,
             grammar: ctx.grammar,
             facts,
             offers: &offers,
@@ -50,7 +74,7 @@ impl PatternLoans {
         };
         let word_offers = donors.word_offers(budget)?;
         for (index, receiver) in sets.iter().enumerate() {
-            let mut choice = donors.closest(receiver, budget)?;
+            let mut choice = donors.closest(receiver, budget)?.map(PatternChoice::Borrow);
             if choice.is_none() && !word_offers.is_empty() {
                 let mode = u16::try_from(index).map_err(|_| super::error("mode exceeds u16"))?;
                 choice =
@@ -58,6 +82,8 @@ impl PatternLoans {
             }
             choices.push(choice);
         }
+        donors.resolve_subsets(&mut choices, budget)?;
+        donors.split_loans(&mut choices, budget)?;
         Ok(Self { shadows, choices })
     }
 
@@ -66,18 +92,65 @@ impl PatternLoans {
         index: usize,
         recognized: &mut Vec<u16>,
         budget: &Budget,
-    ) -> Result<bool, CompileError> {
-        let Some(&Some(token)) = self.choices.get(index) else {
-            return Ok(false);
+    ) -> Result<PatternEffect, CompileError> {
+        let Some(Some(choice)) = self.choices.get(index) else {
+            return Ok(PatternEffect::Unchanged);
         };
+        let mut joined = false;
+        let token = match choice {
+            PatternChoice::Joined {
+                prior,
+                pattern,
+                companion,
+            } => {
+                for other in [*prior, *companion].into_iter().flatten() {
+                    joined |= self.select(other, recognized, budget)?;
+                }
+                *pattern
+            }
+            PatternChoice::Borrow(token) => *token,
+            PatternChoice::Word(token, literals) => {
+                if !literals.is_empty() {
+                    budget.alloc("lexgen", literals.len(), size_of::<u16>())?;
+                    recognized.extend_from_slice(literals);
+                    super::canonicalize(recognized, budget)?;
+                }
+                *token
+            }
+            PatternChoice::Prefer(token) => {
+                budget.work(
+                    "lexgen",
+                    1 + recognized.len().checked_ilog2().unwrap_or(0) as usize,
+                )?;
+                if recognized.binary_search(token).is_err() {
+                    return Ok(PatternEffect::Unchanged);
+                }
+                *token
+            }
+        };
+        let changed = self.select(token, recognized, budget)? || joined;
+        Ok(match choice {
+            PatternChoice::Word(_, literals) if literals.is_empty() => PatternEffect::Recheck,
+            PatternChoice::Word(..) => PatternEffect::Literal,
+            _ if changed => PatternEffect::Widened,
+            _ => PatternEffect::Unchanged,
+        })
+    }
+
+    fn select(
+        &self,
+        token: u16,
+        recognized: &mut Vec<u16>,
+        budget: &Budget,
+    ) -> Result<bool, CompileError> {
+        let before = recognized.len();
         let shadows = &self.shadows[usize::from(token)];
         budget.work(
             "lexgen",
             recognized
                 .len()
-                .saturating_mul(3 + shadows.len().ilog2() as usize),
+                .saturating_mul(3 + shadows.len().checked_ilog2().unwrap_or(0) as usize),
         )?;
-        let before = recognized.len();
         recognized.retain(|id| shadows.binary_search(id).is_err());
         let mut changed = before != recognized.len();
         if let Err(index) = recognized.binary_search(&token) {
@@ -89,7 +162,48 @@ impl PatternLoans {
     }
 }
 
+fn caller_index(
+    automaton: &crate::lr::Automaton,
+    modes: &[u16],
+    size: usize,
+    budget: &Budget,
+) -> Result<Vec<Vec<usize>>, CompileError> {
+    budget.alloc("lexgen", size, size_of::<Vec<usize>>())?;
+    budget.alloc("lexgen", modes.len(), size_of::<usize>())?;
+    budget.work("lexgen", size + modes.len())?;
+    let mut owners = vec![Vec::new(); size];
+    for (index, &mode) in modes
+        .iter()
+        .enumerate()
+        .take(automaton.decision_base as usize)
+    {
+        owners[usize::from(mode)].push(index);
+    }
+    Ok(owners)
+}
+
+type SplitOffer = (u16, Option<u16>);
+type PartnerKey<'a> = (Vec<u16>, &'a [u16], &'a [u16]);
+
+struct SplitPartners<'a> {
+    pattern: u16,
+    compound: u16,
+    exact: HashSet<PartnerKey<'a>>,
+    shifted: Vec<usize>,
+}
+
+#[derive(Default)]
+struct SplitIndex {
+    groups: Option<Vec<usize>>,
+    owners: Option<Vec<Vec<usize>>>,
+}
+
 struct PatternDonors<'a> {
+    automaton: &'a crate::lr::Automaton,
+    modes: &'a [u16],
+    sets: &'a [TokenSet],
+    observing: &'a [bool],
+    word_conflicts: &'a [bool],
     grammar: &'a PreparedGrammar,
     facts: &'a TokenFacts,
     offers: &'a [&'a TokenSet],
@@ -100,6 +214,481 @@ struct PatternDonors<'a> {
 }
 
 impl<'a> PatternDonors<'a> {
+    fn split_spelling(&self, budget: &Budget) -> Result<Vec<(u16, u16)>, CompileError> {
+        use crate::grammar::{Rule, SymKind};
+        let mut pairs = Vec::new();
+        for (i, shadows) in self.shadows.iter().enumerate() {
+            budget.work("lexgen", 1 + shadows.len())?;
+            if shadows.is_empty()
+                || !shadows
+                    .iter()
+                    .all(|&s| self.grammar.tokens[usize::from(s)].from_string)
+            {
+                continue;
+            }
+            let p = u16::try_from(i).map_err(|_| super::error("token exceeds u16"))?;
+            budget.work("lexgen", 1 + self.recovery.len())?;
+            if self.recovery.contains(&p) {
+                continue;
+            }
+            for &j in &self.rivals[i] {
+                budget.work("lexgen", 1)?;
+                let other = &self.grammar.tokens[j];
+                let Rule::String(text) = &other.rule else {
+                    continue;
+                };
+                let c = u16::try_from(j).map_err(|_| super::error("token exceeds u16"))?;
+                budget.work(
+                    "lexgen",
+                    self.recovery.len()
+                        + self.extras.len()
+                        + self.grammar.externals.len()
+                        + shadows.len().saturating_mul(1 + text.len()),
+                )?;
+                if !other.from_string
+                    || other.immediate
+                    || self.facts.keywords[j]
+                    || other.precedence != self.grammar.tokens[i].precedence
+                    || shadows.binary_search(&c).is_ok()
+                    || !self.recovery.contains(&c)
+                    || self.extras.contains(&j)
+                    || self.grammar.externals.iter().any(|e| {
+                        e.internal
+                            .is_some_and(|s| s.kind == SymKind::Terminal && s.index == c)
+                    })
+                    || !shadows.iter().any(|&s| {
+                        super::receiver::residual(text, &self.grammar.tokens[usize::from(s)].rule)
+                            .is_some()
+                    })
+                {
+                    continue;
+                }
+                budget.alloc("lexgen", 1, size_of::<(u16, u16)>())?;
+                pairs.push((p, c));
+            }
+        }
+        Ok(pairs)
+    }
+
+    fn groups(
+        &self,
+        eligible: Option<&[bool]>,
+        budget: &Budget,
+    ) -> Result<Vec<usize>, CompileError> {
+        super::donors::pattern_groups(
+            self.automaton,
+            eligible.map(|allowed| (self.modes, allowed)),
+            self.sets,
+            self.observing,
+            self.facts,
+            self.word_conflicts,
+            budget,
+        )
+    }
+
+    fn split_partners(
+        &self,
+        pattern: u16,
+        compound: u16,
+        budget: &Budget,
+    ) -> Result<SplitPartners<'a>, CompileError> {
+        let shadows = &self.shadows[usize::from(pattern)];
+        let mut partners = HashSet::new();
+        let mut partner_work = 0_usize;
+        let mut shifted = Vec::new();
+        for (index, (valid, reserved, mask)) in self.sets.iter().enumerate() {
+            budget.work(
+                "lexgen",
+                1 + (valid.len() + reserved.len() + mask.len()).saturating_mul(6 + shadows.len()),
+            )?;
+            if !self.observing[index]
+                || valid.binary_search(&pattern).is_err()
+                || valid.iter().chain(reserved).any(|id| shadows.contains(id))
+            {
+                continue;
+            }
+            if valid.contains(&compound) {
+                budget.alloc("lexgen", 2, size_of::<PartnerKey<'_>>())?;
+                budget.alloc("lexgen", valid.len(), size_of::<u16>())?;
+                let key = valid
+                    .iter()
+                    .copied()
+                    .filter(|&t| t != compound)
+                    .collect::<Vec<_>>();
+                if partners.len() == partners.capacity() {
+                    budget.work("lexgen", partner_work)?;
+                }
+                partner_work = partner_work.saturating_add(key.len() + reserved.len() + mask.len());
+                partners.insert((key, reserved.as_slice(), mask.as_slice()));
+            } else if reserved.is_empty()
+                && self
+                    .facts
+                    .word
+                    .is_some_and(|word| !valid.iter().any(|&t| usize::from(t) == word))
+                && valid.iter().any(|&t| self.facts.keywords[usize::from(t)])
+                && !super::receiver::literal_keywords(valid, self.facts.word, self.word_conflicts)
+            {
+                budget.alloc("lexgen", 1, size_of::<usize>())?;
+                shifted.push(index);
+            }
+        }
+        Ok(SplitPartners {
+            pattern,
+            compound,
+            exact: partners,
+            shifted,
+        })
+    }
+
+    fn split_loans(
+        &self,
+        choices: &mut [Option<PatternChoice>],
+        budget: &Budget,
+    ) -> Result<(), CompileError> {
+        let sets = self.sets;
+        if self.automaton.lexical_blockers.is_empty() || self.offers.is_empty() {
+            return Ok(());
+        }
+        let pairs = self.split_spelling(budget)?;
+        if pairs.is_empty() {
+            return Ok(());
+        }
+        let mut cache = SplitIndex::default();
+        budget.alloc(
+            "lexgen",
+            sets.len(),
+            size_of::<Option<SplitOffer>>() + size_of::<bool>(),
+        )?;
+        budget.work("lexgen", sets.len().saturating_mul(3))?;
+        let mut offers = vec![None; sets.len()];
+        let mut ambiguous = vec![false; sets.len()];
+        for (pattern, compound) in pairs {
+            let partners = self.split_partners(pattern, compound, budget)?;
+            if partners.exact.is_empty() {
+                continue;
+            }
+            let shadows = &self.shadows[usize::from(pattern)];
+            for (index, (valid, reserved, mask)) in sets.iter().enumerate() {
+                budget.work(
+                    "lexgen",
+                    1 + (valid.len() + reserved.len() + mask.len())
+                        .saturating_mul(7 + shadows.len() + self.extras.len()),
+                )?;
+                let prior = match choices[index] {
+                    None => None,
+                    Some(PatternChoice::Borrow(id)) => Some(id),
+                    _ => continue,
+                };
+                if !self.observing[index]
+                    || ambiguous[index]
+                    || reserved.contains(&pattern)
+                    || valid
+                        .iter()
+                        .chain(reserved)
+                        .any(|s| *s == compound || shadows.contains(s))
+                {
+                    continue;
+                }
+                let Some(proposal) =
+                    self.split_proposal(index, prior, &partners, &mut cache, budget)?
+                else {
+                    continue;
+                };
+                ambiguous[index] = offers[index]
+                    .replace(proposal)
+                    .is_some_and(|prior| prior != proposal);
+            }
+        }
+        for (index, offer) in offers.into_iter().enumerate() {
+            if let Some((pattern, companion)) = offer
+                && !ambiguous[index]
+            {
+                let prior = match choices[index] {
+                    Some(PatternChoice::Borrow(id)) => Some(id),
+                    _ => None,
+                };
+                choices[index] = Some(PatternChoice::Joined {
+                    prior,
+                    pattern,
+                    companion,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn split_proposal(
+        &self,
+        index: usize,
+        prior: Option<u16>,
+        partners: &SplitPartners<'_>,
+        cache: &mut SplitIndex,
+        budget: &Budget,
+    ) -> Result<Option<SplitOffer>, CompileError> {
+        let (pattern, compound) = (partners.pattern, partners.compound);
+        let (valid, reserved, mask) = &self.sets[index];
+        let native = valid.contains(&pattern);
+        let mut allow_shift = !reserved.is_empty();
+        for &id in valid.iter().chain(reserved).chain(prior.as_ref()) {
+            if id == pattern {
+                continue;
+            }
+            let i = usize::from(id);
+            let rivals = &self.rivals[i];
+            budget.work("lexgen", 1 + 2 * rivals.len())?;
+            if rivals.contains(&usize::from(compound)) {
+                return Ok(None);
+            }
+            if !native && rivals.contains(&usize::from(pattern)) {
+                allow_shift = false;
+                if self.facts.dfa.intersects(
+                    self.facts.starts[i],
+                    self.facts.starts[usize::from(pattern)],
+                )? {
+                    return Ok(None);
+                }
+            }
+        }
+        if native {
+            budget.alloc("lexgen", valid.len(), size_of::<u16>())?;
+            let key = (valid.clone(), reserved.as_slice(), mask.as_slice());
+            return Ok(partners
+                .exact
+                .contains(&key)
+                .then_some((pattern, Some(compound))));
+        }
+        let Some(word) = self.facts.word else {
+            return Ok(None);
+        };
+        if !valid.iter().any(|&t| usize::from(t) == word) {
+            return Ok(None);
+        }
+        let group = match &mut cache.groups {
+            Some(group) => group,
+            None => cache.groups.insert(self.groups(None, budget)?),
+        };
+        let shadows = &self.shadows[usize::from(pattern)];
+        let owner = group[index];
+        let (offered, held, ext) = &self.sets[owner];
+        budget.work(
+            "lexgen",
+            1 + (valid.len() + offered.len() + held.len() + mask.len()).saturating_mul(
+                5 + shadows.len() + offered.len().checked_ilog2().unwrap_or(0) as usize,
+            ),
+        )?;
+        if offered.contains(&pattern)
+            && ext == mask
+            && reserved == held
+            && !offered.iter().any(|s| shadows.contains(s))
+            && valid.iter().all(|t| offered.binary_search(t).is_ok())
+        {
+            return Ok(Some((
+                pattern,
+                offered.contains(&compound).then_some(compound),
+            )));
+        }
+        if !allow_shift || partners.shifted.is_empty() {
+            return Ok(None);
+        }
+        let callers = match &mut cache.owners {
+            Some(items) => items,
+            None => cache.owners.insert(caller_index(
+                self.automaton,
+                self.modes,
+                self.sets.len(),
+                budget,
+            )?),
+        };
+        let shared = self.shared_destination(index, &callers[index], &partners.shifted, budget)?;
+        Ok(shared.then_some((pattern, None)))
+    }
+
+    fn shared_destination(
+        &self,
+        index: usize,
+        states: &[usize],
+        shifted: &[usize],
+        budget: &Budget,
+    ) -> Result<bool, CompileError> {
+        let (valid, reserved, mask) = &self.sets[index];
+        budget.alloc("lexgen", valid.len(), size_of::<u16>())?;
+        budget.work("lexgen", valid.len().saturating_mul(1 + self.extras.len()))?;
+        let syntax: Vec<_> = valid
+            .iter()
+            .copied()
+            .filter(|&t| {
+                let i = usize::from(t);
+                !self.extras.contains(&i)
+                    && !self.facts.keywords[i]
+                    && !self.grammar.tokens[i].from_string
+            })
+            .collect();
+        if syntax.len() < 2 {
+            return Ok(false);
+        }
+        for &source in shifted {
+            let (offered, _, ext) = &self.sets[source];
+            budget.work(
+                "lexgen",
+                1 + mask.len() + offered.len().saturating_mul(1 + reserved.len()),
+            )?;
+            if ext != mask
+                || offered
+                    .iter()
+                    .any(|t| self.facts.keywords[usize::from(*t)] && !reserved.contains(t))
+            {
+                continue;
+            }
+            for &state in states {
+                let actions = &self.automaton.states[state].actions;
+                let mut found = 0;
+                for (symbol, cell) in actions {
+                    budget.work("lexgen", 2 + cell.len() + syntax.len().ilog2() as usize)?;
+                    if symbol.kind == crate::grammar::SymKind::Terminal
+                        && syntax.binary_search(&symbol.index).is_ok()
+                        && cell.iter().any(|a| {
+                            matches!(
+                                *a,
+                                crate::lr::LrAction::Shift { state: to, extra: false }
+                                    if usize::from(self.modes[to as usize]) == source
+                            )
+                        })
+                    {
+                        found += 1;
+                    }
+                }
+                if found == syntax.len() {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn subset_sources(&self, budget: &Budget) -> Result<Vec<(usize, u16, u16)>, CompileError> {
+        let mut sources = Vec::new();
+        for (index, (valid, _, _)) in self.sets.iter().enumerate() {
+            budget.work(
+                "lexgen",
+                1 + valid.len().saturating_mul(1 + self.extras.len()),
+            )?;
+            if !self.observing[index] {
+                continue;
+            }
+            let mut syntax = valid
+                .iter()
+                .copied()
+                .filter(|&id| !self.extras.contains(&usize::from(id)));
+            let (Some(narrow), None) = (syntax.next(), syntax.next()) else {
+                continue;
+            };
+            let i = usize::from(narrow);
+            let &[wide] = self.shadows[i].as_slice() else {
+                continue;
+            };
+            let j = usize::from(wide);
+            let (prefix, full) = (self.facts.starts[i], self.facts.starts[j]);
+            if self.facts.word != Some(j)
+                && !self.grammar.tokens[j].from_string
+                && self.facts.dfa.subset_of(prefix, full)?
+                && !self.facts.dfa.subset_of(full, prefix)?
+            {
+                budget.alloc("lexgen", 1, size_of::<(usize, u16, u16)>())?;
+                sources.push((index, narrow, wide));
+            }
+        }
+        Ok(sources)
+    }
+
+    fn resolve_subsets(
+        &self,
+        choices: &mut [Option<PatternChoice>],
+        budget: &Budget,
+    ) -> Result<(), CompileError> {
+        let sets = self.sets;
+        let Some(word) = self.facts.word else {
+            return Ok(());
+        };
+        let Some(blockers) = self.automaton.lexical_blockers.get(word) else {
+            return Ok(());
+        };
+        if self.offers.is_empty() {
+            return Ok(());
+        }
+        let sources = self.subset_sources(budget)?;
+        if sources.is_empty() {
+            return Ok(());
+        }
+        budget.alloc(
+            "lexgen",
+            self.grammar.tokens.len() + sets.len(),
+            size_of::<bool>(),
+        )?;
+        let mut rival = vec![false; self.grammar.tokens.len()];
+        for &id in &self.rivals[word] {
+            budget.work("lexgen", 1 + self.extras.len())?;
+            let spec = &self.grammar.tokens[id];
+            let start = self.facts.starts[id];
+            rival[id] = blockers
+                .get(id / 64)
+                .is_some_and(|bits| bits & (1 << (id % 64)) != 0)
+                && !self.facts.keywords[id]
+                && spec.visibility.visible()
+                && !spec.immediate
+                && start != DEAD
+                && self.facts.dfa.accepts[start as usize].is_none()
+                && !self.extras.contains(&id);
+        }
+        budget.work("lexgen", self.grammar.externals.len() + rival.len())?;
+        for ext in &self.grammar.externals {
+            if let Some(sym) = ext.internal
+                && sym.kind == crate::grammar::SymKind::Terminal
+            {
+                rival[usize::from(sym.index)] = false;
+            }
+        }
+        let mut eligible = Vec::with_capacity(sets.len());
+        for ((valid, _, _), &observes) in sets.iter().zip(self.observing) {
+            budget.work("lexgen", 1 + 3 * valid.len())?;
+            eligible.push(
+                observes
+                    && valid.iter().any(|&id| rival[usize::from(id)])
+                    && valid.iter().any(|&id| self.facts.keywords[usize::from(id)])
+                    && !super::receiver::literal_keywords(valid, Some(word), self.word_conflicts),
+            );
+        }
+        if !eligible.contains(&true) {
+            return Ok(());
+        }
+        let groups = self.groups(Some(&eligible), budget)?;
+        budget.alloc("lexgen", sets.len(), size_of::<bool>())?;
+        let mut ambiguous = vec![false; sets.len()];
+        budget.work("lexgen", sets.len())?;
+        for (source, narrow, wide) in sources {
+            let owner = groups[source];
+            let Some((valid, reserved, _)) = sets.get(owner) else {
+                continue;
+            };
+            budget.work("lexgen", 1 + 2 * (valid.len() + reserved.len()))?;
+            if ambiguous[owner]
+                || [wide, narrow]
+                    .iter()
+                    .any(|t| valid.contains(t) || reserved.contains(t))
+            {
+                continue;
+            }
+            match choices[owner] {
+                None => choices[owner] = Some(PatternChoice::Prefer(narrow)),
+                Some(PatternChoice::Prefer(other)) if other != narrow => {
+                    choices[owner] = None;
+                    ambiguous[owner] = true;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     fn word_offers(&self, budget: &Budget) -> Result<Vec<(u16, &'a TokenSet)>, CompileError> {
         let Some(word) = self.facts.word else {
             return Ok(Vec::new());
@@ -145,7 +734,7 @@ impl<'a> PatternDonors<'a> {
         offers: &[(u16, &TokenSet)],
         shifted: &HashSet<(u16, u16)>,
         budget: &Budget,
-    ) -> Result<Option<u16>, CompileError> {
+    ) -> Result<Option<PatternChoice>, CompileError> {
         let (valid, reserved, externals) = receiver;
         budget.work(
             "lexgen",
@@ -167,6 +756,7 @@ impl<'a> PatternDonors<'a> {
             }
         }
         let mut choice = None;
+        let mut literals = Vec::new();
         for &(token, set) in offers {
             let (offered, held, mask) = set;
             budget.work("lexgen", 1 + externals.len() + reserved.len())?;
@@ -188,9 +778,22 @@ impl<'a> PatternDonors<'a> {
                     return Ok(None);
                 }
                 choice = Some(token);
+                if shared {
+                    budget.work("lexgen", offered.len())?;
+                    for &id in offered {
+                        let j = usize::from(id);
+                        if self.facts.keywords[j] && self.grammar.tokens[j].from_string {
+                            budget.alloc("lexgen", 1, size_of::<u16>())?;
+                            budget.work("lexgen", literals.len())?;
+                            if !literals.contains(&id) {
+                                literals.push(id);
+                            }
+                        }
+                    }
+                }
             }
         }
-        Ok(choice)
+        Ok(choice.map(|token| PatternChoice::Word(token, literals)))
     }
 
     fn closest(&self, receiver: &TokenSet, budget: &Budget) -> Result<Option<u16>, CompileError> {

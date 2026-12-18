@@ -16,7 +16,7 @@ use crate::grammar::{PreparedGrammar, Rule};
 use crate::language::SymbolId;
 use crate::lexer::{
     DEAD, ExternalArb, LexTables, UnifiedAccept, UnifiedDfa, UnifiedDfaPartition,
-    next_token_unified_direct, next_token_with_word_boundary, rank,
+    direct_probes, next_token_with_word_boundary, rank,
 };
 use crate::scan::ScannerConfig;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -1085,6 +1085,12 @@ pub(super) fn verify_fast_path_equivalence(
     };
 
     let sep_prefix = sample_paths(tables.separator_start, 2);
+    let meter = |units, bytes| {
+        budget.work("lexgen", units).is_ok()
+            && (bytes == 0 || budget.alloc("lexgen", bytes, 1).is_ok())
+    };
+    // One reach memo for every mode: its answers depend on the tables only.
+    let mut direct = direct_probes(tables, &meter);
     for mode_idx in 0..tables.modes.len() {
         let mode_id = u16::try_from(mode_idx).unwrap_or(u16::MAX);
         let mode = &tables.modes[mode_idx];
@@ -1109,14 +1115,8 @@ pub(super) fn verify_fast_path_equivalence(
                 None,
                 Some(&mut wb_fast),
             );
-            let uni = next_token_unified_direct(
-                tables,
-                mode_id,
-                sample,
-                0,
-                None,
-                Some(&mut wb_uni),
-            );
+            let uni = direct(mode_id, sample, &mut wb_uni);
+            budget.work("lexgen", 0)?;
             if fast != uni || wb_fast != wb_uni {
                 return Err(error(format!(
                     "unified DFA fast-path mismatch in mode {mode_id} on {sample:?}: fast={fast:?} (wb={wb_fast:?}) != unified={uni:?} (wb={wb_uni:?})"
@@ -1133,7 +1133,9 @@ mod tests {
     use super::super::TokenSet;
     use crate::compile::control::{Budget, CompileLimits};
     use crate::grammar::{load, prepare};
-    use crate::lexer::{Eof, Mode, next_token_unified_recovery, next_token_with_control};
+    use crate::lexer::{
+        Eof, Mode, next_token_unified_direct, next_token_unified_recovery, next_token_with_control,
+    };
     use crate::vocab;
 
     /// Expose `TokenSet` helper for tests verifying partitioned fallback under reduced limits.
@@ -1364,9 +1366,17 @@ mod tests {
                                 {"type": "STRING", "value": "ss"},
                                 {"type": "SYMBOL", "name": "sep_b"}
                             ]
+                        },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                {"type": "STRING", "value": "tt"},
+                                {"type": "SYMBOL", "name": "rival"}
+                            ]
                         }
                     ]
                 },
+                "rival": {"type": "PATTERN", "value": " @@@@@@| %%%%%%"},
                 "sep_a": {"type": "STRING", "value": " @@@@@@"},
                 "sep_b": {"type": "STRING", "value": " $$$$$$"},
                 "id": {"type": "PATTERN", "value": "[a-z]+"}
@@ -1382,6 +1392,13 @@ mod tests {
         // Compile full Language + roundtrip through Language::from_bytes to verify packed & unpacked agreement.
         let compiled = crate::compile_grammar_json(grammar_json, None).expect("compile");
         let loaded = crate::Language::from_bytes(&compiled.to_bytes()).expect("roundtrip");
+        for (source, kind) in [(b"qq @@@@@@", "sep_a"), (b"tt @@@@@@", "rival")] {
+            for language in [&compiled, &loaded] {
+                let tree = crate::parse::parse(language, source);
+                assert!(!tree.root().has_error());
+                assert_eq!(tree.root().child(1).expect("spelling").kind(), kind);
+            }
+        }
         let eq_sym = (0..compiled.symbol_count())
             .find_map(|idx| {
                 let id = u16::try_from(idx).ok()?;
@@ -1409,6 +1426,7 @@ mod tests {
                     0,
                     tok,
                     None,
+                    &mut crate::lexer::ReachMemo::default(),
                 );
                 if compiled.table.actions(sid, eq_sym).is_empty() {
                     widened_mode = Some((m, tok));
@@ -1434,6 +1452,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &loaded.lexer,
@@ -1442,6 +1461,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         // Verify tight PartitionLimits preserves distinct flags when modes split across partitions.
@@ -1475,6 +1495,7 @@ mod tests {
             0,
             n_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
         assert!(crate::lexer::unified_direct_is_widened_portable(
             &part_built.tables,
@@ -1483,6 +1504,7 @@ mod tests {
             0,
             w_tok,
             None,
+            &mut crate::lexer::ReachMemo::default(),
         ));
 
         let tight = Budget::new(CompileLimits {

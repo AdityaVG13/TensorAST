@@ -413,6 +413,10 @@ pub(super) fn quoted(
                 if close(end) {
                     break;
                 }
+                if b == frame.quote {
+                    let stop = end + 1 + usize::from(src.get(end + 1) == Some(&b));
+                    return Some(Quoted::Matched(Matched::plain(pos, stop)));
+                }
                 // A single-line quote consumes a leading LF when no content
                 // precedes it (`"\nxyz"` and `f"{a}\nxyz"` are one string; `\r`
                 // is ordinary content), and declines without popping or

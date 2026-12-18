@@ -171,6 +171,60 @@ fn parser_publication_logs_end_in_original_bytes() {
     assert_eq!(offsets.lock().unwrap().last().copied(), Some(source.len()));
 }
 
+#[cfg(unix)]
+#[test]
+fn final_publication_cancellation_leaves_no_dot_graph() {
+    use std::io::Read;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut parser = parser_for(&Language::JSON);
+    let flag = std::sync::Arc::new(AtomicUsize::new(0));
+    parser.set_cancellation_flag(Some(std::sync::Arc::clone(&flag)));
+    let parse = |parser: &mut Parser, cancel_at: Option<usize>| {
+        let polls = std::sync::Arc::new(AtomicUsize::new(0));
+        let observed = std::sync::Arc::clone(&polls);
+        let stop = std::sync::Arc::clone(&flag);
+        parser.set_logger(Some(Box::new(move |_, message| {
+            if message.starts_with("Publish ") {
+                let poll = observed.fetch_add(1, Ordering::Relaxed) + 1;
+                if Some(poll) == cancel_at {
+                    stop.store(1, Ordering::Relaxed);
+                }
+            }
+        })));
+        let accepted = parser.parse("[7]", None).is_some();
+        (accepted, polls.load(Ordering::Relaxed))
+    };
+    let (accepted, last) = parse(&mut parser, None);
+    assert!(accepted && last > 0);
+
+    let mut capture = |cancel_at| {
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        parser.print_dot_graphs(&writer);
+        drop(writer);
+        let output = std::thread::spawn(move || {
+            let mut dot = String::new();
+            reader.read_to_string(&mut dot).unwrap();
+            dot
+        });
+        let (accepted, polls) = parse(&mut parser, cancel_at);
+        parser.stop_printing_dot_graphs();
+        assert_eq!(polls, last, "DOT must not change publication polls");
+        (accepted, output.join().unwrap())
+    };
+    let (accepted, refused) = capture(Some(last));
+    assert!(!accepted);
+    assert_eq!(flag.swap(0, Ordering::Relaxed), 1);
+    assert!(
+        refused.is_empty(),
+        "cancelled parse wrote {} DOT bytes",
+        refused.len()
+    );
+    let (accepted, retry) = capture(None);
+    assert!(accepted);
+    assert!(retry.starts_with("digraph tree {") && retry.ends_with("}\n"));
+}
+
 #[test]
 fn cancellation_flag_keeps_caller_identity_across_reset_and_language_selection() {
     use std::sync::atomic::{AtomicUsize, Ordering};
