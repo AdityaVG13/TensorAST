@@ -39,6 +39,9 @@ pub const FLAG_HAS_CHANGES: u8 = 8;
 /// Node is exposed through a grammar-hidden node below its public parent
 /// (a flattened hidden rule, repeat or supertype), not a direct production child.
 pub const FLAG_NESTED: u8 = 16;
+/// Node is exposed through a hidden extra below its public parent: its field
+/// labels the cursor, but the parent's field lookups skip it.
+pub const FLAG_EXTRA_SCOPE: u8 = 64;
 /// One node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Node {
@@ -776,6 +779,10 @@ impl<'t> NodeRef<'t, '_> {
     #[must_use]
     pub fn is_extra(&self) -> bool {
         self.node().flags & FLAG_EXTRA != 0
+    }
+
+    pub(crate) fn extra_scoped(&self) -> bool {
+        self.node().flags & FLAG_EXTRA_SCOPE != 0
     }
 
     /// MISSING token.

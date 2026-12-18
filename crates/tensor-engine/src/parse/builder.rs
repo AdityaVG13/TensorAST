@@ -5,8 +5,8 @@ use crate::control::{Control, Phase};
 use crate::language::{ChildInfo, ERROR, FieldId, Language, SymbolId};
 use crate::table::StateId;
 use crate::tree::{
-    EditFact, EditFacts, FLAG_EXTRA, FLAG_HAS_ERROR, FLAG_MISSING, FLAG_NESTED, Node, NodeRef,
-    ReusedIdentity, Tree,
+    EditFact, EditFacts, FLAG_EXTRA, FLAG_EXTRA_SCOPE, FLAG_HAS_ERROR, FLAG_MISSING, FLAG_NESTED,
+    Node, NodeRef, ReusedIdentity, Tree,
 };
 use std::cell::RefCell;
 
@@ -925,6 +925,7 @@ struct EdgeCtx {
     field: FieldId,
     field_path: u32,
     extra: bool,
+    scoped: bool,
     auxiliary: bool,
     inherited_supers: Supers,
     gate: Option<(u32, u32)>,
@@ -1132,7 +1133,9 @@ impl PublishState {
             };
         }
         let symbol = edge.info.alias.unwrap_or(raw_node.symbol);
-        let extra = frame.extra || raw_node.flags & FLAG_EXTRA != 0;
+        // An extra is the node's own flag. Below a hidden extra the fields of
+        // its own rules still label the cursor, but no parent lookup sees them.
+        let extra = raw_node.flags & FLAG_EXTRA != 0;
         let edge_field = if frame.pending_field && self.nodes[parent as usize].symbol == ERROR {
             0
         } else {
@@ -1153,7 +1156,7 @@ impl PublishState {
                 field: edge_field,
                 previous: frame.field_path,
                 target: NONE,
-                inherited: frame.auxiliary && inherited_supers.len != 0,
+                inherited: frame.extra || (frame.auxiliary && inherited_supers.len != 0),
             });
             path
         } else {
@@ -1172,6 +1175,7 @@ impl PublishState {
             field,
             field_path,
             extra,
+            scoped: frame.extra,
             auxiliary: frame.auxiliary,
             inherited_supers,
             gate: frame.query_parent,
@@ -1219,6 +1223,7 @@ impl PublishState {
             parent: child.parent,
             flags: child.raw_node.flags & !(FLAG_NESTED | PENDING_FIELD)
                 | if child.extra { FLAG_EXTRA } else { 0 }
+                | if child.scoped { FLAG_EXTRA_SCOPE } else { 0 }
                 | if nested { FLAG_NESTED } else { 0 },
             first_child: 0,
             child_count: 0,
@@ -1244,7 +1249,7 @@ impl PublishState {
         // field entry rather than a direct child result. A cursor
         // still labels the edge, but single lookup delegates into
         // the exposed child (and can therefore return None).
-        if child.field != 0 && child.auxiliary && child.inherited_supers.len != 0 {
+        if child.field != 0 && !child.scoped && child.auxiliary && child.inherited_supers.len != 0 {
             self.inherited_fields.push((public, child.field));
         }
         self.children.push(public);
@@ -1332,7 +1337,7 @@ impl PublishState {
                 u32::from(
                     !(starts_repeat
                         && hidden.raw_node.child_count == 1
-                        && !hidden.extra
+                        && !(hidden.extra || hidden.scoped)
                         && Builder::collapses_single_repeat(
                             language,
                             hidden.frame_symbol,
@@ -1365,7 +1370,7 @@ impl PublishState {
             hidden.raw_node,
             hidden.field,
             hidden.field_path,
-            hidden.extra,
+            hidden.extra || hidden.scoped,
             hidden.inherited_supers,
             auxiliary,
             hidden.edge_fact,
