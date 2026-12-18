@@ -340,6 +340,15 @@ fn grouped_predicates_keep_their_boundaries_and_budget() {
         }
         assert_eq!(RegexHorizon::classify(pattern), RegexHorizon::AsciiExact);
     }
+    // Without the compiler each copy of this predicate keeps a 512-state table
+    // (`.*` then a 9-byte window), so 129 copies pass the per-program limit
+    // but not the shared allowance of 16,777,216 transition cells for one query.
+    #[cfg(not(feature = "compiler"))]
+    {
+        let blowup = r#" (#match? @s ".*a........")"#;
+        assert!(Query::new(&language, &format!("((source) @s{})", blowup.repeat(8))).is_ok());
+        assert!(Query::new(&language, &format!("((source) @s{})", blowup.repeat(129))).is_err());
+    }
     for pattern in ["p(q|r", "p)q(r", "p(?=x)", "p((q)?", "p(q|[z-a])"] {
         assert!(Regex::new(pattern).is_err(), "{pattern}");
     }
