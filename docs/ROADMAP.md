@@ -5,7 +5,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Zero dependencies (pure native Rust)
 
 - [ ] Remove `tree-sitter` package sources from recipes, generation and installation. Use pinned upstream or bundled data. Enforce the rule in [the invariant check](../scripts/check_invariants.py).
-- [ ] Remove unsafe code from every crate, including development tools. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
+- [ ] Remove unsafe code from every crate, including development tools and temporary exceptions (`#33`, `#52`), with no regressions. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
 - [ ] Replace `bumpalo` and `streaming-iterator` in the syntax facade (open PR #33). The proposed capture arena still needs a safe implementation.
 - [ ] Replace `miniz_oxide` for build-time compression, image loading and archive extraction (open PR #45).
 - [ ] Replace `memmap2` with safe owned loading or another safe way to read installed images.
