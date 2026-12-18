@@ -983,11 +983,7 @@ fn resolve_unified_keyword(
 /// admitted accept is still reachable. Shorter walks skip the search.
 const LONG_WALK: usize = 256;
 
-/// Whether `state` may still reach a non-separator, non-keyword accept for
-/// `ctx_flag` whose modes meet `mask`: a superset of the accepts a masked walk
-/// keeps. Breadth-first over every live transition, charged per visited state;
-/// a search that would spend more than `budget` units answers true, so a check
-/// costs at most a fixed multiple of the walk it may end.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn accept_reachable(
     tables: &LexTables,
@@ -999,47 +995,7 @@ fn accept_reachable(
     byte: usize,
     work: Work<'_>,
 ) -> Option<bool> {
-    let states = tables.unified_partition_meta(pi).map_or(0, |meta| meta.3);
-    let row = 1 + tables.class_count;
-    let words = (states as usize).div_ceil(64);
-    if state >= states || budget < row + words {
-        return Some(true);
-    }
-    work.ticks(byte, words)?;
-    let mut remaining = budget - words;
-    let mut seen = vec![0_u64; words];
-    seen[state as usize / 64] |= 1 << (state % 64);
-    let mut pending = std::collections::VecDeque::from([state]);
-    let per_accept = 1 + tables.unified_mode_words();
-    while let Some(cur) = pending.pop_front() {
-        let accepts = tables.unified_accept_len(pi, cur);
-        let Some(cost) = accepts.checked_mul(per_accept).and_then(|n| row.checked_add(n)) else {
-            return Some(true);
-        };
-        if cost > remaining {
-            return Some(true);
-        }
-        remaining -= cost;
-        work.ticks(byte, cost)?;
-        if unified_state_best_non_kw(tables, pi, cur, ctx_flag, mask, None, None).is_some() {
-            return Some(true);
-        }
-        for class in 0..tables.class_count {
-            let next = tables.unified_cell(pi, cur, class).0;
-            if next == DEAD {
-                continue;
-            }
-            if next >= states {
-                return Some(true);
-            }
-            let (slot, flag) = (next as usize / 64, 1 << (next % 64));
-            if seen[slot] & flag == 0 {
-                seen[slot] |= flag;
-                pending.push_back(next);
-            }
-        }
-    }
-    Some(false)
+    ReachMemo::default().walk_accept_reachable(tables, pi, state, ctx_flag, mask, budget, byte, work)
 }
 #[allow(clippy::too_many_arguments)]
 fn walk_unified_mask_outliving(
@@ -1052,6 +1008,7 @@ fn walk_unified_mask_outliving(
     filter_isolated_mask: Option<u32>,
     outlive: Option<(SymbolId, i32)>,
     work: Work<'_>,
+    reach: &mut ReachMemo<'_>,
 ) -> Option<UnifiedCandidate> {
     let mut best: Option<UnifiedCandidate> = None;
 
@@ -1120,7 +1077,16 @@ fn walk_unified_mask_outliving(
             let budget = walked.saturating_mul(8);
             if walked >= LONG_WALK
                 && walked.is_power_of_two()
-                && !accept_reachable(tables, pi, state, ctx_flag, mask_bitset, budget, end, work)?
+                && !reach.walk_accept_reachable(
+                    tables,
+                    pi,
+                    state,
+                    ctx_flag,
+                    mask_bitset,
+                    budget,
+                    end,
+                    work,
+                )?
             {
                 break;
             }
@@ -1148,6 +1114,7 @@ fn walk_unified_mask(
     allow_empty_direct: bool,
     filter_isolated_mask: Option<u32>,
     work: Work<'_>,
+    reach: &mut ReachMemo<'_>,
 ) -> Option<UnifiedCandidate> {
     walk_unified_mask_outliving(
         tables,
@@ -1159,6 +1126,7 @@ fn walk_unified_mask(
         filter_isolated_mask,
         None,
         work,
+        reach,
     )
 }
 
@@ -1176,6 +1144,9 @@ type ReachUnions = std::collections::HashMap<(usize, u32, u8), Box<[u64]>>;
 #[derive(Default)]
 pub(crate) struct ReachMemo<'a> {
     cache: Option<crate::fasthash::FastMap<(usize, u32, u8, u32), bool>>,
+    /// Separate memo for `walk_accept_reachable`, which traverses `skip`
+    /// edges that `reaches_accept` ignores.
+    walk_cache: Option<crate::fasthash::FastMap<(usize, u32, u8, u32), bool>>,
     /// Union of the qualifying accepts' mode bitsets over every state reachable
     /// from a fully searched start state, keyed by (partition, state, context
     /// flag); a mask meets it exactly when the search would find an accept.
@@ -1213,6 +1184,100 @@ impl ReachMemo<'_> {
             map.clear();
         }
         map
+    }
+
+    fn walk_entries(&mut self) -> &mut crate::fasthash::FastMap<(usize, u32, u8, u32), bool> {
+        let map = self.walk_cache.get_or_insert_with(Default::default);
+        if map.len() >= Self::MAX_ENTRIES {
+            map.clear();
+        }
+        map
+    }
+
+    /// Whether `state` may still reach a non-separator, non-keyword accept for
+    /// `ctx_flag` whose modes meet `mask`: a superset of the accepts a masked walk
+    /// keeps. Breadth-first over every live transition, charged per visited state;
+    /// a search that would spend more than `budget` units answers true without
+    /// caching so a check costs at most a fixed multiple of the walk it may end.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_accept_reachable(
+        &mut self,
+        tables: &LexTables,
+        pi: usize,
+        state: u32,
+        ctx_flag: u8,
+        mask: u32,
+        budget: usize,
+        byte: usize,
+        work: Work<'_>,
+    ) -> Option<bool> {
+        if let Some(&cached) = self
+            .walk_cache
+            .as_ref()
+            .and_then(|map| map.get(&(pi, state, ctx_flag, mask)))
+        {
+            work.ticks(byte, 1)?;
+            return Some(cached);
+        }
+        let states = tables.unified_partition_meta(pi).map_or(0, |meta| meta.3);
+        let row = 1 + tables.class_count;
+        let words = (states as usize).div_ceil(64);
+        if state >= states || budget < row + words {
+            return Some(true);
+        }
+        work.ticks(byte, words)?;
+        let mut remaining = budget - words;
+        let mut seen = vec![0_u64; words];
+        seen[state as usize / 64] |= 1 << (state % 64);
+        let mut visited = vec![state];
+        let mut index = 0;
+        let per_accept = 1 + tables.unified_mode_words();
+        while let Some(&cur) = visited.get(index) {
+            index += 1;
+            let accepts = tables.unified_accept_len(pi, cur);
+            let Some(cost) = accepts.checked_mul(per_accept).and_then(|n| row.checked_add(n))
+            else {
+                return Some(true);
+            };
+            if cost > remaining {
+                return Some(true);
+            }
+            remaining -= cost;
+            work.ticks(byte, cost)?;
+            if unified_state_best_non_kw(tables, pi, cur, ctx_flag, mask, None, None).is_some() {
+                work.ticks(byte, 1)?;
+                self.walk_entries().insert((pi, state, ctx_flag, mask), true);
+                return Some(true);
+            }
+            for class in 0..tables.class_count {
+                let next = tables.unified_cell(pi, cur, class).0;
+                if next == DEAD {
+                    continue;
+                }
+                if next >= states {
+                    return Some(true);
+                }
+                let (slot, flag) = (next as usize / 64, 1 << (next % 64));
+                if seen[slot] & flag == 0 {
+                    seen[slot] |= flag;
+                    visited.push(next);
+                }
+            }
+        }
+        let existing = self.walk_cache.as_ref().map_or(0, |map| {
+            if map.len() >= Self::MAX_ENTRIES {
+                0
+            } else {
+                map.len()
+            }
+        });
+        let to_store = visited.len().min(Self::MAX_ENTRIES - existing);
+        work.ticks(byte, to_store)?;
+        let map = self.walk_entries();
+        for v in visited.into_iter().take(to_store) {
+            map.insert((pi, v, ctx_flag, mask), false);
+        }
+        Some(false)
     }
 
     fn reaches_accept(
@@ -1567,6 +1632,7 @@ fn walk_after_separators(
                         filter_isolated_mask,
                         outlive,
                         work,
+                        reach,
                     );
                     if work.denied() {
                         return (None, original);
@@ -1618,6 +1684,7 @@ fn walk_after_separators(
             true,
             filter_isolated_mask,
             work,
+            reach,
         );
         if work.denied() {
             return (None, original);
@@ -1814,6 +1881,7 @@ fn next_token_unified_direct_detail(
         None,
         None,
         work,
+        reach,
     );
     if work.denied() {
         return None;
@@ -1954,6 +2022,7 @@ fn unified_eof_token(
 
 /// Masked recovery lexing over [`UnifiedDfa`] using `error_mode` (`rec_mask`)
 /// filtered against cross-mode isolated delimiters (`FLAG_EXTERNAL_ARB`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn next_token_unified_recovery(
     tables: &LexTables,
     mode_id: u16,
@@ -1962,6 +2031,7 @@ pub(crate) fn next_token_unified_recovery(
     direct_valid: impl Fn(SymbolId) -> bool,
     allow_empty: bool,
     control: Option<&dyn Control>,
+    reach: &mut ReachMemo<'_>,
 ) -> Option<MaskedRecoveryMatch> {
     next_token_unified_recovery_detailed(
         tables,
@@ -1971,6 +2041,7 @@ pub(crate) fn next_token_unified_recovery(
         direct_valid,
         allow_empty,
         control,
+        reach,
     )
     .map(|(m, _)| m)
 }
@@ -1984,6 +2055,7 @@ pub(crate) fn next_token_unified_recovery_detailed(
     direct_valid: impl Fn(SymbolId) -> bool,
     allow_empty: bool,
     control: Option<&dyn Control>,
+    reach: &mut ReachMemo<'_>,
 ) -> Option<(MaskedRecoveryMatch, bool)> {
     if !tables.has_unified_dfa() {
         return None;
@@ -2095,6 +2167,7 @@ pub(crate) fn next_token_unified_recovery_detailed(
         allow_empty && !is_error_mode,
         filter_mask,
         work,
+        reach,
     );
     if work.denied() {
         return None;
@@ -2102,7 +2175,7 @@ pub(crate) fn next_token_unified_recovery_detailed(
 
     let (r_after, r_sep_end) = if err_mode.separators && tables.separator_start != DEAD {
         walk_after_separators(
-            &mut ReachMemo::default(),
+            reach,
             tables,
             src,
             original,
@@ -2115,7 +2188,7 @@ pub(crate) fn next_token_unified_recovery_detailed(
     } else {
         (None, original)
     };
-    if work.denied() {
+    if reach.stopped || work.denied() {
         return None;
     }
 

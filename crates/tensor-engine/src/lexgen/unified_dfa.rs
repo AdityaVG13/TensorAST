@@ -1315,7 +1315,16 @@ mod tests {
             assert_eq!(tok.map(|(t, _)| t.symbol), Some(facts.symbols[sym_idx]));
         }
         // Prefix-blocked check: mode 0 has "aa", recovery mask includes mode 1's "bb".
-        let rec = next_token_unified_recovery(&tables, 0, b"bb", 0, |_| false, false, None);
+        let rec = next_token_unified_recovery(
+            &tables,
+            0,
+            b"bb",
+            0,
+            |_| false,
+            false,
+            None,
+            &mut crate::lexer::ReachMemo::default(),
+        );
         assert_eq!(rec.map(|m| m.token.symbol), Some(facts.symbols[1]));
     }
 
