@@ -68,11 +68,11 @@ impl LanguageBundleEntry {
                 let mut borrowed = None;
                 let (engine, digest) = match artifact {
                     LanguageArtifact::Embedded(bytes) => {
-                        if let Some(digest) = self
+                        if let Some((engine, digest)) = self
                             .spec
-                            .and_then(|spec| langfiles::builtin_digest(spec.name))
+                            .and_then(|spec| langfiles::shared_builtin(spec.name, bytes))
                         {
-                            (langfiles::decode_static(bytes).map(Arc::new), Some(digest))
+                            (engine, Some(digest))
                         } else if crate::gzip::is_gzip(bytes) {
                             (
                                 langfiles::decode_shared(bytes).map(|(engine, shared)| {

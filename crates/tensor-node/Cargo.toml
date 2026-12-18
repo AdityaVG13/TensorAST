@@ -24,6 +24,10 @@ tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-feature
 [build-dependencies]
 napi-build = "2.6"
 
+[features]
+# Embed the language files gzip-compressed (`tensor-syntax/embed-compressed`).
+embed-compressed = ["tensor-syntax/embed-compressed"]
+
 [lints.rust]
 # napi-derive expands to the Node ABI glue; the hand-written surface is safe.
 unsafe_code = "allow"

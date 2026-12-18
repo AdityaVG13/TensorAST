@@ -72,13 +72,13 @@ LIGHT_THEME = Theme(
 )
 
 
-def count_boxes(text: str) -> tuple[int, int]:
-    done = len(re.findall(r"^\s*- \[[xX]\]", text, re.MULTILINE))
-    open_items = len(re.findall(r"^\s*- \[ \]", text, re.MULTILINE))
-    return done, open_items
+def count_open(text: str, source: str) -> int:
+    closed = re.search(r"^\s*- \[[xX]\]", text, re.MULTILINE)
+    assert closed is None, f"{source} lists a closed item; delete it and count it in docs/progress.toml"
+    return len(re.findall(r"^\s*- \[ \]", text, re.MULTILINE))
 
 
-def parse_sections(md_text: str) -> dict[str, tuple[int, int]]:
+def parse_sections(md_text: str, source: str) -> dict[str, int]:
     sections: dict[str, list[str]] = {}
     current = "_top"
     sections[current] = []
@@ -88,7 +88,7 @@ def parse_sections(md_text: str) -> dict[str, tuple[int, int]]:
             sections.setdefault(current, [])
         else:
             sections.setdefault(current, []).append(line)
-    return {name: count_boxes("\n".join(lines)) for name, lines in sections.items()}
+    return {name: count_open("\n".join(lines), source) for name, lines in sections.items()}
 
 
 def gather_metrics(root: Path) -> dict[str, object]:
@@ -114,51 +114,51 @@ def gather_metrics(root: Path) -> dict[str, object]:
     # 2. Shipped recipe count
     recipe_count = len(list((root / "recipes").glob("*.recipe")))
 
-    # 3. Roadmap section counts (done, open)
-    roadmap_sections = parse_sections((root / "docs" / "ROADMAP.md").read_text(encoding="utf-8"))
+    # 3. Closed counts live in docs/progress.toml; the docs list open items only
+    progress = tomllib.loads((root / "docs" / "progress.toml").read_text(encoding="utf-8"))
+    closed_roadmap: dict[str, int] = progress["roadmap"]
+    closed_issues: dict[str, int] = progress["known-issues"]
+
+    roadmap_path = root / "docs" / "ROADMAP.md"
+    roadmap_sections = parse_sections(roadmap_path.read_text(encoding="utf-8"), str(roadmap_path))
+    unknown = sorted(set(closed_roadmap) - set(roadmap_sections))
+    assert not unknown, f"docs/progress.toml names roadmap sections that do not exist: {unknown}"
 
     def rm_counts(*titles: str) -> tuple[int, int]:
-        done = sum(roadmap_sections.get(t, (0, 0))[0] for t in titles)
-        open_n = sum(roadmap_sections.get(t, (0, 0))[1] for t in titles)
+        done = sum(closed_roadmap.get(t, 0) for t in titles)
+        open_n = sum(roadmap_sections.get(t, 0) for t in titles)
         return done, open_n
 
+    count_open((root / "docs" / "KNOWN_ISSUES.md").read_text(encoding="utf-8"), "KNOWN_ISSUES.md")
+
     # 4. Known issues & drop-in readiness sections (settled, open)
-    ki_recovery = count_boxes(
-        (root / "docs" / "known-issues" / "recovery-and-parity.md").read_text(encoding="utf-8")
+    def issue_page(name: str) -> str:
+        return (root / "docs" / "known-issues" / f"{name}.md").read_text(encoding="utf-8")
+
+    ki_recovery = (
+        closed_issues["recovery-and-parity"],
+        count_open(issue_page("recovery-and-parity"), "recovery-and-parity.md"),
     )
-    ki_perf = count_boxes(
-        (root / "docs" / "known-issues" / "performance-and-compiler.md").read_text(encoding="utf-8")
+    ki_perf = (
+        closed_issues["performance-and-compiler"],
+        count_open(issue_page("performance-and-compiler"), "performance-and-compiler.md"),
     )
-    api_sections = parse_sections(
-        (root / "docs" / "known-issues" / "api-packaging-and-stack.md").read_text(encoding="utf-8")
+    api_sections = parse_sections(issue_page("api-packaging-and-stack"), "api-packaging-and-stack.md")
+    api_groups = (
+        "Public syntax, query, and edit API gaps",
+        "Packaging and platform qualification",
+        "Storage, semantic, and host stack (L0 and L7-L13)",
     )
     ki_api = (
-        sum(
-            api_sections.get(s, (0, 0))[0]
-            for s in (
-                "Public syntax, query, and edit API gaps",
-                "Packaging and platform qualification",
-                "Storage, semantic, and host stack (L0 and L7-L13)",
-            )
-        ),
-        sum(
-            api_sections.get(s, (0, 0))[1]
-            for s in (
-                "Public syntax, query, and edit API gaps",
-                "Packaging and platform qualification",
-                "Storage, semantic, and host stack (L0 and L7-L13)",
-            )
-        ),
+        sum(closed_issues[s] for s in api_groups),
+        sum(api_sections.get(s, 0) for s in api_groups),
     )
-    safe_shipped_done, safe_shipped_open = api_sections.get(
-        "Drop-in safe API baseline (shipped)", (0, 0)
-    )
-    api_gaps_done, api_gaps_open = api_sections.get(
-        "Public syntax, query, and edit API gaps", (0, 0)
-    )
-    dist_done, dist_open = api_sections.get(
-        "Drop-in platform and registry readiness", (0, 0)
-    )
+    safe_shipped_done = closed_issues["Drop-in safe API baseline (shipped)"]
+    safe_shipped_open = api_sections.get("Drop-in safe API baseline (shipped)", 0)
+    api_gaps_done = closed_issues["Public syntax, query, and edit API gaps"]
+    api_gaps_open = api_sections.get("Public syntax, query, and edit API gaps", 0)
+    dist_done = closed_issues["Drop-in platform and registry readiness"]
+    dist_open = api_sections.get("Drop-in platform and registry readiness", 0)
 
     recipe_texts = [p.read_text(encoding="utf-8") for p in sorted((root / "recipes").glob("*.recipe"))]
     tags_packs = sum(1 for txt in recipe_texts if "file query tags " in txt)
