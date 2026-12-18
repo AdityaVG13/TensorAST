@@ -1100,11 +1100,13 @@ struct PrefixCursor {
 }
 
 #[derive(Default)]
-struct ReachMemo {
+struct ReachMemo<'a> {
     cache: Option<std::collections::HashMap<(usize, u32, u8, u32), bool>>,
+    meter: Option<&'a dyn Fn(usize, usize) -> bool>,
+    stopped: bool,
 }
 
-impl ReachMemo {
+impl ReachMemo<'_> {
     fn reaches_accept(
         &mut self,
         tables: &LexTables,
@@ -1112,7 +1114,21 @@ impl ReachMemo {
         st: u32,
         ctx_flag: u8,
         mask: u32,
+        (work, at): (Work<'_>, usize),
     ) -> bool {
+        let accept_cost = |state| {
+            tables.unified_accept_len(pi, state)
+                .saturating_mul(1 + tables.unified_mode_words())
+        };
+        let mut pay = |units, bytes| {
+            self.stopped |= work.ticks(at, units).is_none()
+                || self.meter.is_some_and(|charge| !charge(units, bytes));
+            !self.stopped
+        };
+        let initial = accept_cost(st).saturating_add(1);
+        if !pay(initial, 0) {
+            return false;
+        }
         if unified_state_best_non_kw(tables, pi, st, ctx_flag, mask, None, None).is_some() {
             return true;
         }
@@ -1124,9 +1140,12 @@ impl ReachMemo {
         let Some((_, _, _, p_states)) = tables.unified_partition_meta(pi) else {
             return false;
         };
-        let n_states = p_states as usize;
+        let n_states = (p_states as usize).max(1);
         let classes = tables.class_count;
-        let mut seen = vec![false; n_states.max(1)];
+        if !pay(n_states, n_states.saturating_add(16 * size_of::<u32>())) {
+            return false;
+        }
+        let mut seen = vec![false; n_states];
         let mut visited_list = Vec::with_capacity(16);
         if (st as usize) < seen.len() {
             seen[st as usize] = true;
@@ -1134,6 +1153,9 @@ impl ReachMemo {
         }
         let mut index = 0;
         while let Some(&cur) = visited_list.get(index) {
+            if !pay(classes + 1, 0) {
+                return false;
+            }
             index += 1;
             for c in 0..classes {
                 let (nxt, skip) = tables.unified_cell(pi, cur, c);
@@ -1142,8 +1164,14 @@ impl ReachMemo {
                     continue;
                 }
                 seen[ni] = true;
+                if !pay(accept_cost(nxt), usize::from(visited_list.len() >= 16) * size_of::<u32>()) {
+                    return false;
+                }
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
+                    if !pay(2, 128) {
+                        return false;
+                    }
                     let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
                     map.insert((pi, st, ctx_flag, mask), true);
                     map.insert((pi, nxt, ctx_flag, mask), true);
@@ -1151,6 +1179,9 @@ impl ReachMemo {
                 }
                 visited_list.push(nxt);
             }
+        }
+        if !pay(visited_list.len(), visited_list.len().saturating_mul(64)) {
+            return false;
         }
         let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
         for v in visited_list {
@@ -1221,11 +1252,15 @@ fn eval_cursors(
     cursors: &[PrefixCursor],
     mask: u32,
     next_class: Option<usize>,
-    reach: &mut ReachMemo,
+    reach: &mut ReachMemo<'_>,
+    meter: (Work<'_>, usize),
 ) -> (bool, Option<(SymbolId, i32)>) {
     let mut consumes = false;
     let mut best_accept: Option<(UnifiedAccept, bool)> = None;
     for &c in cursors {
+        if reach.stopped {
+            break;
+        }
         if let Some(a) =
             unified_state_best_non_kw(tables, c.partition, c.state, c.ctx_flag, mask, None, None)
         {
@@ -1237,7 +1272,7 @@ fn eval_cursors(
                     let (nxt, skip) = tables.unified_cell(c.partition, c.state, nc);
                     nxt != DEAD
                         && !skip
-                        && reach.reaches_accept(tables, c.partition, nxt, c.ctx_flag, mask)
+                        && reach.reaches_accept(tables, c.partition, nxt, c.ctx_flag, mask, meter)
                 });
             if best_accept.is_none_or(|(prev, _)| {
                 rank(a.precedence, a.is_from_string(), a.order)
@@ -1246,7 +1281,7 @@ fn eval_cursors(
                 best_accept = Some((a, continues));
             }
         } else if !consumes
-            && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask)
+            && reach.reaches_accept(tables, c.partition, c.state, c.ctx_flag, mask, meter)
         {
             consumes = true;
         }
@@ -1288,7 +1323,7 @@ enum SeparatorSearch {
 /// transition can begin (matching `dfa.rs::separated_start` + `run::<true>`).
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn walk_after_separators(
-    reach: &mut ReachMemo,
+    reach: &mut ReachMemo<'_>,
     tables: &LexTables,
     src: &[u8],
     original: usize,
@@ -1334,21 +1369,25 @@ fn walk_after_separators(
                 let (prefix_consumes, outlive) = match search {
                     SeparatorSearch::Direct { .. } => (
                         cursors.iter().any(|c| {
-                            reach.reaches_accept(
+                            reach.stopped || reach.reaches_accept(
                                 tables,
                                 c.partition,
                                 c.state,
                                 c.ctx_flag,
                                 mask_bitset,
+                                (work, end),
                             )
                         }),
                         None,
                     ),
                     SeparatorSearch::Recovery { .. } => {
                         let next = src.get(end).map(|&b| tables.byte_class(b));
-                        eval_cursors(tables, &cursors, mask_bitset, next, reach)
+                        eval_cursors(tables, &cursors, mask_bitset, next, reach, (work, end))
                     }
                 };
+                if reach.stopped {
+                    return (None, original);
+                }
                 if !allow_skip_advance && !prefix_consumes {
                     break;
                 }
@@ -1393,10 +1432,13 @@ fn walk_after_separators(
         }
         if allow_skip_advance
             && reached_eof_live
-            && !eval_cursors(tables, &cursors, mask_bitset, None, reach).0
+            && !(eval_cursors(tables, &cursors, mask_bitset, None, reach, (work, src.len())).0 || reach.stopped)
         {
             sep_end = src.len();
             break;
+        }
+        if reach.stopped {
+            return (None, original);
         }
         match last_accept_end {
             Some(end) if end > seg_start => {
@@ -1497,11 +1539,12 @@ fn start_beats_after(start: UnifiedCandidate, after: UnifiedCandidate, sep_end: 
 }
 
 #[cfg(feature = "compiler")]
-pub(crate) fn direct_probes(
-    tables: &LexTables,
+pub(crate) fn direct_probes<'a>(
+    tables: &'a LexTables,
     mode_id: u16,
-) -> impl FnMut(&[u8], &mut Option<Token>) -> Option<(Token, bool)> + '_ {
-    let mut reach = ReachMemo::default();
+    meter: &'a dyn Fn(usize, usize) -> bool,
+) -> impl FnMut(&[u8], &mut Option<Token>) -> Option<(Token, bool)> + 'a {
+    let mut reach = ReachMemo { meter: Some(meter), ..ReachMemo::default() };
     move |src, boundary| {
         next_token_unified_direct_detail(tables, mode_id, src, 0, None, Some(boundary), &mut reach)
             .map(|(token, from_string, _)| (token, from_string))
@@ -1595,7 +1638,7 @@ fn next_token_unified_direct_detail(
     pos: u32,
     control: Option<&dyn Control>,
     word_boundary: Option<&mut Option<Token>>,
-    reach: &mut ReachMemo,
+    reach: &mut ReachMemo<'_>,
 ) -> Option<(Token, bool, bool)> {
     let work = Work::new(control, Phase::Lex);
     if !work.finish(pos as usize) {
@@ -1639,7 +1682,7 @@ fn next_token_unified_direct_detail(
             },
             work,
         );
-        if work.denied() {
+        if reach.stopped || work.denied() {
             return None;
         }
         (a, sep_end)

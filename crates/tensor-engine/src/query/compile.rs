@@ -48,7 +48,14 @@ const MAX_SOURCE: usize = 1024 * 1024;
 const MAX_DEPTH: usize = 128;
 
 pub(super) fn compile(language: &Language, source: &str) -> Result<Query, QueryError> {
-    compile_with(language, source, &mut super::text::Regex::new)
+    let mut remaining = super::codec::MAX_CELLS;
+    compile_with(language, source, &mut |pattern| {
+        let regex = super::text::Regex::new(pattern)?;
+        remaining = remaining
+            .checked_sub(regex.tables.transitions.len())
+            .ok_or("aggregate query regex cell budget exceeded")?;
+        Ok(regex)
+    })
 }
 
 pub(super) fn compile_with(
@@ -848,9 +855,8 @@ impl Parser<'_> {
             )
         };
         let operator = &*predicate.operator;
-        // Binding-observed `any-*` operators are validated but stay vacuous.
-        let vacuous = operator.starts_with("any-");
-        let negate = operator.starts_with("not-");
+        let any = operator.starts_with("any-");
+        let negate = operator.starts_with("not-") || operator == "any-not-eq?";
         let first = match predicate.args.first() {
             Some(Capture(id)) => Some(*id),
             _ => None,
@@ -867,13 +873,14 @@ impl Parser<'_> {
                     Capture(id) => Operand::Capture(*id),
                     Text(text) => Operand::Text(text.clone()),
                 };
-                Ok(if vacuous {
+                Ok(if any && matches!(rhs, Operand::Text(_)) {
                     TextPredicate::Vacuous
                 } else {
                     TextPredicate::Eq {
                         capture,
                         rhs,
                         negate,
+                        any,
                     }
                 })
             }
@@ -884,7 +891,7 @@ impl Parser<'_> {
                 pattern.regexes[index] = Some((self.regex)(regex).map_err(|detail| {
                     predicate_error(self.source, pattern.bytes.start, &detail)
                 })?);
-                Ok(if vacuous {
+                Ok(if any {
                     TextPredicate::Vacuous
                 } else {
                     TextPredicate::Match {

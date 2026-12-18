@@ -3,7 +3,7 @@
 use super::input::{Input, permit};
 use super::provenance::ObservedToken;
 use crate::control::{Control, Phase};
-use crate::fasthash::FastMap;
+use crate::fasthash::{FastMap, FastSet};
 use crate::language::{ChildInfo, END, Language, SymbolId, SymbolRole};
 use crate::lexer::Token;
 use crate::states::PublicState;
@@ -341,7 +341,7 @@ pub(in crate::parse) fn caller_unit_continues(
     }
     walk_callers(language, input, from, below, first, token, outer, phase, |allowed| {
         units_beside_shift(language, from, allowed)
-            .map(|units| competing_unit(language, &units, below.0, first))
+            .and_then(|units| competing_unit(language, &units, below.0, first, allowed))
     })
 }
 
@@ -382,10 +382,14 @@ impl UnitRows {
         }
         // `unit_continues` keeps every hidden projection, so only a walk over
         // a competing unit can refuse one.
-        self.0
-            .get(&from)
-            .is_some_and(|units| !competing_unit(language, units, below.0, first))
-            || !receives_unit(language, from, below.0, first, subject, token)
+        if let Some(units) = self.0.get(&from) {
+            let allowed = || input.charge(phase, token.start, 1);
+            match competing_unit(language, units, below.0, first, allowed) {
+                Some(true) => {}
+                other => return other.is_some(),
+            }
+        }
+        !receives_unit(language, from, below.0, first, subject, token)
             || self.walk_competing(language, input, from, below, first, token, outer)
     }
 
@@ -403,20 +407,20 @@ impl UnitRows {
         outer: impl Iterator<Item = (StateId, PublicState)>,
     ) -> bool {
         let phase = Phase::Recognize;
-        let units = match self.0.entry(from) {
-            Entry::Occupied(units) => units.into_mut(),
-            Entry::Vacant(slot) => {
-                let allowed = || input.charge(phase, token.start, 1);
-                let Some(units) = units_beside_shift(language, from, allowed) else {
-                    return false;
-                };
-                slot.insert(units)
+        if let Entry::Vacant(slot) = self.0.entry(from) {
+            let allowed = || input.charge(phase, token.start, 1);
+            let Some(units) = units_beside_shift(language, from, allowed) else {
+                return false;
+            };
+            let units = slot.insert(units);
+            match competing_unit(language, units, below.0, first, allowed) {
+                Some(true) => {}
+                other => return other.is_some(),
             }
-        };
-        !competing_unit(language, units, below.0, first)
-            || walk_callers(language, input, from, below, first, token, outer, phase, |_| {
-                Some(true)
-            })
+        }
+        walk_callers(language, input, from, below, first, token, outer, phase, |_| {
+            Some(true)
+        })
     }
 }
 
@@ -546,11 +550,14 @@ fn units_beside_shift(
 ) -> Option<Box<[Action]>> {
     let mut shifts = false;
     let mut units = Vec::new();
+    let mut seen = FastSet::default();
     for (_, cell) in language.table.action_cells(from) {
         allowed().then_some(())?;
         match cell {
             [Action::Shift { extra: false, .. }] => shifts = true,
-            [unit] if transparent_unit(language, *unit) && !units.contains(unit) => {
+            [unit @ Action::Reduce { production, .. }]
+                if transparent_unit(language, *unit) && seen.insert(*production) =>
+            {
                 units.push(*unit);
             }
             _ => {}
@@ -564,11 +571,22 @@ fn units_beside_shift(
 
 /// Whether one of `units` builds another node than `first` that the caller
 /// `below` can also receive.
-fn competing_unit(language: &Language, units: &[Action], below: StateId, first: Action) -> bool {
-    units.iter().any(|&unit| {
-        !same_node(language, unit, first)
+fn competing_unit(
+    language: &Language,
+    units: &[Action],
+    below: StateId,
+    first: Action,
+    allowed: impl Fn() -> bool,
+) -> Option<bool> {
+    for &unit in units {
+        allowed().then_some(())?;
+        if !same_node(language, unit, first)
             && node(language, unit).is_some_and(|(lhs, _)| language.table.goto(below, lhs).is_some())
-    })
+        {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn projection_exit(

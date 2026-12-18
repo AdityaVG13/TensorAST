@@ -3,7 +3,6 @@
 
 use crate::control::{Phase, Refusal, Work};
 use crate::language::{END, ERROR, SymbolId, SymbolRole};
-use crate::parse::deferred::version_law::MAX_VERSIONS;
 use crate::parse::input::Input;
 use crate::parse::recovery::eof::{
     EofMissingOutcome, EofReduceMode, completes_accepting_document, eof_missing_reaches_goal,
@@ -169,6 +168,7 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
             .language()
             .table
             .action_cells(top.state)
+            .take_while(|_| self.work.allowed(pos as usize))
             .filter_map(|(sym, cell)| match cell {
                 [Action::Shift { state, extra: false }]
                     if *state != top.state
@@ -236,32 +236,6 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
         Ok(Some(cand))
     }
 
-    fn insertion_prefix_fits(&self, head: Head) -> Result<bool, Refusal> {
-        let mut cursor = head.journal;
-        let mut occupied = self.stored.saturating_add(1);
-        let mut forked = false;
-        let mut reductions = 0;
-        while let Some(id) = cursor {
-            self.work.require(head.cursor.pos as usize, 1)?;
-            let entry = self.machine.arena.journal(id);
-            let Step::Reduce { before, provisional: true, at, .. } = entry.step else { break };
-            if at != head.cursor.pos {
-                break;
-            }
-            reductions += 1;
-            let state = self.machine.arena.stack(before).value.state;
-            let choices = self.machine.potential_reductions(state)?.len();
-            forked |= choices > 1;
-            let retained = usize::from(self.machine.summary(state)?.has_shift);
-            occupied = occupied.saturating_add(choices.saturating_sub(1) + retained);
-            if reductions >= MAX_VERSIONS && forked && occupied >= MAX_VERSIONS {
-                return Ok(false);
-            }
-            cursor = entry.parent;
-        }
-        Ok(true)
-    }
-
     fn evaluate_viability(
         &mut self,
         past: Head,
@@ -294,7 +268,6 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                 passes_held_gate(self.machine, self.work, inserted)?
             };
             if !viable
-                || !self.insertion_prefix_fits(past)?
                 || !run_midstream_trial(
                     self.machine,
                     self.input,
@@ -496,7 +469,9 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                     past_state,
                     at_end,
                     self.forced_symbol,
-                ),
+                    past.cursor.pos,
+                    self.work,
+                )?,
                 sym_i: 0,
             };
             while state.sym_i < state.symbols.len() {
@@ -613,25 +588,27 @@ fn eligible_missing_symbols(
     past_state: StateId,
     at_end: bool,
     forced_symbol: Option<SymbolId>,
-) -> Vec<SymbolId> {
-    machine
-        .language()
-        .table
-        .action_cells(past_state)
-        .filter_map(|(sym, actions)| {
-            if sym == END || sym == ERROR || forced_symbol.is_some_and(|wanted| wanted != sym) {
-                return None;
-            }
-            let eligible = actions.iter().any(|a| {
-                matches!(
-                    a,
-                    Action::Shift { state: t, extra: false } if *t != past_state
-                ) || matches!(a, Action::Deferred { .. })
-                    || (at_end && matches!(a, Action::Reduce { .. }))
-            });
-            eligible.then_some(sym)
-        })
-        .collect()
+    pos: u32,
+    work: Work<'_>,
+) -> Result<Vec<SymbolId>, Refusal> {
+    let mut symbols = Vec::new();
+    for (sym, actions) in machine.language().table.action_cells(past_state) {
+        work.require(pos as usize, 1)?;
+        if sym == END || sym == ERROR || forced_symbol.is_some_and(|wanted| wanted != sym) {
+            continue;
+        }
+        work.require(pos as usize, actions.len())?;
+        if actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::Shift { state: t, extra: false } if *t != past_state
+            ) || matches!(a, Action::Deferred { .. })
+                || (at_end && matches!(a, Action::Reduce { .. }))
+        }) {
+            symbols.push(sym);
+        }
+    }
+    Ok(symbols)
 }
 
 fn passes_hidden_unit_gate(

@@ -43,10 +43,10 @@ Once alpha parity and native/SDK checks settle, runtime parsing targets sub-1ms 
 
 ## Recovery
 
-Clean inputs already match at `100%`. All remaining differential misses (`45` fixable live non-holdout rows and `66` aggregate blind holdout rows) sit inside malformed-input error recovery. Contributors working here should check [the dead ends log](known-issues/dead-ends.md) first so effort goes into unifying underlying rules rather than stacking narrow per-row predicates.
+Clean inputs already match at `100%`. At the Alpha checkpoint all remaining differential misses (`45` fixable live non-holdout rows and `66` aggregate blind holdout rows) sat inside malformed-input error recovery. The [shared repair replay](architecture/recovery-plan.md#shared-repair-replay) matches 40 of the 41 cases left after the pilot; the last, [Perl 663](known-issues/recovery-and-parity.md#perl-663-one-opener-read-three-times), traces to the reference's scanner. Contributors working here should check [the dead ends log](known-issues/dead-ends.md) first so effort goes into unifying underlying rules rather than stacking narrow per-row predicates.
 
 - [ ] Simplify [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering instead of stacked order-dependent special cases.
-- [ ] Close the remaining non-holdout malformed-recovery clusters (`perl`, `python_v0_20_4`, `ocaml_type`, `julia`, `moonbit`, `dart`, `r`, `go`, `php`, `typescript`, `elixir`) via general mechanisms paired with `<15`-token synthetic tests.
+- [x] Close the remaining non-holdout malformed-recovery clusters (`perl`, `python_v0_20_4`, `ocaml_type`, `julia`, `moonbit`, `dart`, `r`, `go`, `php`, `typescript`, `elixir`) via general mechanisms paired with `<15`-token synthetic tests ([details](known-issues/recovery-and-parity.md#open-work-by-mechanism)).
 - [ ] Lift aggregate blind holdout parity above `90.05%` (`597 / 663`) exclusively through universal compiler, lexer, and recovery fixes while keeping strict holdout isolation intact.
 
 ## Lexer and grammar compiler

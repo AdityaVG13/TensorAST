@@ -270,7 +270,7 @@ impl Tree<'_> {
             }
             self.body.included_ranges.push(range);
         }
-        self.body.window_points = self.window_points(control)?;
+        self.body.window_points = self.window_points(ranges, control)?;
         for i in 0..self.body.nodes.len() {
             let node = self.body.nodes[i];
             if !allow(node.start) {
@@ -336,22 +336,30 @@ impl Tree<'_> {
         )
     }
 
-    fn token_ends_at_windows(&self, control: Option<&dyn Control>) -> Option<Vec<bool>> {
-        let windows = &self.body.included_ranges;
-        let mut ends = vec![false; windows.len()];
-        let leaves = self.body.nodes.iter().map(|n| (n.start, n.end));
-        let hidden = self.body.search_fences.iter().map(|f| (f.range.start_byte, f.range.end_byte));
-        for (start, end) in leaves.chain(hidden) {
+    fn token_reach(
+        &self,
+        windows: &[Range],
+        control: Option<&dyn Control>,
+    ) -> Option<Vec<u32>> {
+        let mut ends = vec![0; windows.len()];
+        let original = |byte| {
+            self.body.source.as_ref().map_or(byte, |s| s.lexical_location(byte).0)
+        };
+        let nodes = self.body.nodes.iter().map(|n| (n.start, n.end, n.child_count == 0));
+        let hidden = self.body.search_fences.iter().map(|f| {
+            (f.range.start_byte, f.range.end_byte, true)
+        });
+        for (start, end, leaf) in nodes.chain(hidden) {
             if !charge(control, Phase::Ranges, end, 1) {
                 return None;
             }
-            if start == end {
+            if !leaf || start == end {
                 continue;
             }
-            let byte = self.body.source.as_ref().map_or(end, |s| s.lexical_location(end).0);
-            let index = windows.partition_point(|span| span.end_byte < byte);
-            if windows.get(index).is_some_and(|span| span.end_byte == byte) {
-                ends[index] = true;
+            let byte = original(start);
+            let index = windows.partition_point(|span| span.end_byte <= byte);
+            if windows.get(index).is_some_and(|span| span.start_byte <= byte) {
+                ends[index] = ends[index].max(original(end));
             }
         }
         Some(ends)
@@ -360,8 +368,10 @@ impl Tree<'_> {
     /// Start and end point of each declared window in the caller's point space,
     /// or nothing for a single window, whose declared points are used directly.
     ///
-    /// A window starts at its declared `start_point`, or where the previous
-    /// window ended when the two touch and that end is not on an earlier row.
+    /// At a touching boundary, carry the last token's position, not skipped
+    /// padding. A token crossing the boundary carries its consumed prefix.
+    /// When the carry is not on an earlier row, use its row and the larger
+    /// of its column and the declared column.
     /// It then spans the rows and columns of its own bytes. The declared end of
     /// the window, or of the empty windows after it, replaces that extent only
     /// when it lies on a later row than the bytes reach, the window touches the
@@ -371,19 +381,21 @@ impl Tree<'_> {
     /// window they follow.
     pub(super) fn window_points(
         &self,
+        windows: &[Range],
         control: Option<&dyn Control>,
     ) -> Option<Vec<(Point, Point)>> {
-        let windows = &self.body.included_ranges;
+        let lexical = &self.body.included_ranges;
         let mut points = Vec::new();
         if windows.len() < 2 {
             return Some(points);
         }
         let mut i = 0;
         let mut previous: Option<(u32, Point)> = None;
-        let mut token_ends = None;
+        let token_reach = self.token_reach(windows, control)?;
+        let mut through = 0;
         while i < windows.len() {
             let span = windows[i];
-            if !charge(control, Phase::Ranges, span.start_byte, 1) {
+            if !charge(control, Phase::Ranges, lexical[i].start_byte, 1) {
                 return None;
             }
             let mut next = i + 1;
@@ -391,7 +403,7 @@ impl Tree<'_> {
                 && empty.start_byte == span.end_byte
                 && empty.end_byte == span.end_byte
             {
-                if !charge(control, Phase::Ranges, empty.start_byte, 1) {
+                if !charge(control, Phase::Ranges, lexical[next].start_byte, 1) {
                     return None;
                 }
                 next += 1;
@@ -411,22 +423,28 @@ impl Tree<'_> {
             } else {
                 last.end_point
             };
+            through = through.max(token_reach[i]);
             let mut extent = delta;
-            if trailing.0 > span.start_point.0.saturating_add(delta.0)
+            if through == span.end_byte && through > span.start_byte
+                && trailing.0 > span.start_point.0.saturating_add(delta.0)
                 && (windows.get(next).is_some_and(|s| s.start_byte == span.end_byte)
                     || next > i + 1)
             {
-                if token_ends.is_none() {
-                    token_ends = Some(self.token_ends_at_windows(control)?);
-                }
-                if token_ends.as_ref()?[i] {
-                    extent = sub_point(trailing, span.start_point);
-                }
+                extent = sub_point(trailing, span.start_point);
             }
             let end = add_point(start, extent);
             points.push((start, end));
             points.resize(next, (end, end));
-            previous = Some((span.end_byte, end));
+            previous = if through > span.start_byte {
+                let consumed = if through >= span.end_byte {
+                    end
+                } else {
+                    add_point(start, sub_point(self.line_point(through, &mut 0), origin))
+                };
+                Some((span.end_byte, consumed))
+            } else {
+                previous.filter(|p| p.0 == span.start_byte).map(|p| (span.end_byte, p.1))
+            };
             i = next;
         }
         Some(points)
