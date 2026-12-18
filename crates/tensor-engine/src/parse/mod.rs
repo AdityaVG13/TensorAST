@@ -407,6 +407,13 @@ pub(super) fn parse_source_uncontrolled<'l>(
     parse_source_with(language, source, ranges, old, None)
 }
 
+fn effective_ranges(ranges: &[Range]) -> &[Range] {
+    match ranges {
+        [Range::FULL] => &[],
+        _ => ranges,
+    }
+}
+
 fn project_ranges(
     source: &SourceMap,
     ranges: &[Range],
@@ -431,14 +438,8 @@ fn project_ranges(
         } else {
             None
         };
-        let start = source
-            .text_byte(range.start_byte)
-            .map(|b| source.lexical_byte(b));
-        let end = source
-            .text_byte(range.end_byte)
-            .map(|b| source.lexical_byte(b));
-        let Some((start_byte, end_byte)) = start
-            .zip(end)
+        let Some((start_byte, end_byte)) = source
+            .range_bytes(*range)
             .filter(|_| range.start_byte >= previous && range.end_byte >= range.start_byte)
         else {
             let point = point.unwrap_or_else(|| source.original_point(range.start_byte));
@@ -465,7 +466,7 @@ fn project_ranges(
         // 1 2 5 6 5 7 4 6 7 0 7 2` over `[1, 22]` reports 5:6 -> 7:2, not the
         // joined bytes' own 0:1 -> 0:6. A decoded window is still described in
         // the decoded point space until publication remaps it.
-        let (start_point, end_point) = if canonical {
+        let (start_point, end_point) = if canonical || *range == Range::FULL {
             (range.start_point, range.end_point)
         } else {
             (
@@ -491,6 +492,7 @@ fn parse_source_with<'l>(
     old: Option<&Tree<'_>>,
     control: Option<&Invocation<'_>>,
 ) -> Result<(Tree<'l>, reuse::ReuseTrace), Refusal> {
+    let ranges = effective_ranges(ranges);
     let projected = project_ranges(&source, ranges, control)?;
     let plan = if ranges.is_empty()
         && source.invalid.is_empty()
@@ -534,7 +536,10 @@ fn parse_source_with<'l>(
         return Ok((tree, trace));
     };
     let end = u32::try_from(source.lexical().len()).unwrap_or(u32::MAX);
-    ensure(tree.attach_source(source, control).is_some(), control)?;
+    ensure(
+        tree.attach_source(source, ranges, control).is_some(),
+        control,
+    )?;
     if old.is_some() {
         ensure(
             control.checkpoint(Phase::Reconcile, tree.root().start_byte()),
@@ -592,6 +597,7 @@ pub fn parse_with_ranges<'l>(
     source: &[u8],
     ranges: &[crate::tree::Range],
 ) -> Result<Tree<'l>, crate::tree::IncludedRangesError> {
+    let ranges = effective_ranges(ranges);
     crate::tree::validate_ranges(ranges)?;
     let (Some(tree), _) = parse_reusing(language, source, ranges, None, None) else {
         unreachable!("uncontrolled ranged parse");
