@@ -523,13 +523,13 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>267</code> Rust source files across 15 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>268</code> Rust source files across 15 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
-        <h2>All 267 workspace source files</h2>
+        <h2>All 268 workspace source files</h2>
         <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
       </div>
       <div class="chips">
@@ -537,7 +537,7 @@
         <a class="chip" href="#fam-lexical">Lexical Compiler &amp; Runtime DFA (L1)<b>14</b></a>
         <a class="chip" href="#fam-wire">Language File Wire Codec (L1)<b>11</b></a>
         <a class="chip" href="#fam-model">Core Language &amp; State Model (L1)<b>3</b></a>
-        <a class="chip" href="#fam-runtime">Single-Stack Runtime Driver (L1)<b>22</b></a>
+        <a class="chip" href="#fam-runtime">Single-Stack Runtime Driver (L1)<b>23</b></a>
         <a class="chip" href="#fam-recovery">Bounded Symbolic Recovery (L1)<b>53</b></a>
         <a class="chip" href="#fam-scanner">External Scanner Primitives (L1)<b>17</b></a>
         <a class="chip" href="#fam-tree_query">Public Tree &amp; Query Engine (L1)<b>30</b></a>
@@ -1059,7 +1059,7 @@
         </ul>
       </details>
       <details class="group" id="fam-runtime">
-        <summary><span><strong>Single-Stack Runtime Driver (L1)</strong><small>Zero-GLR shift/reduce driver, nonterminal-extra frames, Input/ScanState snapshots, DecisionPlan runner, and Builder.</small></span><b class="count">22 files</b></summary>
+        <summary><span><strong>Single-Stack Runtime Driver (L1)</strong><small>Zero-GLR shift/reduce driver, nonterminal-extra frames, Input/ScanState snapshots, DecisionPlan runner, and Builder.</small></span><b class="count">23 files</b></summary>
         <ul class="files">
           <li id="file-tensor-engine-parse-actions">
             <div class="file-name"><small>crates/tensor-engine/src/parse/</small><a href="../../crates/tensor-engine/src/parse/actions.rs#L12">actions.rs</a><br><span class="kind">runtime</span></div>
@@ -1130,6 +1130,10 @@
               <details class="edges"><summary>References <b>17 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-language">language.rs</a>, <a href="#file-tensor-engine-parse-builder">parse/builder.rs</a>, <a href="#file-tensor-engine-parse-deferred">parse/deferred.rs</a>, <a href="#file-tensor-engine-parse-input">parse/input.rs</a>, <a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-identity-field">tensor-identity/field.rs</a>, <a href="#file-tensor-identity-orbit">tensor-identity/orbit.rs</a>, (+5 more)</p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-engine-parse-deferred-repaired-end">
+            <div class="file-name"><small>crates/tensor-engine/src/parse/deferred/</small><a href="../../crates/tensor-engine/src/parse/deferred/repaired_end.rs#L10">repaired_end.rs</a><br><span class="kind">runtime</span></div>
+            <div class="file-role"><p>Resolves rule-order ties between a direct row and wrappers of its last value at a repaired end of input.</p></div>
           </li>
           <li id="file-tensor-engine-parse-deferred-version-law">
             <div class="file-name"><small>crates/tensor-engine/src/parse/deferred/</small><a href="../../crates/tensor-engine/src/parse/deferred/version_law.rs#L9">version_law.rs</a><br><span class="kind">runtime</span></div>
