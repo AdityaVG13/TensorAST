@@ -6,8 +6,8 @@ should come with a change to the model.
 
 | Model | Rust | What TLC proves within the bounds |
 |---|---|---|
-| `epoch/EpochPublish.tla` | `crates/tensor-epoch/src/lib.rs` | publication under `LEASE`, recovery and repair never promote an unpublished root, never roll back a published one, and fail closed on I/O errors |
-| `recovery/RecoveryFuel.tla` | `crates/tensor-engine/src/control.rs`, `parse/mod.rs`, `parse/recovery/session/driver.rs` | every parse loop iteration is charged, fuel is never overdrawn, refusals are sticky and explained, and every parse ends |
+| `epoch/EpochPublish.tla` | `crates/tensor-epoch/src/lib.rs` | exclusive publication, recovery and repair of previously named roots, rollback checks relative to the surviving pointer |
+| `recovery/RecoveryFuel.tla` | `crates/tensor-engine/src/control.rs`, `parse/mod.rs`, `parse/recovery/session/driver.rs` | the three modeled loop bodies receive their charges, fuel is never overdrawn, and modeled parses terminate under weak fairness |
 
 ## Running
 
@@ -37,13 +37,27 @@ through a directory sync, which is best effort. A damaged `CURRENT` keeps a
 prefix of the id it held: 16 or more hex digits are unique, fewer may be
 shared with any other root.
 
-Bounds: 2 processes, 2 root ids, 1 damage event, 1 power loss.
+Bounds: 2 processes, 2 root ids, at most one staging and publication attempt
+per id, 1 damage event, 1 power loss. Repairs may reuse an id. Rust also
+allows a publisher to reuse an id, which this model excludes. For example,
+publish A then its child B, lose the pointer, restart with the identical A
+and miss the last append. The journal still reads A,B. A short prefix of A
+does not veto B because A already appears in the journal. Repair can then
+restore B over a later publication of A. With an intact pointer this restart
+is indistinguishable from an unsynced rename to B lost on power failure.
+Content addresses establish identity, not publication order.
 
 Invariants: `TypeOK`, `LeaseExclusive`, `JournalOnlyPublished`,
 `NeverPromotesUnpublished`, `NoSilentRollback`, `FailsClosed`,
 `LongDigitsRestore`, `ShortDigitsNeverSelect`, `ShortDigitsVeto`,
 `StaleCurrentFailsAudit`. Action properties: `PublishCheckHolds`,
 `RepairWritesPublished`, `RepairNoRollback`.
+
+`FailsClosed` and the digit checks directly constrain the choices of `Recover`.
+The rollback checks compare against `curVol.id`, not the latest publication.
+An intact root can be passed over if neither digits nor a journal record
+survive. Power loss can also restore an older pointer while its newer child
+remains journaled. Recovery trusts that pointer; the audit rejects this chain.
 
 | Mutant | Defect | Caught by |
 |---|---|---|
@@ -89,6 +103,10 @@ Invariants: `FuelNeverOverdrawn`, `TypeOK`, `IterationsCharged`,
 `PublishOnlyUnrefused`, `RefusalExplained`, `ResourceOnlyAtBudget`. Action
 property: `RefusalSticky`. Liveness under weak fairness: `Terminates`.
 
+The refusal checks constrain reachable states and transitions of this meter,
+not arbitrary type-correct states. The model omits the outer live-head scan
+and `probe_from` loop. It does not establish charges for those loops.
+
 | Mutant | Defect | Caught by |
 |---|---|---|
 | `uncharged_round` | a session round skips its `Work::require` | `IterationsCharged`; with that invariant left out, `Terminates` (a two-state lasso of uncharged rounds) |
@@ -122,8 +140,12 @@ between runs with several workers.
 ## Limits
 
 The checks are exhaustive only within the bounds above. EpochPublish treats
-the vault as a set of intact manifests, `JOURNAL` as its parsed lines (a torn
-append is a failed one) and a rename as atomic; it does not model more than
-two concurrent processes. RecoveryFuel abstracts the parser and recovery
+the vault as a set of intact manifests and a rename as atomic; it does not
+model more than two concurrent processes. A complete journal id counts as an
+append even without its final newline; an incomplete id does not. The model
+does not split a visible append from its file sync, so it cannot show a reader
+seeing a line that a later power loss discards from an existing durable journal.
+Nor does it model concurrent blob restoration or pending vault directory syncs.
+RecoveryFuel abstracts the parser and recovery
 search to the loop structure and the charges in it: it proves that the loops
 terminate and account their work, not that recovery picks the right repair.

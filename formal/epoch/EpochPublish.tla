@@ -2,9 +2,10 @@
 (***************************************************************************)
 (* Bounded model of tensor-epoch publication and recovery.                 *)
 (*                                                                         *)
-(* Source: crates/tensor-epoch/src/lib.rs at a05a749d: main 2bb2ae60       *)
-(* (after PR #16) plus the fix that makes repair recover again under the  *)
-(* lease.  Each action names the Rust function and lines it models.       *)
+(* Source: crates/tensor-epoch/src/lib.rs at c46390a4 (PR #29 head):       *)
+(* main 2bb2ae60 (after PR #16) plus repair under the lease and the        *)
+(* torn-journal fixes.  Each action names the Rust function and lines it   *)
+(* models.                                                                 *)
 (*                                                                         *)
 (* Several processes commit (stage, then publish under LEASE) or repair    *)
 (* CURRENT, while the environment crashes processes, loses power, damages  *)
@@ -14,7 +15,7 @@
 (* through a directory sync, which is best effort.                         *)
 (*                                                                         *)
 (* A damaged CURRENT keeps a prefix of the id it was written from.  The    *)
-(* prefix is classified like leading_hex_digits (lib.rs:905-913): "long"   *)
+(* prefix is classified like leading_hex_digits (lib.rs:928-936): "long"   *)
 (* is 16 or more digits (IDENTIFYING_DIGITS, lib.rs:47), "short" is 1 to   *)
 (* 15, "none" is 0.  A short prefix may be shared by any other root id     *)
 (* (alias, chosen exhaustively); a long prefix is assumed unique, which is *)
@@ -44,7 +45,7 @@ VARIABLES
     curVol,     \* CURRENT as readers see it
     curDur,     \* CURRENT as it survives a power loss
     ptrIoErr,   \* reading CURRENT fails with an I/O error that is not damage
-    journal,    \* JOURNAL lines that parse (journal, lib.rs:890-900)
+    journal,    \* JOURNAL lines that parse (journal, lib.rs:913-923)
     jDurable,   \* JOURNAL's directory entry survives a power loss
     jIoErr,     \* reading JOURNAL fails with an I/O error that is not damage
     staged,     \* manifests in the vault
@@ -150,13 +151,14 @@ AuditIsChain ==
     /\ journal # <<>>
     /\ LET R == Range(journal)
        IN  /\ R \subseteq intact
-           /\ \A r \in R : parentOf[r] # NoRoot => parentOf[r] \in R
-           /\ \A r, s \in R : (r # s /\ parentOf[r] # NoRoot) => parentOf[r] # parentOf[s]
+           /\ \A i \in FirstSeen :
+                 LET prev == {j \in FirstSeen : j < i}
+                 IN  parentOf[journal[i]] = (IF prev = {} THEN NoRoot ELSE journal[Max(prev)])
            /\ curVol.id \in R
            /\ journal[Max(FirstSeen)] = curVol.id
 
 (***************************************************************************)
-(* PointerSnapshot equality (lib.rs:926-931) compares Corrupt pointers by  *)
+(* PointerSnapshot equality (lib.rs:948-953) compares Corrupt pointers by  *)
 (* bytes.  Missing and Valid snapshots compare exactly.  Corrupt pointers  *)
 (* without hex digits (an empty file, say) can be byte-identical whatever  *)
 (* root they came from; short prefixes can coincide when each root shares  *)
@@ -218,6 +220,8 @@ BeginCommit(p) ==
 
 \* commit (lib.rs:570-578) runs root and stage (lib.rs:471-488, 534-538):
 \* verify, then put the manifest; its id fixes its parent.
+\* This check excludes reuse of content addresses, even after failed
+\* publication or loss of CURRENT. See README for the restart counterexample.
 Stage(p) ==
     /\ pc[p] = "stage"
     /\ \E r \in Roots \ staged :
@@ -229,8 +233,8 @@ Stage(p) ==
     /\ UNCHANGED <<curVol, curDur, ptrIoErr, journal, jDurable, jIoErr,
                    lease, exp, snap, rec, seen, ghost>>
 
-\* publish takes LEASE first (lib.rs:555, Lease::acquire lib.rs:948-960);
-\* a held lock is RootError::Busy (lib.rs:957).
+\* publish takes LEASE first (lib.rs:555, Lease::acquire lib.rs:971-983);
+\* a held lock is RootError::Busy (lib.rs:980).
 AcquireLease(p) ==
     /\ pc[p] = "lease"
     /\ \/ /\ lease = NoProc
@@ -281,7 +285,7 @@ RenameFails(p, at) ==
 
 RenameOk(p) == pc[p] = "rename" /\ Rename(p, root[p], "sync")
 
-\* sync_directory (lib.rs:873, 972-977) is best effort: a refused or failed
+\* sync_directory (lib.rs:873, 995-1000) is best effort: a refused or failed
 \* fsync is ignored.  A successful one makes every entry durable.
 SyncDir(p, at, next, done) ==
     /\ pc[p] = at
@@ -294,7 +298,7 @@ SyncDir(p, at, next, done) ==
     /\ UNCHANGED <<curVol, ptrIoErr, journal, jIoErr, staged, parentOf, intact,
                    exp, root, snap, rec, seen, ghost>>
 
-\* append_journal (lib.rs:877-886), its result ignored (lib.rs:561, 773).
+\* append_journal (lib.rs:880-909), its result ignored (lib.rs:561, 773).
 \* Creating JOURNAL adds a directory entry that no sync covers yet.
 AppendJournal(p, r, at, next, done) ==
     /\ pc[p] = at
@@ -354,7 +358,7 @@ RepairLease(p) ==
 \* goes on only when both the pointer snapshot and the recovered root are
 \* unchanged; otherwise it yields Conflict, or the error recover returned.
 \* With no writer able to interleave, the reads are taken as one step.
-\* Mutant "stale_repair" is repair at 2bb2ae60 (lib.rs:766-769 there),
+\* Mutant "stale_repair" is repair at 2bb2ae60 (lib.rs:764-767 there),
 \* which re-read only the pointer.
 RepairCheck(p) ==
     /\ pc[p] = "r_check"
@@ -386,7 +390,7 @@ Repair(p) ==
 (* Environment.                                                            *)
 (***************************************************************************)
 
-\* A killed process: the OS drops its flock (Lease, lib.rs:939-970).
+\* A killed process: the OS drops its flock (Lease, lib.rs:962-993).
 Crash(p) ==
     /\ pc[p] # "idle"
     /\ pc' = [pc EXCEPT ![p] = "idle"]
@@ -504,8 +508,9 @@ JournalOnlyPublished == Range(journal) \subseteq renamed
 \* recover never returns a root that CURRENT never named.
 NeverPromotesUnpublished == Recover.res = "ok" => Recover.id \in renamed
 
-\* recover never moves CURRENT back past the intact root it was last written
-\* with, unless CURRENT kept no digit of it and JOURNAL never recorded it.
+\* Compare with the surviving pointer's id, except when no digits or
+\* journal record remain. PowerLoss can replace that id with an older one.
+\* This is not an invariant about the last acknowledged publish.
 NoSilentRollback ==
     LET o == Recover
         last == curVol.id

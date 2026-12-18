@@ -7,9 +7,10 @@
 (* Rust function and lines it models.                                      *)
 (*                                                                         *)
 (* One parse runs parse_core's step loop; a step may open a recovery       *)
-(* session, whose rounds step frontiers in a bounded loop.  Every loop     *)
-(* iteration charges the Invocation before its body runs.  Each loop is    *)
-(* checked with and without its static cap (capped): uncapped, only fuel   *)
+(* session, whose rounds step frontiers in a bounded loop.  Every modeled  *)
+(* loop iteration charges the Invocation before its body runs; loops the   *)
+(* model leaves out are not covered.  Each loop is checked with and        *)
+(* without its static cap (capped): uncapped, only fuel                    *)
 (* ends the loop, so an iteration that charges nothing could cycle for     *)
 (* ever.  An unlimited Invocation relies on the caps alone.  Constants are *)
 (* scaled down: PollEvery stands for WORK_PER_PERMISSION_POLL (256),       *)
@@ -308,7 +309,9 @@ PublishOnlyUnrefused == pc = "published" => failure = "none"
 \* A parse that returns nothing leaves the refusal that explains it.
 RefusalExplained == pc = "refused" => failure # "none"
 
-\* Resource refusal only when the step loop ran its whole budget.
+\* In this model the step-loop budget is the only source of a Resource
+\* refusal.  The engine has others (probe_from, parse/input.rs:1398-1434;
+\* the parse wrapper, parse/mod.rs:524-526), so this is not a Rust claim.
 ResourceOnlyAtBudget == failure = "resource" => (capped /\ steps = Budget)
 
 \* The first refusal is never replaced.
