@@ -209,6 +209,7 @@ pub(super) fn error_tokens(
     }
 
     let mut excluded = separated;
+    budget.work("lexgen", excluded.len())?;
     for (t, slot) in excluded.iter_mut().enumerate().filter(|(_, s)| **s) {
         *slot = separator_conflict(inputs, t, &free, budget)?;
     }
@@ -238,6 +239,7 @@ fn separator_conflict(
     free: &[bool],
     budget: &Budget,
 ) -> Result<bool, CompileError> {
+    budget.work("lexgen", free.len())?;
     let tid = u16::try_from(t).unwrap_or(u16::MAX);
     for (u, _) in free.iter().enumerate().filter(|&(u, &f)| f && u != t) {
         if inputs.tokens[u].immediate {
