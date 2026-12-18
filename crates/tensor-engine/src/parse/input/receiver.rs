@@ -676,15 +676,18 @@ impl Input<'_, '_, '_> {
                 .table
                 .modes(state)
                 .map_or(self.language.lexer.error_mode, |(m, _)| m);
-            let matched = lexer::next_token_unified_recovery(
-                &self.language.lexer,
-                mode,
-                self.bytes(),
-                self.local(from.pos),
-                |sym| !self.language.table.actions(state, sym).is_empty(),
-                false,
-                control,
-            )?;
+            let matched = self.with_reach_memo(|reach| {
+                lexer::next_token_unified_recovery(
+                    &self.language.lexer,
+                    mode,
+                    self.bytes(),
+                    self.local(from.pos),
+                    |sym| !self.language.table.actions(state, sym).is_empty(),
+                    false,
+                    control,
+                    reach,
+                )
+            })?;
             let acq = if matched.from_direct {
                 Acquisition::StateLexer(mode)
             } else {
