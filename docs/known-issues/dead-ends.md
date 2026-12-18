@@ -45,6 +45,7 @@ Watch out for a subtle trap in `RecoveryFacts`: [`crates/tensor-engine/src/langu
 - Do NOT implement a keyword/word completion state fence in [`crates/tensor-engine/src/lr/minimize.rs`](../../crates/tensor-engine/src/lr/minimize.rs) (`Rank 2` hypothesis from Wave 4 diagnostics). A black-box probe against the reference generator proved it merges `'end'`-reduce and `id`-reduce states when `word` is declared (`14` vs `20` states; `11` vs `14` reduce-only), so splitting them moves the LR table away from the reference automaton.
 - Do NOT expect pre-recovery deferred conflicts (`parse/deferred/`) to fix `1069`, `1125`, or `1255`: oracle traces stay at `version_count: 1`, with the first divergence already inside committed shift table entries.
 - Taking ownership via `std::mem::take(&mut self.projected)` in [`crates/tensor-engine/src/lr/construct.rs`](../../crates/tensor-engine/src/lr/construct.rs) looked free on inspection, but regressed `finite_checkpoint` by `+0.65s` wall time and `+247 MB` allocation and was reverted before commit.
+- PR #23 dropped passing action cells from the recognizer to the next parser step. The review reported only 0.2% to 0.8% fewer instructions for about 140 lines of code (UNREPRODUCIBLE: the experimental patch, counter command, input list and host are missing). Retry only if a profile shows that rereading those cells costs more than 1% of clean-parse instructions.
 
 ## Workflow lessons
 

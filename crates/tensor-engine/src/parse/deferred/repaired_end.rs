@@ -86,11 +86,12 @@ impl ReturnProof<'_> {
     fn choose(
         &self,
         alternatives: &[Action],
-        value: &State,
+        value: SymbolId,
+        repaired: bool,
         after_insertion: bool,
     ) -> Option<Action> {
         let (&compiled, others) = alternatives.split_last()?;
-        let symbol = self.wrapper(compiled, value.symbol)?;
+        let symbol = self.wrapper(compiled, value)?;
         let (common, independent) = self.trace(symbol)?;
         let mut best = Return {
             symbol,
@@ -98,9 +99,9 @@ impl ReturnProof<'_> {
             action: compiled,
         };
         let mut joined = true;
-        let earlier = !value.has_error || (after_insertion && self.can_continue(common)?);
+        let earlier = !repaired || (after_insertion && self.can_continue(common)?);
         for &action in others.iter().rev() {
-            let symbol = self.wrapper(action, value.symbol)?;
+            let symbol = self.wrapper(action, value)?;
             if joined {
                 let Some((state, independent)) = self.trace(symbol) else {
                     joined = false;
@@ -112,7 +113,7 @@ impl ReturnProof<'_> {
                     independent,
                     action,
                 };
-                if candidate.preferred_to(&best, value.has_error, earlier) {
+                if candidate.preferred_to(&best, repaired, earlier) {
                     best = candidate;
                 }
             }
@@ -158,13 +159,17 @@ impl DecisionPlan {
         control: Option<&dyn Control>,
         pos: u32,
     ) -> Option<Action> {
-        let [.., caller, value] = states else {
+        if self.summary.dynamic_ties || !permit(control, Phase::Recognize, pos, states.len()) {
+            return None;
+        }
+        let mut kept = states.iter().rev().filter(|s| !s.extra || s.has_error);
+        let (Some(value), Some(caller)) = (kept.next(), kept.next()) else {
             return None;
         };
+        // A skipped region before the value keeps the caller's state and
+        // damages this handle. A trailing ERROR belongs outside the handle.
         if value.extra
-            || caller.extra
-            || self.summary.dynamic_ties
-            || !permit(control, Phase::Recognize, pos, states.len())
+            || (caller.extra && caller.symbol != crate::language::ERROR)
             || !states.iter().any(|state| state.has_error)
         {
             return None;
@@ -193,6 +198,11 @@ impl DecisionPlan {
             parent: direct.lhs,
             width,
         };
-        proof.choose(alternatives, value, after_insertion)
+        proof.choose(
+            alternatives,
+            value.symbol,
+            value.has_error || caller.extra,
+            after_insertion,
+        )
     }
 }

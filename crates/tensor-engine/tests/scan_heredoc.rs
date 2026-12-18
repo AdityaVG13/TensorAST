@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 use crate::support::scan as support;
 
 use support::{dump, scan, scanner, valid};
-use tensor_engine::Language;
 use tensor_engine::scan::ScanState;
+use tensor_engine::Language;
 
 fn kind_spans(dump: &str, kind: &str) -> Vec<(u32, u32, bool)> {
     let mut found = Vec::new();

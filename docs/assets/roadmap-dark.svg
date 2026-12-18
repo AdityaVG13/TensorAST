@@ -108,7 +108,7 @@
       animation: barR_0 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
     }
     @keyframes barR_1 {
-      from { stroke-dashoffset: 106.8; }
+      from { stroke-dashoffset: 97.1; }
       to { stroke-dashoffset: 0; }
     }
     .barR-1 {
@@ -229,7 +229,7 @@
   <line class="barL-0" x1="42" y1="241" x2="314.0" y2="241" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="272.0" />
   <circle class="bar-tip" cx="314.0" cy="241" r="3.4" fill="#58a6ff" />
   <text x="42" y="261" fill="#e6edf3" font-size="12" font-weight="600">Recovery &amp; Lexer</text>
-  <text class="mono" x="450" y="261" text-anchor="end" fill="#8d96a0" font-size="11">99.16% parity · 6 open</text>
+  <text class="mono" x="450" y="261" text-anchor="end" fill="#8d96a0" font-size="11">99.16% parity · 5 open</text>
   <line x1="42" y1="270" x2="450" y2="270" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />
   <line class="barL-1" x1="42" y1="270" x2="446.6" y2="270" stroke="#3fb950" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="404.6" />
   <circle class="bar-tip" cx="446.6" cy="270" r="3.4" fill="#3fb950" />
@@ -262,10 +262,10 @@
   <line class="barR-0" x1="502" y1="255" x2="739.3" y2="255" stroke="#3fb950" stroke-width="6" stroke-linecap="round" stroke-dasharray="237.3" />
   <circle class="bar-tip" cx="739.3" cy="255" r="3.5" fill="#3fb950" />
   <text x="502" y="288" fill="#e6edf3" font-size="12" font-weight="600">Perf &amp; Compiler</text>
-  <text class="mono" x="858" y="288" text-anchor="end" fill="#8d96a0" font-size="11">3/10 settled · 7 open</text>
+  <text class="mono" x="858" y="288" text-anchor="end" fill="#8d96a0" font-size="11">3/11 settled · 8 open</text>
   <line x1="502" y1="299" x2="858" y2="299" stroke="#21262d" stroke-width="6" stroke-linecap="round" />
-  <line class="barR-1" x1="502" y1="299" x2="608.8" y2="299" stroke="#d29922" stroke-width="6" stroke-linecap="round" stroke-dasharray="106.8" />
-  <circle class="bar-tip" cx="608.8" cy="299" r="3.5" fill="#d29922" />
+  <line class="barR-1" x1="502" y1="299" x2="599.1" y2="299" stroke="#d29922" stroke-width="6" stroke-linecap="round" stroke-dasharray="97.1" />
+  <circle class="bar-tip" cx="599.1" cy="299" r="3.5" fill="#d29922" />
   <text x="502" y="332" fill="#e6edf3" font-size="12" font-weight="600">API, SDK &amp; Stack</text>
   <text class="mono" x="858" y="332" text-anchor="end" fill="#8d96a0" font-size="11">1/12 settled · 11 open</text>
   <line x1="502" y1="343" x2="858" y2="343" stroke="#21262d" stroke-width="6" stroke-linecap="round" />

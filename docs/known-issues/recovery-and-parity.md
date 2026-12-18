@@ -38,7 +38,7 @@ Contributors picking up recovery work should aim at unifying those underlying me
 
 ## Open work by mechanism
 
-The [latest replay](../architecture/recovery-plan.md#shared-repair-replay) matches **5,447 of 5,452** visible trees, or **5,447 of 5,449** excluding the three HCL quarantines. Of the 41 cases remaining after the pilot, 40 match. The 45-row table above is the historical starting point, not the current backlog.
+The [latest replay](../architecture/recovery-plan.md#shared-repair-replay) matches **5,447 of 5,452** visible trees, or **5,447 of 5,449** excluding the three HCL quarantines. Of the 41 cases remaining after the pilot, 40 match. The 45-row table above is the historical starting point, not the current backlog. These replay counts are `UNREPRODUCIBLE` from this tree: the oracle manifest is not bundled ([reproducibility commands](../BENCHMARKS.md#6-reproducibility-commands), item 4).
 
 ### Perl 663: one opener read three times
 
@@ -66,7 +66,7 @@ Perl 5.34.1 and 5.44.0 both print `first` and exit with status 7 under `-Mstrict
 - [ ] Simplify [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering instead of stacked order-dependent filters.
 - [ ] Investigate the [clean-input slowdown](../architecture/recovery-plan.md#shared-repair-replay) without dropping checks for cancellation, scanner state or complete tree output.
 
-### Resolved on the branch
+### Resolved after the Alpha checkpoint
 
 - [x] `perl 662, 666`: The live caller rejected a lookahead admitted by a shared reduction row. The [driver](../architecture/runtime.md) now preserves that observation and checks the inner caller before committing. Row `666` additionally needed [sibling return arbitration](../architecture/recovery.md) across a previously published error. The 6,115-row replay gained both cases with no non-holdout losses: `5,405 / 5,449` live, blind aggregate unchanged at `597 / 663`. This left 43 fixable non-holdout cases.
 - [x] `typescript 1120` and `python_v0_20_4 6132`: [return admission](../architecture/recovery.md#return-admission) now honors a proven, completed recursive sibling after crossing a closer or layout boundary. The [pilot](../architecture/recovery-plan.md) reaches `5,407 / 5,449` live, with no lost visible passes and `597 / 663` blind. That left 41 fixable cases before the [next three](../architecture/recovery-plan.md#three-more-shared-repairs).
@@ -78,7 +78,7 @@ Perl 5.34.1 and 5.44.0 both print `first` and exit with status 7 under `-Mstrict
 
 - [x] **Go 95 and 3804:** Replayed all 4,574 distinct visible (grammar version, source bytes) pairs against the original reference. Of 871 repeated pairs, only these two rows disagree about the expected tree. Both copies are 744 bytes and match the current Go reference for row 95. [One regression case](../../corpora/engine-recovery-v1/real-pins.json) now covers both. Correcting only the expected digest for 3804 in a separate manifest gives 5,448/5,452. The historical manifest, its before/after fields and its score are unchanged.
 - [x] **HCL 184, 191 and 202:** Keep all three in the denominator and in quarantine. The engine now marks just the extra brace in each file. [How the two comparisons differ](#one-extra-brace).
-- [ ] Investigate pre-existing ignored test `eof_observation_holdout_probe_family_matches_its_frozen_dumps` in [`crates/tensor-engine/tests/support/lexer_cases/token_forms.rs`](../../crates/tensor-engine/tests/support/lexer_cases/token_forms.rs) (ignored since the wire-format baseline).
+- [ ] Keep held-out probes out of routine tests. Cover end-of-input behavior with synthetic examples instead.
 
 ### One extra brace
 
@@ -94,7 +94,7 @@ Removing the error and its one child and undoing the byte offset preserves the c
 
 ### Blind holdout aggregate
 
-- [ ] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. The branch scores `598 / 663` on the existing set, but [earlier diagnosis inspected individual cases from it](../architecture/recovery-plan.md#which-value-belongs-to-the-rule), so that set now serves as regression coverage and cannot settle this item. Meet it on a fresh, isolated sample, and keep its rows isolated.
+- [ ] Move aggregate blind holdout above `597 / 663` (`90.05%`) exclusively via general compiler, lexer, or recovery improvements verified on non-holdout grammars and synthetic tests. The 2026-12-12 replay scores `598 / 663` on the existing set, but [earlier diagnosis inspected individual cases from it](../architecture/recovery-plan.md#which-value-belongs-to-the-rule), so that set now serves as regression coverage and cannot settle this item. Meet it on a fresh, isolated sample, and keep its rows isolated.
 
 ## Recent parity progress already settled
 

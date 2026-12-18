@@ -326,13 +326,13 @@ impl<'l> Tree<'l> {
         } else {
             declared
         };
+        self.body.window_points = self.window_points(windows, Some(control))?;
         for (range, &original) in self.body.included_ranges.iter_mut().zip(windows) {
             if !control.charge(Phase::Ranges, range.start_byte, 1) {
                 return None;
             }
             *range = original;
         }
-        self.body.window_points = self.window_points(Some(control))?;
         self.body.parsed_whole_input = windows == [Range::FULL];
         let project = |tree: &Self, start, end| {
             if !control.charge(Phase::Publish, start, 1) {
