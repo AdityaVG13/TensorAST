@@ -11,6 +11,13 @@ The separate `eof-completion.json`, `.txt` and `.ts2` files instead hold one
 grammar, its input with a final LF, and its complete oracle output.
 `json-cost.json` and `real-pins.json` instead reference existing pinned data.
 
+## Single insertions
+
+The `single_insertions` section of [real-pins.json](real-pins.json) records one ASCII insertion at a zero-based byte offset in each original file. The [test](../../crates/tensor-engine/tests/parse/recovery_gates.rs) rejects duplicate grammar/input pairs, checks the full dump on compiled and reloaded grammars, verifies the exact and one-short work limits, then replays the edit and its undo. The `reference` field names where each `dump_sha256` comes from:
+
+- `stock`: unmodified Go reference (`ta-oracle-new go --dump2`).
+- `nonempty opener control`: an independent HCL 1.1.0 comparison, **not** the published reference and not an oracle output in the sense above. Build the original parser with the scanner declining the opening-name branch at `src/scanner.c:312` if its identifier loop would consume nothing, then run `ta-oracle-new --library LIB hcl --dump2`. These three inputs are the quarantined replay rows `hcl 184, 191, 202`.
+
 ## Provenance and reproduction
 
 `sub-owner-partial.pl` and `.ts2` pin a **0.27.1** Perl observation:

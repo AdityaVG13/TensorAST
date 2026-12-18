@@ -445,6 +445,15 @@ fn dag_eviction_reserves_min_pure_structural_slots_and_preserves_saved_errors() 
         dag.insert_edge(&machine, key, &edge, true, work).expect("insert");
     }
     assert_eq!(dag.classes.len(), 20);
+    let key = build_bucket_key(&machine, seed, 0, true, work).expect("key");
+    let mut extra = make_edge(seed, 700, 1, 0, 1, 0, 0);
+    extra.saved_errors_head = Some(SavedErrorListId(0));
+    let fuel = Invocation::new(1);
+    let limited = Work::new(Some(&fuel), Phase::Recover);
+    let refusal = dag.insert_edge(&machine, key, &extra, true, limited)
+        .expect_err("saved errors do not make a group search free");
+    assert_eq!(refusal.kind, RefusalKind::Fuel);
+    assert_eq!(dag.classes.len(), 20);
     assert_eq!(dag.evict_to_bound(work).expect("evict_to_bound"), 4);
     assert_eq!(dag.classes.len(), MAX_ACTIVE_CLASSES);
     assert_eq!(

@@ -803,10 +803,12 @@ fn an_unknown_run_distinguishes_an_excluded_gap_from_consumed_padding() {
     let (compiled, loaded) = crate::parse::compile_pair(grammar, None);
     for language in [&compiled, &loaded] {
         let mut parser = Parser::new(language);
-        for (source, expected) in [(b"!~+".as_slice(), 1..3), (b"!~ +".as_slice(), 3..4)] {
-            parser
-                .set_included_ranges(&[window(0, 1), window(2, expected.end)])
-                .unwrap();
+        for (source, ranges, expected) in [
+            (b"!~+".as_slice(), [window(0, 1), window(2, 3)], 1..3),
+            (b"!~ +".as_slice(), [window(0, 1), window(2, 4)], 3..4),
+            (b"! ~+".as_slice(), [window(0, 2), window(3, 4)], 2..4),
+        ] {
+            parser.set_included_ranges(&ranges).unwrap();
             for tree in utf8_entries(&parser, source).map(Result::unwrap) {
                 let bad = tree.root().child(1).unwrap();
                 assert_eq!(bad.kind(), "ERROR");
