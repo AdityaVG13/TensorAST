@@ -1,0 +1,53 @@
+{
+  "name": "tensor-node",
+  "version": "0.1.0",
+  "description": "N-API embedding for the compiler-free TensorAST syntax core",
+  "license": "MIT",
+  "author": "AdityaVG13",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdityaVG13/TensorAST.git",
+    "directory": "crates/tensor-node"
+  },
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "tensor-node.darwin-arm64.node",
+    "tensor-node.linux-x64-gnu.node",
+    "CONTRACT.md",
+    "licenses/LICENSE",
+    "licenses/NOTICE.md",
+    "licenses/THIRD-PARTY-GRAMMARS.md"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
+  "engines": {
+    "node": "^18.17.0 || >=20.3.0"
+  },
+  "scripts": {
+    "prepack": "node scripts/stage-notices.js",
+    "test": "node tests/node_core.js \"$PWD\" && node tests/package_surface.js"
+  },
+  "napi": {
+    "binaryName": "tensor-node",
+    "targets": [
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu"
+    ]
+  }
+}

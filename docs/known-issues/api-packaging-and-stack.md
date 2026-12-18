@@ -1,66 +1,52 @@
 # API, packaging, and upper stack gaps
 
-Matching S-expressions on a static file does not qualify TensorAST as a drop-in runtime or finished platform. Several public API behaviors still differ from the reference library, current host/SDK archives need fresh verification after regenerating the 40 `.tlang.gz` images, and the upper semantic crates (`L7..L13`) carry documented scope limits in their contracts.
+## Unsafe code in the workspace
 
-## Drop-in safe API baseline (shipped)
+The [workspace lint](../../Cargo.toml) forbids `unsafe`, but not every crate inherits it. The goal is zero unsafe code across the whole workspace, including development tools, with no regressions.
 
-Tracked against [`crates/tensor-syntax/CONTRACT.md`](../../crates/tensor-syntax/CONTRACT.md) to drive the live compatibility meter alongside the open gaps below:
+- [ ] Replace the counting allocator in [`tensor-measure/src/main.rs`](../../crates/tensor-measure/src/main.rs). It calls the system allocator through `GlobalAlloc`.
+- [ ] Remove the manual `Sync` promise for the logger in [`tensor-syntax/src/lib.rs`](../../crates/tensor-syntax/src/lib.rs), the lifetime extension for query names in [`src/capture_names.rs`](../../crates/tensor-syntax/src/capture_names.rs) and the optional file mapping in [`src/store/map.rs`](../../crates/tensor-syntax/src/store/map.rs).
+- [ ] Review generated Node ABI code too. The [Node manifest](../../crates/tensor-node/Cargo.toml) allows unsafe code for macro expansion. The handwritten wrapper does not use it.
 
-- [x] Core `Language`, `Parser`, `Tree`, `Node`, `TreeCursor`, `Node::to_sexp`, child/named/field iteration, and `LANGUAGE_VERSION = 15` (`MIN_COMPATIBLE_LANGUAGE_VERSION = 13`) support
-- [x] Input encodings and slicing: UTF-8 (`&str` / `&[u8]`), UTF-16 LE/BE, chunked `parse_with`, custom `Decode` adapters, and `Parser::set_included_ranges`
-- [x] Synchronous execution controls and diagnostics: `Parser::set_timeout_micros`, `ParseOptions` / `Invocation` fuel bounds, `set_cancellation_flag`, `set_logger`, and `print_dot_graphs` on Unix (`print_dot_graph` / `print_dot_graphs` take `&impl AsFd` where the reference takes `&impl AsRawFd`, so a bare `RawFd` does not compile; see the syntax contract)
-- [x] Incremental edits and tree delta primitives: `InputEdit` (`edit_point`, `edit_range`), `Tree::edit`, `Tree::reparse`, and `Tree::try_reparse`
-- [x] S-expression query engine: `Query`, `QueryCursor`, `QueryMatches`, `QueryCaptures`, quantifiers, predicates, `set_match_limit`, `set_max_start_depth`, `TextProvider`, and compiler-free ASCII subset
-- [x] `tree-sitter-tags` compatible `tags` module (`TagsConfiguration`, `TagsContext`, `Tag`, `#strip!`, `#select-adjacent!`, `#is-not? local`)
-- [x] Compiler-free `.tlang` runtime activation (`Language::from_bytes`, offline content-addressed `store`, zero `tree-sitter` C or crate dependencies)
-- [x] Grammar inspection and language selection (`Language::named`, `from_path`, `from_source`, `supertypes`, `abi_version`, `grammar_digest`, `prepared_identity`)
-- [x] Reference surface alignment landed in source (`QueryError` line/column formatting, `php` EOF `peek`, caller-owned `ParseState` and `LookaheadIterator`)
+Two proposed exceptions are approved temporarily for now, and both must be replaced later with no regressions. Neither is on main yet.
 
-## Drop-in platform and registry readiness
+- [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (open PR #33, temporary exception), with no regressions.
+- [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code and with no regressions before calling the workspace clean (open PR #52, temporary exception). The proposed interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
 
-- [x] macOS `aarch64` native tests, CLI/store `tensorast add --all` recipe builds, isolated SDK extraction (`scripts/verify-sdk.sh --run`), and N-API native addon (`node_core.js`)
-- [x] Linux `x86_64` full workspace tests (`757` passed), clippy, differential parity verification, and N-API native addon (`node_core.js`)
-- [ ] Linux `x86_64` refreshed SDK bundle run on regenerated `.tlang.gz` images and live `build.rs` auto-bootstrap network verification
-- [ ] Windows (`x86_64-pc-windows-msvc`) host compiles, native/store/SDK tests, and `tensor-node` N-API addon qualification
-- [ ] `crates.io` publication across the `14` workspace product crates
-- [ ] `npm` package publication for `crates/tensor-node` (`package.json`, TypeScript `.d.ts` definitions, and prebuilt platform binaries)
-- [ ] Browser/WASM compilation target plus first-party Python, Go, and C ABI bindings
+## `tree-sitter` package sources in recipes
+
+- [ ] Remove `tree-sitter` crate and npm sources from [recipes](../../recipes/). The [store](../../crates/tensor-syntax/src/store/fetch.rs) can fetch those archives on a cache miss. The [build script](../../crates/tensor-syntax/build.rs) can invoke the same installer.
+- [ ] Make [recipe generation](../../scripts/generate-recipes.py) use pinned upstream revisions or bundled files instead of package archives.
+- [ ] Extend the [invariant check](../../scripts/check_invariants.py) to reject these sources in recipes, not just dependencies in Cargo files.
 
 ## Public syntax, query, and edit API gaps
 
-Cross-checking [the engine contract](../../crates/tensor-engine/CONTRACT.md), [the syntax contract](../../crates/tensor-syntax/CONTRACT.md), and [the master known issues ledger](../KNOWN_ISSUES.md) against current source shows five open compatibility gaps plus several non-frozen edit/probe edge cases:
+- [ ] Match the reference walk for [`Tree::changed_ranges`](../../crates/tensor-engine/src/tree/edit.rs) when edits cross hidden nodes or extras (open PR #43).
+- [ ] Match reference state numbering, error-state admission and [lookahead order](../../crates/tensor-engine/src/compile/assemble/states/layout.rs). The [engine contract](../../crates/tensor-engine/CONTRACT.md) does not guarantee these.
+- [ ] Give compiled and loaded copies of the same language the same `prepared_identity`. Different table layouts can prevent subtree reuse (open PR #31).
+- [ ] Match the reference capture stream for matches that release captures before they finish. On a node `a "b" a`, the trailing-anchor pattern `(p (a) @c "b" .)` streams both `a` in the reference but only the second in the engine. Under an enclosing node step, `(q (p (a) @c "b"))` streams the second `a`, which never completes, in the reference but not in the engine. Open PR #28 fixes a step anchored to the previous sibling.
+- [ ] Account for the Unix DOT API difference. The [syntax facade](../../crates/tensor-syntax/CONTRACT.md) requires `AsFd`, so callers cannot pass a bare `RawFd`.
+- [ ] Evaluate capture pairs for `#any-eq?` and `#any-not-eq?` instead of accepting them unconditionally. Keep invalid UTF-8 bytes distinct from replacement characters in `#match?`.
 
-- [ ] Align `Language::subtypes_for_supertype` ([`language.rs`](../../crates/tensor-engine/src/language.rs), [`subtypes.rs`](../../crates/tensor-engine/src/compile/assemble/subtypes.rs)) with declared upstream `node-types` supertypes across all 40 recipes. Early probes showed supertype `238` in `rust` reporting `[246]` from grammar productions instead of the full declared 40-id subtype set.
-- [ ] Close remaining `Tree::changed_ranges` mismatches in [`crates/tensor-engine/src/tree/edit.rs`](../../crates/tensor-engine/src/tree/edit.rs) (`changed_ranges` and `collect_changed_ranges`). Checked-in `.edit` fixtures pass, yet a broader 489-case 11-language reference sweep showed 38 mismatches on the active rule (and 29 on the next-best tested alternative), where each candidate heuristic fixed one edit class and broke another.
-- [ ] Investigate directive-only query window semantics in `emit_directives` ([`crates/tensor-engine/src/query/exec/run.rs`](../../crates/tensor-engine/src/query/exec/run.rs)). Pinned reference tests (`crates/tensor-syntax/tests/api/query_domains.rs`) show iterator byte windows preserve standalone directive matches, so any future windowed directive filtering must keep that pinned behavior intact.
-- [ ] Establish reference rules for public parser-state graph IDs and lookahead iteration order in [`crates/tensor-engine/src/compile/assemble/states.rs`](../../crates/tensor-engine/src/compile/assemble/states.rs). At alpha, `lua` emits 284 public states against 282 in the reference, `rust` emits 3,999 against 3,825 (with row-identical state pairs requiring item-level lookahead discrimination), and `PublicStates` emits lookaheads in ascending symbol-ID order instead of the reference's non-monotonic order.
-- [ ] Resolve remaining non-frozen behavioral probes recorded at the Alpha checkpoint:
-  - `bash` heredoc body children (`${v}` inside `cat <<E`) and label-prefix termination (`Ex` matching leading `E`).
-  - `r` zero-width `_newline` `has_changes` flag attribution (3 of 278 edit positions) and `go` whole-tree extra node count (41 of 41 positions keep identical S-expressions but omit two implicit `\n` extra wrappers).
-  - `javascript` raw hidden structure inside `variable_declarator` on `let x = 1;` deletion (1 of 391 edit-query rows).
-  - Progress and cancellation callback invocation cadence on tiny inputs (42-byte probe where the reference never polls progress and completes while TensorAST polls and cancels).
+## Drop-in platform and registry readiness
 
-Earlier alpha API gaps resolved in source: `QueryError` formatting in [`query/types.rs`](../../crates/tensor-engine/src/query/types.rs) (`Query error at {row+1}:{column+1}. ...`) and the stale `php` EOF `peek` image artifact (cleared by regenerating all 40 images for the Alpha checkpoint).
+- [ ] Refresh Linux `x86_64` [native checks](../../scripts/verify-native.sh), [SDK packaging](../../scripts/build-sdk-archive.sh) and [extracted SDK verification](../../scripts/verify-sdk.sh) on the current images.
+- [ ] Qualify Windows `x86_64-pc-windows-msvc` builds and tests (open PR #40). Also verify store downloads, file URIs, SDK extraction and the [Node addon](../../crates/tensor-node/tests/node_core.js) on Windows.
+- [ ] Prepare the product crates for possible `crates.io` distribution. The SDK ships as an archive and `tensor-engine` disables publication.
+- [ ] Publish `tensor-node` to npm with prebuilt Linux `x86_64`, macOS `aarch64` and Windows binaries. The package layout (`package.json`, strict `index.d.ts`, and `index.js` loader for `linux-x64-gnu` and `darwin-arm64`) is in place; Windows support and npm publication remain open.
+- [ ] Provide Go and C bindings (open PR #52). Python and browser WebAssembly bindings are also missing.
 
 ## Packaging and platform qualification
 
-[`docs/BENCHMARKS.md`](../BENCHMARKS.md) records the prior Linux `x86_64` passes of [`scripts/verify-native.sh`](../../scripts/verify-native.sh) and [`scripts/verify-sdk.sh`](../../scripts/verify-sdk.sh) before Waves 1-7 and the latest image rebuild. On macOS `aarch64`, both native verification and live SDK archive extraction pass cleanly on current `main`; Linux needs a fresh SDK pass and Windows qualification is deferred onto the [roadmap](../ROADMAP.md):
+- [ ] Verify live [build-time installation](../../crates/tensor-syntax/build.rs) when a requested image is missing. Running `tensorast add` directly does not exercise that path.
+- [ ] Reject stale embedded images after scanner or query changes. The build checks the embedded grammar digest, not the full set of inputs used to build that image (open PR #38).
+- [ ] Ship a highlights pack and a tags pack with every recipe whose upstream defines them (open PR #28 fills the current gaps). Packs are data; the query engine stays language-free.
 
-- [x] Qualify macOS `aarch64` native verification (`scripts/verify-native.sh --run`), downloadable Alpha SDK archive packaging (`scripts/build-sdk-archive.sh alpha-macos`), and full extracted SDK qualification (`scripts/verify-sdk.sh --check` and `--run`, including live `tensorast add --all` across all 40 recipes and [`crates/tensor-node/tests/node_core.js`](../../crates/tensor-node/tests/node_core.js)).
-- [ ] Re-run `sh scripts/verify-native.sh --run` and `sh scripts/build-sdk-archive.sh` + `sh scripts/verify-sdk.sh --run` on Linux `x86_64` against the regenerated `.tlang.gz` images.
-- [ ] Qualify Windows (`x86_64-pc-windows-msvc`) host builds, SDK extraction, and [`crates/tensor-node/tests/node_core.js`](../../crates/tensor-node/tests/node_core.js) (deferred to roadmap), and add an npm `package.json` plus TypeScript `.d.ts` definitions to `crates/tensor-node/`.
-- [ ] Add missing query packs (`tags.scm` for `css`, `hcl`, `html`, `json`, `tsx_v0_20_3`; `highlights.scm` for `hcl`, `kotlin`, `perl`, `tsx_v0_20_3`, `yaml_v0_5_0`).
-- [ ] Exercise remaining untested installation paths in [`crates/tensor-syntax/src/store/`](../../crates/tensor-syntax/src/store/mod.rs) and [`crates/tensor-syntax/build.rs`](../../crates/tensor-syntax/build.rs): `build.rs` auto-bootstrap downloads and native Windows host execution (NTFS read-only temp placement in `write_once` and Windows file-URI normalization in `crates/tensor-adapter/src/protocol.rs` are fixed and unit-tested offline).
-- [ ] Add image-staleness detection in `tensor-syntax/build.rs` or recipe hashing when `scanner.json` or query packs change without bumping the wire format version. Currently `build.rs` checks only header magic/version and `grammar_digest`, so modified non-grammar assets can embed stale pre-edit `.tlang.gz` payloads silently unless regenerated manually.
+## Storage, semantic, and host stack (L0 and L7-L13)
 
-## Storage, semantic, and host stack (`L0` and `L7-L13`)
-
-Every crate above the syntax facade is constrained by explicit contract boundaries in its `CONTRACT.md` (overview in [`docs/architecture/stack.md`](../architecture/stack.md)). These items track real capability limits documented today rather than engine bugs:
-
-- [ ] `tensor-epoch` (`L0`, [`CONTRACT.md`](../../crates/tensor-epoch/CONTRACT.md)): supports only a single-parent linear root chain under `CURRENT` with no multi-parent DAG, multi-writer merge, or garbage collection of unreferenced blobs in `tensor-vault`.
-- [ ] `tensor-identity` & `tensor-index` (`L7-L8`, [`tensor-identity/CONTRACT.md`](../../crates/tensor-identity/CONTRACT.md), [`tensor-index/CONTRACT.md`](../../crates/tensor-index/CONTRACT.md)): structural facts stop at grade `E2` (shape and lexical scope) with no import resolution or module graphs; cross-file edges exist only when an external E3 adapter supplies matching targets, and continuity tracks explicit rename/split/merge records without clone/resurrect events.
-- [ ] `tensor-adapter` (`L8`, [`CONTRACT.md`](../../crates/tensor-adapter/CONTRACT.md)): issues only `textDocument/definition` and `textDocument/hover` requests, spawns a fresh child server per single-file collection without `didChange` incremental sync or process reuse, and hashes/verifies every workspace file against disk on each non-empty collection.
-- [ ] `tensor-relation` & `tensor-lens` (`L9-L11`, [`tensor-relation/CONTRACT.md`](../../crates/tensor-relation/CONTRACT.md), [`tensor-lens/CONTRACT.md`](../../crates/tensor-lens/CONTRACT.md)): binary edges only (one value per `(orbit, key)` on field planes, `bytes / 4` token budget heuristic ignoring module rows), and `Effect` / `Security` / cross-language `Polyglot` views rely on caller-supplied external fields or bindings rather than automatic type/effect inference.
-- [ ] `tensor-receipt` (`L10`, [`CONTRACT.md`](../../crates/tensor-receipt/CONTRACT.md)): binds SHA-256 integrity suffixes (`TRCP` / `TIDR`) and three fixed verifier rules; it does not provide cryptographic signatures, key management, or semantic truth checking beyond what the caller proved.
-- [ ] `tensor-cache`, `tensor-codemode`, & `tensor-node` (`L12-L13`, [`tensor-cache/CONTRACT.md`](../../crates/tensor-cache/CONTRACT.md), [`tensor-codemode/CONTRACT.md`](../../crates/tensor-codemode/CONTRACT.md), [`tensor-node/CONTRACT.md`](../../crates/tensor-node/CONTRACT.md)): caching is in-memory and process-local (`Cache`), `tensor-node` is synchronous N-API only (no async interface or browser/WASM build), and the JSON/Node hosts omit `tensor-adapter` LSP orchestration, `split`/`merge`, `ingest_cross_bindings`, `provide_language`, and full `Parser` cancellation/timeout controls.
-- [x] Set up GitHub Actions CI checks ([`pr.yml`](../../.github/workflows/pr.yml)) running on `main` and pull requests (invariants, clippy, workspace tests, 4-way sharded engine tests, syntax feature tests, Rust `1.95` floor check, and macOS `cargo check`), archived/removed the six unreferenced experimental modules, cleaned `scripts/` bloat, and replaced the hardcoded downloader `USER_AGENT` in `store/fetch.rs`.
+- [ ] Support multiple parents, merges and safe collection of unreachable blobs. [Epoch history](../../crates/tensor-epoch/CONTRACT.md) has a single parent per root.
+- [ ] Resolve imports and modules in the [index](../../crates/tensor-index/CONTRACT.md). Cross-file bindings need outside evidence. [Identity](../../crates/tensor-identity/CONTRACT.md) cannot track cloning or resurrection.
+- [ ] Reuse [language server sessions](../../crates/tensor-adapter/CONTRACT.md) and send `didChange`. Nonempty collections recheck the workspace on disk and start a new server for one file. Evidence requests cover definitions and hover only.
+- [ ] Account for module rows and actual output tokens in [lens budgets](../../crates/tensor-lens/CONTRACT.md). The estimate is `bytes / 4`.
+- [ ] Expose missing session operations in [JSON](../../crates/tensor-codemode/CONTRACT.md) and [Node](../../crates/tensor-node/CONTRACT.md): LSP collection, split and merge, `ingest_cross_bindings`, `provide_language`, custom images, cancellation and deadlines. Node calls are synchronous.
+- [ ] Persist [cached views](../../crates/tensor-cache/CONTRACT.md) across sessions and support optional [receipt signatures](../../crates/tensor-receipt/CONTRACT.md). A digest checks integrity, not who signed the result.
