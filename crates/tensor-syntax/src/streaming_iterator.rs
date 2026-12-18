@@ -215,8 +215,8 @@ pub trait StreamingIterator {
         Self::get(self)
     }
 
-    /// An iterator whose `get` returns `None` before the first advance and
-    /// stays `None` once the end is reached.
+    /// An iterator whose `get` returns `None` before the first advance.
+    /// After exhaustion, it stays empty and reports an exact zero size hint.
     #[inline]
     fn fuse(self) -> Fuse<Self>
     where
@@ -876,7 +876,12 @@ impl<I: StreamingIterator> StreamingIterator for Fuse<I> {
 
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        self.it.size_hint()
+        if matches!(self.state, FuseState::End) {
+            // A non-fused source may advertise additional items after None.
+            (0, Some(0))
+        } else {
+            self.it.size_hint()
+        }
     }
 
     #[inline]
