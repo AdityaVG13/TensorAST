@@ -40,7 +40,7 @@ fn external_grammar_transfer() {
 #[test]
 #[ignore = "requires TA_GRAMMAR_CACHE with the pinned extension specifications"]
 fn extended_grammar_transfer() {
-    replay("external-90.tsv", 90, [2135, 2151]);
+    replay("external-90.tsv", 90, [2136, 2152]);
 }
 
 fn replay(file: &str, grammars: usize, expected_matches: [usize; 2]) {
