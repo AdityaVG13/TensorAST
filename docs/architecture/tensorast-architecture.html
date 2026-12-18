@@ -487,11 +487,11 @@
     <div class="section">
       <div class="section-head">
         <h2>Current checks (v0.1.1)</h2>
-        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS compile check). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
+        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS and Windows compile checks, Windows workspace tests). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>
-        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>40 / 40</code> v11 images).</p>
+        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>41 / 41</code> v11 images).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
         <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows support, and <code>tensor-node</code> npm packaging are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>

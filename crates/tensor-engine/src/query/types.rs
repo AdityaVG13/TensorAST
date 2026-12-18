@@ -422,6 +422,33 @@ impl QueryCursor {
             node.end_point(),
         )
     }
+    pub(in crate::query) fn intersects_bytes(&self, start: u32, end: u32) -> bool {
+        (end > self.bytes.start || end == start && end == self.bytes.start)
+            && start < self.bytes.end
+    }
+    pub(in crate::query) fn intersects_for_descent(&self, node: NodeRef<'_, '_>) -> bool {
+        if node.has_declared_range_origins() {
+            self.intersects_bytes(node.start_byte(), node.end_byte())
+        } else {
+            self.intersects(node)
+        }
+    }
+    pub(in crate::query) fn intersects_span_for_descent(
+        &self,
+        range: crate::tree::Range,
+        non_monotonic_points: bool,
+    ) -> bool {
+        if non_monotonic_points {
+            self.intersects_bytes(range.start_byte, range.end_byte)
+        } else {
+            self.intersects_span(
+                range.start_byte,
+                range.end_byte,
+                range.start_point,
+                range.end_point,
+            )
+        }
+    }
     pub(in crate::query) fn intersects_span(
         &self,
         start: u32,

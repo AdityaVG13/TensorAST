@@ -1,8 +1,9 @@
 use super::{assert_aliased_dumps, assert_recovery_dumps};
 use crate::parse::{
     Grammar, assert_cached_dumps, assert_pair_dumps, assert_pair_dumps_mapped, cached_language,
-    cached_pair, compile_grammar_json, compile_pair,
+    cached_pair, compile_grammar_json,
 };
+use crate::support::lang_cache;
 
 const YAML_GRAMMAR: &str = include_str!("../../../../grammars/yaml/grammar.json");
 const YAML_SCANNER: &str = include_str!("../../../../grammars/yaml/scanner.json");
@@ -364,11 +365,11 @@ fn scanner_tag_handles_leave_an_adjacent_tag_outside_the_tree() {
 fn scanner_exhaustion_preserves_the_caller_with_a_different_quote_spelling() {
     let grammar = YAML_GRAMMAR.replace(r#""value": "\"""#, r#""value": "@""#);
     let scanner = YAML_SCANNER.replace(r#""\"""#, r#""@""#);
-    let (compiled, loaded) = compile_pair(&grammar, Some(&scanner));
+    let pair = lang_cache::cached_pair("yaml quote spelled @", &grammar, Some(&scanner));
     // YAML 0.7.2 oracle tree with the same byte and point coordinates.
     assert_pair_dumps_mapped(
-        &compiled,
-        &loaded,
+        &pair.0,
+        &pair.1,
         &[(
             "a: @\nb: @x@\n",
             "97754c642a2e12043a63dc06551ff56e35e6ca9d7d8a5d59b314640b6624cf06",
@@ -404,9 +405,15 @@ fn eof_group_ownership_survives_a_delimiter_spelling_change() {
         ),
     ];
     // Equal-width substitutions preserve the pinned oracle's coordinates.
-    for (grammar, scanner, cases) in [
-        (JS_GRAMMAR, Some(JS_SCANNER), javascript.as_slice()),
+    for (key, grammar, scanner, cases) in [
         (
+            "javascript braces spelled U+001E U+001F",
+            JS_GRAMMAR,
+            Some(JS_SCANNER),
+            javascript.as_slice(),
+        ),
+        (
+            "json braces spelled U+001E U+001F",
             include_str!("../../../../grammars/json/grammar.json"),
             None,
             json.as_slice(),
@@ -415,7 +422,7 @@ fn eof_group_ownership_survives_a_delimiter_spelling_change() {
         let grammar = grammar
             .replace(r#""value": "{""#, r#""value": "\u001e""#)
             .replace(r#""value": "}""#, r#""value": "\u001f""#);
-        let (compiled, loaded) = compile_pair(&grammar, scanner);
+        let pair = lang_cache::cached_pair(key, &grammar, scanner);
         let renamed: Vec<(String, &str)> = cases
             .iter()
             .map(|&(source, expected)| {
@@ -426,7 +433,7 @@ fn eof_group_ownership_survives_a_delimiter_spelling_change() {
             })
             .collect();
         let renamed_refs: Vec<_> = renamed.iter().map(|(s, e)| (s.as_str(), *e)).collect();
-        assert_pair_dumps_mapped(&compiled, &loaded, &renamed_refs, |_, dump| {
+        assert_pair_dumps_mapped(&pair.0, &pair.1, &renamed_refs, |_, dump| {
             dump.replace("\t\u{001e}\t", "\t{\t")
                 .replace("\t\u{001f}\t", "\t}\t")
         });

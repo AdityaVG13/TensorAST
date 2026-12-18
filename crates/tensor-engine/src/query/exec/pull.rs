@@ -98,15 +98,62 @@ struct Frontier<'q, 't, 'l> {
 }
 
 impl<'t, 'l> Frontier<'_, 't, 'l> {
+    fn first_child_in_window(
+        parent: NodeRef<'t, 'l>,
+        start_byte: u32,
+        control: Option<&dyn Control>,
+    ) -> Option<u32> {
+        if start_byte == 0 {
+            return Some(0);
+        }
+        let count = parent.child_count();
+        let mut lo = 0_u32;
+        let mut hi = count;
+        while lo < hi {
+            if !charge(control, parent.start_byte(), 1) {
+                return None;
+            }
+            let mid = lo + (hi - lo) / 2;
+            let Some(c) = parent.child(mid) else { break };
+            if c.end_byte() < start_byte {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(lo)
+    }
+
     fn take(
         &mut self,
         query: &Query,
-        max_depth: Option<u32>,
+        cursor: &QueryCursor,
         control: Option<&dyn Control>,
     ) -> Option<(NodeRef<'t, 'l>, Horizon, u32)> {
+        let max_depth = cursor.max_start_depth;
+        let bytes = &cursor.bytes;
+        let byte_start = cursor
+            .containing_bytes
+            .as_ref()
+            .map_or(bytes.start, |r| bytes.start.max(r.start));
+        let has_window = bytes.start > 0
+            || bytes.end != u32::MAX
+            || cursor.points.start != (0, 0)
+            || cursor.points.end != (u32::MAX, u32::MAX)
+            || cursor.containing_bytes.is_some()
+            || cursor.containing_points.is_some();
+        // Finite match limits must still observe match-limit pressure across
+        // the tree for parity with whole-tree execution.
+        let prune_window = has_window && cursor.budget().is_none();
+
         loop {
             let node = match self.pending.take() {
-                Some(root) => root,
+                Some(root) => {
+                    if prune_window && !cursor.intersects_for_descent(root) {
+                        return None;
+                    }
+                    root
+                }
                 None => loop {
                     let (parent, next) = self.parents.last_mut()?;
                     if !charge(control, parent.start_byte(), 1) {
@@ -114,6 +161,26 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                     }
                     if let Some(child) = parent.child(*next) {
                         *next += 1;
+                        if prune_window {
+                            if bytes.end != u32::MAX && child.start_byte() >= bytes.end {
+                                self.parents.pop();
+                                continue;
+                            }
+                            if let Some(cb) = &cursor.containing_bytes
+                                && child.start_byte() > cb.end
+                            {
+                                self.parents.pop();
+                                continue;
+                            }
+                            let non_monotonic_points = child.has_declared_range_origins();
+                            if !cursor.intersects_for_descent(child)
+                                || !child.query_parent_range().is_none_or(|r| {
+                                    cursor.intersects_span_for_descent(r, non_monotonic_points)
+                                })
+                            {
+                                continue;
+                            }
+                        }
                         break child;
                     }
                     self.parents.pop();
@@ -134,7 +201,14 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                 && max_depth.is_none_or(|max| depth < max)
                 && node.child_count() != 0
             {
-                self.parents.push((node, 0));
+                let first = if prune_window {
+                    Self::first_child_in_window(node, byte_start, control)?
+                } else {
+                    0
+                };
+                if first < node.child_count() {
+                    self.parents.push((node, first));
+                }
             }
             if horizon != Horizon::Skip {
                 return Some((node, horizon, depth));
@@ -367,9 +441,7 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
             self.page = None;
             let region = match &mut self.scope {
                 Scope::Whole(root) => root.take().map(|node| (node, Horizon::Subtree, 0)),
-                Scope::Local(frontier) => {
-                    frontier.take(self.query, self.cursor.max_start_depth, control)
-                }
+                Scope::Local(frontier) => frontier.take(self.query, self.cursor, control),
             };
             let Some((node, horizon, depth)) = region else {
                 if let (Some(progress), Some(callback)) =

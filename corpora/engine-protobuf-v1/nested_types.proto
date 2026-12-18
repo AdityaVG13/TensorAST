@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package acme.graph.v1;
+
+message Graph {
+  message Node {
+    string id = 1;
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_LEAF = 1;
+    }
+    Kind kind = 2;
+  }
+
+  repeated Node nodes = 1;
+  Graph.Node root = 2;
+}

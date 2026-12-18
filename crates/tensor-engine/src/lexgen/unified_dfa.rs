@@ -1315,7 +1315,16 @@ mod tests {
             assert_eq!(tok.map(|(t, _)| t.symbol), Some(facts.symbols[sym_idx]));
         }
         // Prefix-blocked check: mode 0 has "aa", recovery mask includes mode 1's "bb".
-        let rec = next_token_unified_recovery(&tables, 0, b"bb", 0, |_| false, false, None);
+        let rec = next_token_unified_recovery(
+            &tables,
+            0,
+            b"bb",
+            0,
+            |_| false,
+            false,
+            None,
+            &mut crate::lexer::ReachMemo::default(),
+        );
         assert_eq!(rec.map(|m| m.token.symbol), Some(facts.symbols[1]));
     }
 
@@ -1512,5 +1521,56 @@ mod tests {
             ..CompileLimits::default()
         });
         assert!(super::super::build(&grammar, &automaton, &vocab, None, None, &tight).is_err());
+    }
+
+    #[test]
+    fn masked_walk_stops_once_no_admitted_accept_is_reachable() {
+        use crate::control::{Invocation, RefusalKind};
+        let grammar = r#"{
+            "name": "long_rival",
+            "rules": {
+                "root": { "type": "REPEAT", "content": { "type": "CHOICE", "members": [
+                    { "type": "SEQ", "members": [{ "type": "STRING", "value": "a" }, { "type": "SYMBOL", "name": "id" }] },
+                    { "type": "SEQ", "members": [{ "type": "STRING", "value": "b" }, { "type": "SYMBOL", "name": "blob" }] }
+                ] } },
+                "id": { "type": "PATTERN", "value": "[x-z]+" },
+                "blob": { "type": "PATTERN", "value": "x[^;]*;" }
+            }
+        }"#;
+        let Ok(compiled) = crate::compile_grammar_json(grammar, None) else {
+            panic!("compile failed");
+        };
+        let Ok(reloaded) = crate::Language::from_bytes(&compiled.to_bytes()) else {
+            panic!("reload failed");
+        };
+        let src = format!("xy{}", " q".repeat(16_384));
+        let fuel = 4096;
+        for language in [&compiled, &reloaded] {
+            let lexer = &language.lexer;
+            let (mut short, mut refused) = (0, 0);
+            let modes = u16::try_from(lexer.modes.len()).unwrap_or(u16::MAX);
+            for mode in 0..modes {
+                let starved = Invocation::new(fuel);
+                let bounded =
+                    next_token_unified_direct(lexer, mode, src.as_bytes(), 0, Some(&starved), None);
+                let unlimited = next_token_unified_direct(lexer, mode, src.as_bytes(), 0, None, None);
+                match starved.failure() {
+                    None => {
+                        assert_eq!(bounded, unlimited);
+                        if let Some((token, _)) = unlimited {
+                            assert_eq!((token.start, token.end), (0, 2));
+                            short += 1;
+                        }
+                    }
+                    Some(refusal) => {
+                        assert_eq!(refusal.kind, RefusalKind::Fuel);
+                        assert_eq!(bounded, None);
+                        refused += 1;
+                    }
+                }
+            }
+            assert!(short > 0, "a mode admitting only the short token stops early");
+            assert!(refused > 0, "a mode admitting the long token walks on and refuses");
+        }
     }
 }

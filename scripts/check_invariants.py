@@ -51,6 +51,8 @@ FORBIDDEN_LANG_LITERALS: frozenset[str] = frozenset(
         "perl",
         "php",
         "postfix",
+        "proto",
+        "protobuf",
         "python",
         "r",
         "ruby",

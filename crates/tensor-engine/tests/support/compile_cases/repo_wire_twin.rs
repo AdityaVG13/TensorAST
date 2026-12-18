@@ -1,4 +1,4 @@
-use crate::support::lang_cache;
+use crate::support::{lang_cache, par};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tensor_engine::Language;
@@ -136,7 +136,7 @@ fn query_error(language: &Language) -> Option<String> {
 #[test]
 fn repo_compiler_output_behaves_like_its_wire_twin() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for case in CASES {
+    par::map(CASES, |case| {
         let name = case.dir;
         let mut compiled = (*lang_cache::live_repo_compiled(name)).clone();
         let packs = query_packs(&root.join("grammars").join(name).join("queries"), case.packs);
@@ -180,16 +180,14 @@ fn repo_compiler_output_behaves_like_its_wire_twin() {
         for (index, damaged) in case.damaged.iter().enumerate() {
             sources.push((format!("{name} damaged {index}"), damaged.to_vec()));
         }
-        let mut captures = 0;
-        let mut recovered = 0;
-        for (label, source) in &sources {
+        let counts = par::map(&sources, |(label, source)| {
             let twin_tree = parse(&loaded, source);
             let tree = parse(&compiled, source);
-            recovered += usize::from(tree.root().has_error());
             let dump = dump2(&tree);
             assert_eq!(dump2(&twin_tree), dump, "{label}");
             assert_eq!(controlled_dump(&loaded, source), dump, "{label} controlled");
             assert_eq!(controlled_dump(&compiled, source), dump, "{label} controlled");
+            let mut captures = 0;
             for pack in &names {
                 let compiled_query = compiled.query_pack(pack).unwrap().expect(pack);
                 let loaded_query = loaded.query_pack(pack).unwrap().expect(pack);
@@ -198,10 +196,13 @@ fn repo_compiler_output_behaves_like_its_wire_twin() {
                 assert_eq!(twin, rows, "{label} {pack}");
                 captures += rows.len();
             }
-        }
+            (usize::from(tree.root().has_error()), captures)
+        });
+        let recovered: usize = counts.iter().map(|&(recovered, _)| recovered).sum();
+        let captures: usize = counts.iter().map(|&(_, captures)| captures).sum();
         assert!(case.packs == 0 || captures > 0, "{name} queries capture nothing");
         assert!(recovered > 0, "{name} exercises no error recovery");
-    }
+    });
 }
 
 const CALLER_RECOVERY_GRAMMAR: &str = r#"{

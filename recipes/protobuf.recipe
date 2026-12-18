@@ -1,0 +1,12 @@
+name protobuf
+abi 15
+version 0.6.1
+source crate tree-sitter-proto 0.6.1 968b11baece8316bb26363c0c2c54900c35b71d4e85e5617dda2687bc4368c2d
+source git coder3101/tree-sitter-proto 0.6.1
+file grammar src/grammar.json 9b9acf5f00ee231322c76d52f9f6a565e9f4c4b2f13527df2ad119efa7ce03b3
+file license LICENSE 1cc17f880ff4fa68079a72b98b89d42e8ce16b1bdbb1ec7b6f33465241e41003
+file query folds queries/folds.scm 2ffa9a7bc7687b92dca266a4a2462b9db3e03e1c9b45e27fe13dcadd842e4f34
+file query highlights queries/highlights.scm 90d918dad99f076681aa035b6879f0c3d3dca207b8490a9ddd670200af68689d
+file query indents queries/indents.scm 3f6316284fadddc7ec41e384acb9e1247586d6ed51e68838f417a91e481530d3
+file query injections queries/injections.scm e8bc96da2faabe257a32d805d3954e200215d94a85fce4d521530c89e0969244
+file query tags queries/tags.scm 8338434113508e6dab3c0d60da1d6661890939f6282b0b236108443803b682eb

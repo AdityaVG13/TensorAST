@@ -120,3 +120,5 @@ hcl	11
 hcl-malformed	6
 yaml_v0_5_0	15
 yaml_v0_5_0-malformed	6
+protobuf	6
+protobuf-malformed	2

@@ -1,0 +1,5 @@
+syntax = "proto3";
+message BadField {
+  string a = ;
+  int32 ok = 2;
+}

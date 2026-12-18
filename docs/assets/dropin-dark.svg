@@ -134,7 +134,7 @@
       <text class="mono" x="44" y="262" fill="#e6edf3" font-size="34" font-weight="700">79.4%</text>
     </g>
   </g>
-  <text x="44" y="156" fill="#8d96a0" font-size="10.5">5 equal pillars · 40 recipes · 0 C FFI</text>
+  <text x="44" y="156" fill="#8d96a0" font-size="10.5">5 equal pillars · 41 recipes · 0 C FFI</text>
   <text x="244" y="84" fill="#e6edf3" font-size="12" font-weight="600">Progress to Full Drop-In Replacement</text>
   <text class="mono" x="852" y="84" text-anchor="end" fill="#39c5cf" font-size="11" font-weight="600">Alpha Target · 79.4% Ready</text>
   <line x1="244" y1="108" x2="852" y2="108" stroke="#21262d" stroke-width="14" stroke-linecap="round" />
@@ -167,7 +167,7 @@
   <line class="pillar-1" x1="42" y1="267" x2="814.0" y2="267" stroke="#39c5cf" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="772.0" />
   <circle class="bar-tip" cx="814.0" cy="267" r="3.4" fill="#39c5cf" />
   <text x="42" y="284" fill="#e6edf3" font-size="12" font-weight="600">Query Packs (Tags &amp; Highlights)</text>
-  <text class="mono" x="858" y="284" text-anchor="end" fill="#8d96a0" font-size="11">100.0% · 38/38 tags · 40/40 highlights</text>
+  <text class="mono" x="858" y="284" text-anchor="end" fill="#8d96a0" font-size="11">100.0% · 39/39 tags · 41/41 highlights</text>
   <line x1="42" y1="292" x2="858" y2="292" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />
   <line x1="42" y1="292" x2="858.0" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" opacity="0.22" />
   <line class="pillar-2" x1="42" y1="292" x2="858.0" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="816.0" />
@@ -179,7 +179,7 @@
   <line class="pillar-3" x1="42" y1="317" x2="643.3" y2="317" stroke="#d29922" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="601.3" />
   <circle class="bar-tip" cx="643.3" cy="317" r="3.4" fill="#d29922" />
   <text x="42" y="334" fill="#e6edf3" font-size="12" font-weight="600">Platforms &amp; Package Registries</text>
-  <text class="mono" x="858" y="334" text-anchor="end" fill="#8d96a0" font-size="11">28.6% · macOS + Linux N-API · no Win / WASM / registries</text>
+  <text class="mono" x="858" y="334" text-anchor="end" fill="#8d96a0" font-size="11">28.6% · macOS, Linux + Windows N-API · no WASM / registries</text>
   <line x1="42" y1="342" x2="858" y2="342" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />
   <line x1="42" y1="342" x2="275.1" y2="342" stroke="#a371f7" stroke-width="5.5" stroke-linecap="round" opacity="0.22" />
   <line class="pillar-4" x1="42" y1="342" x2="275.1" y2="342" stroke="#a371f7" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="233.1" />

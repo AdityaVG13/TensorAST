@@ -5,7 +5,7 @@ use super::types::{
     line_starts, CallSite, JobSpan, NamedSpan, Point, Range, StructuralJob, Surface,
 };
 use super::{Language, LanguageActivationError, Parser};
-use streaming_iterator::StreamingIterator;
+use crate::StreamingIterator;
 
 /// Error from [`compile_span`]: the request and why it produced no tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
