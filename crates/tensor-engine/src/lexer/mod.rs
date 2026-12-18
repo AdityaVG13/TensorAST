@@ -1099,13 +1099,39 @@ struct PrefixCursor {
     ctx_flag: u8,
 }
 
+type ReachUnions = std::collections::HashMap<(usize, u32, u8), Box<[u64]>>;
+
 /// Whether a unified state can still reach an admitted accept. Answers depend
 /// only on the tables, so one memo may serve every lex of a parse.
 #[derive(Default)]
 pub(crate) struct ReachMemo<'a> {
     cache: Option<crate::fasthash::FastMap<(usize, u32, u8, u32), bool>>,
+    /// Union of the qualifying accepts' mode bitsets over every state reachable
+    /// from a fully searched start state, keyed by (partition, state, context
+    /// flag); a mask meets it exactly when the search would find an accept.
+    /// Only the compile-time verifier keeps it (`Some`): it asks a few start
+    /// states under many masks, and each mask would otherwise walk the whole
+    /// reachable partition again.
+    unions: Option<ReachUnions>,
     meter: Option<&'a dyn Fn(usize, usize) -> bool>,
     stopped: bool,
+}
+
+/// The exact reach answer for a fully searched start state, if one is kept.
+fn union_answer(
+    unions: Option<&ReachUnions>,
+    tables: &LexTables,
+    key: (usize, u32, u8),
+    mask: u32,
+) -> Option<bool> {
+    let union = unions?.get(&key)?;
+    Some(
+        (mask as usize) < tables.unified_bitset_count()
+            && union
+                .iter()
+                .enumerate()
+                .any(|(w, &word)| word & tables.unified_bitset_word(mask, w) != 0),
+    )
 }
 
 impl ReachMemo<'_> {
@@ -1149,6 +1175,9 @@ impl ReachMemo<'_> {
         {
             return cached;
         }
+        if let Some(answer) = union_answer(self.unions.as_ref(), tables, (pi, st, ctx_flag), mask) {
+            return answer;
+        }
         let Some((_, _, _, p_states)) = tables.unified_partition_meta(pi) else {
             return false;
         };
@@ -1159,9 +1188,16 @@ impl ReachMemo<'_> {
         }
         let mut seen = vec![false; n_states];
         let mut visited_list = Vec::with_capacity(16);
+        let mut union = self
+            .unions
+            .is_some()
+            .then(|| vec![0_u64; tables.unified_mode_words()]);
         if (st as usize) < seen.len() {
             seen[st as usize] = true;
             visited_list.push(st);
+            if let Some(union) = &mut union {
+                add_reach_modes(tables, pi, st, ctx_flag, union);
+            }
         }
         let mut index = 0;
         while let Some(&cur) = visited_list.get(index) {
@@ -1188,11 +1224,22 @@ impl ReachMemo<'_> {
                     self.entries().insert((pi, st, ctx_flag, mask), true);
                     return true;
                 }
+                if let Some(union) = &mut union {
+                    add_reach_modes(tables, pi, nxt, ctx_flag, union);
+                }
                 visited_list.push(nxt);
             }
         }
         let stored = visited_list.len().min(Self::MAX_ENTRIES);
         if !pay(stored, stored.saturating_mul(64)) {
+            return false;
+        }
+        if let Some(union) = &union
+            && !pay(
+                union.len().saturating_add(1),
+                union.len().saturating_mul(8).saturating_add(64),
+            )
+        {
             return false;
         }
         let map = self.entries();
@@ -1202,7 +1249,31 @@ impl ReachMemo<'_> {
         for v in visited_list.into_iter().take(room) {
             map.insert((pi, v, ctx_flag, mask), false);
         }
+        if let (Some(union), Some(unions)) = (union, &mut self.unions) {
+            unions.insert((pi, st, ctx_flag), union.into_boxed_slice());
+        }
         false
+    }
+}
+
+/// Adds the mode bitsets of `state`'s accepts that the reach search counts
+/// (not a separator, not a keyword, allowed in `ctx_flag`) to `union`.
+fn add_reach_modes(tables: &LexTables, pi: usize, state: u32, ctx_flag: u8, union: &mut [u64]) {
+    let count = tables.unified_bitset_count();
+    for idx in 0..tables.unified_accept_len(pi, state) {
+        let Some(a) = tables.unified_accept_get(pi, state, idx) else {
+            break;
+        };
+        if a.is_separator()
+            || a.is_keyword()
+            || (a.flags & ctx_flag) == 0
+            || (a.mode_bitset_id as usize) >= count
+        {
+            continue;
+        }
+        for (w, word) in union.iter_mut().enumerate() {
+            *word |= tables.unified_bitset_word(a.mode_bitset_id, w);
+        }
     }
 }
 
@@ -1556,11 +1627,14 @@ fn start_beats_after(start: UnifiedCandidate, after: UnifiedCandidate, sep_end: 
 #[cfg(feature = "compiler")]
 pub(crate) fn direct_probes<'a>(
     tables: &'a LexTables,
-    mode_id: u16,
     meter: &'a dyn Fn(usize, usize) -> bool,
-) -> impl FnMut(&[u8], &mut Option<Token>) -> Option<(Token, bool)> + 'a {
-    let mut reach = ReachMemo { meter: Some(meter), ..ReachMemo::default() };
-    move |src, boundary| {
+) -> impl FnMut(u16, &[u8], &mut Option<Token>) -> Option<(Token, bool)> + 'a {
+    let mut reach = ReachMemo {
+        unions: Some(std::collections::HashMap::new()),
+        meter: Some(meter),
+        ..ReachMemo::default()
+    };
+    move |mode_id, src, boundary| {
         next_token_unified_direct_detail(tables, mode_id, src, 0, None, Some(boundary), &mut reach)
             .map(|(token, from_string, _)| (token, from_string))
     }

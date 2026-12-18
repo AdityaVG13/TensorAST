@@ -1085,6 +1085,12 @@ pub(super) fn verify_fast_path_equivalence(
     };
 
     let sep_prefix = sample_paths(tables.separator_start, 2);
+    let meter = |units, bytes| {
+        budget.work("lexgen", units).is_ok()
+            && (bytes == 0 || budget.alloc("lexgen", bytes, 1).is_ok())
+    };
+    // One reach memo for every mode: its answers depend on the tables only.
+    let mut direct = direct_probes(tables, &meter);
     for mode_idx in 0..tables.modes.len() {
         let mode_id = u16::try_from(mode_idx).unwrap_or(u16::MAX);
         let mode = &tables.modes[mode_idx];
@@ -1097,11 +1103,6 @@ pub(super) fn verify_fast_path_equivalence(
             &sample_paths,
         );
 
-        let meter = |units, bytes| {
-            budget.work("lexgen", units).is_ok()
-                && (bytes == 0 || budget.alloc("lexgen", bytes, 1).is_ok())
-        };
-        let mut direct = direct_probes(tables, mode_id, &meter);
         for sample in &probes {
             budget.work("lexgen", sample.len().saturating_add(1))?;
             let mut wb_fast = None;
@@ -1114,7 +1115,7 @@ pub(super) fn verify_fast_path_equivalence(
                 None,
                 Some(&mut wb_fast),
             );
-            let uni = direct(sample, &mut wb_uni);
+            let uni = direct(mode_id, sample, &mut wb_uni);
             budget.work("lexgen", 0)?;
             if fast != uni || wb_fast != wb_uni {
                 return Err(error(format!(
