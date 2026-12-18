@@ -439,7 +439,10 @@ turns it on by default. The workspace end products forward it as their own
 opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
 `tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
 `identity-reopen` never activates a language, so it links no language file
-and has no such feature.
+and has no such feature. The cost is memory: each activated language's
+inflated file stays on the heap until the process exits (all 40 together are
+about 121 MiB, see [wire format](../../docs/architecture/wire-format.md)),
+where a raw build reads it from the binary's read-only data.
 
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
   predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
