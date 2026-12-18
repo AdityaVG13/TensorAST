@@ -18,6 +18,7 @@ All 757 active tests pass, yet [`scripts/test_latency_audit.py`](../../scripts/t
 
 - [ ] Profile `tensor-syntax::api` (`87` tests, [`crates/tensor-syntax/tests/api.rs`](../../crates/tensor-syntax/tests/api.rs)) to find why wall time rose from `248.06 ms` (`55` tests) to `5,446.07 ms` (`87` tests). Inspect whether newly added contract/family tests bypass `OnceLock` caches, decompress embedded `.tlang.gz` images repeatedly across processes/fixtures, or run heavy queries under `test-fast`.
 - [ ] Profile `tensor-engine::engine` (`417` tests, [`crates/tensor-engine/tests/engine.rs`](../../crates/tensor-engine/tests/engine.rs)) and bring execution back under `1,200.00 ms` without dropping assertion coverage.
+  - PR #41 caches full-size fixtures and runs wire-twin checks in parallel. Use `TENSOR_TEST_LIVE_COMPILER=1` to compare live compiler output with the wire images. Keep this item open until the merged tree meets the limit on the Linux verification host with assertion coverage intact.
 - [ ] Give `tensor-syntax::roster` ([`crates/tensor-syntax/tests/roster.rs`](../../crates/tensor-syntax/tests/roster.rs)) headroom below `4,500.00 ms` (currently at `4,422.87 ms`) and inspect `lexgen::unified_dfa::tests::widened_portable_flags_stay_distinct_across_shared_symbol_modes_and_partitions`, which accounted for `83.6 ms` (the max single-test latency in `tensor-engine --lib`, against a net `p50` of `1,831.4 us`).
 
 ## Post-alpha sub-1ms runtime latency

@@ -110,7 +110,7 @@ jobs:
               "compile", "compile.rs", "grammar", "grammar.rs",
               "langfile", "langfile.rs", "language.rs", "lexer", "lexer.rs",
               "lexgen", "lexgen.rs", "lib.rs", "lr", "lr.rs",
-              "parse/deferred", "resolve", "resolve.rs", "scan", "scan.rs",
+              "parse/deferred", "parse/deferred.rs", "resolve", "resolve.rs", "scan", "scan.rs",
               "states.rs", "table.rs", "vocab", "vocab.rs",
           ]
           files = []
@@ -163,6 +163,25 @@ jobs:
               ["cargo", "test", "-p", "tensor-engine", "--test", "engine", "--profile", "test-fast", "--", "--exact", *mine]
           )
           PY
+      - name: Check the wire-cached full-grammar fixtures against live compiler output
+        if: matrix.shard == 1
+        env:
+          TENSOR_TEST_LIVE_COMPILER: "1"
+        run: >-
+          cargo test -p tensor-engine --test engine --profile test-fast --
+          resolver_lexical_contexts_do_not_split_rejected_compounds
+          a_closing_literal_can_be_observed_across_scanner_masks
+          eof_observation_preserves_contextual_lexer_ownership
+          scanner_exhaustion_preserves_the_caller_with_a_different_quote_spelling
+          eof_group_ownership_survives_a_delimiter_spelling_change
+          eof_return_recovers_declared_group_boundaries_with_other_spellings
+          quote_recovery_retains_the_mapping_with_a_renamed_separator
+          recovery_skips_preserve_spans_raw_error_flags_extras_and_boundary_ties
+          recovery_cost_counts_public_forest_bytes_lines_and_deletion_ties
+          python_v0_20_4_unconditional_dedent_closes_case_after_ellipsis
+          an_inserted_closer_preserves_the_callers_layout_boundary
+          eof_only_returns_through_observed_layout_or_an_exhausted_quote
+          recovery_uses_observed_scanner_closers_at_the_owned_boundary
 
   syntax-features:
     name: Syntax Feature Tests (Linux)

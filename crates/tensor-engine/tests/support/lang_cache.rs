@@ -61,6 +61,7 @@ fn compiler_fingerprint() -> [u8; 32] {
             "lr",
             "lr.rs",
             "parse/deferred",
+            "parse/deferred.rs",
             "resolve",
             "resolve.rs",
             "scan",
