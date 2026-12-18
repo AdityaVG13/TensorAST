@@ -416,7 +416,9 @@ fn missing_pointer_recovers_from_journal_and_repairs() {
     assert_eq!(store.current().expect("current"), Some(first_id));
     assert_eq!(store.load(first_id).expect("root"), first);
 
-    fs::write(root.join("CURRENT"), format!("{} 2\n", first_id.hex().to_ascii_uppercase()))
+    let pointer = fs::read_to_string(root.join("CURRENT")).expect("pointer");
+    let (id, rest) = pointer.split_at(64);
+    fs::write(root.join("CURRENT"), format!("{}{rest}", id.to_ascii_uppercase()))
         .expect("uppercase pointer");
     assert_eq!(store.current().expect("uppercase current"), Some(first_id));
     fs::write(root.join("CURRENT"), "not-hex\n").expect("corrupt pointer");
@@ -549,7 +551,7 @@ fn unreadable_pointer_fails_closed_without_overwriting() {
         .expect("second commit");
 
     // Keep only the older root in JOURNAL so an accidental fallback would roll back CURRENT.
-    fs::write(root.join(JOURNAL_FILE), format!("1 {}\n", first_id.hex()))
+    fs::write(root.join(JOURNAL_FILE), format!("{}\n", first_id.hex()))
         .expect("rewrite journal");
 
     let pointer = root.join("CURRENT");
@@ -890,9 +892,10 @@ fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
 }
 
 /// A power loss can undo the rename of an acknowledged publish while its
-/// synced journal line survives. Each publication carries a generation in
-/// `CURRENT` and `JOURNAL`, so recovery restores the newest publication, and a
-/// root published again later outranks its earlier publication.
+/// synced journal line survives. `CURRENT` records where its own journal line
+/// begins, so recovery restores the newest publication after it, a root
+/// published again later is ordered by its new line, and a pointer whose
+/// order can no longer be read is refused rather than trusted.
 #[test]
 fn recovery_restores_the_newest_publication_after_a_lost_rename() {
     let root = directory("lost-rename");
@@ -910,8 +913,25 @@ fn recovery_restores_the_newest_publication_after_a_lost_rename() {
         (recovery.id, recovery.current, recovery.superseded),
         (second_id, false, Some(first_id))
     );
+    assert!(!store.audit().expect("audit").is_chain());
+
+    // Damage that hides the old pointer's position must not make it current.
+    let cut = &first_pointer[..first_pointer.len() - 1];
+    let text = String::from_utf8(first_pointer.clone()).expect("pointer text");
+    let moved = text.replacen(" 0 ", " 999999 ", 1);
+    assert_ne!(moved, text, "the first publish starts at journal offset 0");
+    for damaged in [cut, moved.as_bytes()] {
+        fs::write(&pointer, damaged).expect("damaged pointer");
+        assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+        assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+        assert_eq!(fs::read(&pointer).expect("pointer kept"), damaged);
+    }
+
+    fs::write(&pointer, &first_pointer).expect("old pointer again");
     assert_eq!(store.repair().expect("repair").expect("root").id, second_id);
     assert_eq!(store.current().expect("current"), Some(second_id));
+    assert!(store.audit().expect("audit").is_chain());
+    let second_pointer = fs::read(&pointer).expect("repaired pointer");
 
     // The pointer is lost, a restart publishes the first root again, and that
     // rename is lost too: the journal still ranks the republish newest.
@@ -919,24 +939,11 @@ fn recovery_restores_the_newest_publication_after_a_lost_rename() {
     assert_eq!(store.commit(&first, None).expect("republish"), first_id);
     fs::remove_file(&pointer).expect("republish rename lost");
     assert_eq!(store.recover().expect("recover").expect("root").id, first_id);
-    fs::write(&pointer, &first_pointer).expect("oldest pointer restored");
-    let recovery = store.recover().expect("recover").expect("root");
-    assert_eq!((recovery.id, recovery.current), (first_id, true));
-
-    // The next generation comes from the journal's tail, however long it is.
-    let mut journal = fs::OpenOptions::new()
-        .append(true)
-        .open(root.join(JOURNAL_FILE))
-        .expect("journal");
-    for generation in 10..110 {
-        writeln!(journal, "{generation} {}", second_id.hex()).expect("append");
+    for older in [&first_pointer, &second_pointer] {
+        fs::write(&pointer, older).expect("older pointer restored");
+        assert_eq!(store.recover().expect("recover").expect("root").id, first_id);
+        assert!(!store.audit().expect("audit").is_chain());
     }
-    drop(journal);
-    fs::remove_file(&pointer).expect("pointer lost");
-    let restart = root_with(&store, None, b"restart segment");
-    let restart_id = store.commit(&restart, None).expect("restart");
-    fs::remove_file(&pointer).expect("restart rename lost");
-    assert_eq!(store.recover().expect("recover").expect("root").id, restart_id);
 }
 
 #[test]
@@ -958,17 +965,13 @@ fn a_torn_journal_append_does_not_hide_later_roots() {
         .commit(&third, Some(second_id))
         .expect("third commit");
 
-    let lines = [first_id, second_id, third_id]
-        .iter()
-        .zip(1..)
-        .map(|(id, generation)| format!("{generation} {}", id.hex()))
-        .collect::<Vec<_>>();
+    let ids = [first_id, second_id, third_id].map(EpochId::hex);
     assert_eq!(
         fs::read_to_string(&journal)
             .expect("journal")
             .lines()
             .collect::<Vec<_>>(),
-        lines
+        ids.iter().map(String::as_str).collect::<Vec<_>>()
     );
     fs::remove_file(root.join("CURRENT")).expect("pointer lost");
     let recovery = store.recover().expect("recover").expect("root");
@@ -1055,7 +1058,7 @@ fn audit_rejects_a_journal_that_extends_past_current() {
         .append(true)
         .open(root.join(JOURNAL_FILE))
         .expect("journal");
-    writeln!(journal, "3 {}", third_id.hex()).expect("append");
+    writeln!(journal, "{}", third_id.hex()).expect("append");
     drop(journal);
 
     let audit = store.audit().expect("audit");
@@ -1095,7 +1098,7 @@ fn audit_proves_one_chain_and_detects_a_fork() {
         .append(true)
         .open(root.join(JOURNAL_FILE))
         .expect("journal");
-    writeln!(journal, "4 {}", forked_id.hex()).expect("append");
+    writeln!(journal, "{}", forked_id.hex()).expect("append");
     drop(journal);
 
     let audit = store.audit().expect("audit");
