@@ -133,6 +133,33 @@ fn recovery_keeps_the_scanner_boundary_after_a_rejected_literal() {
 }
 
 #[test]
+fn template_context_stack_changes_only_on_scanned_tokens() {
+    let hcl = cached_repo_pair("hcl");
+    // HCL 1.1.0 oracle. A scanned quote opener pushes the scanner's context
+    // stack, so the skipping error version halts once a return resumes. A
+    // MISSING directive closer leaves that stack alone, so `;}` stays outside
+    // the template.
+    expect_dump_digests(
+        &[&hcl.0, &hcl.1],
+        &[
+            (
+                r#"t=v"")"#,
+                "ccc71038c189698901f3216aef6c6ff9e7468f654dcfb72d135b2c5ab0886f47",
+            ),
+            (
+                "x=\"%{ if a }b%{ endif ;}\"\n",
+                "edbdff7e5f7ab7111736eb7b6e5bb65cc68f5c0ddde82b18b2ff6a44cd51d0ec",
+            ),
+            (
+                "c = \"%{ if a }on%{ else }off%{ endif ;}\"\nl = \"x\"\n",
+                "afdf5425f3f9857183fbcdfab66774f206995c9f33680c39fcde76dc821967e7",
+            ),
+        ],
+        "hcl",
+    );
+}
+
+#[test]
 fn donor_pattern_requires_the_same_scanner_mask() {
     let grammar = json!({
         "name": "different_observers",

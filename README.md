@@ -123,7 +123,7 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
   </a>
 </div>
 
-<p align="center"><sub>The meter gives equal weight to clean parsing, error recovery, query packs, safe Rust API parity, and platform/registry availability. It is generated from repository metrics and checklists by <a href="scripts/update_readme_graphics.py"><code>scripts/update_readme_graphics.py</code></a>.</sub></p>
+<p align="center"><sub>Overall equal-weight readiness across clean parsing, error recovery, query packs, safe Rust API parity, and platform/registry availability. Generated from repository metrics, the open checklists and the closed counts in <a href="docs/progress.toml"><code>docs/progress.toml</code></a> via <a href="scripts/update_readme_graphics.py"><code>scripts/update_readme_graphics.py</code></a>.</sub></p>
 
 ### What works if you drop it in today
 
@@ -135,12 +135,12 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 
 | Missing or unfinished area | What happens today | Where it is tracked |
 |---|---|---|
-| **No `crates.io` or `npm` release yet** | Cargo projects pin Git tag `v0.1.1` or extract `TensorAST-sdk-alpha.tar.gz`; `crates/tensor-node` needs `package.json`, `.d.ts` types, and npm publish | [API & packaging](docs/known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness) |
+| **No `crates.io` or `npm` release yet** | Cargo projects pin Git tag `v0.1.1` or extract `TensorAST-sdk-alpha.tar.gz`; `crates/tensor-node` has its `package.json`, `.d.ts` types and loader but is not published to npm | [API & packaging](docs/known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness) |
 | **Platform & language binding gaps** | Qualified on macOS `aarch64` (`node_core.js` + full SDK run) and Linux `x86_64` (`node_core.js` + workspace tests; SDK refresh pending). **Windows**, **WebAssembly (`wasm32`)**, **Python**, **Go**, and **C** bindings are not shipped yet | [Roadmap](docs/ROADMAP.md#bindings-and-platforms) |
-| **Four safe-API behavioral differences** | `Language::subtypes_for_supertype` can return subsets vs declared supertypes; directive-only query window rules need pinning (`emit_directives`); public parser state IDs and lookahead order differ; `bash` heredoc children and tiny-input progress cadence diverge on edge probes | [API gaps](docs/known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) |
-| **Incomplete query packs & no HTML highlighter crate** | `35 / 40` recipes ship `tags.scm` (missing `css`, `hcl`, `html`, `json`, `tsx_v0_20_3`) and `35 / 40` ship `highlights.scm` (missing `hcl`, `kotlin`, `perl`, `tsx_v0_20_3`, `yaml_v0_5_0`); there is no separate `tree-sitter-highlight` HTML/theme renderer crate | [API & packaging](docs/known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) |
-| **Malformed-code error recovery tail** | The [shared repair replay](docs/architecture/recovery-plan.md#shared-repair-replay) leaves one of the post-pilot cases unresolved. The historical score also counts a stale Go pin and three quarantined HCL rows. Some [external-grammar edits](docs/architecture/recovery-plan.md#one-hundred-external-specifications) still produce different trees. | [Recovery & parity](docs/known-issues/recovery-and-parity.md) |
-| **Cold load & large-file speed targets** | Multi-megabyte `.tlang` cold activation (`1.10 ms` to `1.25 ms`) and outlier `cpp` / `perl` / `dart` / `moonbit` files sit above the Post-Alpha `<1 ms` target (`17 / 31` 2 KB files meet `<1 ms` cold today) | [Performance & compiler](docs/known-issues/performance-and-compiler.md) |
+| **Safe-API behavioral differences** | Changed ranges across hidden nodes and extras, parser state numbering and lookahead order, and two capture-pair predicates still differ from the reference | [API gaps](docs/known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) |
+| **Incomplete query packs & no HTML highlighter crate** | Some recipes do not ship a `tags.scm` or `highlights.scm` pack yet (open PR #28); there is no separate `tree-sitter-highlight` HTML/theme renderer crate | [API & packaging](docs/known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) |
+| **Malformed-code error recovery tail** | The [shared repair replay](docs/architecture/recovery-plan.md#shared-repair-replay) leaves one of the post-pilot cases unresolved (`perl 663`). The historical score also counts a stale Go pin (`3804`) and three quarantined HCL rows. Some [external-grammar edits](docs/architecture/recovery-plan.md#one-hundred-external-specifications) still produce different trees. | [Recovery & parity](docs/known-issues/recovery-and-parity.md) |
+| **Cold load & large-file speed targets** | Multi-megabyte `.tlang` cold activation (`1.10 ms` to `1.25 ms`) and the slowest per-byte parses sit above the Post-Alpha `<1 ms` target (`17 / 31` 2 KB files meet `<1 ms` cold today) | [Performance & compiler](docs/known-issues/performance-and-compiler.md) |
 | **No raw C ABI (`TSParser*` / `c_lib`)** | Intentionally omitted: C extensions, `extern "C"` parser symbols, and runtime C FFI hooks are not mirrored or compiled | [Syntax Contract](crates/tensor-syntax/CONTRACT.md#status-and-limits) |
 
 ## Languages and Offline Distribution

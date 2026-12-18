@@ -59,7 +59,9 @@ Source tree by layer; each row is a real directory or file.
   `from_static_bytes` validate a complete file before publishing (borrowed input
   is copied, owned input retained, static input keeps its lifetime).
   `Language::to_bytes` writes one. `Language::prepared_identity` hashes
-  behavior-bearing content; caches and package metadata are excluded.
+  behavior-bearing content, including effective kind lookups. Caches and
+  package metadata are excluded. Rebuild caches and identity indexes that
+  used version 1 prepared identities; artifact-digest indexes are unaffected.
   `MAX_IDS = 1 << 16`; `SymbolId`/`FieldId` are `u16`; `END = 0`,
   `ERROR = u16::MAX`. Lookup helpers: `symbol`, `symbol_name`, `id_for_kind`,
   `field_id`, `field_name`, `public_symbol`, `subtypes_for_supertype`,
@@ -125,6 +127,11 @@ re-encodes a packed `v6..=v10` artifact, it appends canonical conservative v11
 tail metadata so reloaded bytes always validate as v11. The header carries
 optional grammar package semantic-version metadata; it is not part of behavior
 identity. See [`docs/architecture/wire-format.md`](../../docs/architecture/wire-format.md).
+
+The scanner's `missing_stateless` flag preserves scanner state when recovery
+inserts a missing external token. Scanned tokens still apply their effects.
+Setting this flag changes the prepared behavior identity. Leaving it clear
+preserves the existing identity for that scanner.
 
 Readers use checked little-endian access (`wire.rs`), bounded counts charged
 before allocation (`wire::Budget`), aligned section spans and cross-table
@@ -252,6 +259,8 @@ Three separate channels, never conflated:
 
 Malformed but validly encoded source is *not* an error channel: it produces
 `ERROR`/`MISSING` nodes in a complete tree.
+During recovery, returning from a nonterminal extra does not erase repair
+cost from the candidate tree.
 
 ## Determinism
 

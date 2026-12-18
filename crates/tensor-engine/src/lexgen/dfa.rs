@@ -58,6 +58,9 @@ pub(super) struct Dfa {
     pub(super) accepts: Vec<Option<Accept>>,
     pub(super) skips: Vec<Vec<bool>>,
     restarts: Vec<Restart>,
+    /// Start states built by [`Dfa::separated_start`] whose restart context
+    /// admits tokens, so empty/nullable accepts at byte 0 stay a separator boundary.
+    separated_starts: HashSet<u32>,
     /// Highest precedence each token symbol accepts with.
     precedence: HashMap<crate::language::SymbolId, i32>,
     /// Each subset is stored once; both maps share it, so interning costs one
@@ -122,6 +125,7 @@ impl Dfa {
             accepts: Vec::new(),
             skips: Vec::new(),
             restarts: Vec::new(),
+            separated_starts: HashSet::new(),
             subsets: Vec::new(),
             interned: HashMap::new(),
             closures: HashMap::new(),
@@ -301,7 +305,14 @@ impl Dfa {
         restart.extend(separators.iter().copied());
         self.restarts.push(Restart { seeds: restart, admits_tokens });
         ordinary.extend(separators);
-        self.start(ordinary)
+        let state = self.start(ordinary)?;
+        if admits_tokens && state != DEAD {
+            self.nfa
+                .budget
+                .alloc(self.nfa.stage, 1, size_of::<u32>() * 2)?;
+            self.separated_starts.insert(state);
+        }
+        Ok(state)
     }
 
     pub(super) fn start(&mut self, seeds: Vec<Config>) -> Result<u32, CompileError> {
@@ -464,10 +475,13 @@ impl Dfa {
             let index = self.cursor;
             self.cursor += 1;
             let accepted = self.best(&self.subsets[index], true);
-            let mut separator = false;
+            let mut separator = u32::try_from(index)
+                .is_ok_and(|state| self.separated_starts.contains(&state));
             for config in &*self.subsets[index] {
                 self.nfa.budget.work(self.nfa.stage, 1)?;
-                if let Some(mode) = config.separator {
+                if let Some(mode) = config.separator
+                    && self.nfa.nodes[config.node].accept.is_some()
+                {
                     separator |= self.restarts[usize::from(mode)].admits_tokens;
                 }
                 for edge in &self.nfa.nodes[config.node].edges {
