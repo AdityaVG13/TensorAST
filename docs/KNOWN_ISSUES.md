@@ -26,5 +26,4 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Storage and workspace
 
-- [ ] Prevent epoch rollback during repair and after a torn journal write (open PR #29).
 - [ ] Address [workspace limits](known-issues/api-packaging-and-stack.md#storage-semantic-and-host-stack-l0-and-l7-l13) in history, cross-file indexing, language server reuse, token budgets, caching and host controls.

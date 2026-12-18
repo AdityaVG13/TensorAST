@@ -13,7 +13,7 @@ The [test-fast audit](../../scripts/test_latency_audit.py) recorded `11,768.32 m
 
 The target covers loading and parsing, including language switches. On the [clean-file benchmark](../../crates/tensor-engine/examples/bench.rs), `17 / 31` small files finish cold in under `1.0 ms`. At the same size, about 2 KB, `29 / 31` stay under `1.0 ms` at `warm_p99`.
 
-- [ ] Bring cold activation of large `.tlang` files below `1.0 ms`. Avoid decoding the same built-in image twice and reduce validation time (open PR #42). First load still needs separate work.
+- [ ] Bring cold activation of large `.tlang` files below `1.0 ms`. Built-in decode sharing and faster 64-bit order-row checks landed, while first load and activation of large files still need separate work.
 - [ ] Reduce the slowest per-byte cost and the warm maximum across the whole roster ([outliers](../BENCHMARKS.md)). Check conflict decisions, scanner calls and lexer lookups. Share repeated lexer reachability checks across a parse (open PR #44).
 - [ ] Avoid repeated lexer walks and needless progress calculations on broken input (open PR #35). Reuse identical repair decisions when recovery joins paths (open PR #50).
 - [ ] Avoid rescanning siblings and counting whole subtrees on cursor moves. Skip irrelevant subtrees in bounded queries (open PR #54).
