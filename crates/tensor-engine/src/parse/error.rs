@@ -49,7 +49,7 @@ pub(super) fn finish_with_control<'l>(
             prefix.push(builder.leaf(ERROR, first, last, false));
         }
     }
-    let mut start = 0;
+    let mut start = prefix.first().map_or(end, |&node| builder.node(node).start);
     let mut last = 0;
     let mut last_symbol = ERROR;
     // The root covers its trailing extra children too. YAML oracle
@@ -57,11 +57,7 @@ pub(super) fn finish_with_control<'l>(
     let mut extra_end = 0;
     for &node in &prefix {
         let body = builder.node(node);
-        if start == 0 {
-            start = body.start;
-        } else {
-            start = start.min(body.start);
-        }
+        start = start.min(body.start);
         if body.flags & FLAG_EXTRA != 0 {
             extra_end = extra_end.max(body.end);
             continue;

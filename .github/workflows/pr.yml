@@ -46,6 +46,37 @@ jobs:
       - name: Clippy (gzip-embedded syntax facade)
         run: cargo clippy -p tensor-syntax --no-default-features --features embed-compressed,all-languages --all-targets -- -D warnings
 
+  node-package:
+    name: Node Package (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - name: Build the N-API addon
+        run: |
+          cargo build-napi
+          cp target/release/libtensor_node.so crates/tensor-node/tensor-node.linux-x64-gnu.node
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Loader smoke test (Node 22)
+        working-directory: crates/tensor-node
+        run: npm test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Loader smoke test, types and pack (Node 24)
+        working-directory: crates/tensor-node
+        run: |
+          npm test
+          npx --yes --package typescript@7.0.2 tsc --strict --noEmit -p tests/types
+          npm pack --silent --dry-run --json | node tests/package_surface.js --pack-list
+
   workspace-tests:
     name: Workspace Tests (Linux)
     runs-on: ubuntu-latest
@@ -83,6 +114,13 @@ jobs:
           )
           PY
 
+      - name: Replay prepared queries without the compiler
+        env:
+          TA_ENGINE_QUERY_FILES: ${{ runner.temp }}/prepared-queries
+        run: |
+          cargo test -p tensor-engine --profile test-fast --test engine query::observations:: -- --ignored
+          cargo test -p tensor-engine --profile test-fast --no-default-features --test langfile -- --include-ignored
+
   engine-tests:
     name: Engine Tests (Linux, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -110,7 +148,7 @@ jobs:
               "compile", "compile.rs", "grammar", "grammar.rs",
               "langfile", "langfile.rs", "language.rs", "lexer", "lexer.rs",
               "lexgen", "lexgen.rs", "lib.rs", "lr", "lr.rs",
-              "parse/deferred", "resolve", "resolve.rs", "scan", "scan.rs",
+              "parse/deferred", "parse/deferred.rs", "resolve", "resolve.rs", "scan", "scan.rs",
               "states.rs", "table.rs", "vocab", "vocab.rs",
           ]
           files = []
@@ -163,6 +201,25 @@ jobs:
               ["cargo", "test", "-p", "tensor-engine", "--test", "engine", "--profile", "test-fast", "--", "--exact", *mine]
           )
           PY
+      - name: Check the wire-cached full-grammar fixtures against live compiler output
+        if: matrix.shard == 1
+        env:
+          TENSOR_TEST_LIVE_COMPILER: "1"
+        run: >-
+          cargo test -p tensor-engine --test engine --profile test-fast --
+          resolver_lexical_contexts_do_not_split_rejected_compounds
+          a_closing_literal_can_be_observed_across_scanner_masks
+          eof_observation_preserves_contextual_lexer_ownership
+          scanner_exhaustion_preserves_the_caller_with_a_different_quote_spelling
+          eof_group_ownership_survives_a_delimiter_spelling_change
+          eof_return_recovers_declared_group_boundaries_with_other_spellings
+          quote_recovery_retains_the_mapping_with_a_renamed_separator
+          recovery_skips_preserve_spans_raw_error_flags_extras_and_boundary_ties
+          recovery_cost_counts_public_forest_bytes_lines_and_deletion_ties
+          python_v0_20_4_unconditional_dedent_closes_case_after_ellipsis
+          an_inserted_closer_preserves_the_callers_layout_boundary
+          eof_only_returns_through_observed_layout_or_an_exhausted_quote
+          recovery_uses_observed_scanner_closers_at_the_owned_boundary
 
   syntax-features:
     name: Syntax Feature Tests (Linux)
@@ -179,14 +236,36 @@ jobs:
         run: cargo test -p tensor-syntax --no-default-features --features all-languages --test api --profile test-fast
       - name: Syntax facade tests (gzip-embedded language files)
         run: cargo test -p tensor-syntax --no-default-features --features embed-compressed,all-languages --lib --test api --test native --profile test-fast
+      - name: Language store tests (store::add, read-only installs)
+        run: cargo test -p tensor-syntax --features add,all-languages --test store --profile test-fast
+      - name: End-product tests (gzip-embedded language files)
+        run: cargo test -p tensor-codemode --features embed-compressed --profile test-fast
 
   cross-platform-check:
     name: Compile Check (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - name: Workspace cargo check
+        run: cargo check --workspace --all-targets
+      - name: Clippy (all workspace targets)
+        if: runner.os == 'Windows'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  windows-tests:
+    name: Workspace Tests (Windows)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@v1
@@ -195,8 +274,40 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
-      - name: Workspace cargo check
-        run: cargo check --workspace --all-targets
+      - name: Workspace tests (excluding engine integration suite)
+        run: cargo test --workspace --exclude tensor-engine --profile test-fast
+      - name: Language store tests (store::add, read-only installs)
+        run: cargo test -p tensor-syntax --features add,all-languages --test store --profile test-fast
+      - name: Engine library, small integration and doc tests
+        shell: python
+        run: |
+          import json, subprocess
+          meta = json.loads(
+              subprocess.check_output(
+                  ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+                  text=True,
+              )
+          )
+          pkg = next(p for p in meta["packages"] if p["name"] == "tensor-engine")
+          extra_tests = sorted(
+              t["name"]
+              for t in pkg["targets"]
+              if "test" in t["kind"] and t["name"] != "engine"
+          )
+          cmd = ["cargo", "test", "-p", "tensor-engine", "--lib", "--profile", "test-fast"]
+          for name in extra_tests:
+              cmd += ["--test", name]
+          subprocess.check_call(cmd)
+          subprocess.check_call(
+              ["cargo", "test", "-p", "tensor-engine", "--doc", "--profile", "test-fast"]
+          )
+      - name: Build the tensor-node N-API addon
+        run: cargo build -p tensor-node --profile test-fast
+      - name: tensor-node smoke test (node_core.js)
+        run: |
+          node --version
+          Copy-Item target/test-fast/tensor_node.dll target/test-fast/tensor_node.node
+          node crates/tensor-node/tests/node_core.js (Resolve-Path target/test-fast/tensor_node.node).Path
 
   rust-floor:
     name: Rust floor (rust-version)
@@ -223,3 +334,32 @@ jobs:
           cargo check --workspace --locked
           cargo check -p tensor-engine --no-default-features --locked
           cargo check -p tensor-syntax --no-default-features --features embed-compressed,all-languages --locked
+          cargo check -p tensor-node -p tensor-codemode -p tensor-measure --features embed-compressed --locked
+
+  go-bindings:
+    name: Go Bindings (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+      - name: Check C99 header syntax
+        run: gcc -std=c99 -Wall -Wextra -Werror -fsyntax-only crates/tensor-ffi/include/tensorast.h
+      - name: Clippy (tensor-ffi)
+        run: cargo clippy -p tensor-ffi --no-deps --all-targets -- -D warnings
+      - name: Build tensor-ffi static library (release-ffi)
+        run: cargo build --profile release-ffi -p tensor-ffi --locked
+      - name: Vet and test Go bindings (with race detector)
+        working-directory: bindings/go
+        run: |
+          go vet ./...
+          go test -v -race -count=1 ./...

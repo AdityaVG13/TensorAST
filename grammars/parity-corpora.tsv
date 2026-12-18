@@ -120,3 +120,5 @@ hcl	hcl	corpora/engine-hcl-v1	hcl	11	clean
 hcl-malformed	hcl	corpora/engine-hcl-malformed-v1	hcl	6	malformed
 yaml_v0_5_0	yaml/v0.5.0	corpora/engine-yaml_v0_5_0-v1	yaml	15	clean
 yaml_v0_5_0-malformed	yaml/v0.5.0	corpora/engine-yaml_v0_5_0-malformed-v1	yaml	6	malformed
+protobuf	protobuf	corpora/engine-protobuf-v1	proto	6	clean
+protobuf-malformed	protobuf	corpora/engine-protobuf-malformed-v1	proto	2	malformed

@@ -22,7 +22,12 @@ mod sexp;
 
 pub use cursor::TreeCursor;
 pub(crate) use edit::{EditFact, EditFacts};
+pub(crate) use ranges::Lines;
 pub use ranges::{IncludedRangesError, InputEdit, Point, Range, validate_ranges};
+
+impl Range {
+    pub(crate) const FULL: Self = ranges::FULL_RANGE;
+}
 
 /// Node is an extra.
 pub const FLAG_EXTRA: u8 = 1;
@@ -35,6 +40,9 @@ pub const FLAG_HAS_CHANGES: u8 = 8;
 /// Node is exposed through a grammar-hidden node below its public parent
 /// (a flattened hidden rule, repeat or supertype), not a direct production child.
 pub const FLAG_NESTED: u8 = 16;
+/// Node is exposed through a hidden extra below its public parent: its field
+/// labels the cursor, but the parent's field lookups skip it.
+pub const FLAG_EXTRA_SCOPE: u8 = 64;
 /// One node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Node {
@@ -71,6 +79,10 @@ struct SearchFence {
     parent: u32,
     before_child: u32,
     range: Range,
+    symbol: SymbolId,
+    /// For an extra, the alias of the next structural sibling, which the
+    /// reference changed-range walk lends it.
+    alias: Option<SymbolId>,
 }
 
 /// Grammar retained by a tree: a caller borrow, or the shared owner a
@@ -109,11 +121,13 @@ struct Body {
     edit: EditFacts,
     children: Vec<u32>,
     root: u32,
-    lines: ranges::Lines,
+    lines: Arc<Lines>,
     // (node index, character) for each childless, error-free ERROR node,
     // ascending by index; every other node has none.
     unexpected: Vec<(u32, sexp::Unexpected)>,
     included_ranges: Vec<Range>,
+    parsed_whole_input: bool,
+    window_points: Vec<(Point, Point)>,
     supertypes: Vec<(u32, SymbolId)>,
     // Cursor fields reached through an inherited supertype entry delegate a
     // single-field lookup into the child instead of returning that child.
@@ -122,6 +136,10 @@ struct Body {
     // Node::field, whose deeper edge wins the cursor projection.
     lookup_fields: Vec<(u32, FieldId, u32)>,
     search_fences: Vec<SearchFence>,
+    // (node index, borrowed alias) for each public extra, ascending by index:
+    // the alias of the next structural raw sibling, which the reference
+    // changed-range walk compares as the extra's alias, visible or not.
+    extra_aliases: Vec<(u32, Option<SymbolId>)>,
     // Nearest branching hidden parent spliced out of a public query walk.
     query_parents: Vec<(u32, Range)>,
     query_steps: Vec<(u32, u32)>,
@@ -129,7 +147,7 @@ struct Body {
     scanner_checkpoints: Option<crate::scan::reuse::Checkpoints>,
 }
 
-/// Per-node coordinates, parallel to [`Body::nodes`].
+/// Per-node coordinates and precomputed navigation indices, parallel to [`Body::nodes`].
 #[derive(Clone, Copy, Debug)]
 struct NodeGeom {
     identity: usize,
@@ -138,6 +156,10 @@ struct NodeGeom {
     /// Decoded-text byte span; node bytes become original offsets once a
     /// source map is attached.
     text: (u32, u32),
+    /// Ordinal position within the parent's public child list (`0` for root).
+    child_ordinal: u32,
+    /// Public descendant count including self (`>= 1`).
+    descendant_count: u32,
 }
 
 /// A genuinely copied node's identity and its unchanged public projection.
@@ -150,6 +172,57 @@ pub(crate) struct ReusedIdentity {
     pub end: u32,
     pub children: u32,
     pub flags: u8,
+}
+
+/// Precompute `child_ordinal` and `descendant_count` in one O(N) pass.
+fn populate_navigation_indices(
+    nodes: &[Node],
+    children: &[u32],
+    root: u32,
+    geometry: &mut [NodeGeom],
+) {
+    for n in nodes {
+        let start = n.first_child as usize;
+        let count = n.child_count as usize;
+        if let Some(slice) = children.get(start..start.saturating_add(count)) {
+            for (ord, &child_idx) in slice.iter().enumerate() {
+                if let Some(g) = geometry.get_mut(child_idx as usize) {
+                    g.child_ordinal = u32::try_from(ord).unwrap_or(u32::MAX);
+                }
+            }
+        }
+    }
+    if (root as usize) >= nodes.len() {
+        return;
+    }
+    let mut stack: Vec<(u32, bool)> = Vec::with_capacity(64);
+    stack.push((root, false));
+    while let Some((idx, expanded)) = stack.pop() {
+        let n = &nodes[idx as usize];
+        let start = n.first_child as usize;
+        let count = n.child_count as usize;
+        if !expanded {
+            if count == 0 {
+                continue;
+            }
+            stack.push((idx, true));
+            if let Some(slice) = children.get(start..start.saturating_add(count)) {
+                for &child_idx in slice {
+                    if (child_idx as usize) < nodes.len() {
+                        stack.push((child_idx, false));
+                    }
+                }
+            }
+        } else if let Some(slice) = children.get(start..start.saturating_add(count)) {
+            let mut total = 1_u32;
+            for &child_idx in slice {
+                if let Some(g) = geometry.get(child_idx as usize) {
+                    total = total.saturating_add(g.descendant_count);
+                }
+            }
+            geometry[idx as usize].descendant_count = total;
+        }
+    }
 }
 
 /// First target per (parent, field): children of each parent are allocated in
@@ -221,6 +294,8 @@ impl<'l> Tree<'l> {
                 points,
                 utf16: lines.utf16_pair(n.start, n.end, points),
                 text: (n.start, n.end),
+                child_ordinal: 0,
+                descendant_count: 1,
             });
             if n.symbol == ERROR
                 && n.flags & FLAG_HAS_ERROR == 0
@@ -230,6 +305,15 @@ impl<'l> Tree<'l> {
                 unexpected.push((u32::try_from(index).unwrap_or(u32::MAX), c));
             }
         }
+        if !charge(
+            control,
+            Phase::Publish,
+            0,
+            nodes.len().saturating_add(children.len()),
+        ) {
+            return None;
+        }
+        populate_navigation_indices(&nodes, &children, root, &mut geometry);
         let edit = edit.unwrap_or_else(|| EditFacts::from_arena(&nodes, &children, root));
         Some(Self {
             language: GrammarRef::Borrowed(language),
@@ -240,13 +324,16 @@ impl<'l> Tree<'l> {
                 edit,
                 children,
                 root,
-                lines,
+                lines: Arc::new(lines),
                 unexpected,
-                included_ranges: vec![ranges::FULL_RANGE],
+                included_ranges: vec![Range::FULL],
+                parsed_whole_input: true,
+                window_points: Vec::new(),
                 supertypes: Vec::new(),
                 inherited_fields: Vec::new(),
                 lookup_fields: Vec::new(),
                 search_fences: Vec::new(),
+                extra_aliases: Vec::new(),
                 query_parents: Vec::new(),
                 query_steps: Vec::new(),
                 source: None,
@@ -302,60 +389,72 @@ impl<'l> Tree<'l> {
     pub(crate) fn attach_source(
         &mut self,
         source: Arc<SourceMap>,
+        declared: &[Range],
         control: &dyn Control,
     ) -> Option<()> {
-        let body = &mut self.body;
-        // Valid UTF-8 already carries original byte offsets, byte points and
-        // UTF-16 points, so the remap would rewrite identical values. Invalid
-        // input and UTF-16 still remap.
-        let identity = source.encoding == Encoding::Utf8 && source.invalid.is_empty();
-        if !identity {
-            for (node, geom) in body.nodes.iter_mut().zip(&mut body.geometry) {
-                if !control.charge(Phase::Publish, node.start, 1) {
-                    return None;
-                }
-                geom.text = (
-                    source.canonical_byte(node.start),
-                    source.canonical_byte(node.end),
-                );
-                let (start, start_point) = source.lexical_location(node.start);
-                let (end, end_point) = source.lexical_location(node.end);
-                geom.utf16 = (source.utf16_point(start), source.utf16_point(end));
-                geom.points = (start_point, end_point);
-                node.start = start;
-                node.end = end;
-            }
-            // Padding spans bound node coordinates, so they move with them.
-            for fact in body.edit.iter_mut() {
-                if !control.charge(Phase::Publish, fact.padding_start, 1) {
-                    return None;
-                }
-                fact.padding_start = source.lexical_location(fact.padding_start).0;
-            }
-            for range in body
-                .search_fences
-                .iter_mut()
-                .map(|f| &mut f.range)
-                .chain(body.query_parents.iter_mut().map(|(_, r)| r))
-            {
-                if !control.charge(Phase::Publish, range.start_byte, 1) {
-                    return None;
-                }
-                (range.start_byte, range.start_point) = source.lexical_location(range.start_byte);
-                (range.end_byte, range.end_point) = source.lexical_location(range.end_byte);
-            }
-            for range in &mut body.included_ranges {
-                if !control.charge(Phase::Ranges, range.start_byte, 1) {
-                    return None;
-                }
-                if *range == ranges::FULL_RANGE {
-                    continue;
-                }
-                (range.start_byte, range.start_point) = source.lexical_location(range.start_byte);
-                (range.end_byte, range.end_point) = source.lexical_location(range.end_byte);
-            }
-        }
         self.set_unobserved_source(source);
+        let source = self.body.source.as_deref()?;
+        if source.is_identity_utf8() {
+            return Some(());
+        }
+        let windows = if declared.is_empty() {
+            &[Range::FULL]
+        } else {
+            declared
+        };
+        self.body.window_points = self.window_points(windows, Some(control))?;
+        for (range, &original) in self.body.included_ranges.iter_mut().zip(windows) {
+            if !control.charge(Phase::Ranges, range.start_byte, 1) {
+                return None;
+            }
+            *range = original;
+        }
+        self.body.parsed_whole_input = windows == [Range::FULL];
+        let project = |tree: &Self, start, end| {
+            if !control.charge(Phase::Publish, start, 1) {
+                return None;
+            }
+            let (start_byte, mut start_point) = source.lexical_location(start);
+            let (end_byte, mut end_point) = source.lexical_location(end);
+            if !tree.parsed_whole_input() {
+                start_point = tree.coordinate(start_byte, false);
+                end_point = tree.coordinate(end_byte, true);
+            }
+            Some(Range {
+                start_byte,
+                end_byte,
+                start_point,
+                end_point,
+            })
+        };
+        for i in 0..self.body.nodes.len() {
+            let Node { start, end, .. } = self.body.nodes[i];
+            let range = project(self, start, end)?;
+            let geom = &mut self.body.geometry[i];
+            geom.text = (source.canonical_byte(start), source.canonical_byte(end));
+            geom.utf16 = (
+                source.utf16_point(range.start_byte),
+                source.utf16_point(range.end_byte),
+            );
+            geom.points = (range.start_point, range.end_point);
+            self.body.nodes[i].start = range.start_byte;
+            self.body.nodes[i].end = range.end_byte;
+        }
+        // Padding spans bound node coordinates, so they move with them.
+        for fact in self.body.edit.iter_mut() {
+            if !control.charge(Phase::Publish, fact.padding_start, 1) {
+                return None;
+            }
+            fact.padding_start = source.lexical_location(fact.padding_start).0;
+        }
+        for i in 0..self.body.search_fences.len() {
+            let range = self.body.search_fences[i].range;
+            self.body.search_fences[i].range = project(self, range.start_byte, range.end_byte)?;
+        }
+        for i in 0..self.body.query_parents.len() {
+            let range = self.body.query_parents[i].1;
+            self.body.query_parents[i].1 = project(self, range.start_byte, range.end_byte)?;
+        }
         Some(())
     }
 
@@ -464,6 +563,14 @@ impl<'l> Tree<'l> {
         &self.body.included_ranges
     }
 
+    pub(crate) fn has_declared_range_origins(&self) -> bool {
+        self.body.included_ranges.as_slice() != [ranges::FULL_RANGE]
+    }
+
+    pub(crate) fn parsed_whole_input(&self) -> bool {
+        self.body.parsed_whole_input
+    }
+
     pub(crate) fn set_supertypes(&mut self, mut entries: Vec<(u32, SymbolId)>) {
         entries.sort_unstable();
         entries.dedup();
@@ -503,11 +610,14 @@ impl<'l> Tree<'l> {
         self.body.query_steps = steps;
     }
 
-    pub(crate) fn set_search_fences(&mut self, entries: Vec<(u32, u32, u32, u32)>) {
+    pub(crate) fn set_search_fences(
+        &mut self,
+        entries: Vec<(u32, u32, u32, u32, SymbolId, Option<SymbolId>)>,
+    ) {
         let mut row = 0;
         let fences = entries
             .into_iter()
-            .map(|(parent, before_child, start_byte, end_byte)| SearchFence {
+            .map(|(parent, before_child, start_byte, end_byte, symbol, alias)| SearchFence {
                 parent,
                 before_child,
                 range: Range {
@@ -516,12 +626,19 @@ impl<'l> Tree<'l> {
                     start_point: self.coordinate_near(start_byte, false, &mut row),
                     end_point: self.coordinate_near(end_byte, true, &mut row),
                 },
+                symbol,
+                alias,
             })
             .collect();
         self.body.search_fences = fences;
         self.body
             .search_fences
             .sort_by_key(|fence| (fence.parent, fence.before_child));
+    }
+
+    /// Entries arrive in publish order, which is ascending node index.
+    pub(crate) fn set_extra_aliases(&mut self, entries: Vec<(u32, Option<SymbolId>)>) {
+        self.body.extra_aliases = entries;
     }
 }
 
@@ -631,6 +748,10 @@ impl<'t> NodeRef<'t, '_> {
             .binary_search_by_key(&self.index, |&(child, _)| child)
             .ok()?;
         Some(self.project_range(entries[i].1))
+    }
+
+    pub(crate) fn has_declared_range_origins(&self) -> bool {
+        self.tree.has_declared_range_origins()
     }
 
     pub(crate) fn query_steps(&self) -> (u32, u32) {
@@ -754,6 +875,10 @@ impl<'t> NodeRef<'t, '_> {
         self.node().flags & FLAG_EXTRA != 0
     }
 
+    pub(crate) fn extra_scoped(&self) -> bool {
+        self.node().flags & FLAG_EXTRA_SCOPE != 0
+    }
+
     /// MISSING token.
     #[must_use]
     pub fn is_missing(&self) -> bool {
@@ -874,8 +999,12 @@ impl<'t> NodeRef<'t, '_> {
         start as usize..end as usize
     }
     pub(crate) fn bind_control(&self, control: &dyn Control) {
-        if let Some(source) = &self.tree.body.source {
+        if let Some(source) = &self.tree.body.source
+            && !source.is_identity_utf8()
+        {
             crate::control::sealed::Sealed::bind_source(control, Arc::clone(source));
+        } else {
+            crate::control::sealed::Sealed::bind_lines(control, Arc::clone(&self.tree.body.lines));
         }
     }
 

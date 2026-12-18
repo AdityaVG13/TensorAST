@@ -119,20 +119,22 @@ partial debit, because it does not enter the body.
 
 ## Results
 
-`formal/check.sh` on 2026-12-15 (4 workers, Apple silicon):
+`formal/check.sh` on 2026-12-18 (8 workers, Apple M5 Max, OpenJDK 17):
 
 | Check | Outcome | States generated | Distinct | Depth | Time |
 |---|---|---:|---:|---:|---:|
-| EpochPublish | pass | 145,291,529 | 23,704,536 | 42 | 169 s |
-| `stale_repair` | `RepairNoRollback` violated | 9,785,929 | 2,063,705 | 21 | 20 s |
-| `no_veto` | `ShortDigitsVeto` violated | 26,199 | 7,394 | 11 | 1 s |
-| `short_identifies` | `ShortDigitsNeverSelect` violated | 1,204 | 440 | 7 | 0 s |
-| `check_outside_lease` | `PublishCheckHolds` violated | 55,157 | 15,409 | 12 | 1 s |
-| `journal_before_rename` | `JournalOnlyPublished` violated | 700 | 274 | 6 | 0 s |
-| RecoveryFuel | pass, `Terminates` included | 12,538 | 5,046 | 46 | 1 s |
-| `uncharged_round` | `IterationsCharged` violated | 200 | 85 | 5 | 0 s |
+| EpochPublish | pass | 145,291,529 | 23,704,536 | 42 | 75 s |
+| `stale_repair` | `RepairNoRollback` violated | 9,282,797 | 1,967,696 | 21 | 6 s |
+| `no_veto` | `ShortDigitsVeto` violated | 22,480 | 6,607 | 11 | 0 s |
+| `short_identifies` | `ShortDigitsNeverSelect` violated | 1,392 | 499 | 7 | 0 s |
+| `check_outside_lease` | `PublishCheckHolds` violated | 72,837 | 20,295 | 12 | 1 s |
+| `journal_before_rename` | `JournalOnlyPublished` violated | 1,083 | 408 | 7 | 0 s |
+| RecoveryFuel | pass, `Terminates` included | 12,538 | 5,046 | 46 | 0 s |
+| `uncharged_round` | `IterationsCharged` violated | 266 | 105 | 6 | 1 s |
 | `uncharged_round` without `IterationsCharged` | `Terminates` violated | 7,818 | 3,261 | 46 | 0 s |
-| `overdraw` | `FuelNeverOverdrawn` violated | 1,193 | 439 | 8 | 1 s |
+| `flat_round` | `IterationsCharged` violated | 283 | 109 | 6 | 1 s |
+| `flat_round` without `IterationsCharged` | pass | 9,986 | 3,911 | 46 | 1 s |
+| `overdraw` | `FuelNeverOverdrawn` violated | 1,274 | 458 | 9 | 0 s |
 
 Mutant runs stop at the first violation, so their counts vary a little
 between runs with several workers.

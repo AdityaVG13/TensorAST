@@ -26,8 +26,8 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `scala` | `grammars/scala` | MIT | Copyright (c) 2018 Max Brunsfeld and GitHub |
 | `haskell` | `grammars/haskell` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `elixir` | `grammars/elixir` | Apache-2.0 | (none in the license text) |
-| `julia` | `grammars/julia` | MIT (declared in package metadata; the package ships no license text) | Max Brunsfeld (package metadata, tree-sitter-julia 0.23.1) |
-| `perl` | `grammars/perl` | MIT (declared in package metadata; the package ships no license text) | ganezdragon (package metadata, tree-sitter-perl 1.1.2) |
+| `julia` | `grammars/julia` | MIT | Copyright (c) 2018 Max Brunsfeld, GitHub |
+| `perl` | `grammars/perl` | MIT | Copyright (c) 2020 Ganesan |
 | `r` | `grammars/r` | MIT | Copyright (c) 2025 tree-sitter-r authors |
 | `hcl` | `grammars/hcl` | Apache-2.0 | (none in the license text) |
 | `ocaml` | `grammars/ocaml/ocaml` | MIT | Copyright (c) 2020 Max Brunsfeld and Pieter Goetschalckx |
@@ -36,17 +36,18 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `json` | `grammars/json` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `html` | `grammars/html` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `css` | `grammars/css` | MIT | Copyright (c) 2018 Max Brunsfeld |
-| `yaml` | `grammars/yaml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
+| `yaml` | `grammars/yaml` | MIT | Copyright (c) 2024 tree-sitter-grammars contributors; Copyright (c) 2019-2021 Ika |
 | `toml` | `grammars/toml` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
-| `yaml_v0_5_0` | `grammars/yaml/v0.5.0` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang) |
+| `protobuf` | `grammars/protobuf` | MIT | Copyright (c) 2024-2025 Mohammad Ashar Khan |
+| `yaml_v0_5_0` | `grammars/yaml/v0.5.0` | MIT | Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang); `highlights.scm` from tree-sitter-yaml v0.7.2: Copyright (c) 2024 tree-sitter-grammars contributors; Copyright (c) 2019-2021 Ika |
 | `go_v0_20_0` | `grammars/go/v0.20.0` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `javascript_v0_20_1` | `grammars/javascript/v0.20.1` | MIT | Copyright (c) 2014 Max Brunsfeld |
 | `typescript_v0_20_3` | `grammars/typescript/v0.20.3` | MIT | Copyright (c) 2017 GitHub |
 | `tsx_v0_20_3` | `grammars/tsx/v0.20.3` | MIT | Copyright (c) 2017 Max Brunsfeld |
 | `python_v0_20_4` | `grammars/python/v0.20.4` | MIT | Copyright (c) 2016 Max Brunsfeld |
 
-`julia` and `perl` declare `license = "MIT"` in their published package metadata
-but ship no license file; the owner must confirm the notice before redistribution.
+The `perl` crate 1.1.2 ships no license file. Its MIT text, `grammars/perl/LICENSE`,
+is copied from `ganezdragon/tree-sitter-perl` at the pinned commit `883ab511`.
 
 ## MIT License
 

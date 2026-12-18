@@ -4,7 +4,7 @@
 use super::Observation;
 use super::arena::{JournalId, StackId, StackValue};
 use super::core::{Head, HeadPhase, Machine, Step};
-use crate::control::{Control, Phase, Refusal, Work};
+use crate::control::{Phase, Refusal, Work};
 use crate::language::{ERROR, Language, SymbolId, SymbolRole};
 use crate::parse::deferred::ProbeCursor;
 use crate::parse::input::Input;
@@ -51,10 +51,13 @@ impl<'a> Machine<'a> {
         if !language.scanner.has_empty_heredoc()
             || token.start == token.end
             || look.after.snapshot != from.snapshot
+            || !language.symbol(token.symbol).is_some_and(|info| {
+                matches!(info.role, SymbolRole::Terminal | SymbolRole::External)
+            })
             || !language
-                .symbol(token.symbol)
-                .is_some_and(|info| matches!(info.role, SymbolRole::Terminal | SymbolRole::External))
-            || !language.table.actions(look.receiver, token.symbol).is_empty()
+                .table
+                .actions(look.receiver, token.symbol)
+                .is_empty()
         {
             return Ok(look);
         }
@@ -94,9 +97,8 @@ impl<'a> Machine<'a> {
         let named_terminal = language
             .symbol(prior.symbol)
             .is_some_and(|info| info.role == SymbolRole::Terminal && info.named);
-        let no_return = caller.is_some_and(|c| {
-            language.table.actions(c.state, token.symbol).is_empty()
-        });
+        let no_return =
+            caller.is_some_and(|c| language.table.actions(c.state, token.symbol).is_empty());
         if (repeated || (named_terminal && no_return))
             && input.scanner_requested(look.receiver, from.pos) == Some(true)
             && let Some(open) = input.recovery_error(from, true, Some(look.receiver))
@@ -210,6 +212,60 @@ impl<'a> Machine<'a> {
         }))
     }
 
+    fn completed_repeat_item(
+        &self,
+        stack: StackId,
+        repaired: StackId,
+        pos: u32,
+    ) -> Result<bool, Refusal> {
+        let top = self.arena.stack(stack);
+        let item = top.value;
+        if top.parent != Some(repaired)
+            || item.flags != 0
+            || item.contained_err
+            || item.err_cost != 0
+            || item.visible_weight == 0
+            || item.span.0 >= pos
+            || item.span.1 != pos
+        {
+            return Ok(false);
+        }
+        let prior = self.arena.stack(repaired).value;
+        let language = self.language();
+        if prior.span.1 != item.span.0
+            || !language
+                .symbol(prior.symbol)
+                .is_some_and(|s| s.role == SymbolRole::Auxiliary)
+            || !matches!(language.table.actions(prior.state, item.symbol),
+                [Action::Shift { state, extra: false }] if *state == item.state)
+        {
+            return Ok(false);
+        }
+        self.work().require(pos as usize, 1)?;
+        let Some(Action::Reduce { production, .. }) = self.hidden_unit_at(item.state, pos)? else {
+            return Ok(false);
+        };
+        let unit = &language.productions[production as usize];
+        if unit.lhs != prior.symbol || unit.dynamic_precedence != 0 {
+            return Ok(false);
+        }
+        let Some(pair) = language.table.goto(prior.state, prior.symbol) else {
+            return Ok(false);
+        };
+        let Some(Action::Reduce {
+            production,
+            child_count: 2,
+        }) = self.summary_at(pair, pos)?.single_reduction
+        else {
+            return Ok(false);
+        };
+        let fold = &language.productions[production as usize];
+        Ok(fold.lhs == prior.symbol
+            && fold.dynamic_precedence == 0
+            && fold.plain_step(0)
+            && fold.plain_step(1))
+    }
+
     /// True when the stack's latest `ERROR`-containing non-extra subtree has not yet been
     /// followed by an independent completed nonterminal sibling (`recover_versions_error::contained_repair`).
     pub(in crate::parse::recovery) fn has_unresumed_contained_repair(
@@ -236,7 +292,7 @@ impl<'a> Machine<'a> {
                 && v.is_error_node
                 && latest_extra_err.is_none_or(|start| v.span.1 > start)
             {
-                return Ok(!resumed);
+                return Ok(!resumed && !self.completed_repeat_item(stack, id, pos)?);
             }
             if !extra
                 && !v.contained_err
@@ -246,7 +302,7 @@ impl<'a> Machine<'a> {
             {
                 resumed = true;
             }
-            cursor = node.parent;
+            cursor = node.recovery_parent;
         }
         Ok(false)
     }
@@ -275,7 +331,126 @@ impl<'a> Machine<'a> {
         Ok(Some((err_cost, caller, slice)))
     }
 
-    fn raw_discard_head(&self, mut head: Head, caller: StackId) -> Result<Head, Refusal> {
+    fn discarded_field_operand(
+        &mut self,
+        mut head: Head,
+        caller: StackId,
+        look: Observation,
+    ) -> Result<Option<Head>, Refusal> {
+        let outer = self.arena.stack(head.stack);
+        let pos = outer.value.span.1;
+        if outer.parent != Some(caller)
+            || outer.value.flags != 0
+            || outer.value.span.0 >= pos
+            || !self.is_visible_symbol(outer.value.symbol)
+            || !matches!(
+                self.language()
+                    .table
+                    .actions(self.arena.stack(caller).value.state, look.token.symbol),
+                [Action::Shift { extra: false, .. }]
+            )
+        {
+            return Ok(None);
+        }
+        let mut rejected = look;
+        let mut skipped = None;
+        if pos != head.cursor.pos {
+            let Some(id) = head.journal else {
+                return Ok(None);
+            };
+            self.work().require(pos as usize, 1)?;
+            let last = self.arena.journal(id);
+            let Step::Skip {
+                look,
+                island,
+                extra: false,
+            } = last.step
+            else {
+                return Ok(None);
+            };
+            if head.phase != HeadPhase::ErrorMode(island)
+                || look.after != head.cursor
+                || look.token.start < pos
+                || look.token.start >= look.token.end
+            {
+                return Ok(None);
+            }
+            rejected = look;
+            skipped = Some(last.step);
+            head.journal = last.parent;
+        }
+        if self.accepts_return_look(outer.value.state, rejected) {
+            return Ok(None);
+        }
+        let mut field = false;
+        for index in 0..super::super::facts::TRIAL_STEP_CAP {
+            let Some(id) = head.journal else { break };
+            self.work().require(pos as usize, 1)?;
+            let entry = self.arena.journal(id);
+            let Step::Reduce {
+                action:
+                    Action::Reduce {
+                        production,
+                        child_count: 1,
+                    },
+                at,
+                before,
+                provisional: true,
+                ..
+            } = entry.step
+            else {
+                break;
+            };
+            let rule = &self.language().productions[production as usize];
+            let child = &rule.children[0];
+            let operand = self.arena.stack(before);
+            if at != pos
+                || rule.lhs != self.arena.stack(head.stack).value.symbol
+                || child.alias.is_some()
+                || operand.parent != Some(caller)
+                || operand.value.flags != 0
+                || operand.value.span != outer.value.span
+                || self.accepts_return_look(operand.value.state, rejected)
+            {
+                break;
+            }
+            if child.field != 0 {
+                if field {
+                    break;
+                }
+                field = true;
+            } else if !field
+                && (index != 0
+                    || rule.dynamic_precedence != 0
+                    || !self.is_visible_symbol(operand.value.symbol))
+            {
+                break;
+            }
+            if rule.dynamic_precedence != 0 {
+                if matches!(head.dynamic, i32::MIN | i32::MAX) {
+                    break;
+                }
+                let Some(previous) = head.dynamic.checked_sub(rule.dynamic_precedence) else {
+                    break;
+                };
+                head.dynamic = previous;
+            }
+            head.stack = before;
+            head.journal = entry.parent;
+            if field && self.is_visible_symbol(operand.value.symbol) {
+                if !self.is_nonterminal_or_aux(operand.value.symbol) {
+                    break;
+                }
+                if let Some(step) = skipped {
+                    head.journal = Some(self.arena.push_journal(head.journal, pos, step)?);
+                }
+                return Ok(Some(head));
+            }
+        }
+        Ok(None)
+    }
+
+    fn raw_discard_head(&mut self, mut head: Head, caller: StackId) -> Result<Head, Refusal> {
         let original = head;
         let Some(look) = head.look else {
             return Ok(original);
@@ -284,10 +459,16 @@ impl<'a> Machine<'a> {
         if !matches!(head.phase, HeadPhase::ErrorMode(_))
             || head.in_extra()
             || look.at_end()
-            || look.token.start != pos
-            || look.token.end <= pos
+            || look.token.start < pos
+            || look.token.end <= look.token.start
             || self.is_closer_symbol(look.token.symbol)
         {
+            return Ok(original);
+        }
+        if let Some(operand) = self.discarded_field_operand(head, caller, look)? {
+            return Ok(operand);
+        }
+        if look.token.start != pos {
             return Ok(original);
         }
         let caller_height = self.arena.stack(caller).height;
@@ -324,6 +505,18 @@ impl<'a> Machine<'a> {
                 if combined {
                     return Ok(head);
                 }
+                break;
+            }
+            if child_count > 1
+                && self.is_visible_symbol(rule.lhs)
+                && top.depth_non_extra > self.arena.stack(caller).depth_non_extra.saturating_add(1)
+                && matches!(
+                    self.language()
+                        .table
+                        .actions(self.arena.stack(caller).value.state, look.token.symbol),
+                    [Action::Shift { extra: false, .. }]
+                )
+            {
                 break;
             }
             let before_state = self.arena.stack(before).value.state;
@@ -399,6 +592,47 @@ impl<'a> Machine<'a> {
             end,
             weight,
         }))
+    }
+
+    fn recursive_siblings(&self, state: StateId, left: StackValue, right: StackValue) -> bool {
+        let table = &self.language().table;
+        left.state == state
+            && table.goto(state, left.symbol) == Some(state)
+            && table.goto(state, right.symbol) == Some(right.state)
+    }
+
+    pub(in crate::parse::recovery) fn crosses_recursive_error(
+        &self,
+        caller: StackId,
+        handle: &[StackValue],
+    ) -> bool {
+        let [left, error, right] = handle else {
+            return false;
+        };
+        error.symbol == ERROR
+            && error.flags & FLAG_EXTRA != 0
+            && self.arena.stack(caller).value.state == error.state
+            && self.recursive_siblings(error.state, *left, *right)
+    }
+
+    pub(in crate::parse::recovery) fn folds_same_caller_suffix(
+        &self,
+        primary: Head,
+        caller: StackId,
+        alternative: Head,
+        previous: StackId,
+    ) -> bool {
+        let prefix = self.arena.stack(caller);
+        let folded = self.arena.stack(alternative.stack);
+        let state = self.arena.stack(previous).value.state;
+        prefix.parent == Some(previous)
+            && folded.parent == Some(previous)
+            && self.recursive_siblings(state, prefix.value, folded.value)
+            && folded.value.span
+                == (
+                    prefix.value.span.0,
+                    self.arena.stack(primary.stack).value.span.1,
+                )
     }
 
     fn coalesce_caller_errors(
@@ -538,16 +772,16 @@ impl<'a> Machine<'a> {
         &mut self,
         mut stack: StackId,
         caller_val: StackValue,
-        extras: Vec<StackValue>,
+        extras: &[StackValue],
     ) -> Result<StackId, Refusal> {
-        for ex in extras {
+        for &ex in extras {
             stack = self.arena.push_stack(
                 Some(stack),
                 StackValue {
                     state: caller_val.state,
                     public: caller_val.public,
                     flags: ex.flags | FLAG_EXTRA,
-                    err_cost: 0,
+                    err_cost: if ex.symbol == ERROR { ex.err_cost } else { 0 },
                     ..ex
                 },
             )?;
@@ -569,43 +803,49 @@ impl<'a> Machine<'a> {
         island_span: Option<(u32, u32)>,
         island_trees: u32,
     ) -> Result<Option<(Head, u32, u32, u32)>, Refusal> {
-        if head.look.is_none() {
+        let Some(look) = head.look else {
             return Ok(None);
-        }
+        };
         head = self.raw_discard_head(head, caller)?;
         let floor = self.floor_of(head);
-        let Some(region) = self.pop_discarded_region(head, caller, floor)? else {
+        let Some(mut region) = self.pop_discarded_region(head, caller, floor)? else {
             return Ok(None);
         };
         let caller_val = self.arena.stack(caller).value;
         // Coalesce consecutive ERROR extras immediately below `caller` (1-to-1 with `attach`).
         let (base_after_coalesce, coalesced) =
             self.coalesce_caller_errors(caller, floor, head.cursor.pos)?;
-        // O(1) retained error cost on the stack prefix below `base_after_coalesce`.
-        let kept_err = self.arena.stack(base_after_coalesce).prefix_err_cost;
-        // Inspect island skip steps (if any) at the tail of `head.journal` to distinguish
-        // trailing non-ERROR extras that stay outside the ERROR at replay (`recover_versions_error.rs:1270-1303`).
         let skips = self.collect_island_skips(head, caller_val)?;
         let mut merged_lo = island_span.map_or(u32::MAX, |(lo, _)| lo).min(region.start);
-        let mut merged_hi = island_span.map_or(0, |(_, hi)| hi).max(region.end);
         let leading_extras: Vec<StackValue> = if coalesced.is_none() {
             let (leading, next_lo) = strip_leading_extras_and_fences(
                 self.language(),
                 source,
-                self.work().control(),
+                self.work(),
                 &region.discarded,
                 &skips.all,
                 merged_lo,
-            );
+            )?;
             merged_lo = next_lo;
             leading
         } else {
             Vec::new()
         };
-        let (trailing_extras, has_trailing_extra) =
-            collect_trailing_extras(skips, &region.discarded);
+        let trailing_extras = if skips.has_any {
+            skips.tail.as_slice()
+        } else {
+            let clean_pop = !head.in_extra()
+                && coalesced.is_none()
+                && !caller_val.contained_err
+                && island_span.is_none()
+                && island_trees == 0;
+            let first = trailing_extra_start(&mut region, clean_pop, head.cursor.pos, self.work())?;
+            &region.discarded[first..]
+        };
+        let has_trailing_extra = skips.last_is_extra || !trailing_extras.is_empty();
+        let mut merged_hi = island_span.map_or(0, |(_, hi)| hi).max(region.end);
         let has_region = merged_lo != u32::MAX && merged_hi >= merged_lo;
-        let (new_frontier_cost, region_err_cost) = if has_region {
+        let region_err_cost = if has_region {
             // Boundary extras stay outside the ERROR at replay; they cannot inflate its span.
             let reach = if has_trailing_extra {
                 merged_hi
@@ -618,7 +858,8 @@ impl<'a> Machine<'a> {
                     prev.err_cost,
                     prev.state,
                     &region.discarded,
-                ) {
+                    look,
+                )? {
                     (RECOVERY_COST, prev.start.min(merged_lo))
                 } else {
                     (prev.err_cost, prev.end.min(merged_lo))
@@ -630,18 +871,21 @@ impl<'a> Machine<'a> {
                 (RECOVERY_COST, merged_lo)
             };
             let span_cost = span_price_local(source, charged_from, reach, self.work())?;
-            let reg_err = entry_charge
+            entry_charge
                 .saturating_add(TREE.saturating_mul(total_trees))
                 .saturating_add(span_cost)
-                .saturating_add(region.inner_err);
-            (kept_err.saturating_add(reg_err), reg_err)
+                .saturating_add(region.inner_err)
         } else {
-            (current_cost, 0)
+            0
         };
-        let err_start = if has_region { merged_lo } else { head.cursor.pos };
+        let err_start = if has_region {
+            merged_lo
+        } else {
+            head.cursor.pos
+        };
         head.stack = if has_region {
             let mut st =
-                self.push_caller_extras(base_after_coalesce, caller_val, leading_extras)?;
+                self.push_caller_extras(base_after_coalesce, caller_val, &leading_extras)?;
             st = self.arena.push_stack(
                 Some(st),
                 StackValue {
@@ -660,6 +904,11 @@ impl<'a> Machine<'a> {
             self.push_caller_extras(st, caller_val, trailing_extras)?
         } else {
             base_after_coalesce
+        };
+        let new_frontier_cost = if has_region {
+            self.arena.stack(head.stack).prefix_err_cost
+        } else {
+            current_cost
         };
         head.phase = self.frame_phase_of(head);
         // A pop changes lexical context (`recover_versions_error::build_return`): always clear
@@ -694,9 +943,10 @@ impl<'a> Machine<'a> {
         old_err: u32,
         old_state: StateId,
         suffix: &[StackValue],
-    ) -> bool {
+        look: Observation,
+    ) -> Result<bool, Refusal> {
         if old_err != 0 {
-            return false;
+            return Ok(false);
         }
         let language = self.language();
         let shifted_from = |from: StateId, slot: &StackValue| {
@@ -708,18 +958,19 @@ impl<'a> Machine<'a> {
                 )
         };
         for slot in suffix {
+            self.work().require(look.token.start as usize, 1)?;
             if slot.flags & FLAG_EXTRA == 0 {
                 if self.is_closer_symbol(slot.symbol) && shifted_from(old_state, slot) {
-                    return true;
+                    return Ok(true);
                 }
                 break;
             }
         }
         let [operand, continuation] = suffix else {
-            return false;
+            return Ok(false);
         };
         let sym = continuation.symbol;
-        operand.flags & FLAG_EXTRA == 0
+        let rewinds = operand.flags & FLAG_EXTRA == 0
             && !operand.contained_err
             && !continuation.contained_err
             && operand.span.0 < operand.span.1
@@ -729,7 +980,29 @@ impl<'a> Machine<'a> {
             && !self.is_paired_opener(sym)
             && !self.is_closer_symbol(sym)
             && !self.is_quote_terminal(sym)
-            && shifted_from(operand.state, continuation)
+            && shifted_from(operand.state, continuation);
+        if rewinds
+            && look.token.start < look.token.end
+            && !self.is_closer_symbol(look.token.symbol)
+            && language.table.goto(old_state, operand.symbol) == Some(operand.state)
+            && let [
+                Action::Shift {
+                    state,
+                    extra: false,
+                },
+            ] = language.table.actions(old_state, look.token.symbol)
+            && let [
+                step @ Action::Reduce {
+                    production,
+                    child_count: 1,
+                },
+            ] = language.table.actions(*state, sym)
+            && language.productions[*production as usize].lhs == operand.symbol
+            && self.hidden_unit_at(*state, look.token.start)? == Some(*step)
+        {
+            return Ok(false);
+        }
+        Ok(rewinds)
     }
 
     /// Materialize the non-frame stack prefix of `head` as tree-free `State` summaries.
@@ -909,25 +1182,56 @@ impl<'a> Machine<'a> {
     }
 }
 
-fn collect_trailing_extras(skips: IslandSkips, discarded: &[StackValue]) -> (Vec<StackValue>, bool) {
-    if skips.has_any {
-        return if skips.last_is_extra {
-            (skips.tail, true)
-        } else {
-            (Vec::new(), false)
-        };
+fn trailing_extra_start(
+    region: &mut PoppedRegion,
+    mut clean_pop: bool,
+    mut right: u32,
+    work: Work<'_>,
+) -> Result<usize, Refusal> {
+    let clean = |slot: &StackValue, end: u32| {
+        !slot.contained_err
+            && !slot.is_error_node
+            && slot.err_cost == 0
+            && slot.span.0 < slot.span.1
+            && slot.span.1 <= end
+    };
+    let mut rest = region.discarded.as_slice();
+    while let [prefix @ .., extra] = rest
+        && extra.flags & FLAG_EXTRA != 0
+        && extra.symbol != ERROR
+    {
+        work.require(extra.span.0 as usize, 1)?;
+        clean_pop &= extra.flags == FLAG_EXTRA && clean(extra, right);
+        right = extra.span.0;
+        rest = prefix;
     }
-    let mut trailing = Vec::new();
-    for &slot in discarded.iter().rev() {
-        if slot.flags & FLAG_EXTRA != 0 && slot.symbol != ERROR {
-            trailing.push(slot);
-        } else {
-            break;
+    if clean_pop
+        && let [body @ .., error] = rest
+        && let Some(owner) = body.last()
+        && error.symbol == ERROR
+        && error.flags == (FLAG_EXTRA | FLAG_HAS_ERROR)
+        && error.is_error_node
+        && error.contained_err
+        && error.err_cost != 0
+        && error.span.0 < error.span.1
+        && error.span.1 <= right
+        && owner.span.1 == error.span.0
+        && error.state == owner.state
+        && error.public == owner.public
+    {
+        right = error.span.0;
+        for slot in body.iter().rev() {
+            work.require(slot.span.0 as usize, 1)?;
+            if slot.flags != 0 || slot.visible_weight == 0 || !clean(slot, right) {
+                return Ok(rest.len());
+            }
+            right = slot.span.0;
         }
+        region.end = owner.span.1;
+        region.inner_err = 0;
+        return Ok(body.len());
     }
-    trailing.reverse();
-    let has = !trailing.is_empty();
-    (trailing, has)
+    Ok(rest.len())
 }
 
 pub(in crate::parse::recovery) fn extend_span(
@@ -1046,7 +1350,7 @@ fn find_fence_terminator(
     work: Work<'_>,
 ) -> Result<Option<SymbolId>, Refusal> {
     let language = machine.language();
-    for rule in machine.productions_of(fence_symbol) {
+    for rule in machine.productions_of(fence_symbol, pos)? {
         work.require(pos as usize, 1)?;
         if let &[sym] = rule.rhs.as_ref()
             && language.scanner.is_terminator(sym)
@@ -1236,11 +1540,12 @@ pub(in crate::parse::recovery) fn shallow_skip_rejects_opener(
 fn strip_leading_extras_and_fences(
     language: &Language,
     source: &[u8],
-    control: Option<&dyn Control>,
+    work: Work<'_>,
     discarded: &[StackValue],
     island_skips: &[StackValue],
     merged_lo: u32,
-) -> (Vec<StackValue>, u32) {
+) -> Result<(Vec<StackValue>, u32), Refusal> {
+    let control = work.control();
     let is_fence = |slot: &StackValue| {
         is_separator_fence(
             language,
@@ -1264,6 +1569,7 @@ fn strip_leading_extras_and_fences(
     let mut had_fence = false;
     let mut body_start = None;
     for slot in discarded.iter().chain(island_skips.iter()) {
+        work.require(slot.span.0 as usize, 1)?;
         let ordinary = slot.flags & FLAG_EXTRA == 0 || slot.symbol == ERROR;
         let fence = is_fence(slot);
         if ordinary && !fence {
@@ -1277,7 +1583,7 @@ fn strip_leading_extras_and_fences(
         (true, Some(start)) => merged_lo.max(start),
         _ => merged_lo,
     };
-    (leading, next_lo)
+    Ok((leading, next_lo))
 }
 
 #[cfg(all(test, feature = "compiler"))]
@@ -1323,7 +1629,7 @@ mod raw_discard_tests {
         invocation: &'a Invocation<'_>,
         provisional: bool,
     ) -> TestResult<(Machine<'a>, Head, StackId)> {
-        let control = Some(invocation as &dyn Control);
+        let control = Some(invocation as &dyn crate::control::Control);
         let mut input = Input::with_ranges_and_control(language, source, &[], control)
             .ok_or("input init failed")?;
         let (mut machine, mut head) = Machine::start(

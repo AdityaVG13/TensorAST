@@ -1,9 +1,10 @@
 //! Sibling EOF caller arbitration, terminator completion, and unfinished-suffix gates.
 //! Layer 2 of `eof/*` above `primitives` and `gates`.
 
-use super::super::facts::{MISSING, RECOVERY_COST, State, TREE, span_price, state_has_any_extra};
+use super::super::facts::{MISSING, RECOVERY_COST, State, TREE, span_price};
 use super::super::frontier::{Frontier, progress_dominates};
 use super::super::machine::{Head, Machine, Observation, ReturnTarget, StackId, StackValue, Step};
+use super::cost::eof_suffix_price;
 use super::gates::empty_group_end;
 use super::primitives::{
     CloserSimSpec, EofComparison, ReduceStop, extract_head_steps, extract_states, observes_held,
@@ -233,8 +234,9 @@ fn replay_sibling_projection(
         let Some(&top) = stack.last() else {
             return Ok(None);
         };
-        let has_shift = machine.state_has_shift(top.state)?;
-        let has_extra_entry = state_has_any_extra(language, top.state);
+        let summary = machine.summary(top.state)?;
+        let has_shift = summary.has_shift;
+        let has_extra_entry = summary.has_extra;
         let reds = machine.potential_reductions(top.state)?;
         let matches_action = if idx == 0 {
             reds.iter()
@@ -552,11 +554,11 @@ pub(super) fn keeps_body_before_repeated_eof_closers(
         return Ok(false);
     }
     let mut observed = cmp.slots.iter().rev().filter(|s| s.flags & FLAG_EXTRA == 0);
-    if !rule.rhs[..rule.rhs.len() - 1]
-        .iter()
-        .rev()
-        .all(|&sym| observed.next().is_some_and(|s| s.symbol == sym && s.span.0 < s.span.1))
-    {
+    if !rule.rhs[..rule.rhs.len() - 1].iter().rev().all(|&sym| {
+        observed
+            .next()
+            .is_some_and(|s| s.symbol == sym && s.span.0 < s.span.1)
+    }) {
         return Ok(false);
     }
     let mut stack: Vec<State> = cmp
@@ -598,7 +600,7 @@ pub(super) fn keeps_body_before_repeated_eof_closers(
             && language.table.actions(top.state, END).is_empty()
             && !machine.state_has_shift(top.state)?
         {
-            extra_only = state_has_any_extra(language, top.state);
+            extra_only = machine.summary(top.state)?.has_extra;
         }
         match step {
             Step::Reduce { action, .. } => {
@@ -967,26 +969,8 @@ fn eof_suffix_prefix_matches_return(
     {
         return Ok(None);
     }
-    let prefix_trees: u32 = prefix[1..]
-        .iter()
-        .filter(|v| v.flags & FLAG_EXTRA == 0)
-        .map(|v| v.visible_weight)
-        .fold(0u32, u32::saturating_add);
-    let Some(p0) = prefix[1..]
-        .iter()
-        .find(|v| v.flags & FLAG_EXTRA == 0)
-        .map(|v| v.span.0)
-    else {
-        return Ok(None);
-    };
-    let Some(prefix_span) = span_price(source, p0, suffix[0].span.0, pos, work) else {
-        work.require_checkpoint(pos as usize)?;
-        return Ok(None);
-    };
-    let expected_return = forest_price
-        .saturating_sub(TREE.saturating_mul(prefix_trees))
-        .saturating_sub(prefix_span);
-    Ok((expected_return == return_price).then_some((keep, shared.len())))
+    let expected_return = eof_suffix_price(source, &cmp.slots, keep, forest_price, pos, work)?;
+    Ok((expected_return == Some(return_price)).then_some((keep, shared.len())))
 }
 
 struct ClosedEofHandle {

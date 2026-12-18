@@ -39,7 +39,11 @@ use model::{
 };
 pub use model::{PositionOrigin, ScanState, ScannerConfig};
 
-const DEPTH: usize = 64;
+/// Frames per scanner stack. The reference keeps an external scanner's whole
+/// state in a 1024-byte serialization buffer and every frame costs at least one
+/// byte there, so no reference scanner nests deeper; a fixed smaller bound
+/// would refuse input the reference accepts.
+const DEPTH: usize = 1024;
 
 impl ScannerConfig {
     pub(crate) fn substituted_eof(&self, row: u32, symbol: SymbolId) -> bool {
@@ -102,7 +106,6 @@ impl ScannerConfig {
         heads::non_word_external(&self.entries, external)
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn entry_count(&self) -> usize {
         self.entries.len()
     }
@@ -156,6 +159,14 @@ impl ScannerConfig {
                     )
             })
             .then_some(self.tags.open.as_ref())
+    }
+
+    pub(crate) fn permits_error_restart(&self, row: u32) -> bool {
+        self.sentinel.is_none()
+            || self.entries.get(row as usize).is_some_and(|entry| {
+                entry.recovery
+                    || !matches!(entry.primitive, Primitive::Literal { stack, .. } if stack != StackOp::None)
+            })
     }
 
     /// An explicit EOF pop unwinds a frame through the recovery scanner.
@@ -390,6 +401,9 @@ pub fn missing(
     let work = Work::new(control, crate::control::Phase::Scan);
     if !work.finish(0) {
         return false;
+    }
+    if config.missing_stateless {
+        return !work.denied() && work.finish(0);
     }
     let Some(entry) = work.rows(&config.entries, 0).find(|e| e.symbol == symbol) else {
         return !work.denied() && work.finish(0);

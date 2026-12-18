@@ -1,0 +1,9 @@
+TA-QUERY/1
+N	0	s
+P	0	0	25
+Q	0	[One]
+M	0	0	0	s	string	1	4
+M	1	0	0	s	string	9	12
+C	0	0	0	s	string	1	4
+C	1	0	0	s	string	9	12
+L	false	false

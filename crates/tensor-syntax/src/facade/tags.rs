@@ -32,7 +32,7 @@ use super::{Language, LanguageError, Node, Point, Query, QueryCursor, QueryError
 use std::fmt;
 use std::ops::Range;
 use std::sync::atomic::AtomicUsize;
-use streaming_iterator::StreamingIterator;
+use crate::StreamingIterator;
 
 /// One tag.
 ///

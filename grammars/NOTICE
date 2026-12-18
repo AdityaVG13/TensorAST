@@ -2,9 +2,14 @@ Query packs authored by TensorAST (MIT, this repository), not upstream grammar d
 Everything else under grammars/ keeps the provenance recorded in grammars/README.md.
 
 grammars/bash/queries/tags.scm: authored by TensorAST, not upstream.
+grammars/css/queries/tags.scm: authored by TensorAST, not upstream.
 grammars/haskell/queries/tags.scm: authored by TensorAST, not upstream.
+grammars/hcl/queries/highlights.scm: authored by TensorAST, not upstream.
+grammars/hcl/queries/tags.scm: authored by TensorAST, not upstream.
 grammars/julia/queries/tags.scm: authored by TensorAST, not upstream.
+grammars/kotlin/queries/highlights.scm: authored by TensorAST, not upstream.
 grammars/kotlin/queries/tags.scm: authored by TensorAST, not upstream.
+grammars/perl/queries/highlights.scm: authored by TensorAST, not upstream.
 grammars/perl/queries/tags.scm: authored by TensorAST, not upstream.
 grammars/toml/queries/tags.scm: authored by TensorAST, not upstream.
 grammars/yaml/queries/tags.scm: authored by TensorAST, not upstream.

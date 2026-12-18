@@ -4,6 +4,10 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 use tensor_engine::{LangFileError, Language, dump::dump2, parse::parse};
 
+#[cfg(not(feature = "compiler"))]
+#[path = "query.rs"]
+mod query;
+
 #[path = "support/wire.rs"]
 mod wire;
 

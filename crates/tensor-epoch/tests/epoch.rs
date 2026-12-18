@@ -12,14 +12,47 @@ use tensor_digest::sha256;
 use tensor_epoch::{Catalog, EpochId, EpochRoot, EpochStore, RootError, JOURNAL_FILE, LEASE_FILE};
 use tensor_vault::BlobId;
 
-fn directory(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // A failing test keeps its store on disk so it can be inspected.
+        if !std::thread::panicking() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<std::ffi::OsStr> for Scratch {
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.0.as_os_str()
+    }
+}
+
+fn directory(label: &str) -> Scratch {
+    let path = std::env::temp_dir().join(format!(
         "ta-epoch-{label}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos())
-    ))
+    ));
+    fs::create_dir(&path).expect("reserve a fresh epoch test directory");
+    Scratch(path)
 }
 
 fn root_with(store: &EpochStore, parent: Option<EpochId>, marker: &[u8]) -> EpochRoot {
@@ -46,19 +79,23 @@ fn publish_unjournaled(
     expected: Option<EpochId>,
 ) -> EpochId {
     let journal = directory.join(JOURNAL_FILE);
-    let saved = fs::read(&journal).ok();
-    if saved.is_some() {
-        fs::remove_file(&journal).expect("remove journal");
-    }
-    fs::create_dir(&journal).expect("block journal writes");
-    let id = store
-        .commit(root, expected)
-        .expect("the published pointer is authoritative");
-    fs::remove_dir(&journal).expect("unblock journal");
-    if let Some(bytes) = saved {
-        fs::write(&journal, bytes).expect("restore journal");
-    }
-    id
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&journal)
+        .expect("journal");
+    let mut permissions = fs::metadata(&journal).expect("journal").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&journal, permissions.clone()).expect("deny journal writes");
+    assert!(
+        fs::OpenOptions::new().append(true).open(&journal).is_err(),
+        "journal appends cannot be denied; run as a user without write override"
+    );
+    let id = store.commit(root, expected);
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&journal, permissions).expect("allow journal writes");
+    id.expect("the published pointer is authoritative")
 }
 
 /// Restores a file's mode when a test that made it unreadable ends.
@@ -75,7 +112,8 @@ impl Drop for RestorePermissions<'_> {
 
 #[test]
 fn commits_publish_catalogs_and_parent_chain_is_immutable() {
-    let store = EpochStore::new(directory("commit")).expect("store");
+    let root = directory("commit");
+    let store = EpochStore::new(&root).expect("store");
     let first = root_with(&store, None, b"first segment");
     assert_eq!(first.parent(), None);
     let segments = Catalog::decode(&store.vault().get(first.segment_catalog()).expect("catalog"))
@@ -106,7 +144,8 @@ fn commits_publish_catalogs_and_parent_chain_is_immutable() {
 
 #[test]
 fn catalogs_are_all_or_nothing_and_reject_damage() {
-    let store = EpochStore::new(directory("catalog")).expect("store");
+    let root = directory("catalog");
+    let store = EpochStore::new(&root).expect("store");
     let segment = store.vault().put(b"segment").expect("segment");
     let packs = Catalog::new(Vec::new()).expect("packs");
 
@@ -206,16 +245,16 @@ fn kill_between_stage_and_publish_keeps_previous_root() {
     }
     let staged = parse_hex(&fs::read_to_string(&marker).expect("marker"));
 
-    let killed = Command::new("kill")
-        .args(["-9", &child.id().to_string()])
-        .status()
-        .expect("kill");
-    assert!(killed.success());
+    child.kill().expect("kill");
     let status = child.wait().expect("wait");
-    assert!(
-        status.code().is_none(),
-        "publisher was not killed by a signal"
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(9),
+        "publisher was not killed by SIGKILL"
     );
+    #[cfg(not(unix))]
+    assert!(!status.success(), "publisher was not killed");
 
     assert_eq!(store.current().expect("current"), Some(first_id));
     assert_eq!(store.load(first_id).expect("old root"), first);
@@ -416,7 +455,9 @@ fn missing_pointer_recovers_from_journal_and_repairs() {
     assert_eq!(store.current().expect("current"), Some(first_id));
     assert_eq!(store.load(first_id).expect("root"), first);
 
-    fs::write(root.join("CURRENT"), format!("{}\n", first_id.hex().to_ascii_uppercase()))
+    let pointer = fs::read_to_string(root.join("CURRENT")).expect("pointer");
+    let (id, rest) = pointer.split_at(64);
+    fs::write(root.join("CURRENT"), format!("{}{rest}", id.to_ascii_uppercase()))
         .expect("uppercase pointer");
     assert_eq!(store.current().expect("uppercase current"), Some(first_id));
     fs::write(root.join("CURRENT"), "not-hex\n").expect("corrupt pointer");
@@ -889,6 +930,70 @@ fn repair_never_rolls_back_a_root_journaled_after_it_looked() {
     assert_eq!(store.current().expect("current"), Some(second_id));
 }
 
+/// A power loss can undo the rename of an acknowledged publish while its
+/// synced journal line survives. `CURRENT` records where its own journal line
+/// begins, so recovery restores the newest publication after it, a root
+/// published again later is ordered by its new line, and a pointer whose
+/// order can no longer be read is refused rather than trusted.
+#[test]
+fn recovery_restores_the_newest_publication_after_a_lost_rename() {
+    let root = directory("lost-rename");
+    let store = EpochStore::new(&root).expect("store");
+    let pointer = root.join("CURRENT");
+    let first = root_with(&store, None, b"first segment");
+    let first_id = store.commit(&first, None).expect("first commit");
+    let first_pointer = fs::read(&pointer).expect("first pointer");
+    let second = root_with(&store, Some(first_id), b"second segment");
+    let second_id = store.commit(&second, Some(first_id)).expect("second commit");
+
+    fs::write(&pointer, &first_pointer).expect("second rename lost");
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!(
+        (recovery.id, recovery.current, recovery.superseded),
+        (second_id, false, Some(first_id))
+    );
+    assert!(!store.audit().expect("audit").is_chain());
+
+    // The check, not the newline, proves the pointer whole. A pointer whose
+    // position no longer verifies names a journaled root that may predate the
+    // newest line, so it is refused rather than made current.
+    let cut = &first_pointer[..first_pointer.len() - 1];
+    fs::write(&pointer, cut).expect("newline lost");
+    assert_eq!(store.recover().expect("recover").expect("root").id, second_id);
+    let text = String::from_utf8(first_pointer.clone()).expect("pointer text");
+    let moved = text.replacen(" 0 ", " 999999 ", 1);
+    assert_ne!(moved, text, "the first publish starts at journal offset 0");
+    fs::write(&pointer, &moved).expect("damaged pointer");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+    assert_eq!(fs::read_to_string(&pointer).expect("pointer kept"), moved);
+
+    fs::write(&pointer, &first_pointer).expect("old pointer again");
+    assert_eq!(store.repair().expect("repair").expect("root").id, second_id);
+    assert_eq!(store.current().expect("current"), Some(second_id));
+    assert!(store.audit().expect("audit").is_chain());
+    let second_pointer = fs::read(&pointer).expect("repaired pointer");
+
+    // The pointer is lost, a restart publishes the first root again, and that
+    // rename is lost too: the journal still ranks the republish newest.
+    fs::remove_file(&pointer).expect("pointer lost");
+    assert_eq!(store.commit(&first, None).expect("republish"), first_id);
+    fs::remove_file(&pointer).expect("republish rename lost");
+    assert_eq!(store.recover().expect("recover").expect("root").id, first_id);
+    for older in [&first_pointer, &second_pointer] {
+        fs::write(&pointer, older).expect("older pointer restored");
+        assert_eq!(store.recover().expect("recover").expect("root").id, first_id);
+        assert!(!store.audit().expect("audit").is_chain());
+    }
+
+    // An unjournaled publish outranks every line before its position.
+    let third = root_with(&store, Some(first_id), b"third segment");
+    fs::write(&pointer, &first_pointer).expect("first root current again");
+    let third_id = publish_unjournaled(&root, &store, &third, Some(first_id));
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!((recovery.id, recovery.current), (third_id, true));
+}
+
 #[test]
 fn a_torn_journal_append_does_not_hide_later_roots() {
     let root = directory("torn-journal");
@@ -958,14 +1063,11 @@ fn journal_failure_does_not_fail_a_published_pointer() {
     let first = root_with(&store, None, b"first segment");
     let first_id = store.commit(&first, None).expect("first commit");
 
-    fs::remove_file(root.join(JOURNAL_FILE)).expect("remove journal");
-    fs::create_dir(root.join(JOURNAL_FILE)).expect("block journal writes");
-
     let second = root_with(&store, Some(first_id), b"second segment");
-    let second_id = store
-        .commit(&second, Some(first_id))
-        .expect("the published pointer is authoritative");
+    let second_id = publish_unjournaled(&root, &store, &second, Some(first_id));
     assert_eq!(store.current().expect("current"), Some(second_id));
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!((recovery.id, recovery.current), (second_id, true));
 
     let audit = store.audit().expect("audit");
     assert_eq!(audit.current, Some(second_id));

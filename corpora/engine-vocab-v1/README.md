@@ -21,9 +21,9 @@ No runtime, generator, scanner or generated parser implementation source was rea
 
 Grammar provenance/hashes: `../../grammars/README.md`.
 
-There are 40 grammar/schema TSV fixtures outside `probes/`; nested paths identify alternate pins and modes. The harness discovers these files rather than assigning rows by language in the engine. Earlier vocabulary freeze observations record the prior reference run and tool hashes, not a new run on all 40. Re-observe to scratch and compare; never overwrite expected data from product output.
+There are 41 grammar/schema TSV fixtures outside `probes/`; nested paths identify alternate pins and modes. The harness discovers these files rather than assigning rows by language in the engine. Earlier vocabulary freeze observations record the prior reference run and tool hashes, not a new run on all 41. Re-observe to scratch and compare; never overwrite expected data from product output.
 
-`roster.supertypes` records the 40 recipe pins through the public 0.27.1 `ts_language_supertypes` and `ts_language_subtypes` calls. Per catalog name, `S` precedes the ordered supertype IDs, then each ID precedes its ordered direct subtype IDs. The blank list for ABI 13/14 is independent of individual node-kind flags. No row is compiler input.
+`roster.supertypes` records the 41 recipe pins through the public 0.27.1 `ts_language_supertypes` and `ts_language_subtypes` calls. Per catalog name, `S` precedes the ordered supertype IDs, then each ID precedes its ordered direct subtype IDs. The blank list for ABI 13/14 is independent of individual node-kind flags. No row is compiler input.
 
 ## Reproduce
 

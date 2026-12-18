@@ -21,7 +21,7 @@ The store is one caller-owned directory:
 
 ```
 <dir>/vault/                  member blobs, named by 64-char lowercase hex
-<dir>/CURRENT                 one root id, newline terminated
+<dir>/CURRENT                 `<root id> <journal position> <check>`, newline terminated
 <dir>/JOURNAL                 published root ids, newline terminated, append-only
 <dir>/LEASE                   advisory lock target (empty marker)
 <dir>/.tmp-<pid>-<n>          transient pointer temp, renamed onto CURRENT
@@ -39,7 +39,7 @@ Identity and values:
 - `Catalog`: ordered, duplicate-free `BlobId` list (`new` refusing duplicates, `members`, `len`, `is_empty`, `encode`, `decode`, `digest`).
 - `EpochRoot`: `new(parent, vault_root, segment_catalog, pack_catalog, receipts)`, accessors `parent`, `vault_root`, `segment_catalog`, `pack_catalog`, `receipts`, plus `encode`, `decode`, `digest`.
 - `Recovery { id, root, current, superseded }`: the newest readable root and whether `CURRENT` already names it.
-- `Audit { roots, unreadable, forks, dangling, discontinuities, current, current_journaled }`: includes `is_chain()`, the single-root chain proof over the journal.
+- `Audit { roots, unreadable, forks, dangling, discontinuities, current, current_journaled, later }`: includes `is_chain()`, the single-root chain proof over the journal.
 
 Publisher:
 
@@ -53,21 +53,32 @@ Publisher:
 - `load(id)` decodes the manifest and runs `verify`.
 - `stage(&root)` writes the manifest to the vault without moving `CURRENT`.
 - `publish(id, expected)` takes the lease, re-checks the parent, atomically
-  replaces `CURRENT`, then appends to `JOURNAL` best-effort.
+  replaces `CURRENT` with the root and the journal length (where the root's
+  own journal line will begin), then appends to `JOURNAL` best-effort. When
+  the journal length cannot be read, or `JOURNAL` is not a regular file, it
+  refuses before the rename: such a pointer could not be ordered.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
-- `recover()` returns the current root, or the newest journal entry that still
-  loads. A corrupt `CURRENT` keeps evidence in its leading hex digits.
+- `recover()` returns the newest readable root journaled at or after
+  `CURRENT`'s journal position (a power loss can undo a rename while its synced
+  journal line survives), else the current root, else the newest journal
+  entry that still loads. A root published again later is ordered by its new
+  line. A corrupt `CURRENT` keeps evidence in its leading hex digits.
   Sixteen or more (64 bits) identify the one intact root they begin, which is
   recovered even when the journal missed that publish. Fewer could match by
   chance, so they only guard the fallback: when they match an intact root the
   journal does not record, recovery fails closed instead of rolling that root
-  back.
-- `repair()` rewrites `CURRENT` to the recovered root under the lease. It
+  back. A corrupt pointer that identifies a journaled root other than the
+  newest readable one is refused too: its journal position is lost, so it may
+  predate that publication or republish it. One case stays open: a root
+  published again whose journal append failed, with its pointer later cut
+  below sixteen digits, cannot be told apart from its earlier publication.
+- `repair()` republishes the recovered root under the lease. It
   recovers again under the lease and yields `Conflict` when the pointer or the
   recovered root changed since the first look, so a root a concurrent publisher
   journaled in between is never rolled back.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
-  forks, dangling parents and whether `CURRENT` is journaled.
+  forks, dangling parents, whether `CURRENT`'s own publication is journaled,
+  and the roots journaled after it (`later`).
 
 Constants: `JOURNAL_FILE` (`"JOURNAL"`), `LEASE_FILE` (`"LEASE"`).
 
@@ -100,8 +111,13 @@ produce the same bytes, so the digest is a stable name.
 - A process crash before the rename leaves the previous pointer authoritative;
   a process crash after it leaves the new pointer authoritative. Readers never
   see a half-written pointer. Power loss is different: directory sync is best
-  effort. An older intact pointer can survive even when the journal records a
-  newer child. Recovery trusts the intact pointer; audit can reveal divergence.
+  effort, so an older intact pointer can survive while the synced journal
+  records a newer publication. The pointer's journal position orders the two,
+  and recovery returns the newer one. A publication whose rename and journal
+  line are both lost is not recoverable. Two double faults stay open: journal
+  lines lost after a failed sync shift later offsets below a surviving
+  pointer's position, and a damaged pointer that names an older unjournaled
+  root is still taken for the newest publish the journal missed.
 - `stage` verifies before it writes, so an unverifiable manifest is never
   stored as a candidate.
 - `load` is all-or-nothing: bad catalogs, missing members and tampered bytes
@@ -116,12 +132,18 @@ produce the same bytes, so the digest is a stable name.
   needs the journal.
 - `Audit::is_chain` requires: no unreadable entry, no fork, no dangling parent,
   one parentless first root, each later distinct root naming its predecessor,
-  `CURRENT` present in the journal, and `CURRENT` equal to the last distinct
-  journaled root.
+  `CURRENT`'s own line in the journal with no line after it, and `CURRENT`
+  equal to the last distinct journaled root.
 - Root ids are the SHA-256 of the encoded manifest; a root never aliases another
   root's id.
-- `CURRENT` is written as exactly 64 lowercase hex digits plus a newline, or is
-  absent. Readers accept either hex case; anything else is a decode error.
+- `CURRENT` is written as 64 lowercase hex digits, a space, the decimal journal
+  length, a space, 8 hex digits of the SHA-256 of the text before them, and a
+  newline, or is absent. Readers accept either hex case and a missing final
+  newline (the check proves the rest whole); anything else, including a check
+  that does not match, is a decode error and takes the corrupt-pointer path.
+- Journal appends happen under the lease after the rename, so journal line
+  order is publication order and every line at or after a pointer's position
+  belongs to that publication or a later one.
 
 ## Error model
 
@@ -196,6 +218,7 @@ None. The default feature set is the whole crate.
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
 - `repair_never_rolls_back_a_root_journaled_after_it_looked` (`JOURNAL` FIFO forces the interleaving)
 - `a_torn_journal_append_does_not_hide_later_roots`
+- `recovery_restores_the_newest_publication_after_a_lost_rename`
 - `write_only_journal_preserves_publishes_with_or_without_a_torn_line` (Unix)
 - `corrupt_pointer_scan_reads_only_manifests`
 - `journal_failure_does_not_fail_a_published_pointer`

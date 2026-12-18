@@ -1,7 +1,7 @@
 //! Shared EOF stack, journal, simulation, and clean-trial primitives.
 //! Bottom layer of `eof/*` (zero imports from sibling `eof` submodules or `super` facade).
 
-use super::super::facts::{State, VERSION_INDEX_CAP, state_has_any_extra};
+use super::super::facts::{State, VERSION_INDEX_CAP};
 use super::super::frontier::Frontier;
 use super::super::machine::{
     Extra, Head, HeadPhase, JournalId, Machine, Operator, RecoveryOutcome, StackId, StackValue,
@@ -179,8 +179,7 @@ pub(in crate::parse::recovery) fn insertion_versions(
         let base_head = versions[version].0;
         let base_chain = versions[version].2.clone();
         let state = machine.arena.stack(base_head.stack).value.state;
-        let has_shift =
-            machine.state_has_shift(state)? || state_has_any_extra(machine.language(), state);
+        let has_shift = machine.summary(state)?.can_shift();
         let mut ordered: Vec<Action> = machine.potential_reductions(state)?.to_vec();
         if !has_shift && ordered.len() > 1 {
             let lang = machine.language();
@@ -1460,30 +1459,29 @@ fn step_midstream_observed(
     }
 }
 
-/// Shared clean-continuation driver for mid-stream `InsertMissing` proofs
-/// (`observe = true, budget = 192` for full proof; `observe = false, budget = 24` for bounded).
 pub(in crate::parse::recovery) fn run_midstream_trial(
     machine: &mut Machine<'_>,
     input: &mut Input<'_, '_, '_>,
     work: Work<'_>,
+    before: Head,
     mut probe: Head,
-    reduced: bool,
-    observe: bool,
-    budget: usize,
 ) -> Result<bool, Refusal> {
-    if (!observe && probe.look.is_none()) || budget == 0 {
+    let observe = before.cursor != probe.cursor;
+    if observe {
+        probe.phase = HeadPhase::Normal;
+        probe.look = None;
+    } else if probe.look.is_none() {
         return Ok(false);
     }
-    let mut state = MidstreamState {
-        reduced,
-        ..MidstreamState::default()
-    };
-    for _ in 0..budget {
+    let mut state = MidstreamState::default();
+    let budget = if observe { super::super::facts::STEPS } else { 24 };
+    for step in 0..budget {
         work.require(probe.cursor.pos as usize, 1)?;
         if observe && probe.look.is_none() {
             match machine.apply(input, probe, Operator::Observe)? {
                 RecoveryOutcome::Continue(next)
-                    if !matches!(next.phase, HeadPhase::PausedAtError) =>
+                    if !matches!(next.phase, HeadPhase::PausedAtError)
+                        && (step != 0 || input.can_resume_observation(before.look, next.look)) =>
                 {
                     probe = next;
                 }

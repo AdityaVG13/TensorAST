@@ -35,6 +35,7 @@ const ROWS: &[Row] = &[
     ("ocaml_type", "int -> string\n"),
     ("perl", "my $x = 1;\n"),
     ("php", "<?php\n$x = 1;\n"),
+    ("protobuf", "syntax = \"proto3\";\nmessage A { int32 x = 1; }\n"),
     ("python", "x = 1\n"),
     ("python_v0_20_4", "x = 1\n"),
     ("r", "x <- 1\n"),
@@ -124,6 +125,15 @@ fn every_shipped_image_meets_the_shared_contract() {
             }
 
             for pack in language.query_pack_names() {
+                // The prepared pack never compiles text; this pins that the
+                // shipped source also compiles in the build under test.
+                let text = language
+                    .query_pack_text(&pack)
+                    .unwrap_or_else(|| panic!("{name}: {pack} text missing"))
+                    .unwrap_or_else(|error| panic!("{name}: {pack} text: {error}"));
+                if let Err(error) = tensor_syntax::Query::new(&language, text) {
+                    panic!("{name}: {pack} source compile: {error:?}");
+                }
                 let query = language
                     .query_pack(&pack)
                     .unwrap_or_else(|| panic!("{name}: {pack} pack missing"))

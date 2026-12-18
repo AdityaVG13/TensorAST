@@ -269,3 +269,22 @@ fn an_invocation_does_not_extend_a_closed_query_lists_lifetime() {
     assert_eq!(captures.len(), 7);
     assert!(!cursor.did_exceed_match_limit());
 }
+
+#[test]
+fn ranged_query_binary_search_probes_charge_fuel() {
+    use tensor_engine::control::{Invocation, Phase, RefusalKind};
+    let language = &languages()["json"];
+    let source = b"[0,1,2,3,4,5,6,7,8,9]";
+    let tree = parse(language, source);
+    let query = Query::new(language, "(number) @n").unwrap();
+    let mut cursor = QueryCursor::new();
+    cursor.set_byte_range(19..20);
+    let tight = Invocation::new(5);
+    let refusal = cursor
+        .matches_with_control(&query, tree.root(), source, &tight)
+        .expect_err("binary search probes must charge query fuel instead of returning Ok(empty)");
+    assert_eq!(
+        (refusal.kind, refusal.phase),
+        (RefusalKind::Fuel, Phase::Query)
+    );
+}

@@ -507,11 +507,7 @@ pub(in crate::parse) fn summarize(
                 end,
                 cost,
                 empty_end,
-                has_error: entry.node != NONE
-                    && (builder.node(entry.node).symbol == ERROR
-                        || builder.node(entry.node).flags
-                            & (crate::tree::FLAG_HAS_ERROR | crate::tree::FLAG_MISSING)
-                            != 0),
+                has_error: entry.has_error(builder),
             })
         })
         .collect()

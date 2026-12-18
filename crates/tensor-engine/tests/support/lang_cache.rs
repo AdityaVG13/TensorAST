@@ -61,6 +61,7 @@ fn compiler_fingerprint() -> [u8; 32] {
             "lr",
             "lr.rs",
             "parse/deferred",
+            "parse/deferred.rs",
             "resolve",
             "resolve.rs",
             "scan",
@@ -191,13 +192,19 @@ pub fn compile_pair(grammar: &str, scanner: Option<&str>) -> (Language, Language
 
 /// Loads `bytes` (the encoding of `compiled`) and checks the loaded owner against it.
 /// The returned owner is untouched: every lazy wire plan is still unmaterialized, so
-/// callers exercise first-use plan decoding. Plan and round-trip checks run on a
-/// separate wire owner of the same bytes.
+/// callers exercise first-use plan decoding. Plan, identity and round-trip checks run
+/// on a separate wire owner of the same bytes: hashing the identity decodes every plan.
 pub fn wire_twin(compiled: &Language, bytes: &[u8]) -> Language {
     let loaded = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_loaded_matches_compiled(compiled, &loaded);
     let check = Language::from_owned_bytes(bytes.to_vec()).expect("language decodes");
     assert_deferred_plans_match(compiled, &check);
+    assert_eq!(
+        check.prepared_identity(),
+        compiled.prepared_identity(),
+        "prepared_identity {}",
+        compiled.name
+    );
     assert_wire_round_trip(&check, bytes, &compiled.name);
     loaded
 }
@@ -222,8 +229,6 @@ pub fn assert_deferred_plans_match(compiled: &Language, check: &Language) {
 /// and `deferred` (eager `DecisionPlan`s vs lazy `WirePlans`) differ by storage layout
 /// between compiler output and packed `.tlang` images, so they are verified by parse,
 /// controlled-parse, and query behavior instead of structural equality.
-/// `prepared_identity` is excluded for the same reason: `langfile::{lexer,parse_table}::feed_identity`
-/// currently hash dense vs packed forms differently; canonicalizing it is tracked separately.
 pub fn assert_loaded_matches_compiled(compiled: &Language, loaded: &Language) {
     let name = &compiled.name;
     assert_eq!(loaded.name, compiled.name, "name {name}");
@@ -315,11 +320,21 @@ pub fn with_repo_scanner<T>(rel_dir: &str, f: impl FnOnce(&str, &str) -> T) -> T
     f(grammar, scanner)
 }
 
-/// Compiler-vs-loaded pair cached per process under `key`, in a map of its own so a
-/// key shared with a repo fixture can never return the repo fixture's pair.
+/// Runtime pair cached per process under `key`, in a map of its own so a key shared
+/// with a repo fixture can never return the repo fixture's pair: like
+/// [`cached_repo_pair`], the fingerprinted wire-cached owner of `grammar` and its
+/// reloaded twin, or with `TENSOR_TEST_LIVE_COMPILER` set the real compiler output
+/// and its wire twin ([`compile_pair`]).
 pub fn cached_pair(key: &str, grammar: &str, scanner: Option<&str>) -> LanguagePair {
     static PAIRS: Slots<LanguagePair> = OnceLock::new();
-    Arc::clone(slot(&PAIRS, key).get_or_init(|| Arc::new(compile_pair(grammar, scanner))))
+    Arc::clone(slot(&PAIRS, key).get_or_init(|| {
+        if std::env::var_os("TENSOR_TEST_LIVE_COMPILER").is_some() {
+            return Arc::new(compile_pair(grammar, scanner));
+        }
+        let runtime = compile_grammar_json(grammar, scanner).expect("grammar compiles");
+        let loaded = wire_twin(&runtime, &runtime.to_bytes());
+        Arc::new((runtime, loaded))
+    }))
 }
 
 /// The real in-memory compiler output of a repo grammar, compiled at most once per
@@ -333,6 +348,18 @@ pub fn live_repo_compiled(rel_dir: &str) -> Arc<Language> {
                 .unwrap_or_else(|err| panic!("{rel_dir} compiles: {err:?}")),
         )
     }))
+}
+
+/// A repo grammar's owner for runtime fixtures that adjust it before taking its wire
+/// twin: the fingerprinted wire-cached owner, or with `TENSOR_TEST_LIVE_COMPILER` set
+/// the real compiler output ([`live_repo_compiled`]).
+pub fn repo_owner(rel_dir: &str) -> Language {
+    if std::env::var_os("TENSOR_TEST_LIVE_COMPILER").is_some() {
+        return (*live_repo_compiled(rel_dir)).clone();
+    }
+    let fixture = repo_fixture(rel_dir);
+    let (grammar, scanner) = fixture.source(rel_dir);
+    compile_grammar_json(grammar, scanner.as_deref()).expect("grammar compiles")
 }
 
 /// Runtime repo fixture: the cached wire-loaded owner and its reloaded twin, so the
