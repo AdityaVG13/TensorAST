@@ -1,7 +1,7 @@
 //! Lexical classification is deliberately not a recursive "all leaves lexical"
 //! test: choice("a", "b") is syntax, token(choice("a", "b")) is one token.
 
-use crate::compile::{CompileError, control::Budget};
+use crate::compile::{control::Budget, CompileError};
 use crate::grammar::accounting;
 use crate::grammar::{Prec, Rule, Visibility};
 

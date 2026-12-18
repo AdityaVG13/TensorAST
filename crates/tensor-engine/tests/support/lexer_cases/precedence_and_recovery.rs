@@ -213,10 +213,13 @@ fn sharing_a_matcher_does_not_move_a_distinct_declaration_ahead_of_its_rival() {
             None,
             vec![],
         );
-        for (text, kind) in [("5", expected), ("4b", "name"), ("@5", "@")] {
-            let tree = tensor_engine::parse::parse(&language, text.as_bytes());
-            assert!(!tree.root().has_error());
-            assert_eq!(tree.root().child(0).unwrap().kind(), kind, "{text:?}");
+        let loaded = Language::from_bytes(&language.to_bytes()).unwrap();
+        for image in [&language, &loaded] {
+            for (text, kind) in [("5", expected), ("4b", "name"), ("@5", "@")] {
+                let tree = tensor_engine::parse::parse(image, text.as_bytes());
+                assert!(!tree.root().has_error());
+                assert_eq!(tree.root().child(0).unwrap().kind(), kind, "{text:?}");
+            }
         }
     }
 }

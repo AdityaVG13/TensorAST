@@ -33,7 +33,7 @@ Instead of relying solely on lossy compile-time mode widening across `error_mode
   - `direct_masks[mode]`: singleton bitset of `mode`.
   - `recovery_mode_masks[mode]`: recovery-eligible mode bitset (`error_mode` for ordinary modes; self for `error_mode` / `word_mode`).
   - `external_arb[mode]`: `ExternalArb::{LongestWins, PreferExternalRun, PreferInternalDirect}` computed from mode keyword/word/scanner properties (`PreferInternalDirect` for keyword-free modes).
-- **Compile-Time Equivalence Proof (`verify_fast_path_equivalence`):** Before `lexgen::build` finishes, probes representative byte classes, reachable start paths, and post-separator sequences across every mode, verifying that `next_token_unified_direct` matches `next_token_with_word_boundary` bit-for-bit (including `word_boundary`).
+- **Compile-Time Equivalence Proof (`verify_fast_path_equivalence`):** Before `lexgen::build` finishes, probes representative byte classes, reachable start paths, and post-separator sequences across every mode, verifying that the unified direct lexer (`direct_probes`, one reachability memo per mode) matches `next_token_with_word_boundary` bit-for-bit (including `word_boundary`). Where the same bytes can continue the mode's own token or a separator run, unified direct lexing stops where the mode's own token ends (`direct_window`); the parse-time widened-portable check (`unified_direct_is_widened_portable`) uses the same rule.
 
 ## Runtime Lexing & Arbitration (`lexer/mod.rs`, `parse/input/receiver.rs`)
 

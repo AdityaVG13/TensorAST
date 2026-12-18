@@ -2,7 +2,7 @@ use crate::support::scan::{self as support, dump, scan, shared_scanner, single, 
 use std::path::PathBuf;
 use tensor_engine::compile::control::Budget;
 use tensor_engine::grammar::{External, PreparedGrammar, Sym, Visibility};
-use tensor_engine::scan::{ScanState, configure};
+use tensor_engine::scan::{configure, ScanState};
 use tensor_engine::vocab::Vocab;
 
 #[test]
