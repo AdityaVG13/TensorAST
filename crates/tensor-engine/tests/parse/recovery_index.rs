@@ -261,3 +261,60 @@ fn interrupted_peer_lookup_never_publishes_a_partial_group() {
         }
     }
 }
+
+#[test]
+fn warm_unit_budget() {
+    use crate::parse::{actions::UnitRows, input::Input};
+    use crate::lexer::Token;
+    use crate::control::Control;
+    let compiled = compile_fixture(r#"{"name":"units","rules":{
+      "root":{"type":"CHOICE","members":[
+        {"type":"SEQ","members":[{"type":"SYMBOL","name":"_u"},{"type":"STRING","value":"!"}]},
+        {"type":"SEQ","members":[{"type":"SYMBOL","name":"_s"},{"type":"STRING","value":";"}]}]},
+      "_u":{"type":"SYMBOL","name":"_s"},
+      "_s":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"}]}
+    }}"#, None);
+    let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
+    for l in [&compiled, &loaded] {
+        let s = Token { symbol: symbol_id(l, "_s"), start: 0, end: 2 };
+        let t = Token { symbol: symbol_id(l, "!"), start: 2, end: 3 };
+        let base = l.table.start;
+        let from = l.table.goto(base, s.symbol).unwrap();
+        let a = l.table.actions(from, t.symbol)[0];
+        assert!(crate::parse::actions::transparent_unit(l, a));
+        let fuel = Invocation::new(1024);
+        let input = Input::with_ranges_and_control(l, b"ab!", &[], Some(&fuel)).unwrap();
+        let mut rows = UnitRows::default();
+        let mut check = || rows.caller_unit_continues(l, &input, from,
+            (base, l.public_states.origin(base)), a, s, t, std::iter::empty());
+        assert!(check());
+        assert!(fuel.charge(Phase::Recognize, 2, (1024 - fuel.work()) as usize));
+        assert!(!check() && input.refused());
+    }
+}
+
+#[test]
+fn returned_unit_checks_scanner_budget() {
+    use crate::parse::{input::Input, deferred::ProbeCursor};
+    use crate::table::Action;
+    let lang = fixture();
+    let [Action::Shift { state: caller, extra: false }] = lang.table.actions(lang.table.start(), symbol_id(&lang, "(")) else { panic!() };
+    let unit = symbol_id(&lang, "address");
+    let receiver = lang.table.goto(*caller, unit).unwrap();
+    let symbol = symbol_id(&lang, ")");
+    assert!(matches!(lang.table.actions(receiver, symbol), [Action::Shift { extra: false, .. }]));
+    let meter = Invocation::unlimited();
+    drop(Input::with_ranges_and_control(&lang, b"(a)", &[], Some(&meter)).unwrap());
+    let budget = Invocation::new(meter.work());
+    let mut input = Input::with_ranges_and_control(&lang, b"(a)", &[], Some(&budget)).unwrap();
+    let from = ProbeCursor { pos: 2, snapshot: 0 };
+    let look = super::Observation {
+        token: crate::lexer::Token { symbol, start: 2, end: 3 },
+        after: ProbeCursor { pos: 3, ..from },
+        provenance: super::ObsOrigin::StateLexer(0),
+        receiver, origin: lang.public_states.origin(receiver), keyword_fallback: None,
+    };
+    assert!(!input.refused());
+    assert!(input.completed_return_literal(from, look, *caller, unit).is_none());
+    assert!(input.refused());
+}

@@ -702,8 +702,17 @@ fn layout_only_tail(
         }
         if extra {
             consumed_extra |= token.start < token.end;
-        } else if token.start != token.end || !env.machine.is_layout_boundary(token.symbol) {
-            return Ok(false);
+        } else {
+            if token.start != token.end {
+                return Ok(false);
+            }
+            env.work.require(
+                ctx.current_cursor.pos as usize,
+                env.machine.language().scanner.entry_count(),
+            )?;
+            if !env.machine.is_layout_boundary(token.symbol) {
+                return Ok(false);
+            }
         }
         journal = node.parent;
     }

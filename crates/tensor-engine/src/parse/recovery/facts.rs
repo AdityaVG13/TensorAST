@@ -240,10 +240,12 @@ impl RecoveryIndex {
             work.require_checkpoint(pos as usize)?;
             Ok::<_, Refusal>(groups)
         })?;
-        Ok(by_lhs
+        let ids = by_lhs
             .get(usize::from(lhs))
-            .map_or(&[][..], |ids| &ids[..])
-            .iter()
+            .map_or(&[][..], |ids| &ids[..]);
+        // Even a warm bucket can be scanned to exhaustion by an EOF predicate.
+        work.require(pos as usize, ids.len())?;
+        Ok(ids.iter()
             .filter_map(|&id| language.productions.get(id as usize)))
     }
 

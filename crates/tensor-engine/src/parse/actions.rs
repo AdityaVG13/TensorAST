@@ -3,7 +3,7 @@
 use super::input::{Input, permit};
 use super::provenance::ObservedToken;
 use crate::control::{Control, Phase};
-use crate::fasthash::FastMap;
+use crate::fasthash::{FastMap, FastSet};
 use crate::language::{ChildInfo, END, Language, SymbolId, SymbolRole};
 use crate::lexer::Token;
 use crate::states::PublicState;
@@ -236,6 +236,7 @@ impl<'a> ReductionFollow<'a> {
         self.language.table.actions(self.state, self.look.symbol) == [self.action]
     }
 
+    #[inline]
     pub(in crate::parse) fn rejecting_target(&self, below: StateId) -> Option<StateId> {
         let table = &self.language.table;
         table
@@ -243,6 +244,7 @@ impl<'a> ReductionFollow<'a> {
             .filter(|&target| table.actions(target, self.look.symbol).is_empty())
     }
 
+    #[inline]
     pub(in crate::parse) fn loses_nested_receiver(
         &self,
         input: &Input<'_, '_, '_>,
@@ -250,12 +252,21 @@ impl<'a> ReductionFollow<'a> {
         children: impl Iterator<Item = (StateId, SymbolId)>,
         phase: Phase,
     ) -> bool {
-        let table = &self.language.table;
         // Most receivers accept the lookahead, so the cell check of `direct`
         // waits until this one does not. The recognizer starts from `of`.
-        let Some(target) = self.rejecting_target(below) else {
-            return false;
-        };
+        self.rejecting_target(below)
+            .is_some_and(|target| self.loses_rejecting_receiver(input, target, children, phase))
+    }
+
+    #[inline(never)]
+    fn loses_rejecting_receiver(
+        &self,
+        input: &Input<'_, '_, '_>,
+        target: StateId,
+        children: impl Iterator<Item = (StateId, SymbolId)>,
+        phase: Phase,
+    ) -> bool {
+        let table = &self.language.table;
         if !self.is_direct()
             || input
                 .keyword_as_word(self.state, target, self.look, None)
@@ -330,7 +341,7 @@ pub(in crate::parse) fn caller_unit_continues(
     }
     walk_callers(language, input, from, below, first, token, outer, phase, |allowed| {
         units_beside_shift(language, from, allowed)
-            .map(|units| competing_unit(language, &units, below.0, first))
+            .and_then(|units| competing_unit(language, &units, below.0, first, allowed))
     })
 }
 
@@ -343,6 +354,7 @@ impl UnitRows {
     /// `caller_unit_continues` for the recognizer. Only a competing unit lets
     /// the walk stop the projection, so the walk runs only when there is one.
     #[allow(clippy::too_many_arguments)]
+    #[inline]
     pub(in crate::parse) fn caller_unit_continues(
         &mut self,
         language: &Language,
@@ -355,7 +367,7 @@ impl UnitRows {
         outer: impl Iterator<Item = (StateId, PublicState)>,
     ) -> bool {
         let phase = Phase::Recognize;
-        if !walks_callers(language, from, below.0, first, subject, token) {
+        if !projects_hidden_unit(language, first, subject, token) {
             return unit_continues(
                 language,
                 input,
@@ -368,20 +380,47 @@ impl UnitRows {
                 phase,
             );
         }
-        let units = match self.0.entry(from) {
-            Entry::Occupied(units) => units.into_mut(),
-            Entry::Vacant(slot) => {
-                let allowed = || input.charge(phase, token.start, 1);
-                let Some(units) = units_beside_shift(language, from, allowed) else {
-                    return false;
-                };
-                slot.insert(units)
+        // `unit_continues` keeps every hidden projection, so only a walk over
+        // a competing unit can refuse one.
+        if let Some(units) = self.0.get(&from) {
+            let allowed = || input.charge(phase, token.start, 1);
+            match competing_unit(language, units, below.0, first, allowed) {
+                Some(true) => {}
+                other => return other.is_some(),
             }
-        };
-        !competing_unit(language, units, below.0, first)
-            || walk_callers(language, input, from, below, first, token, outer, phase, |_| {
-                Some(true)
-            })
+        }
+        !receives_unit(language, from, below.0, first, subject, token)
+            || self.walk_competing(language, input, from, below, first, token, outer)
+    }
+
+    /// The rest of `caller_unit_continues` once `from` may offer a competing unit.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn walk_competing(
+        &mut self,
+        language: &Language,
+        input: &Input<'_, '_, '_>,
+        from: StateId,
+        below: (StateId, PublicState),
+        first: Action,
+        token: Token,
+        outer: impl Iterator<Item = (StateId, PublicState)>,
+    ) -> bool {
+        let phase = Phase::Recognize;
+        if let Entry::Vacant(slot) = self.0.entry(from) {
+            let allowed = || input.charge(phase, token.start, 1);
+            let Some(units) = units_beside_shift(language, from, allowed) else {
+                return false;
+            };
+            let units = slot.insert(units);
+            match competing_unit(language, units, below.0, first, allowed) {
+                Some(true) => {}
+                other => return other.is_some(),
+            }
+        }
+        walk_callers(language, input, from, below, first, token, outer, phase, |_| {
+            Some(true)
+        })
     }
 }
 
@@ -395,7 +434,12 @@ fn walks_callers(
     subject: Token,
     token: Token,
 ) -> bool {
-    let table = &language.table;
+    projects_hidden_unit(language, first, subject, token)
+        && receives_unit(language, from, below, first, subject, token)
+}
+
+/// A transparent unit over a hidden nonterminal on a terminal with bytes.
+fn projects_hidden_unit(language: &Language, first: Action, subject: Token, token: Token) -> bool {
     token.start < token.end
         && subject.start < subject.end
         && language
@@ -405,8 +449,19 @@ fn walks_callers(
             .symbol(token.symbol)
             .is_some_and(|s| s.role == SymbolRole::Terminal)
         && transparent_unit(language, first)
-        && table.actions(from, token.symbol) == [first]
-        && table.goto(below, subject.symbol) == Some(from)
+}
+
+/// `first` is the only action of `from` and `below` reaches `from` on the subject.
+fn receives_unit(
+    language: &Language,
+    from: StateId,
+    below: StateId,
+    first: Action,
+    subject: Token,
+    token: Token,
+) -> bool {
+    let table = &language.table;
+    table.actions(from, token.symbol) == [first] && table.goto(below, subject.symbol) == Some(from)
 }
 
 /// Follow the reductions of `token` from `from` over the real callers.
@@ -495,11 +550,14 @@ fn units_beside_shift(
 ) -> Option<Box<[Action]>> {
     let mut shifts = false;
     let mut units = Vec::new();
+    let mut seen = FastSet::default();
     for (_, cell) in language.table.action_cells(from) {
         allowed().then_some(())?;
         match cell {
             [Action::Shift { extra: false, .. }] => shifts = true,
-            [unit] if transparent_unit(language, *unit) && !units.contains(unit) => {
+            [unit @ Action::Reduce { production, .. }]
+                if transparent_unit(language, *unit) && seen.insert(*production) =>
+            {
                 units.push(*unit);
             }
             _ => {}
@@ -513,11 +571,22 @@ fn units_beside_shift(
 
 /// Whether one of `units` builds another node than `first` that the caller
 /// `below` can also receive.
-fn competing_unit(language: &Language, units: &[Action], below: StateId, first: Action) -> bool {
-    units.iter().any(|&unit| {
-        !same_node(language, unit, first)
+fn competing_unit(
+    language: &Language,
+    units: &[Action],
+    below: StateId,
+    first: Action,
+    allowed: impl Fn() -> bool,
+) -> Option<bool> {
+    for &unit in units {
+        allowed().then_some(())?;
+        if !same_node(language, unit, first)
             && node(language, unit).is_some_and(|(lhs, _)| language.table.goto(below, lhs).is_some())
-    })
+        {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn projection_exit(
