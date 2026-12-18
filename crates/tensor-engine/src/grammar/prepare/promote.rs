@@ -103,7 +103,7 @@ impl Builder<'_> {
             self.name_entry(name)?;
             (Box::<str>::from(name), self.rule_visibility(name)?)
         } else if let Rule::String(text) = &token.rule
-            && !lexical::wraps_token(body)
+            && !lexical::wraps_token(body, self.budget)?
         {
             self.name_entry(text)?;
             (text.clone(), Visibility::Anonymous)

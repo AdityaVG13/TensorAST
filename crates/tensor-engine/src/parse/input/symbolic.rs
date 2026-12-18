@@ -605,16 +605,19 @@ impl Input<'_, '_, '_> {
             work.require(end as usize, 1)?;
             let next = self.separator_end(end);
             work.require_checkpoint(end as usize)?;
+            if next > end {
+                let before_padding = ProbeCursor { pos: end, ..from };
+                if self.can_end_unknown_run(state, before_padding, quote_content, work)? {
+                    break;
+                }
+                work.require_checkpoint(end as usize)?;
+            }
             if next >= end_byte {
                 break;
             }
             let cursor = ProbeCursor { pos: next, ..from };
             if self.can_end_unknown_run(state, cursor, quote_content, work)? {
-                let before_padding = ProbeCursor { pos: end, ..from };
-                if next > end && !self.can_end_unknown_run(state, before_padding, quote_content, work)?
-                {
-                    end = next;
-                }
+                end = next;
                 break;
             }
             work.require_checkpoint(next as usize)?;
@@ -706,7 +709,7 @@ impl Input<'_, '_, '_> {
         }
         let end = self.unknown_run_end(state, from, end, work)?;
         let local = self.local(skipped);
-        let start = if local == self.local(from.pos) { from.pos } else { skipped };
+        let start = self.original(local, true);
         let provenance = if self.bytes().get(local as usize) == Some(&0) {
             ObsOrigin::SourceNul
         } else {

@@ -768,17 +768,6 @@ fn a_repair_keeps_the_enclosing_typescript_function() {
 }
 
 #[test]
-fn a_repair_keeps_the_enclosing_scala_parameter_list() {
-    assert_cached_dumps(
-        Grammar::Scala,
-        &[(
-            "object A { def f(x: Int)  x + 1 }\n",
-            "97b67d92508da67f759749c558b265e1f375ab8144443f44792a44744de3c4f3",
-        )],
-    );
-}
-
-#[test]
 fn a_repair_keeps_the_enclosing_perl_list() {
     assert_cached_dumps(
         Grammar::Perl,

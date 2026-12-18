@@ -157,7 +157,12 @@ fn reuse_checks_the_live_indent_before_restoring_a_scanner_checkpoint() {
     ]}"#;
     let language = compile_grammar_json(grammar, Some(scanner)).expect("layout grammar");
     let source = b"@\n    x\n    [v]\n  z;\n!\n";
-    let old = parse(&language, source);
+    let old = tensor_engine::parse::parse_with_ranges(
+        &language,
+        source,
+        &[super::range(0, u32::MAX, 0, 0, u32::MAX, u32::MAX)],
+    )
+    .unwrap();
     assert_eq!(
         old.root().to_sexp(),
         "(document (block (header) (value)) (outside))"
@@ -454,4 +459,17 @@ pub(super) fn format_changed_ranges(
         );
     }
     out
+}
+
+#[test]
+fn excluded_line_edit_keeps_node_and_window_together() {
+    use tensor_engine::parse::parse_with_ranges;
+    let lang = language("json");
+    let src = b"\n 1";
+    let old = parse_with_ranges(&lang, src, &[super::range(2, 3, 0, 4, 0, 5)]).unwrap();
+    let (moved, text) = edited_clone(&old, src, 0, 2, b"");
+    let fresh = parse_with_ranges(&lang, &text, moved.included_ranges()).unwrap();
+    assert_eq!(moved.included_ranges(), [super::range(0, 1, 0, 3, 0, 4)]);
+    assert_eq!(moved.root().named_child(0).unwrap().range(),
+               fresh.root().named_child(0).unwrap().range());
 }
