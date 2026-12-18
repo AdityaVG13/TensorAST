@@ -2,16 +2,16 @@
 
 ## Unsafe code in the workspace
 
-The [workspace lint](../../Cargo.toml) forbids `unsafe`, but not every crate inherits it. The goal is zero unsafe code in every crate, including development tools.
+The [workspace lint](../../Cargo.toml) forbids `unsafe`, but not every crate inherits it. The goal is zero unsafe code across the whole workspace, including development tools, with no regressions.
 
 - [ ] Replace the counting allocator in [`tensor-measure/src/main.rs`](../../crates/tensor-measure/src/main.rs). It calls the system allocator through `GlobalAlloc`.
 - [ ] Remove the manual `Sync` promise for the logger in [`tensor-syntax/src/lib.rs`](../../crates/tensor-syntax/src/lib.rs), the lifetime extension for query names in [`src/capture_names.rs`](../../crates/tensor-syntax/src/capture_names.rs) and the optional file mapping in [`src/store/map.rs`](../../crates/tensor-syntax/src/store/map.rs).
 - [ ] Review generated Node ABI code too. The [Node manifest](../../crates/tensor-node/Cargo.toml) allows unsafe code for macro expansion. The handwritten wrapper does not use it.
 
-Two proposed exceptions are accepted for now. Neither is on main.
+Two proposed exceptions are approved temporarily for now, and both must be replaced later with no regressions. Neither is on main yet.
 
-- [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (open PR #33).
-- [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code before calling the workspace clean (open PR #52). The proposed interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
+- [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (open PR #33, temporary exception), with no regressions.
+- [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code and with no regressions before calling the workspace clean (open PR #52, temporary exception). The proposed interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
 
 ## `tree-sitter` package sources in recipes
 
@@ -43,13 +43,10 @@ Two proposed exceptions are accepted for now. Neither is on main.
 
 - [ ] Verify live [build-time installation](../../crates/tensor-syntax/build.rs) when a requested image is missing. Running `tensorast add` directly does not exercise that path.
 - [ ] Reject stale embedded images after scanner or query changes. The build checks the embedded grammar digest, not the full set of inputs used to build that image (open PR #38).
-- [ ] Forward `embed-compressed` through `tensor-node`, `tensor-codemode` and `tensor-measure` (open PR #36).
 - [ ] Ship a highlights pack and a tags pack with every recipe whose upstream defines them (open PR #28 fills the current gaps). Packs are data; the query engine stays language-free.
 
 ## Storage, semantic, and host stack (L0 and L7-L13)
 
-- [ ] Prevent [epoch repair](../../crates/tensor-epoch/src/lib.rs) from restoring an older root after a concurrent publish. Keep a torn journal entry from hiding the next entry (open PR #29).
-- [ ] Publish the [crash-test marker](../../crates/tensor-epoch/tests/epoch.rs) only after its contents are complete (open PR #51). The same race is addressed in #20 and #29.
 - [ ] Support multiple parents, merges and safe collection of unreachable blobs. [Epoch history](../../crates/tensor-epoch/CONTRACT.md) has a single parent per root.
 - [ ] Resolve imports and modules in the [index](../../crates/tensor-index/CONTRACT.md). Cross-file bindings need outside evidence. [Identity](../../crates/tensor-identity/CONTRACT.md) cannot track cloning or resurrection.
 - [ ] Reuse [language server sessions](../../crates/tensor-adapter/CONTRACT.md) and send `didChange`. Nonempty collections recheck the workspace on disk and start a new server for one file. Evidence requests cover definitions and hover only.

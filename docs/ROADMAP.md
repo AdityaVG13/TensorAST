@@ -5,7 +5,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Zero dependencies (pure native Rust)
 
 - [ ] Remove `tree-sitter` package sources from recipes, generation and installation. Use pinned upstream or bundled data. Enforce the rule in [the invariant check](../scripts/check_invariants.py).
-- [ ] Remove unsafe code from every crate, including development tools. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
+- [ ] Remove unsafe code from every crate, including development tools and temporary exceptions (`#33`, `#52`), with no regressions. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
 - [ ] Replace `bumpalo` and `streaming-iterator` in the syntax facade (open PR #33). The proposed capture arena still needs a safe implementation.
 - [ ] Replace `miniz_oxide` for build-time compression, image loading and archive extraction (open PR #45).
 - [ ] Replace `memmap2` with safe owned loading or another safe way to read installed images.
@@ -16,7 +16,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Engine speed and memory
 
 - [ ] Meet the [workspace test latency limit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure). Bring the engine binary within its own limit (open PR #41).
-- [ ] Bring complete calls below `1.0 ms` on typical editor inputs, including cold activation and language switches. Share built-in decodes and reduce validation work (open PR #42).
+- [ ] Bring complete calls below `1.0 ms` on typical editor inputs, including first cold activation and language switches (built-in decode sharing and faster order-row validation landed).
 - [ ] Reduce the cost of conflict decisions, scanner calls and lexer lookups on [clean-file outliers](known-issues/performance-and-compiler.md#post-alpha-sub-1ms-runtime-latency). Reuse lexer reachability results (open PR #44).
 - [ ] Avoid repeated work on broken input in the lexer and progress reporting (open PR #35) and in joined repair decisions (open PR #50).
 - [ ] Reduce repeated subtree walks in cursor navigation and ranged queries (open PR #54).
@@ -44,7 +44,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 - [ ] Keep upstream revisions current. Grow the declarative scanner model until every upstream external scanner can be expressed as data, with no per-language code. Keep every scanner frame (quotes, interpolations, heredoc labels) on one ordered stack bounded only by fuel (open PR #49).
 - [ ] Reject stale embedded images when scanner or query inputs change (open PR #38).
 - [ ] Fill the [missing query packs](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) where the language supports them (open PR #28).
-- [ ] Expose compressed embedding in the Node, JSON and measurement crates (open PR #36).
 
 ## Drop-in syntax and query API
 
@@ -66,7 +65,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 - [ ] Offer compact CLI and agent views with selected fields, shared paths and less framing. Price the actual output, including module rows, in [lens budgets](../crates/tensor-lens/CONTRACT.md).
 - [ ] Reuse [language server sessions](../crates/tensor-adapter/CONTRACT.md) and send `didChange` instead of starting a new server and rereading every file on each edit.
 - [ ] Expose LSP evidence, split and merge, cross-file bindings, custom language loading, cancellation and deadlines through [JSON](../crates/tensor-codemode/CONTRACT.md) and Node. Explore import and module resolution in the [index](../crates/tensor-index/CONTRACT.md).
-- [ ] Prevent stale repairs and torn journal entries from rolling back the [epoch store](../crates/tensor-epoch/CONTRACT.md) (open PR #29). Add multi-parent history, merges and collection of unreachable blobs.
+- [ ] Add multi-parent history, merges and collection of unreachable blobs in the [epoch store](../crates/tensor-epoch/CONTRACT.md).
 - [ ] Persist views across sessions with valid dependency checks. Support optional receipt signatures.
 
 ## Formal verification (TLA+ and Lean)

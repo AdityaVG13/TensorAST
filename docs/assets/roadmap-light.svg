@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST Live Roadmap and Known Issues Tracker</title>
-  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 11/16 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 40 shipped recipes, and 8 settled / 48 open known issues.</desc>
+  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 11/16 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 40 shipped recipes, and 11 settled / 45 open known issues.</desc>
   <defs>
     <style>
     svg {
@@ -80,7 +80,7 @@
       animation: barL_2 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
     }
     @keyframes barL_3 {
-      from { stroke-dashoffset: 51.0; }
+      from { stroke-dashoffset: 76.5; }
       to { stroke-dashoffset: 0; }
     }
     .barL-3 {
@@ -115,7 +115,7 @@
       animation: barR_1 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.50s both;
     }
     @keyframes barR_2 {
-      from { stroke-dashoffset: 31.0; }
+      from { stroke-dashoffset: 77.4; }
       to { stroke-dashoffset: 0; }
     }
     .barR-2 {
@@ -239,10 +239,10 @@
   <line class="barL-2" x1="42" y1="299" x2="265.7" y2="299" stroke="#9a6700" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="223.7" />
   <circle class="bar-tip" cx="265.7" cy="299" r="3.4" fill="#9a6700" />
   <text x="42" y="319" fill="#1f2328" font-size="12" font-weight="600">Languages, API &amp; Bindings</text>
-  <text class="mono" x="450" y="319" text-anchor="end" fill="#656d76" font-size="11">40 recipes · 2/16 done</text>
+  <text class="mono" x="450" y="319" text-anchor="end" fill="#656d76" font-size="11">40 recipes · 3/16 done</text>
   <line x1="42" y1="328" x2="450" y2="328" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />
-  <line class="barL-3" x1="42" y1="328" x2="93.0" y2="328" stroke="#0e7490" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="51.0" />
-  <circle class="bar-tip" cx="93.0" cy="328" r="3.4" fill="#0e7490" />
+  <line class="barL-3" x1="42" y1="328" x2="118.5" y2="328" stroke="#0e7490" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="76.5" />
+  <circle class="bar-tip" cx="118.5" cy="328" r="3.4" fill="#0e7490" />
   <text x="42" y="348" fill="#1f2328" font-size="12" font-weight="600">Agent &amp; Semantic Stack</text>
   <text class="mono" x="450" y="348" text-anchor="end" fill="#656d76" font-size="11">8 lenses · 0/5 done</text>
   <line x1="42" y1="357" x2="450" y2="357" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />
@@ -255,7 +255,7 @@
   <circle class="bar-tip" cx="52.0" cy="386" r="3.4" fill="#bf3989" />
   <rect x="484" y="182" width="392" height="224" rx="10" fill="#f6f8fa" stroke="#d0d7de" />
   <text x="502" y="208" fill="#1f2328" font-size="12" font-weight="700" letter-spacing="0.6">KNOWN ISSUES TRACKER</text>
-  <text class="mono" x="858" y="208" text-anchor="end" fill="#1a7f37" font-size="11" font-weight="600">8 settled · 48 open</text>
+  <text class="mono" x="858" y="208" text-anchor="end" fill="#1a7f37" font-size="11" font-weight="600">11 settled · 45 open</text>
   <text x="502" y="244" fill="#1f2328" font-size="12" font-weight="600">Recovery &amp; Parity</text>
   <text class="mono" x="858" y="244" text-anchor="end" fill="#656d76" font-size="11">3/22 settled · 45 diffs</text>
   <line x1="502" y1="255" x2="858" y2="255" stroke="#e5e9f0" stroke-width="6" stroke-linecap="round" />
@@ -267,10 +267,10 @@
   <line class="barR-1" x1="502" y1="299" x2="599.1" y2="299" stroke="#9a6700" stroke-width="6" stroke-linecap="round" stroke-dasharray="97.1" />
   <circle class="bar-tip" cx="599.1" cy="299" r="3.5" fill="#9a6700" />
   <text x="502" y="332" fill="#1f2328" font-size="12" font-weight="600">API, SDK &amp; Stack</text>
-  <text class="mono" x="858" y="332" text-anchor="end" fill="#656d76" font-size="11">2/23 settled · 21 open</text>
+  <text class="mono" x="858" y="332" text-anchor="end" fill="#656d76" font-size="11">5/23 settled · 18 open</text>
   <line x1="502" y1="343" x2="858" y2="343" stroke="#e5e9f0" stroke-width="6" stroke-linecap="round" />
-  <line class="barR-2" x1="502" y1="343" x2="533.0" y2="343" stroke="#0969da" stroke-width="6" stroke-linecap="round" stroke-dasharray="31.0" />
-  <circle class="bar-tip" cx="533.0" cy="343" r="3.5" fill="#0969da" />
+  <line class="barR-2" x1="502" y1="343" x2="579.4" y2="343" stroke="#0969da" stroke-width="6" stroke-linecap="round" stroke-dasharray="77.4" />
+  <circle class="bar-tip" cx="579.4" cy="343" r="3.5" fill="#0969da" />
   <text class="mono" x="502" y="388" fill="#656d76" font-size="10.5">sync: python3 scripts/update_readme_graphics.py</text>
   <clipPath id="cardsClip">
     <rect x="24" y="62" width="272" height="104" rx="10" />
