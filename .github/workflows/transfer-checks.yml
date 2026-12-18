@@ -3,14 +3,18 @@ name: Transfer checks
 # Slower checks that the per-PR CI does not run:
 # - the 100 pinned external grammar specifications (opt-in roster tests), and
 # - the shipped `.tlang.gz` language files against a fresh build of `grammars/`.
-# They run when the engine, the grammars or their fixtures change, weekly, and
-# on demand.
+# They run when the engine, its dependencies, the grammars or their fixtures
+# change, weekly, and on demand.
 
 on:
   pull_request:
     paths:
       - "crates/tensor-engine/**"
       - "crates/tensor-syntax/**"
+      - "crates/tensor-digest/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
       - "grammars/**"
       - "recipes/**"
       - "corpora/engine-recovery-v1/external-*"
@@ -38,6 +42,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
+      # gzip -dc accepts concatenated members and trailing zero padding.
+      # Check the checkout's exact bytes with the public loader as well.
+      - name: Load shipped images with the native runtime
+        run: |
+          test -d crates/tensor-syntax/src/languages
+          cargo test --locked -p tensor-syntax --profile test-fast --test roster \
+            -- --exact every_shipped_file_loads_with_the_current_wire_format
       - uses: actions/cache@v4
         with:
           path: ~/grammar-cache

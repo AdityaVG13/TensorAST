@@ -806,6 +806,14 @@ fn merged_returns_use_the_repaired_value_not_the_compiled_slot() {
         &grammar.to_string(),
         &[
             (
+                "@b[a]",
+                "21b3aa7a868a8ea75c2c9978ed4386de7f6f67929d171bae27cd259d6c74028c",
+            ),
+            (
+                "b@[a]",
+                "ffc24e79106b2e1b50b0c7a0104f0c102efeab0d05b0339fd2aaac026554072c",
+            ),
+            (
                 "@[a]",
                 "fece38c853f733b71b44ee472a12c6628440fc73ddd52c356f47221367d977ab",
             ),
@@ -823,6 +831,14 @@ fn merged_returns_use_the_repaired_value_not_the_compiled_slot() {
     assert_caller_recovery(
         &grammar.to_string(),
         &[
+            (
+                "@b[a]",
+                "21b3aa7a868a8ea75c2c9978ed4386de7f6f67929d171bae27cd259d6c74028c",
+            ),
+            (
+                "@b[a",
+                "21ca06460a133115a191b4ca551ce759a51b523fa1c10a2394f064be579bdc34",
+            ),
             (
                 "@[a b]@[c]",
                 "f12fbc910c80524f572b1b0609c75925d57baf54da1bba75eeff431125f63521",
@@ -958,6 +974,42 @@ fn leaving_an_extra_keeps_its_damage_in_the_end_forest() {
             (
                 "!a!",
                 "151bfd28c05904d8c599ddfde01e570728ef15f067cca6af91e7cd7cfb6d9fa6",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_comment_beside_a_repaired_final_value_keeps_its_wrapper() {
+    let mut grammar = ambiguous_final_value();
+    grammar["rules"]["comment"] = json!({"type":"PATTERN","value":"#[a-z]*"});
+    grammar["extras"] = json!([
+        {"type":"PATTERN","value":" +"},{"type":"SYMBOL","name":"comment"}
+    ]);
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "@[a b]#c",
+                "830964f4961fc1b1bee22d7439213848a91c9f543406c134cbf28f2db0cb7786",
+            ),
+            (
+                "@#c[a b]",
+                "eee7c1c02141d419cf733f39a3807462d1613524be91cc80768b86c0a46ab54d",
+            ),
+        ],
+    );
+    grammar["rules"]["root"] = json!({"type":"REPEAT","content":grammar["rules"]["root"]});
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "@[a]@[b c]#c",
+                "9c4eea0cdc4bf2e5528881a97c7aab09c283424e090c985456cd8ee9d5505b86",
+            ),
+            (
+                "@[a b]@[c]#c",
+                "23a5162fa317f2a571a9be9996c63002d5a36dff0983465f1a877305f6021826",
             ),
         ],
     );

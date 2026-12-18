@@ -463,8 +463,9 @@ impl SourceMap {
                 control.charge_input(Phase::Decode, at, point, width as usize + ch.len_utf8()),
                 control,
             )?;
-            let text_at = u32::try_from(map.text.len())
-                .map_err(|_| refusal(control, RefusalKind::Resource, Phase::Decode, at, point))?;
+            let text_at = u32::try_from(map.text.len()).map_err(|_| {
+                refusal(control, RefusalKind::Resource, Phase::Decode, at, point)
+            })?;
             if invalid {
                 map.invalid.push(text_at);
             }

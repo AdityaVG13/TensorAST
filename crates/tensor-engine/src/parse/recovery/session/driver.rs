@@ -151,6 +151,9 @@ pub(in crate::parse::recovery) fn run_seeds(
     }
 
     env.input.invalidate_cohort();
+    if let Some((ref fin, true)) = state.finished {
+        env.work.require(fin.head.cursor.pos as usize, state.eof_display.len())?;
+    }
     if let Some((ref fin, eof_halt)) = state.finished {
         trace::emit(|| RecoveryEvent::SessionWinner {
             pos: fin.head.cursor.pos,
@@ -162,10 +165,14 @@ pub(in crate::parse::recovery) fn run_seeds(
     }
     let eof_display = state.eof_display;
     Ok(state.finished.map(|(fin, eof_halt)| SessionResult {
-        winner: eof_display
-            .iter()
-            .find(|&&(key, _)| eof_halt && key == (fin.head.stack, fin.head.journal))
-            .map_or(fin.head, |&(_, shown)| shown),
+        winner: if eof_halt {
+            eof_display
+                .iter()
+                .find(|&&(key, _)| key == (fin.head.stack, fin.head.journal))
+                .map_or(fin.head, |&(_, shown)| shown)
+        } else {
+            fin.head
+        },
         owner: fin.owner,
         cost: fin.cost,
         eof_halt: Some(eof_halt),

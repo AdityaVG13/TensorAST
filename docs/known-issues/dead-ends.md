@@ -23,7 +23,9 @@ Every rule inside [`crates/tensor-engine/src/parse/recovery/`](../../crates/tens
 - Allowing `keeps_repeated_token` in `session/error_step.rs` broke 4 adjacent-operator tests (`=~=~`, `..`, `>>>>`).
 - Batch A's un-pruned `session/returns.rs` and `nominate/repair.rs` combinations caused `-15` Python layout regressions and `-2` blind holdout losses when combined.
 - Wave 7B single-row reverts: `raw_discard_head` (`return_ops.rs`), `version += 1` (`eof/primitives.rs`), zero-skip peer acceptance in [`observation.rs`](../../crates/tensor-engine/src/parse/recovery/session/observation.rs) (gained `elixir 113` but lost `-1` HO before parked direct-shift rival observation solved `113` cleanly), `better_exists` (`go 95`, lost `[222, 5183]`), and Strike 3 v1 in [`dag/merge.rs`](../../crates/tensor-engine/src/parse/recovery/dag/merge.rs) (gained `1125` but regressed `[324, 4980]` before adding the strict dynamic-cost agreement requirement).
+- Letting a single-child wrapping reduction of the last leaf through the end-of-input filter in [`eof/completion.rs`](../../crates/tensor-engine/src/parse/recovery/eof/completion.rs) fixed `project a` (`ERROR(project, name(identifier))`) but flipped 20 matching tree-differential rows from backtrack to stop, because `keeps_eof_completion` (`eof/arbitration.rs`) reads the top of the stack. The fix publishes the reduced form after the decision instead (`eof/cost.rs` `eof_unit_display`). Retry only if the stop-or-backtrack decision stops reading the displayed head.
 - Setting a higher `MAX_VERSIONS` cap for `dart 293`: [`version_law.rs`](../../crates/tensor-engine/src/parse/deferred/version_law.rs) already caps at `6`, while the oracle on `293` peaks at `5`.
+- Admitting the EOF unit reduction before arbitration fixed `project a` but changed 20 matching backtracks to halts (UNREPRODUCIBLE: PR #46 differential manifest and harness not bundled). `keeps_eof_completion` reads the stack top. Retry only if that decision uses the raw top independently of the past selected for publication.
 
 ## Lexgen, receiver, and scanner dead ends
 
@@ -44,6 +46,7 @@ Watch out for a subtle trap in `RecoveryFacts`: [`crates/tensor-engine/src/langu
 - Do NOT implement a keyword/word completion state fence in [`crates/tensor-engine/src/lr/minimize.rs`](../../crates/tensor-engine/src/lr/minimize.rs) (`Rank 2` hypothesis from Wave 4 diagnostics). A black-box probe against the reference generator proved it merges `'end'`-reduce and `id`-reduce states when `word` is declared (`14` vs `20` states; `11` vs `14` reduce-only), so splitting them moves the LR table away from the reference automaton.
 - Do NOT expect pre-recovery deferred conflicts (`parse/deferred/`) to fix `1069`, `1125`, or `1255`: oracle traces stay at `version_count: 1`, with the first divergence already inside committed shift table entries.
 - Taking ownership via `std::mem::take(&mut self.projected)` in [`crates/tensor-engine/src/lr/construct.rs`](../../crates/tensor-engine/src/lr/construct.rs) looked free on inspection, but regressed `finite_checkpoint` by `+0.65s` wall time and `+247 MB` allocation and was reverted before commit.
+- PR #23 dropped passing action cells from the recognizer to the next parser step. The review reported only 0.2% to 0.8% fewer instructions for about 140 lines of code (UNREPRODUCIBLE: the experimental patch, counter command, input list and host are missing). Retry only if a profile shows that rereading those cells costs more than 1% of clean-parse instructions.
 
 ## Workflow lessons
 
