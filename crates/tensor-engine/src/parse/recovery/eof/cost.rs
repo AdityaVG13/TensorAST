@@ -1,9 +1,9 @@
 //! EOF halted-forest pricing, layout discount, and best-past selection.
 //! Layer 1 of `eof/*` above `primitives` (strictly acyclic).
 
-use super::super::facts::{LINE, RECOVERY_COST, count_lines};
+use super::super::facts::{RECOVERY_COST, TREE, span_price};
 use super::super::frontier::{Frontier, PastTag};
-use super::super::machine::{Head, JournalId, Machine, StackId, Step};
+use super::super::machine::{Head, JournalId, Machine, StackId, StackValue, Step};
 use super::primitives::{completes_accepting_document, journal_reduce_actions, top_non_extra};
 use crate::control::{Refusal, Work};
 use crate::language::SymbolRole;
@@ -44,30 +44,58 @@ fn eof_forest_cost(
                 v.visible_weight
             };
             stack_trees = stack_trees.saturating_add(weight);
-            first = first.min(v.span.0);
-            end = end.max(v.span.1);
         }
+        first = first.min(v.span.0);
+        end = end.max(v.span.1);
         cursor = Some(parent);
     }
     let span = if first == u32::MAX || end < first {
         0
     } else {
         let hi = end.max(upto);
-        let lines = match count_lines(source, first, hi, upto, work) {
-            Some(lines) => lines,
+        match span_price(source, first, hi, upto, work) {
+            Some(price) => price,
             None => {
                 work.require_checkpoint(first as usize)?;
-                0
+                hi - first
             }
-        };
-        (hi - first).saturating_add(LINE.saturating_mul(lines))
+        }
     };
     Ok(RECOVERY_COST
-        .saturating_add(super::super::facts::TREE.saturating_mul(
-            stack_trees.saturating_add(frontier.island_trees),
-        ))
+        .saturating_add(TREE.saturating_mul(stack_trees.saturating_add(frontier.island_trees)))
         .saturating_add(inner_err)
         .saturating_add(span))
+}
+
+pub(super) fn eof_suffix_price(
+    source: &[u8],
+    slots: &[StackValue],
+    keep: usize,
+    forest_price: u32,
+    at: u32,
+    work: Work<'_>,
+) -> Result<Option<u32>, Refusal> {
+    let Some(([_, retained @ ..], [next, ..])) = slots.split_at_checked(keep) else {
+        return Ok(None);
+    };
+    let mut first = u32::MAX;
+    let mut trees = None;
+    for slot in retained {
+        work.require(at as usize, 1)?;
+        first = first.min(slot.span.0);
+        if slot.flags & FLAG_EXTRA == 0 {
+            trees = Some(trees.unwrap_or(0u32).saturating_add(slot.visible_weight));
+        }
+    }
+    let Some(trees) = trees else {
+        return Ok(None);
+    };
+    let Some(span) = span_price(source, first, next.span.0, at, work) else {
+        work.require_checkpoint(at as usize)?;
+        return Ok(None);
+    };
+    let retained_price = TREE.saturating_mul(trees).saturating_add(span);
+    Ok(forest_price.checked_sub(retained_price))
 }
 
 /// An invisible fold can lower the halted forest's price; apply only that discount to an empty
@@ -325,7 +353,12 @@ pub(in crate::parse::recovery) fn best_halted_past(
                                 frontier.head.cursor.pos,
                                 work,
                             )?;
-                        !same_lineage
+                        let paired = !same_lineage
+                            && tag.is_twin
+                            && !best_tag.is_twin
+                            && tag.owner == best_tag.owner
+                            && super::super::frontier::same_repair(machine, best_head, cand, work)?;
+                        !(same_lineage || paired)
                     } else {
                         false
                     }

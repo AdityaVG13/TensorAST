@@ -138,9 +138,10 @@ impl CohortWitnessCtx<'_, '_, '_, '_, '_> {
             pos,
         )?;
         let allow_depth_zero = f.island_skips > 0;
-        let Some(target) = target_cache[cache_pos]
-            .1
-            .iter()
+        let targets = dag::return_offers(
+            self.machine, f, look, &target_cache[cache_pos].1, self.separate_owners, self.work,
+        )?;
+        let Some(target) = targets.iter()
             .copied()
             .find(|t| {
                 (allow_depth_zero || t.depth > 0)
@@ -167,7 +168,7 @@ impl CohortWitnessCtx<'_, '_, '_, '_, '_> {
                 ..*p
             })
             .collect();
-        let targets = &target_cache[cache_pos].1;
+        let targets = targets.as_ref();
         self.work.require(pos as usize, 1)?;
         let Some(&base_past) = pasts_slice.get(target.past_idx) else {
             return Ok(None);

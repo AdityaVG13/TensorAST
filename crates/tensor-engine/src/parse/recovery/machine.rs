@@ -8,6 +8,7 @@
 mod arena;
 mod core;
 mod extract;
+mod resume;
 mod return_ops;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +38,18 @@ pub(in crate::parse) struct Observation {
 }
 
 impl Observation {
+    pub(in crate::parse) fn substituted_tail(self, end: u32) -> bool {
+        self.token.start < self.token.end
+            && self.token.end >= end
+            && matches!(
+                self.provenance,
+                ObsOrigin::ExternalScanner {
+                    eof_substituted: true,
+                    ..
+                }
+            )
+    }
+
     pub(in crate::parse::recovery) fn at_end(self) -> bool {
         self.token.symbol == crate::language::END
             || matches!(

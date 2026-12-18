@@ -330,7 +330,78 @@ impl Input<'_, '_, '_> {
                 .table
                 .actions(state, entry.token.symbol)
                 .is_empty()
-            && self.language.lexer.is_external_arb_symbol(entry.token.symbol)
+            && self
+                .language
+                .lexer
+                .is_external_arb_symbol(entry.token.symbol)
+    }
+
+    fn word_after_rejected_pattern(
+        &mut self,
+        state: StateId,
+        entry: Buffered,
+        phase: Phase,
+    ) -> Option<Buffered> {
+        let Acquisition::StateLexer(mode_id) = entry.acquisition else {
+            return None;
+        };
+        let lexer = &self.language.lexer;
+        let word = lexer.word?;
+        let mode = lexer.modes.get(usize::from(mode_id))?;
+        let owns_word = if self.local(entry.token.start) == self.local(entry.from.pos) {
+            mode.word_allowed || mode.keywords != lexer::DEAD
+        } else {
+            mode.word_allowed_after_separator || mode.keywords_after_separator != lexer::DEAD
+        };
+        if entry.literal || !mode.recheck_rejected || entry.token.symbol == word {
+            return None;
+        }
+        let other = self.error_observation(entry.from, true, Some(state), phase)?;
+        let mut token = other.token;
+        if other.acquisition != Acquisition::ErrorLexer
+            || other.after.snapshot != entry.from.snapshot
+            || token.start != entry.token.start
+            || token.start >= token.end
+            || !self.language.table.actions(state, token.symbol).is_empty()
+        {
+            return None;
+        }
+        if owns_word {
+            if token.symbol != word || token.end >= entry.token.end {
+                return None;
+            }
+            let projected = self.projected_control();
+            let prefix = self.bytes().get(..self.local(token.end) as usize)?;
+            let direct = lexer::next_token_with_control(
+                lexer,
+                mode_id,
+                prefix,
+                self.local(entry.from.pos),
+                projected.as_ref().map(ProjectedControl::view),
+            )?;
+            if self.map_token(direct) != token {
+                return None;
+            }
+        } else if token.symbol != word {
+            self.word_for_rejected_keyword(state, token)?;
+            let projected = self.projected_control();
+            if !lexer.string_token_at(
+                token.symbol,
+                self.local(token.start) as usize,
+                Work::new(projected.as_ref().map(ProjectedControl::view), phase),
+            ) {
+                token.symbol = word;
+            }
+        }
+        Some(
+            Buffered {
+                modes: entry.modes,
+                error: false,
+                token,
+                ..other
+            }
+            .for_receiver(state),
+        )
     }
 
     /// Real parsing and decision proofs share tokenization and provenance.
@@ -384,7 +455,10 @@ impl Input<'_, '_, '_> {
                             RecoveryFallback::Normalize(buf) => buf,
                         }
                     }
-                    None => return Some(entry),
+                    None => {
+                        let word = self.word_after_rejected_pattern(state, entry, error_phase);
+                        return (!self.refused()).then_some(word.unwrap_or(entry));
+                    }
                 }
             }
             None if word_boundary.is_some() => {
@@ -748,6 +822,58 @@ impl Input<'_, '_, '_> {
         entry: Buffered,
         phase: Phase,
     ) -> Option<Buffered> {
+        self.covering_run(state, entry, phase, false)
+    }
+
+    pub(in crate::parse) fn completed_peer_run(
+        &mut self,
+        state: StateId,
+        origin: PublicState,
+        from: ProbeCursor,
+        consumed: crate::parse::recovery::Observation,
+    ) -> Option<crate::parse::recovery::Observation> {
+        if !self.scanner_enabled
+            || consumed.receiver == state
+            || consumed.after.snapshot != from.snapshot
+            || !self
+                .language
+                .table
+                .actions(state, consumed.token.symbol)
+                .is_empty()
+        {
+            return None;
+        }
+        let entry = self.lex(state, from)?;
+        if entry.token != consumed.token
+            || entry.after != consumed.after
+            || entry.literal
+            || !matches!(entry.acquisition, Acquisition::StateLexer(_))
+        {
+            return None;
+        }
+        let run = self.covering_run(state, entry, Phase::Recover, true)?;
+        if self.local(run.token.start) != self.local(from.pos)
+            || run.token.end <= entry.token.end
+            || run.token.end != self.end_byte()
+            || !matches!(
+                self.language.table.actions(state, run.token.symbol),
+                [Action::Reduce { .. }]
+            )
+        {
+            return None;
+        }
+        let (token, after, acquisition) = self.classify_buffered(state, origin, false, run);
+        let look = self.build_observation(state, from, token, after, acquisition, origin);
+        look.substituted_tail(self.end_byte()).then_some(look)
+    }
+
+    fn covering_run(
+        &mut self,
+        state: StateId,
+        entry: Buffered,
+        phase: Phase,
+        completed: bool,
+    ) -> Option<Buffered> {
         let from = entry.from;
         let start = self.local(entry.token.start);
         let end = self.local(entry.token.end);
@@ -793,7 +919,8 @@ impl Input<'_, '_, '_> {
         if nominal != run.token.symbol
             && (!span_covers
                 || !scanner.substituted_eof(row, run.token.symbol)
-                || !table.actions(state, run.token.symbol).is_empty())
+                || !(table.actions(state, run.token.symbol).is_empty()
+                    || completed && covering && widened_portable))
         {
             return None;
         }
@@ -1144,7 +1271,11 @@ impl Input<'_, '_, '_> {
         .is_some_and(|token| {
             token.start == start
                 && token.start < token.end
-                && self.language.lexer.string_token(token.symbol)
+                && self.language.lexer.string_token_at(
+                    token.symbol,
+                    token.start as usize,
+                    Work::new(projected.as_ref().map(ProjectedControl::view), Phase::Lex),
+                )
                 && !self.language.table.actions(state, token.symbol).is_empty()
         })
     }
@@ -1198,12 +1329,11 @@ impl Input<'_, '_, '_> {
             .is_some_and(|mode| mode.recheck_rejected)
     }
 
-    /// The start row can recognize another occurrence of the just-consumed
-    /// entry terminal where the failed row sees only its literal prefix.
-    /// Publish its boundary with the failed receiver and the same snapshot.
+    /// Preserve the failed receiver and checkpoint when a caller or entry row proves a boundary.
     pub(in crate::parse) fn hold_repeated_entry(
         &mut self,
         state: StateId,
+        caller: Option<StateId>,
         previous: Token,
         held: Token,
     ) -> Option<Token> {
@@ -1216,6 +1346,24 @@ impl Input<'_, '_, '_> {
                 && entry.after.pos == held.end
                 && entry.after.snapshot == entry.from.snapshot
         })?;
+        if let Some(caller) = caller
+            && Some(previous.symbol) == language.lexer.word
+            && previous.start < previous.end
+            && previous.end == held.start
+            && held.end == self.end_byte()
+            && entry.receiver.is_some_and(|r| r.get() - 1 == state)
+            && entry
+                .recovery_row
+                .is_some_and(|row| language.scanner.substituted_eof(row, held.symbol))
+            && let Some(direct) = self.caller_literal(state, caller, previous.symbol, entry)
+        {
+            self.pending = Some(Buffered {
+                modes: entry.modes,
+                ..direct.for_receiver(state)
+            });
+            return Some(direct.token);
+        }
+
         if previous.end > held.start
             || previous.start >= previous.end
             || previous.symbol == held.symbol
@@ -1267,6 +1415,133 @@ impl Input<'_, '_, '_> {
             ..entry.for_receiver(state)
         });
         Some(repeat.token)
+    }
+
+    fn caller_literal(
+        &mut self,
+        state: StateId,
+        caller: StateId,
+        word: SymbolId,
+        entry: Buffered,
+    ) -> Option<Buffered> {
+        let table = &self.language.table;
+        if !table.actions(state, entry.token.symbol).is_empty()
+            || !matches!(
+                table.actions(caller, word),
+                [Action::Shift { state: to, extra: false }] if *to == state
+            )
+        {
+            return None;
+        }
+        let direct = self.caller_literal_prefix(state, caller, entry.from, entry.token)?;
+        matches!(
+            table.actions(caller, direct.token.symbol),
+            [Action::Shift { extra: false, .. }]
+        )
+        .then_some(direct)
+    }
+
+    fn caller_literal_prefix(
+        &mut self,
+        state: StateId,
+        caller: StateId,
+        from: ProbeCursor,
+        held: Token,
+    ) -> Option<Buffered> {
+        if self.lex(state, from).is_some() || self.refused() {
+            return None;
+        }
+        let direct = self.lex(caller, from)?;
+        let token = direct.token;
+        (direct.literal
+            && matches!(direct.acquisition, Acquisition::StateLexer(_))
+            && token.start == held.start
+            && token.start < token.end
+            && token.end < held.end
+            && direct.after.snapshot == from.snapshot
+            && direct.after.pos == token.end
+            && self.language.table.actions(state, token.symbol).is_empty()
+            && !self.refused())
+        .then_some(direct)
+    }
+
+    pub(in crate::parse) fn completed_return_literal(
+        &mut self,
+        from: ProbeCursor,
+        run: crate::parse::recovery::Observation,
+        caller: StateId,
+        unit: SymbolId,
+    ) -> Option<crate::parse::recovery::Observation> {
+        let table = &self.language.table;
+        let state = run.receiver;
+        let held = run.token;
+        let &[
+            Action::Shift {
+                state: to,
+                extra: false,
+            },
+        ] = table.actions(state, held.symbol)
+        else {
+            return None;
+        };
+        if held.start != from.pos
+            || held.end != self.end_byte()
+            || run.after.pos != held.end
+            || run.after.snapshot != from.snapshot
+            || table.goto(caller, unit) != Some(state)
+            || !self.charge(Phase::Recover, from.pos, self.language.scanner.entry_count())
+            || !self.language.scanner.is_terminator(held.symbol)
+        {
+            return None;
+        }
+        let charge = |work| self.charge(Phase::Recover, from.pos, work);
+        for (symbol, actions) in table.action_cells(state) {
+            if !charge(actions.len() + 1)
+                || (symbol != held.symbol
+                    && !matches!(actions, [Action::Shift { state: next, extra: true }] if *next == state))
+            {
+                return None;
+            }
+        }
+        let reduction @ Action::Reduce {
+            production,
+            child_count: 2,
+        } = table.eager_candidate(to, Some(&charge))?
+        else {
+            return None;
+        };
+        let rule = self.language.productions.get(production as usize)?;
+        let next = table.goto(caller, rule.lhs)?;
+        let modes = table.modes(caller)?;
+        if table.actions(to, END) != [reduction]
+            || rule.rhs.as_ref() != [unit, held.symbol]
+            || table.modes(to)? != modes
+            || table.modes(next)? != modes
+        {
+            return None;
+        }
+        let direct = self.caller_literal_prefix(state, caller, from, held)?;
+        let token = direct.token;
+        if [caller, to, next]
+            .into_iter()
+            .any(|s| !table.actions(s, token.symbol).is_empty())
+            || self.entry_is_widened_portable(
+                &direct,
+                self.local(token.start),
+                self.local(token.end),
+            )
+            || self.refused()
+        {
+            return None;
+        }
+        Some(self.build_observation(
+            state,
+            from,
+            token,
+            direct.after,
+            crate::parse::recovery::ObsOrigin::StateLexer(modes.0),
+            run.origin,
+        ))
     }
 
     /// When both readings are rejected, the error lexer can complete a
@@ -1399,17 +1674,34 @@ impl Input<'_, '_, '_> {
         if self.misplaced_layout_recovery(state, &other) {
             return entry;
         }
-        // When two literals have the same spelling the ordinary receiver is
-        // still the authority. The error program has no reservation context.
-        let projected = self.projected_control();
-        let work = Work::new(
-            projected.as_ref().map(ProjectedControl::view),
-            Phase::Recover,
-        );
-        if [token.symbol, alternative.symbol]
-            .into_iter()
-            .all(|symbol| receiver.string_token_at(symbol, self.local(token.start) as usize, work))
+        let keep_direct = if let Acquisition::StateLexer(mode) = entry.acquisition
+            && !entry.literal
+            && other.acquisition == Acquisition::ErrorLexer
+            && Some(alternative.symbol) == receiver.word
         {
+            // A genuine rival owns the tie. A widened subset has no independent spelling.
+            !receiver
+                .word_contains_pattern(
+                    mode,
+                    token.symbol,
+                    token.start,
+                    Work::new(self.control, Phase::Recover),
+                )
+                .is_ok_and(|contains| contains)
+        } else {
+            // The error program has no reservation context for competing literals.
+            let projected = self.projected_control();
+            let work = Work::new(
+                projected.as_ref().map(ProjectedControl::view),
+                Phase::Recover,
+            );
+            [token.symbol, alternative.symbol]
+                .into_iter()
+                .all(|symbol| {
+                    receiver.string_token_at(symbol, self.local(token.start) as usize, work)
+                })
+        };
+        if keep_direct {
             return entry;
         }
         Buffered {

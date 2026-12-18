@@ -147,6 +147,10 @@ immutable file bytes: exact, never serialized, never compared, empty after clone
 
 Feature `compiler` (default). Entry points `compile_grammar_json(grammar,
 scanner)` and `compile_grammar_json_with_limits(grammar, scanner, limits)`.
+The methods `compile(grammar, scanner, limits)` and `vocabulary_of(grammar)` on
+a `grammar::Generator` value (`PreSchema`, `PreReserved` or `Current`) build for
+that generator target instead of inferring it from `$schema` and `reserved`. The
+source digest still names the unmodified bytes.
 
 Stage order (`compile/control.rs::STAGES`): load, prepare, vocab, lr, resolve,
 lexgen, scan, assemble. `CompileLimits` fields and defaults:
@@ -223,6 +227,12 @@ Invariants:
   incremental recognition reused work.
 - Byte offsets and `Point`s are reported in the caller's original encoding
   coordinates, including UTF-16 and chunked-reader input.
+- `Tree::included_ranges` preserves the declared windows on a fresh parse.
+  Node points need not equal those declarations. A token ending at a shared
+  byte uses the left window's extent; a token starting there uses the right
+  window's origin subject to the preceding token's position. A later-row
+  empty marker can extend the left token at that boundary. A marker inside
+  a token does not split it.
 
 ## Error model
 
@@ -292,7 +302,7 @@ explicitly; they never silently degrade to literal or unfiltered matches. Public
 
 ## Tests
 
-Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules (`parse/recovery/mod.rs` and `query/codec.rs`). `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
+Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules that include files from `tests/` (`langfile/mod.rs`, `lexgen/mod.rs`, `lexgen/donors.rs`, `parse/recovery/mod.rs` and `query/codec.rs`); run those with `--lib`. `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
 
 | Target / Module | Entry / Files | Covers |
 |---|---|---|

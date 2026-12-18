@@ -100,7 +100,16 @@ fn never_served(bytes: &[u8], offset: usize, value: u64, width: usize) {
     for result in load_all(&bad) {
         let Ok(language) = result else { continue };
         for state in 0..4 {
+            let actions: Vec<_> = language.table.action_cells(state).collect();
+            let gotos: Vec<_> = language.table.goto_cells(state).collect();
             for symbol in 0..3 {
+                let listed = actions
+                    .iter()
+                    .find(|(s, _)| *s == symbol)
+                    .map_or(&[][..], |a| a.1);
+                assert_eq!(listed, language.table.actions(state, symbol));
+                let target = gotos.iter().find(|(s, _)| *s == symbol).map(|a| a.1);
+                assert_eq!(target, language.table.goto(state, symbol));
                 for action in language.table.actions(state, symbol) {
                     assert!(
                         matches!(
@@ -142,6 +151,15 @@ fn packed_v4_refuses_structure_at_load_and_never_serves_unproven_cells() {
     assert_parse_poison(&langfile, &table_at(&langfile));
     assert_action_offsets(&langfile);
     assert_lexer_poison(&langfile);
+}
+
+#[test]
+fn packed_exceptions_must_belong_to_the_row() {
+    let bytes = literal_langfile();
+    let bad = patch(&bytes, table_at(&bytes).goto_rows + 44, 0, 4);
+    let language = Language::from_bytes(&bad).expect("lazy row proof");
+    assert_eq!(language.table.goto(3, 2), None);
+    assert_eq!(language.table.goto_cells(3).next(), None);
 }
 
 fn assert_parse_poison(langfile: &[u8], base_table: &TableAt) {
