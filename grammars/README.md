@@ -521,8 +521,9 @@ are frozen from that reference (`corpora/engine-tags-v1`,
   leaf of `grammar.json` is highlighted, either directly or through a
   highlighted parent (string and regex delimiters, sigils, modifier words);
   the rest are containers whose children carry the captures. A pattern need
-  not match the clean corpus; the `focus/hcl` files and one inline kotlin and
-  perl source in `engine-query-v1/packs.tsv` reach what the corpora lack.
+  not match the clean corpus; the `focus/hcl` files and the inline hcl, kotlin
+  and perl sources in `engine-query-v1/packs.tsv` reach what the corpora lack,
+  so every pattern of the three packs matches at least once.
 - `hcl/queries/tags.scm` (labelled blocks define their last label; traversal
   roots, variable operands and function calls are references) and
   `css/queries/tags.scm` (custom property declarations, `@property` rules,
