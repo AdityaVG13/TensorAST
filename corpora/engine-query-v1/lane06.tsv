@@ -50,3 +50,4 @@ lane06-json-wildcard-error-sibling-anchor	json	old	all	[1,,2]	(array (number) @a
 lane06-json-wildcard-error-parent	json	old	all	[1,,2]	(_ (_) @c) @p\n
 lane06-json-directive-byte-descent	json	old	bytes,3,4	[1,2,3]	(number) @n\n(#set! role "x")
 lane06-json-directive-point-descent	json	old	points,1,8,1,9	{\n"a": [1,2,3]\n}	(#set! role "x")\n(number) @n
+lane06-json-missing-bracket-byte-range	json	old	bytes,2,3	[1	"]" @c

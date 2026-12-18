@@ -287,6 +287,14 @@ impl<'l> Tree<'l> {
                 unexpected.push((u32::try_from(index).unwrap_or(u32::MAX), c));
             }
         }
+        if !charge(
+            control,
+            Phase::Publish,
+            0,
+            nodes.len().saturating_add(children.len()),
+        ) {
+            return None;
+        }
         populate_navigation_indices(&nodes, &children, root, &mut geometry);
         let edit = edit.unwrap_or_else(|| EditFacts::from_arena(&nodes, &children, root));
         Some(Self {
@@ -522,6 +530,10 @@ impl<'l> Tree<'l> {
         &self.body.included_ranges
     }
 
+    pub(crate) fn has_declared_range_origins(&self) -> bool {
+        self.body.included_ranges.as_slice() != [ranges::FULL_RANGE]
+    }
+
     pub(crate) fn set_supertypes(&mut self, mut entries: Vec<(u32, SymbolId)>) {
         entries.sort_unstable();
         entries.dedup();
@@ -689,6 +701,10 @@ impl<'t> NodeRef<'t, '_> {
             .binary_search_by_key(&self.index, |&(child, _)| child)
             .ok()?;
         Some(self.project_range(entries[i].1))
+    }
+
+    pub(crate) fn has_declared_range_origins(&self) -> bool {
+        self.tree.has_declared_range_origins()
     }
 
     pub(crate) fn query_steps(&self) -> (u32, u32) {

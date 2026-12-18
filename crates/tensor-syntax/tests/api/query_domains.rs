@@ -127,6 +127,227 @@ fn standalone_directives_and_cursor_windows_follow_the_reference() {
             );
         }
     }
+
+    // Missing closing bracket at 2..2 has parent `array` (0..2) which does not
+    // intersect 2..3; both local and whole-tree scopes must return 0 `]` captures.
+    let unclosed = "[1";
+    let unclosed_tree = parser.parse(unclosed, None).expect("unclosed json array");
+    for source_query in [r#""]" @c"#, "\"]\" @c\n(#set! k \"v\")\n"] {
+        let q = Query::new(&unclosed_tree.language(), source_query).unwrap();
+        let mut cursor = QueryCursor::new();
+        cursor.set_byte_range(2..3);
+        let captures: Vec<_> = cursor
+            .captures(&q, unclosed_tree.root_node(), unclosed)
+            .map_deref(|(m, i)| m.captures()[*i].node.kind())
+            .collect();
+        assert!(
+            captures.is_empty(),
+            "expected 0 `]` captures for {source_query:?}, got {captures:?}"
+        );
+    }
+}
+
+#[test]
+fn declared_range_origins_preserve_point_descendant_and_query_windows() {
+    let source = "[12345,6]";
+    let mut parser = super::parser_for(&Language::JSON);
+    parser
+        .set_included_ranges(&[
+            Range {
+                start_byte: 0,
+                end_byte: 6,
+                start_point: Point::new(0, 0),
+                end_point: Point::new(0, 1),
+            },
+            Range {
+                start_byte: 6,
+                end_byte: 9,
+                start_point: Point::new(0, 1),
+                end_point: Point::new(0, 4),
+            },
+        ])
+        .unwrap();
+    let tree = parser.parse(source, None).expect("windowed json");
+    let array = tree.root_node().named_child(0).expect("array");
+    let first_num = array.named_child(0).expect("first number");
+    assert_eq!(first_num.kind(), "number");
+    assert_eq!(first_num.byte_range(), 1..6);
+
+    let d = array
+        .descendant_for_point_range(Point::new(0, 3), Point::new(0, 4))
+        .expect("descendant");
+    assert_eq!(d.id(), first_num.id(), "point descendant must return first number, not `]`");
+
+    let nd = array
+        .named_descendant_for_point_range(Point::new(0, 3), Point::new(0, 4))
+        .expect("named descendant");
+    assert_eq!(nd.id(), first_num.id(), "named point descendant must return first number");
+
+    for q_src in ["(number) @n", "(number) @n\n(#set! k \"v\")\n"] {
+        let query = Query::new(&tree.language(), q_src).unwrap();
+        let mut cursor = QueryCursor::new();
+        cursor.set_point_range(Point::new(0, 5)..Point::new(0, 6));
+        let found: Vec<_> = cursor
+            .captures(&query, tree.root_node(), source)
+            .map_deref(|(m, i)| m.captures()[*i].node.byte_range())
+            .collect();
+        assert_eq!(
+            found,
+            vec![1..6],
+            "point window 0:5..0:6 must return first number for {q_src:?}"
+        );
+    }
+}
+
+#[test]
+fn match_limit_exceeded_parity_across_local_and_whole_scopes() {
+    let source = "[1]";
+    let mut parser = super::parser_for(&Language::JSON);
+    let tree = parser.parse(source, None).expect("json");
+    for q_src in [
+        "(number) @a\n(number) @b\n",
+        "(number) @a\n(number) @b\n(#set! k \"v\")\n",
+    ] {
+        let query = Query::new(&tree.language(), q_src).unwrap();
+        let mut cursor = QueryCursor::new();
+        cursor.set_match_limit(1);
+        cursor.set_byte_range(0..1);
+        let number_captures: usize = cursor
+            .captures(&query, tree.root_node(), source)
+            .count();
+        assert_eq!(number_captures, 0, "no captures inside 0..1 for {q_src:?}");
+        assert!(
+            cursor.did_exceed_match_limit(),
+            "did_exceed_match_limit() must be true for {q_src:?}"
+        );
+    }
+}
+
+#[test]
+fn navigation_and_ranged_query_correctness_on_large_array() {
+    let elems = 20_000_usize;
+    let mut source = String::with_capacity(elems * 2 + 2);
+    source.push('[');
+    for i in 0..elems {
+        if i > 0 {
+            source.push(',');
+        }
+        source.push('1');
+    }
+    source.push(']');
+
+    let mut parser = super::parser_for(&Language::JSON);
+    let tree = parser.parse(&source, None).expect("20k json array");
+
+    // Compare TreeCursor preorder and descendant_index against plain recursive children() walk.
+    let mut expected_preorder = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        expected_preorder.push(node.id());
+        let mut children = Vec::with_capacity(usize::try_from(node.child_count()).unwrap());
+        for i in 0..node.child_count() {
+            if let Some(c) = node.child(i) {
+                children.push(c);
+            }
+        }
+        for c in children.into_iter().rev() {
+            stack.push(c);
+        }
+    }
+
+    let mut cursor = tree.walk();
+    let mut cursor_preorder = Vec::with_capacity(expected_preorder.len());
+    loop {
+        assert_eq!(
+            cursor.descendant_index(),
+            cursor_preorder.len(),
+            "descendant_index mismatch"
+        );
+        cursor_preorder.push(cursor.node().id());
+        if cursor.goto_first_child() {
+            continue;
+        }
+        if cursor.goto_next_sibling() {
+            continue;
+        }
+        let mut done = false;
+        loop {
+            if !cursor.goto_parent() {
+                done = true;
+                break;
+            }
+            if cursor.goto_next_sibling() {
+                break;
+            }
+        }
+        if done {
+            break;
+        }
+    }
+    assert_eq!(cursor_preorder, expected_preorder);
+
+    // Compare next_sibling and prev_sibling against direct children() walk.
+    let array = tree.root_node().named_child(0).expect("array");
+    let direct_children: Vec<_> = (0..array.child_count())
+        .map(|i| array.child(i).unwrap().id())
+        .collect();
+    let mut forward = Vec::with_capacity(direct_children.len());
+    let mut cur = array.child(0);
+    while let Some(n) = cur {
+        forward.push(n.id());
+        cur = n.next_sibling();
+    }
+    assert_eq!(forward, direct_children);
+
+    let mut backward = Vec::with_capacity(direct_children.len());
+    let mut cur = array.child(array.child_count() - 1);
+    while let Some(n) = cur {
+        backward.push(n.id());
+        cur = n.prev_sibling();
+    }
+    backward.reverse();
+    assert_eq!(backward, direct_children);
+
+    // Compare ranged queries (byte + point windows) against unwindowed run filtered to the window.
+    let query = Query::new(&tree.language(), "(number) @n").unwrap();
+    let all_numbers: Vec<_> = QueryCursor::new()
+        .captures(&query, tree.root_node(), &source)
+        .map_deref(|(m, i)| {
+            let n = m.captures()[*i].node;
+            (n.byte_range(), n.start_position(), n.end_position())
+        })
+        .collect();
+    assert_eq!(all_numbers.len(), elems);
+
+    for window in [0..10, 10_000..10_020, 39_990..40_002] {
+        let expected_bytes: Vec<_> = all_numbers
+            .iter()
+            .filter(|(r, _, _)| r.end > window.start && r.start < window.end)
+            .map(|(r, _, _)| r.clone())
+            .collect();
+        let mut qc = QueryCursor::new();
+        qc.set_byte_range(window.clone());
+        let got_bytes: Vec<_> = qc
+            .captures(&query, tree.root_node(), &source)
+            .map_deref(|(m, i)| m.captures()[*i].node.byte_range())
+            .collect();
+        assert_eq!(got_bytes, expected_bytes, "byte window {window:?}");
+
+        let p_start = Point::new(0, window.start);
+        let p_end = Point::new(0, window.end);
+        let expected_points: Vec<_> = all_numbers
+            .iter()
+            .filter(|(_, sp, ep)| *ep > p_start && *sp < p_end)
+            .map(|(r, _, _)| r.clone())
+            .collect();
+        let mut qp = QueryCursor::new();
+        qp.set_point_range(p_start..p_end);
+        let got_points: Vec<_> = qp
+            .captures(&query, tree.root_node(), &source)
+            .map_deref(|(m, i)| m.captures()[*i].node.byte_range())
+            .collect();
+        assert_eq!(got_points, expected_points, "point window {p_start:?}..{p_end:?}");
+    }
 }
 
 #[test]

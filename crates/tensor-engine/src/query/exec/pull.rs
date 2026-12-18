@@ -98,14 +98,21 @@ struct Frontier<'q, 't, 'l> {
 }
 
 impl<'t, 'l> Frontier<'_, 't, 'l> {
-    fn first_child_in_window(parent: NodeRef<'t, 'l>, start_byte: u32) -> u32 {
+    fn first_child_in_window(
+        parent: NodeRef<'t, 'l>,
+        start_byte: u32,
+        control: Option<&dyn Control>,
+    ) -> Option<u32> {
         if start_byte == 0 {
-            return 0;
+            return Some(0);
         }
         let count = parent.child_count();
         let mut lo = 0_u32;
         let mut hi = count;
         while lo < hi {
+            if !charge(control, parent.start_byte(), 1) {
+                return None;
+            }
             let mid = lo + (hi - lo) / 2;
             let Some(c) = parent.child(mid) else { break };
             if c.end_byte() < start_byte {
@@ -114,7 +121,7 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                 hi = mid;
             }
         }
-        lo
+        Some(lo)
     }
 
     fn take(
@@ -135,11 +142,14 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
             || cursor.points.end != (u32::MAX, u32::MAX)
             || cursor.containing_bytes.is_some()
             || cursor.containing_points.is_some();
+        // Finite match limits must still observe match-limit pressure across
+        // the tree for parity with whole-tree execution.
+        let prune_window = has_window && cursor.budget().is_none();
 
         loop {
             let node = match self.pending.take() {
                 Some(root) => {
-                    if has_window && !cursor.intersects(root) {
+                    if prune_window && !cursor.intersects_for_descent(root) {
                         return None;
                     }
                     root
@@ -151,18 +161,25 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                     }
                     if let Some(child) = parent.child(*next) {
                         *next += 1;
-                        if bytes.end != u32::MAX && child.start_byte() >= bytes.end {
-                            self.parents.pop();
-                            continue;
-                        }
-                        if let Some(cb) = &cursor.containing_bytes
-                            && child.start_byte() > cb.end
-                        {
-                            self.parents.pop();
-                            continue;
-                        }
-                        if has_window && !cursor.intersects(child) {
-                            continue;
+                        if prune_window {
+                            if bytes.end != u32::MAX && child.start_byte() >= bytes.end {
+                                self.parents.pop();
+                                continue;
+                            }
+                            if let Some(cb) = &cursor.containing_bytes
+                                && child.start_byte() > cb.end
+                            {
+                                self.parents.pop();
+                                continue;
+                            }
+                            let non_monotonic_points = child.has_declared_range_origins();
+                            if !cursor.intersects_for_descent(child)
+                                || !child.query_parent_range().is_none_or(|r| {
+                                    cursor.intersects_span_for_descent(r, non_monotonic_points)
+                                })
+                            {
+                                continue;
+                            }
                         }
                         break child;
                     }
@@ -184,7 +201,11 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                 && max_depth.is_none_or(|max| depth < max)
                 && node.child_count() != 0
             {
-                let first = Self::first_child_in_window(node, byte_start);
+                let first = if prune_window {
+                    Self::first_child_in_window(node, byte_start, control)?
+                } else {
+                    0
+                };
                 if first < node.child_count() {
                     self.parents.push((node, first));
                 }

@@ -394,28 +394,41 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// An out-of-bounds range falls back to the receiver (oracle json byte 9).
     #[must_use]
     pub fn descendant_for_byte_range(&self, start: u32, end: u32) -> Option<Self> {
-        self.descendant(start, end, false, |r| (r.start_byte, r.end_byte))
+        self.descendant(start, end, false, true, |r| (r.start_byte, r.end_byte))
     }
     /// Smallest named descendant containing the byte range.
     #[must_use]
     pub fn named_descendant_for_byte_range(&self, start: u32, end: u32) -> Option<Self> {
-        self.descendant(start, end, true, |r| (r.start_byte, r.end_byte))
+        self.descendant(start, end, true, true, |r| (r.start_byte, r.end_byte))
     }
     /// Smallest descendant containing the point range.
     #[must_use]
     pub fn descendant_for_point_range(&self, start: Point, end: Point) -> Option<Self> {
-        self.descendant(start, end, false, |r| (r.start_point, r.end_point))
+        self.descendant(
+            start,
+            end,
+            false,
+            !self.has_declared_range_origins(),
+            |r| (r.start_point, r.end_point),
+        )
     }
     /// Smallest named descendant containing the point range.
     #[must_use]
     pub fn named_descendant_for_point_range(&self, start: Point, end: Point) -> Option<Self> {
-        self.descendant(start, end, true, |r| (r.start_point, r.end_point))
+        self.descendant(
+            start,
+            end,
+            true,
+            !self.has_declared_range_origins(),
+            |r| (r.start_point, r.end_point),
+        )
     }
     fn descendant<T: Copy + Ord>(
         &self,
         start: T,
         end: T,
         named: bool,
+        monotonic: bool,
         span: impl Fn(Range) -> (T, T),
     ) -> Option<Self> {
         if start > end {
@@ -429,17 +442,22 @@ impl<'t, 'l> NodeRef<'t, 'l> {
         };
         loop {
             let count = node.child_count();
-            let mut lo = 0_u32;
-            let mut hi = count;
-            while lo < hi {
-                let mid = lo + (hi - lo) / 2;
-                let Some(c) = node.child(mid) else { break };
-                if span(c.range()).1 < start {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
+            let lo = if monotonic {
+                let mut lo = 0_u32;
+                let mut hi = count;
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2;
+                    let Some(c) = node.child(mid) else { break };
+                    if span(c.range()).1 < start {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
+                    }
                 }
-            }
+                lo
+            } else {
+                0
+            };
             let mut found = None;
             for offset in lo..count {
                 let Some(child) = node.child(offset) else {
@@ -447,7 +465,7 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 };
                 let range = child.range();
                 let (s, e) = span(range);
-                if s > end {
+                if monotonic && s > end {
                     break;
                 }
                 if !contains(range) {

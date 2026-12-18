@@ -289,17 +289,27 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
     }
 
     pub(super) fn admits_origin(&self, cursor: &QueryCursor, mut index: usize) -> bool {
-        if !cursor.admits_start(self.nodes[index].node) {
+        let node = self.nodes[index].node;
+        if !cursor.admits_start(node) {
             return false;
         }
-        let Some(mut remaining) = cursor.max_start_depth else {
-            return true;
-        };
+        let non_monotonic_points = node.has_declared_range_origins();
+        let mut remaining = cursor.max_start_depth;
         while let Some(parent) = self.nodes[index].parent {
-            if remaining == 0 {
+            if let Some(left) = remaining.as_mut() {
+                if *left == 0 {
+                    return false;
+                }
+                *left -= 1;
+            }
+            if !self.nodes[index].node.query_parent_range().is_none_or(|r| {
+                cursor.intersects_span_for_descent(r, non_monotonic_points)
+            }) {
                 return false;
             }
-            remaining -= 1;
+            if !cursor.intersects_for_descent(self.nodes[parent].node) {
+                return false;
+            }
             index = parent;
         }
         true
