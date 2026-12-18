@@ -76,6 +76,11 @@ fn heredoc_label_and_follower_are_independent_boundaries() {
             "my $x = <<'E';\nEX\nE\n",
             "9c6931bfe6ef2afc755ee5dc8e96e75cfc9c8cf9e642a05f66b3a04667fbfd7d",
         ),
+        (
+            "perl",
+            "print <<'A', <<\"A\";\n$x\nA\n$y\nA\n$d;\n",
+            "5ef8128e6ab3beec0ea326847fa65662a2582a48f6cde9f93cb0fa1e0ff7e78c",
+        ),
     ] {
         let pair = support::language_pair(pin);
         support::assert_pair_dump_digests(&[&pair.0, &pair.1], &[(source, expected)], pin);

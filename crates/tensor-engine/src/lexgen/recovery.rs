@@ -27,6 +27,8 @@ use crate::scan::ScannerConfig;
 use std::collections::{HashMap, HashSet};
 
 pub(super) struct Inputs<'x> {
+    pub tokens: &'x [crate::grammar::TokenRule],
+    pub separator_tokens: &'x [bool],
     pub starts: &'x [u32],
     pub separator_seeds: &'x [Config],
     pub keywords: &'x [bool],
@@ -34,6 +36,12 @@ pub(super) struct Inputs<'x> {
     pub following: &'x [HashSet<usize>],
     pub extras: &'x [usize],
     pub sets: &'x [&'x super::TokenSet],
+}
+
+impl Inputs<'_> {
+    fn word_lookup(&self, token: usize) -> bool {
+        Some(token) == self.word || self.keywords[token]
+    }
 }
 
 /// Only a terminal spelling with a real shorter grammar literal can have
@@ -95,12 +103,16 @@ pub(super) fn restrict_guarded_literals(
     Ok(())
 }
 
-/// Token indices admitted by the error mode, ascending.
+pub(super) struct Alphabet {
+    pub recovery: Vec<u16>,
+    pub prefixes: Vec<u16>,
+}
+
 pub(super) fn error_tokens(
     dfa: &mut Dfa,
     inputs: &Inputs<'_>,
     budget: &Budget,
-) -> Result<Vec<u16>, CompileError> {
+) -> Result<Alphabet, CompileError> {
     let count = inputs.starts.len();
 
     let nonnullable = |i: usize| {
@@ -113,7 +125,7 @@ pub(super) fn error_tokens(
     budget.alloc("lexgen", count, size_of::<bool>())?;
     budget.work("lexgen", count)?;
     let eligible: Vec<bool> = (0..count).map(nonnullable).collect();
-    let checked = |i: usize| eligible[i] && Some(i) != inputs.word && !inputs.keywords[i];
+    let checked = |i: usize| eligible[i] && !inputs.word_lookup(i);
     // (T, U) states after a complete nonempty U match, for pairs that never
     // share a lexical context.
     let mut pending = Vec::new();
@@ -124,7 +136,7 @@ pub(super) fn error_tokens(
             if u == t || !admitted {
                 continue;
             }
-            let after = after_prefix(dfa, inputs.starts[t], inputs.starts[u])?;
+            let after = after_prefix(dfa, inputs, t, u)?;
             let uid = u16::try_from(u).unwrap_or(u16::MAX);
 
             if after.is_empty()
@@ -166,9 +178,14 @@ pub(super) fn error_tokens(
     }
     let mut live = HashMap::new();
     let mut separated = vec![false; count];
+    let mut prefixes = Vec::new();
     for t in (0..count).filter(|&t| checked(t)) {
         separated[t] = inputs.starts[t] != DEAD
             && continues(dfa, &[inputs.starts[t]], separator, &mut live, budget)?;
+        if separated[t] && !inputs.tokens[t].immediate && !inputs.separator_tokens[t] {
+            budget.alloc("lexgen", 1, size_of::<u16>())?;
+            prefixes.push(u16::try_from(t).unwrap_or(u16::MAX));
+        }
     }
     let mut conflicts: Vec<(usize, usize)> = Vec::new();
     for (t, u, after) in &pending {
@@ -198,23 +215,35 @@ pub(super) fn error_tokens(
     // /[a-z]+/ after `$`/`#`: `#12` and `12` give ERROR with an unrecognized
     // ERROR leaf over `12`, never n). Most nullable content tokens (comment or
     // string bodies) can begin with separator text and are excluded anyway.
-    Ok((0..count)
+    let recovery = (0..count)
         .filter(|&i| {
             let start = inputs.starts[i];
             !excluded[i] && start != DEAD && dfa.accepts[start as usize].is_none()
         })
         .map(|i| u16::try_from(i).unwrap_or(u16::MAX))
-        .collect())
+        .collect();
+    Ok(Alphabet { recovery, prefixes })
 }
 
-/// (T, U) states after a word on which U accepts (nonempty).
-fn after_prefix(dfa: &Dfa, t: u32, u: u32) -> Result<Vec<(u32, u32)>, CompileError> {
+/// Boundaries at which U can still win before T continues.
+fn after_prefix(
+    dfa: &Dfa,
+    inputs: &Inputs<'_>,
+    t: usize,
+    u: usize,
+) -> Result<Vec<(u32, u32)>, CompileError> {
+    let comparable = !inputs.word_lookup(u)
+        && (inputs.separator_seeds.is_empty()
+            || !inputs.tokens[t].immediate
+            || inputs.tokens[u].immediate);
     let mut out = Vec::new();
-    dfa.search(vec![(t, u)], |dfa, a, b| {
+    dfa.search(vec![(inputs.starts[t], inputs.starts[u])], |dfa, a, b| {
         if b == DEAD {
             return Ok(Visit::Skip);
         }
-        if dfa.accepts[b as usize].is_some() {
+        if let Some(short) = dfa.accepts[b as usize]
+            && !(comparable && dfa.accepts[a as usize].is_some_and(|long| long.outranks(short)))
+        {
             out.push((a, b));
         }
         Ok(Visit::Enter)

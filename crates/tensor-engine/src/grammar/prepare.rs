@@ -24,7 +24,6 @@ use super::{
 };
 use crate::compile::{CompileError, control::Budget};
 use crate::language::MAX_IDS;
-use lexical::TokenKey;
 use std::collections::{HashMap, HashSet};
 
 use crate::compile::CompileResult as Result;
@@ -37,6 +36,7 @@ enum Expr {
     Seq(Vec<ExprId>),
     Choice(Vec<ExprId>),
     Repeat(ExprId, bool),
+    Inline(ExprId),
     Annotate(Annotation, ExprId),
 }
 
@@ -56,6 +56,7 @@ struct Context {
     assoc: Option<Assoc>,
     alias: Option<Alias>,
     field: Option<Box<str>>,
+    caller_field: bool,
     reserved: u16,
 }
 
@@ -119,7 +120,12 @@ impl Context {
             prec: annotation.prec.clone().unwrap_or_else(|| self.prec.clone()),
             assoc: annotation.assoc.or(self.assoc),
             alias: self.alias.clone().or_else(|| annotation.alias.clone()),
-            field: annotation.field.clone().or_else(|| self.field.clone()),
+            field: if self.caller_field {
+                self.field.clone()
+            } else {
+                annotation.field.clone().or_else(|| self.field.clone())
+            },
+            caller_field: self.caller_field,
             reserved: annotation.reserved.unwrap_or(self.reserved),
         })
     }
@@ -160,7 +166,7 @@ struct Builder<'a> {
     inline: HashSet<Box<str>>,
     inline_cache: HashMap<usize, ExprId>,
     inline_stack: Vec<usize>,
-    anonymous: HashMap<TokenKey, Sym>,
+    declarations: HashMap<Rule, Sym>,
     external_for: HashMap<Sym, Sym>,
     reserved: HashMap<Box<str>, u16>,
     arena: Vec<Expr>,
@@ -221,7 +227,7 @@ fn prepare_mode(
         inline: input.inline.iter().cloned().collect(),
         inline_cache: HashMap::new(),
         inline_stack: Vec::new(),
-        anonymous: HashMap::new(),
+        declarations: HashMap::new(),
         external_for: HashMap::new(),
         reserved: HashMap::new(),
         arena: Vec::new(),
@@ -383,7 +389,7 @@ impl Builder<'_> {
                 accounting::storage::<ExprId>(self.budget, "prepare", members.len())?;
             }
             Expr::Annotate(annotation, _) => annotation.charge(self.budget)?,
-            Expr::Empty | Expr::Atom(_) | Expr::Repeat(..) => {}
+            Expr::Empty | Expr::Atom(_) | Expr::Repeat(..) | Expr::Inline(_) => {}
         }
         Ok(())
     }
