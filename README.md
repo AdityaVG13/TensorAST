@@ -28,7 +28,7 @@ Most code tools split into two heavy worlds: bundling per-language generated C p
 
 TensorAST treats **languages as data**. Grammars, declarative scanner rules, and query packs compile ahead of time into portable `.tlang` files executed by one `std`-only Rust engine with `#![forbid(unsafe_code)]`, zero GLR, and deterministic fuel bounds.
 
-Because every language flows through the same substrate, incremental reparsing, S-expression queries, persistent symbol identity across edits, relation graphs, LSP corroboration, verifiable receipts, and token-budgeted views work uniformly across all 40 languages.
+Because every language flows through the same substrate, incremental reparsing, S-expression queries, persistent symbol identity across edits, relation graphs, LSP corroboration, verifiable receipts, and token-budgeted views work uniformly across all 41 languages.
 
 ## Architecture
 
@@ -105,7 +105,7 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 
 | Metric | Current Alpha state (`v0.1.1`) |
 |---|---|
-| **Shipped languages today** | `40` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
+| **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
 | **Zero-dependency progress** | `10 / 15` crates link zero external libraries across all features (`11 / 15` including compiler-free `tensor-engine`) |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; `all-languages` compresses from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
@@ -127,8 +127,8 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 
 ### What works if you drop it in today
 
-- **Safe Rust parsing, trees, edits, and queries:** Core `Language`, `Parser`, `Tree`, `Node`, `TreeCursor`, `InputEdit` / `Tree::reparse`, UTF-8 / UTF-16 / custom `Decode` inputs, `included_ranges`, fuel/timeout/cancellation controls, `Query` / `QueryCursor`, and `tags` (`TagsConfiguration`, `TagsContext`, `#strip!`) mirror the safe Rust surface across all `40` shipped recipes ([Syntax Contract](crates/tensor-syntax/CONTRACT.md)).
-- **Clean code and tag extraction:** Valid source across the entire differential corpus matches at `100%` with zero parse errors, and all `38` languages carrying `tags.scm` match reference `tags` output cleanly ([Benchmarks](docs/BENCHMARKS.md)).
+- **Safe Rust parsing, trees, edits, and queries:** Core `Language`, `Parser`, `Tree`, `Node`, `TreeCursor`, `InputEdit` / `Tree::reparse`, UTF-8 / UTF-16 / custom `Decode` inputs, `included_ranges`, fuel/timeout/cancellation controls, `Query` / `QueryCursor`, and `tags` (`TagsConfiguration`, `TagsContext`, `#strip!`) mirror the safe Rust surface across all `41` shipped recipes ([Syntax Contract](crates/tensor-syntax/CONTRACT.md)).
+- **Clean code and tag extraction:** Valid source across the entire differential corpus matches at `100%` with zero parse errors, and all `39` languages carrying `tags.scm` match reference `tags` output cleanly ([Benchmarks](docs/BENCHMARKS.md)).
 - **Zero C toolchain or C FFI needed:** Pure Rust crates with offline `.tlang` files, compiler-free runtime loading (`Language::from_bytes`), and optional gzip embedding (`embed-compressed`).
 
 ### What you will miss if you drop it in right now
@@ -171,7 +171,7 @@ Use `tensorast add --all --from <mirror>` to pre-seed an offline store, and run 
 | **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `miniz_oxide`, `bumpalo`, `indexmap`, `streaming-iterator`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
 | **Recovery and lexer convergence** | Simplify return ordering and measure recovery on fresh, isolated inputs ([Recovery & parity](docs/known-issues/recovery-and-parity.md), [Dead ends](docs/known-issues/dead-ends.md)) |
 | **Sub-millisecond engine speed** | Bring cold `.tlang` activation and large-file parses under 1 ms, shrink compiler table-cell peaks, and fix workspace test latency ([Performance & compiler](docs/known-issues/performance-and-compiler.md)) |
-| **Expanding languages and bindings** | Grow beyond the initial 40-language catalog through data-only recipes and add Python, Go, C ABI, and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |
+| **Expanding languages and bindings** | Grow beyond the initial 41-language catalog through data-only recipes and add Python, Go, C ABI, and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |
 | **Agent and workspace efficiency** | Ultra-compact CLI projections, exact token accounting, incremental LSP `didChange` sessions, and causal caching for coding agents ([Known Issues](docs/KNOWN_ISSUES.md), [Roadmap](docs/ROADMAP.md)) |
 | **Formal verification (TLA+ & Lean)** | Model-check epoch crash-safety, fuel-bounded recovery termination, and cache invalidation in TLA+; prove `.tlang` validator soundness, incremental reuse equivalence, and semantic relation/receipt laws in Lean ([Roadmap](docs/ROADMAP.md#formal-verification-tla-and-lean)) |
 

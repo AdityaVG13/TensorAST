@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST Live Roadmap and Known Issues Tracker</title>
-  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 10/15 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 40 shipped recipes, and 33 settled / 27 open known issues.</desc>
+  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 10/15 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 41 shipped recipes, and 33 settled / 27 open known issues.</desc>
   <defs>
     <style>
     svg {
@@ -239,7 +239,7 @@
   <line class="barL-2" x1="42" y1="299" x2="265.7" y2="299" stroke="#9a6700" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="223.7" />
   <circle class="bar-tip" cx="265.7" cy="299" r="3.4" fill="#9a6700" />
   <text x="42" y="319" fill="#1f2328" font-size="12" font-weight="600">Languages, API &amp; Bindings</text>
-  <text class="mono" x="450" y="319" text-anchor="end" fill="#656d76" font-size="11">40 recipes · 7/16 done</text>
+  <text class="mono" x="450" y="319" text-anchor="end" fill="#656d76" font-size="11">41 recipes · 7/16 done</text>
   <line x1="42" y1="328" x2="450" y2="328" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />
   <line class="barL-3" x1="42" y1="328" x2="220.5" y2="328" stroke="#0e7490" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="178.5" />
   <circle class="bar-tip" cx="220.5" cy="328" r="3.4" fill="#0e7490" />

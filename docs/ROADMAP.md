@@ -35,7 +35,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Languages and recipes
 
-- [ ] Grow the [catalog](../crates/tensor-syntax/src/facade/catalog.rs) toward every published tree-sitter grammar (about 500). A new language is a recipe and its compiled image, never engine code (first new one: open PR #53). Use the [language form](../.github/ISSUE_TEMPLATE/add-language.yml) for requests.
+- [ ] Grow the [catalog](../crates/tensor-syntax/src/facade/catalog.rs) toward every published tree-sitter grammar (about 500). A new language is a recipe and its compiled image, never engine code (41 shipped including `protobuf`). Use the [language form](../.github/ISSUE_TEMPLATE/add-language.yml) for requests.
 - [ ] Keep upstream revisions current. Grow the declarative scanner model until every upstream external scanner can be expressed as data, with no per-language code.
 - [ ] Reject stale embedded images when scanner or query inputs change (open PR #38).
 

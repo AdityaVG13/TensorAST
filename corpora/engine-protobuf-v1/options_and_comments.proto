@@ -1,0 +1,15 @@
+/* File-level block comment. */
+syntax = "proto3";
+
+package acme.meta.v1;
+
+option java_multiple_files = true;
+option optimize_for = SPEED;
+
+// Item carries scalar types and field options.
+message Item {
+  double ratio = 1;
+  float score = 2;
+  bytes raw = 3 [deprecated = true];
+  bool enabled = 4;
+}

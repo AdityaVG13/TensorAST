@@ -65,6 +65,7 @@ all-languages = [
     "lang-css",
     "lang-yaml",
     "lang-toml",
+    "lang-protobuf",
     "lang-yaml_v0_5_0",
     "lang-go_v0_20_0",
     "lang-javascript_v0_20_1",
@@ -107,6 +108,7 @@ lang-css = []
 lang-yaml = []
 lang-yaml_v0_5_0 = []
 lang-toml = []
+lang-protobuf = []
 lang-go_v0_20_0 = []
 lang-javascript_v0_20_1 = []
 lang-typescript_v0_20_3 = []

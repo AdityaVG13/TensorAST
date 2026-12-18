@@ -4,7 +4,7 @@ const roster = [
   "rust", "python", "javascript", "typescript", "tsx", "go", "java", "c", "cpp",
   "csharp", "kotlin", "ruby", "php", "swift", "dart", "moonbit", "lua", "bash",
   "zig", "scala", "haskell", "elixir", "julia", "perl", "r", "hcl", "ocaml",
-  "ocaml_interface", "ocaml_type", "json", "html", "css", "yaml", "toml",
+  "ocaml_interface", "ocaml_type", "json", "html", "css", "yaml", "toml", "protobuf",
   "yaml_v0_5_0", "go_v0_20_0", "javascript_v0_20_1", "typescript_v0_20_3",
   "tsx_v0_20_3", "python_v0_20_4",
 ];
