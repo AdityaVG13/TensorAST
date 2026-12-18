@@ -9,7 +9,7 @@
 use super::roster::LanguageSpec;
 use super::tags::{self, TagsConfiguration};
 use super::{Language, LanguageActivationError, Query};
-use crate::gzip::{inflate_gzip, is_gzip};
+use crate::gzip::{Member, is_gzip};
 use std::sync::{Arc, OnceLock};
 use tensor_engine::{LangFileError, Language as EngineLanguage};
 
@@ -165,15 +165,29 @@ fn payload(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
     if is_gzip(bytes) {
         inflate(bytes)
     } else {
+        check_size(bytes.len())?;
         Ok(bytes.to_vec())
     }
 }
 
+fn check_size(size: usize) -> Result<(), LangFileError> {
+    if size > tensor_engine::langfile::MAX_LANGFILE_MATERIALIZATION_BYTES {
+        return Err(LangFileError {
+            offset: 0,
+            reason: "aggregate language file materialization budget exceeded",
+        });
+    }
+    Ok(())
+}
+
 fn inflate(bytes: &[u8]) -> Result<Vec<u8>, LangFileError> {
-    inflate_gzip(bytes).ok_or(LangFileError {
+    let malformed = || LangFileError {
         offset: 0,
         reason: "malformed gzip language file",
-    })
+    };
+    let member = Member::parse(bytes).ok_or_else(malformed)?;
+    check_size(member.size)?;
+    member.inflate().ok_or_else(malformed)
 }
 
 #[cfg(all(test, feature = "lang-rust"))]

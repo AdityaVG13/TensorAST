@@ -15,14 +15,9 @@ const MAX_DEFLATE_RATIO: usize = 1032;
 /// allocation, no growth slack); `None` for anything malformed: a truncated
 /// or invalid DEFLATE stream, bytes between the stream and the trailer, or a
 /// stream that disagrees with its `CRC32` or `ISIZE` trailer.
+#[cfg_attr(not(feature = "add"), allow(dead_code))]
 pub(crate) fn inflate_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
-    let member = Member::parse(bytes)?;
-    if member.size > member.body.len().saturating_mul(MAX_DEFLATE_RATIO) {
-        return None;
-    }
-    let mut payload = vec![0u8; member.size];
-    let used = Inflater::new(member.body)?.run(&mut payload)?;
-    (used == member.body.len() && crc32(&payload) == member.crc).then_some(payload)
+    Member::parse(bytes)?.inflate()
 }
 
 /// Compress `payload` into a deterministic single-member RFC 1952 gzip stream
@@ -39,14 +34,25 @@ pub(crate) fn compress_gzip(payload: &[u8]) -> Vec<u8> {
 }
 
 /// The parts of a gzip member around its DEFLATE body.
-struct Member<'a> {
+pub(crate) struct Member<'a> {
     body: &'a [u8],
     crc: u32,
-    size: usize,
+    pub(crate) size: usize,
 }
 
 impl<'a> Member<'a> {
-    fn parse(bytes: &'a [u8]) -> Option<Self> {
+    pub(crate) fn inflate(self) -> Option<Vec<u8>> {
+        if self.size > self.body.len().saturating_mul(MAX_DEFLATE_RATIO) {
+            return None;
+        }
+        let mut payload = Vec::new();
+        payload.try_reserve_exact(self.size).ok()?;
+        payload.resize(self.size, 0);
+        let used = Inflater::new(self.body)?.run(&mut payload)?;
+        (used == self.body.len() && crc32(&payload) == self.crc).then_some(payload)
+    }
+
+    pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
         let &[_, _, 8, flags, _, _, _, _, _, _, ..] = bytes else {
             return None;
         };
@@ -508,7 +514,7 @@ impl<'a> Inflater<'a> {
         let litlens = bits.take(5) + 257;
         let distances = bits.take(5) + 1;
         let code_lengths = bits.take(4) + 4;
-        if litlens > 286 || distances > 30 {
+        if litlens > 286 {
             return None;
         }
         let mut ordered = [0u8; 19];
@@ -524,7 +530,7 @@ impl<'a> Inflater<'a> {
             code_length_entry,
         )?;
         let total = litlens + distances;
-        let mut lengths = [0u8; 286 + 30];
+        let mut lengths = [0u8; 286 + 32];
         let mut at = 0;
         while at < total {
             bits.refill()?;
@@ -592,6 +598,9 @@ impl<'a> Inflater<'a> {
             match entry_kind(entry) {
                 MATCH => {
                     let length = entry_value(entry) + bits.take(entry_extra(entry));
+                    if length == MAX_MATCH && entry_extra(entry) != 0 {
+                        return None;
+                    }
                     let entry = bits.decode(distance, DISTANCE_ROOT);
                     if entry_kind(entry) != MATCH {
                         return None;
@@ -1074,7 +1083,9 @@ impl<'a> Deflater<'a> {
         let dynamic_bits = header.bits + self.data_bits(&litlen, &distance);
         let fixed_bits = self.data_bits(&fixed_litlen[..286], &[5; 30]);
         let raw = &self.data[self.start..self.covered];
-        let stored_bits = raw.len().div_ceil(STORED_MAX) * 42 + raw.len() * 8;
+        let padding = (8 - (self.out.count as usize + 3) % 8) % 8;
+        let later_chunks = raw.len().saturating_sub(1) / STORED_MAX;
+        let stored_bits = padding + 32 + later_chunks * 40 + raw.len() * 8;
         let final_bit = usize::from(last);
         if !raw.is_empty() && stored_bits < dynamic_bits.min(fixed_bits) {
             let chunks = raw.chunks(STORED_MAX);

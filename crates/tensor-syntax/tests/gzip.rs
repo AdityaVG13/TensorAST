@@ -4,6 +4,9 @@
 
 #[path = "../src/facade/gzip.rs"]
 mod gzip;
+#[allow(clippy::expect_used)]
+#[path = "support/shipped_files.rs"]
+mod shipped_files;
 
 use gzip::{compress_gzip, inflate_gzip, is_gzip};
 use std::path::Path;
@@ -391,11 +394,29 @@ fn dynamic_blocks_refuse_bad_code_lengths() {
         inflate_gzip(&block(&complete, 287, 1, &symbols)).is_none(),
         "287 literal/length codes"
     );
-    let symbols = [spelled(&end_only), vec![(0, 0); 31]].concat();
-    assert!(
-        inflate_gzip(&block(&complete, 257, 31, &symbols)).is_none(),
-        "31 distance codes"
-    );
+    for count in [31u32, 32] {
+        let mut lengths = vec![0; 257 + count as usize];
+        lengths[65] = 1;
+        lengths[256..259].fill(1);
+        let mut valid = Stream::default();
+        valid.dynamic(&complete, 257, count, &spelled(&lengths));
+        valid.code(0, 1).code(1, 1);
+        assert_eq!(
+            inflate_gzip(&member(&valid.bytes, b"A")).as_deref(),
+            Some(&b"A"[..])
+        );
+
+        lengths[256..258].fill(2);
+        lengths.push(1);
+        let mut invalid = Stream::default();
+        invalid.dynamic(&complete, 258, count, &spelled(&lengths));
+        invalid.code(0, 1).code(3, 2).code(1, 1).code(2, 2);
+        assert!(
+            inflate_gzip(&member(&invalid.bytes, b"AAAA")).is_none(),
+            "reserved distance symbol {}",
+            count - 1
+        );
+    }
 
     let leading_repeat = [(16, 0), (18, 127), (18, 104), (1, 0), (0, 0)];
     assert!(
@@ -480,6 +501,22 @@ fn every_shipped_image_inflates_and_round_trips() {
         paths.sort();
         paths
     };
+    if crate_dir.join("recipes").is_dir() && !crate_dir.join("src/languages").exists() {
+        let recipes = tensor_syntax::store::recipes();
+        assert_ne!(recipes.len(), 0);
+        assert_eq!(recipes.len(), count(&crate_dir.join("recipes"), ".recipe").len());
+        for recipe in recipes {
+            let raw = shipped_files::shipped_file_bytes(&recipe.name, None);
+            assert!(raw.starts_with(b"TALANG\0\0"), "{}", recipe.name);
+            assert_eq!(
+                inflate_gzip(&compress_gzip(&raw)),
+                Some(raw),
+                "{}",
+                recipe.name
+            );
+        }
+        return;
+    }
     let images = count(&crate_dir.join("src/languages"), ".tlang.gz");
     assert_eq!(
         images.len(),
@@ -500,4 +537,17 @@ fn every_shipped_image_inflates_and_round_trips() {
             path.display()
         );
     }
+}
+
+#[test]
+fn length_symbol_284_refuses_its_unlisted_length_258() {
+    let mut stream = Stream::default();
+    stream.put(3, 3).literal(b'A').code(0xc4, 8).put(31, 5).code(0, 5).code(0, 7);
+    assert!(inflate_gzip(&member(&stream.bytes, &[b'A'; 259])).is_none());
+}
+
+#[test]
+fn incompressible_input_never_costs_more_than_a_stored_block() {
+    let raw: Vec<u8> = (144..=204).step_by(2).collect();
+    assert!(compress_gzip(&raw).len() <= 18 + 5 + raw.len());
 }
