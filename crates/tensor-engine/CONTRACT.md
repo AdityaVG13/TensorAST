@@ -127,6 +127,11 @@ tail metadata so reloaded bytes always validate as v11. The header carries
 optional grammar package semantic-version metadata; it is not part of behavior
 identity. See [`docs/architecture/wire-format.md`](../../docs/architecture/wire-format.md).
 
+The scanner's `missing_stateless` flag preserves scanner state when recovery
+inserts a missing external token. Scanned tokens still apply their effects.
+Setting this flag changes the prepared behavior identity. Leaving it clear
+preserves the existing identity for that scanner.
+
 Readers use checked little-endian access (`wire.rs`), bounded counts charged
 before allocation (`wire::Budget`), aligned section spans and cross-table
 validation (`validate.rs`) before any runtime call. Unknown versions, tags,
