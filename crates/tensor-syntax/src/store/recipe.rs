@@ -128,13 +128,24 @@ impl Recipe {
     pub fn key_input(&self, pkg_version: &str, langfile_version: u32) -> Vec<u8> {
         let mut out = Vec::from(&b"tensorast-recipe-store-v1\0"[..]);
         out.extend_from_slice(&langfile_version.to_le_bytes());
-        let put = |buf: &mut Vec<u8>, text: &str| {
-            let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
-            buf.extend_from_slice(&len.to_le_bytes());
-            buf.extend_from_slice(text.as_bytes());
-        };
-        put(&mut out, pkg_version);
-        put(&mut out, &self.name);
+        put_str(&mut out, pkg_version);
+        self.write_common_key_fields(&mut out);
+        out
+    }
+
+    /// Canonical byte preimage for a checked-in language file's receipt key
+    /// under `langfile_version`, independent of the crate version so version
+    /// bumps do not invalidate unchanged shipped images.
+    #[must_use]
+    pub fn receipt_key_input(&self, langfile_version: u32) -> Vec<u8> {
+        let mut out = Vec::from(&b"tensorast-language-receipt-v1\0"[..]);
+        out.extend_from_slice(&langfile_version.to_le_bytes());
+        self.write_common_key_fields(&mut out);
+        out
+    }
+
+    fn write_common_key_fields(&self, out: &mut Vec<u8>) {
+        put_str(out, &self.name);
         out.extend_from_slice(&self.abi.unwrap_or(0).to_le_bytes());
         match self.version {
             Some(version) => {
@@ -143,28 +154,34 @@ impl Recipe {
             }
             None => out.extend_from_slice(&[0; 4]),
         }
-        let mut inputs: Vec<(&Role, &[u8; 32])> = self
-            .files
-            .iter()
-            .filter(|file| file.role != Role::License)
-            .map(|file| (&file.role, &file.sha256))
-            .collect();
-        inputs.sort_by(|a, b| a.0.cmp(b.0));
+        let inputs = self.key_files();
         let count = u32::try_from(inputs.len()).unwrap_or(u32::MAX);
         out.extend_from_slice(&count.to_le_bytes());
-        for (role, digest) in inputs {
-            match role {
-                Role::Grammar => put(&mut out, "grammar"),
-                Role::Scanner => put(&mut out, "scanner"),
+        for file in inputs {
+            match &file.role {
+                Role::Grammar => put_str(out, "grammar"),
+                Role::Scanner => put_str(out, "scanner"),
                 Role::Query(pack) => {
-                    put(&mut out, "query");
-                    put(&mut out, pack);
+                    put_str(out, "query");
+                    put_str(out, pack);
                 }
                 Role::License => {}
             }
-            out.extend_from_slice(digest);
+            out.extend_from_slice(&file.sha256);
         }
-        out
+    }
+
+    /// The inputs [`Self::key_input`] binds, sorted by role: every file but
+    /// the licence.
+    #[must_use]
+    pub fn key_files(&self) -> Vec<&File> {
+        let mut files: Vec<&File> = self
+            .files
+            .iter()
+            .filter(|file| file.role != Role::License)
+            .collect();
+        files.sort_by(|a, b| a.role.cmp(&b.role));
+        files
     }
 
     /// Parse recipe text.
@@ -327,16 +344,32 @@ impl fmt::Display for Recipe {
             }
         }
         for file in &self.files {
-            let at = if file.bundled { "@" } else { "" };
-            match &file.role {
-                Role::Grammar => write!(f, "file grammar ")?,
-                Role::Scanner => write!(f, "file scanner ")?,
-                Role::License => write!(f, "file license ")?,
-                Role::Query(pack) => write!(f, "file query {pack} ")?,
-            }
-            writeln!(f, "{at}{} {}", file.path, hex(&file.sha256))?;
+            writeln!(f, "file {} {file} {}", file.role, hex(&file.sha256))?;
         }
         Ok(())
+    }
+}
+
+/// The recipe spelling of a role: `grammar`, `scanner`, `license` or
+/// `query <pack>`.
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Grammar => f.write_str("grammar"),
+            Self::Scanner => f.write_str("scanner"),
+            Self::License => f.write_str("license"),
+            Self::Query(pack) => write!(f, "query {pack}"),
+        }
+    }
+}
+
+/// The recipe spelling of a file's path: `@name` when bundled.
+impl fmt::Display for File {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.bundled {
+            f.write_str("@")?;
+        }
+        f.write_str(&self.path)
     }
 }
 
@@ -366,6 +399,12 @@ fn file(role: Role, path: &str, digest: &str) -> Result<File, String> {
         bundled: false,
         sha256,
     })
+}
+
+fn put_str(buf: &mut Vec<u8>, text: &str) {
+    let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
+    buf.extend_from_slice(&len.to_le_bytes());
+    buf.extend_from_slice(text.as_bytes());
 }
 
 fn safe_segments(path: &str) -> bool {

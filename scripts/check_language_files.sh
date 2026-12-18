@@ -78,3 +78,13 @@ awk -F '\t' '
         printf "all %d language files match a fresh build\n", FNR
     }
 ' "$manifest" "$shipped"
+
+[ -f "$stage/receipts.tsv" ] || {
+    printf 'regeneration wrote no receipts at %s\n' "$stage/receipts.tsv" >&2
+    exit 2
+}
+diff -u "$languages/receipts.tsv" "$stage/receipts.tsv" || {
+    printf 'receipts.tsv differs from a fresh build; run scripts/regenerate-language-files.sh\n' >&2
+    exit 1
+}
+printf 'receipts.tsv matches a fresh build\n'

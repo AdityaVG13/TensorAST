@@ -38,7 +38,6 @@ Two temporary exceptions are approved on `main` for now, and both must be replac
 ## Packaging and platform qualification
 
 - [ ] Verify live [build-time installation](../../crates/tensor-syntax/build.rs) when a requested image is missing. Running `tensorast add` directly does not exercise that path.
-- [ ] Reject stale embedded images after scanner or query changes. The build checks the embedded grammar digest, not the full set of inputs used to build that image (open PR #38).
 
 ## Storage, semantic, and host stack (L0 and L7-L13)
 

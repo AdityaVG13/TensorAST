@@ -322,7 +322,15 @@ buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
   online; `TENSORAST_BOOTSTRAP=1` and `DOCS_RS` embed nothing). Every file's
   header and embedded `grammar_digest` are verified on every build, and
   `.cargo/config.toml` points `TENSORAST_LANG_DIR` at `src/languages` so
-  checkout builds never fetch. Feature `embed-compressed` keeps resolved
+  checkout builds never fetch. A `<name>.tlang(.gz)` from a directory holding
+  `receipts.tsv` (required in the checkout's `src/languages`, written by
+  `scripts/regenerate-language-files.sh`) must also match its receipt: the
+  version-independent receipt key (omits the crate version), every per-input
+  row digest, and its raw SHA-256, so a scanner or query pack change or a
+  corrupted receipt row refuses the stale file by name. In a checkout, every
+  input `dump.rs` reads under `grammars/<dir>` is also verified against the
+  recipe. Verified bytes are staged in `OUT_DIR` before embedding. Other
+  directories keep the header check alone. Feature `embed-compressed` keeps resolved
   `.tlang.gz` files compressed in the binary (and deterministically gzips raw
   store `.tlang` files at build time) instead of inflating them into `OUT_DIR`.
 - **Failure**: one paragraph naming the languages, the store,
@@ -506,12 +514,10 @@ tree-sitter runtime.
 
 ## Build and regenerate
 
-Regenerate every language file from `grammars/` data, then its recipe
-(`python3 scripts/generate-recipes.py [names]`: inputs located by SHA-256 in
-the pinned tarballs and `grammars/`, written to top-level
-`recipes/<name>.recipe`). The catalog is the
-authority: one command per row, validated before embedding, `gzip -9 -n` so the
-payload is reproducible, with a checked target-usage budget:
+When grammar, scanner or query inputs change, first refresh the affected recipes
+with `python3 scripts/generate-recipes.py [names]`. The recipes pin the input
+SHA-256s. Then regenerate the language files from the same inputs. The script
+validates each image and updates both the compressed file and its receipt:
 
 ```sh
 sh scripts/regenerate-language-files.sh            # all 41 rows
@@ -519,18 +525,11 @@ sh scripts/regenerate-language-files.sh rust json  # named rows only
 ```
 
 The gzip *bytes* are reproducible only on the same gzip implementation; across
-hosts move the raw `target/langfile/<name>.tlang` files instead.
+hosts compare the raw `target/langfile/<name>.tlang` SHA-256s.
 `sh scripts/check_language_files.sh` rebuilds every row under
 `target/langfile/staged` (`regenerate-language-files.sh --stage-images`) and
-fails if any shipped image's decompressed SHA-256 differs from the fresh build.
-
-One row by hand, same steps:
-
-```sh
-TENSOR_ENGINE_COMPILE_SECS=1800 cargo run --release -p tensor-engine --features compiler --example dump -- \
-  GRAMMAR /dev/null target/NAME.tlang >/dev/null
-gzip -9 -n -c target/NAME.tlang > crates/tensor-syntax/src/languages/NAME.tlang.gz
-```
+fails if any shipped image's decompressed SHA-256 or `receipts.tsv` differs
+from the fresh build.
 
 Examples: `cargo run -p tensor-syntax --example parse_query` (selection, parse,
 query), `cargo run -p tensor-syntax --example sexp -- FILE` (prints FILE's tree

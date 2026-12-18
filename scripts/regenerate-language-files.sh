@@ -11,7 +11,11 @@
 #   2. validates that raw image by loading it through the runtime loader,
 #   3. compresses it deterministically (`gzip -9 -n`: no timestamp, no original
 #      name) and replaces `src/languages/<name>.tlang.gz` atomically,
-#   4. records raw/compressed SHA-256 and sizes in `target/langfile/manifest.tsv`
+#   4. replaces the row's receipt in `src/languages/receipts.tsv`: the recipe key
+#      and key inputs (grammar, scanner, query packs) the image was built from
+#      and its raw SHA-256, printed by the `language_receipts` example; the build
+#      script refuses an image whose receipt no longer matches its recipe,
+#   5. records raw/compressed SHA-256 and sizes in `target/langfile/manifest.tsv`
 #      (a complete catalog run only; a named-row run writes
 #      `target/langfile/manifest.partial.tsv` and leaves the full manifest alone).
 #
@@ -114,13 +118,27 @@ if [ "${1:-}" = "--stage-images" ]; then
     shift
 fi
 manifest="$images/manifest.tsv"
-manifest_tmp="$manifest.tmp"
+run_tmp=$(mktemp -d "$images/run.XXXXXXXX")
+manifest_tmp="$run_tmp/manifest.tsv"
+packed_tmp=
+receipts_tmp=
+cleanup() {
+    for path in "$packed_tmp" "$receipts_tmp"; do
+        [ -n "$path" ] && [ -e "$path" ] && unlink "$path" || true
+    done
+    if [ -n "$run_tmp" ] && [ -d "$run_tmp" ]; then
+        find "$run_tmp" -type f -exec unlink {} \;
+        rmdir "$run_tmp"
+    fi
+}
+trap cleanup EXIT
 
 export CARGO_TARGET_DIR="$target" RUSTUP_TOOLCHAIN="$toolchain" RCH_ENABLED=false
 export TENSOR_ENGINE_COMPILE_SECS="${TENSOR_ENGINE_COMPILE_SECS:-1800}"
 
 printf 'toolchain=%s target=%s images=%s\n' "$toolchain" "$target" "$images"
-# For data-only rebuilds the caller can supply the already built writer.
+# For data-only rebuilds the caller can supply the already built writer and
+# receipt printer.
 if [ -n "${TENSORAST_DUMP:-}" ]; then
     dump=$TENSORAST_DUMP
 else
@@ -128,9 +146,38 @@ else
         --example dump --locked
     dump="$target/release/examples/dump"
 fi
-[ -x "$dump" ] || {
-    printf 'dump writer not built at %s\n' "$dump" >&2
-    exit 2
+if [ -n "${TENSORAST_RECEIPTS:-}" ]; then
+    receipt=$TENSORAST_RECEIPTS
+else
+    rustup run "$toolchain" cargo build --release -p tensor-syntax \
+        --example language_receipts --locked
+    receipt="$target/release/examples/language_receipts"
+fi
+for tool in "$dump" "$receipt"; do
+    [ -x "$tool" ] || {
+        printf 'tool not built at %s\n' "$tool" >&2
+        exit 2
+    }
+done
+receipts="$languages/receipts.tsv"
+receipts_header='# name, field, sha256 (tab-separated): written by scripts/regenerate-language-files.sh'
+
+# Replace the receipt rows of the catalog rows named in $1 (a file of names)
+# using new rows from $2. Never pipe awk/cat into sort, so read errors fail.
+write_receipts() {
+    merged="$run_tmp/receipts.merged"
+    : >"$merged"
+    if [ -e "$receipts" ]; then
+        # The full-run prune passes an empty list when no names were retired.
+        awk -F '\t' 'FILENAME == ARGV[1] { drop[$1] = 1; next } !/^#/ && !($1 in drop)' \
+            "$1" "$receipts" >"$merged"
+    fi
+    cat "$2" >>"$merged"
+    receipts_tmp=$(mktemp "$languages/.receipts.tsv.XXXXXXXX")
+    printf '%s\n' "$receipts_header" >"$receipts_tmp"
+    LC_ALL=C sort "$merged" >>"$receipts_tmp"
+    mv "$receipts_tmp" "$receipts"
+    receipts_tmp=
 }
 
 sha256() {
@@ -142,7 +189,9 @@ sha256() {
 }
 
 selected=${*:-}
-rows_file="$images/rows.txt"
+rows_file="$run_tmp/rows.txt"
+receipt_rows="$run_tmp/receipt.tsv"
+receipt_names="$run_tmp/receipt.names"
 printf '%s\n' "$rows" >"$rows_file"
 : >"$manifest_tmp"
 if [ -n "$selected" ]; then
@@ -168,13 +217,19 @@ while read -r name grammar; do
         exit 1
     }
     raw="$images/$name.tlang"
+    inputs="$run_tmp/$name.inputs.tsv"
     printf 'compile name=%s grammar=%s\n' "$name" "$grammar"
-    "$dump" "$grammar" /dev/null "$raw" >/dev/null
+    "$dump" --inputs-out "$inputs" "$grammar" /dev/null "$raw" >/dev/null
     # Validation: the loader must accept what was just written, before embedding.
     "$dump" "$raw" /dev/null >/dev/null
     packed="$languages/$name.tlang.gz"
-    gzip -9 -n -c "$raw" >"$packed.tmp"
-    mv "$packed.tmp" "$packed"
+    "$receipt" --compiled-inputs "$inputs" "$images" "recipes/$name.recipe" >"$receipt_rows"
+    packed_tmp=$(mktemp "$languages/.$name.tlang.gz.XXXXXXXX")
+    gzip -9 -n -c "$raw" >"$packed_tmp"
+    mv "$packed_tmp" "$packed"
+    packed_tmp=
+    printf '%s\n' "$name" >"$receipt_names"
+    write_receipts "$receipt_names" "$receipt_rows"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$name" "$grammar" \
         "$(sha256 "$raw")" \
@@ -191,6 +246,12 @@ if [ -z "$selected" ]; then
     }
     mv "$manifest_tmp" "$manifest"
     printf 'manifest=%s rows=%s\n' "$manifest" "$kept"
+    : >"$receipt_rows"
+    awk -F '\t' 'NR == FNR { keep[$1] = 1; next } !/^#/ && !($1 in keep) { print $1 }' \
+        "$manifest" "$receipts" >"$run_tmp/receipt.stale"
+    sort -u "$run_tmp/receipt.stale" >"$receipt_names"
+    write_receipts "$receipt_names" "$receipt_rows"
+    printf 'receipts=%s rows=%s\n' "$receipts" "$(grep -vc '^#' "$receipts")"
 else
     partial="$images/manifest.partial.tsv"
     mv "$manifest_tmp" "$partial"

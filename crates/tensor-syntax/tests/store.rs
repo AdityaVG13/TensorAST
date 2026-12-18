@@ -379,3 +379,28 @@ fn concurrent_installs_leave_one_complete_file() {
         "one file and its licence"
     );
 }
+
+#[test]
+fn receipt_key_omits_crate_version_and_tracks_inputs() {
+    let mut recipe = store::recipe("toml").expect("toml recipe").clone();
+    let v1_store = recipe.key_input("0.1.0", store::LANGFILE_VERSION);
+    let v2_store = recipe.key_input("0.2.0", store::LANGFILE_VERSION);
+    assert_ne!(v1_store, v2_store);
+    let receipt_bytes = recipe.receipt_key_input(store::LANGFILE_VERSION);
+    assert_ne!(receipt_bytes, v1_store);
+    assert_eq!(store::receipt_key(&recipe), store::receipt_key(&recipe));
+    assert_ne!(store::receipt_key(&recipe), store::cache_key(&recipe));
+
+    let before = store::receipt_key(&recipe);
+    assert_ne!(
+        recipe.receipt_key_input(store::LANGFILE_VERSION + 1),
+        receipt_bytes
+    );
+    let scanner = recipe
+        .files
+        .iter_mut()
+        .find(|file| file.role == store::Role::Scanner)
+        .expect("toml has a scanner");
+    scanner.sha256[0] ^= 0xff;
+    assert_ne!(store::receipt_key(&recipe), before);
+}

@@ -22,7 +22,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 - [ ] Close [syntax and query gaps](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) in state numbering, lookahead order, edits and predicates.
 - [ ] Refresh Linux SDK checks, finish Windows SDK extraction, live bootstrap and release qualification (Windows builds, workspace tests and Node smoke now run in CI) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including npm publication for Node (package layout and TypeScript types are in place; prebuilt binaries and npm publication remain).
-- [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) and reject stale scanner and query images (open PR #38).
+- [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification).
 
 ## Storage and workspace
 

@@ -72,6 +72,13 @@ pub fn cache_key(recipe: &Recipe) -> [u8; 32] {
     sha256(&recipe.key_input(env!("CARGO_PKG_VERSION"), root::LANGFILE_VERSION))
 }
 
+/// Deterministic receipt key of `recipe` for this wire-format version (omits
+/// the crate version so version bumps do not invalidate unchanged images).
+#[must_use]
+pub fn receipt_key(recipe: &Recipe) -> [u8; 32] {
+    sha256(&recipe.receipt_key_input(root::LANGFILE_VERSION))
+}
+
 /// The store path of `name`'s language file under `root`, whether or not it
 /// is installed.
 ///

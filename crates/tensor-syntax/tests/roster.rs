@@ -36,13 +36,7 @@ fn checkout_root() -> PathBuf {
 }
 
 fn regeneration_command(spec: &LanguageSpec) -> String {
-    let name = spec.name;
-    format!(
-        "TENSOR_ENGINE_COMPILE_SECS=1800 cargo run --release -p tensor-engine --features compiler --example dump -- \
-         {} /dev/null target/{name}.tlang >/dev/null && gzip -9 -n -c \
-         target/{name}.tlang >crates/tensor-syntax/src/languages/{name}.tlang.gz",
-        spec.grammar
-    )
+    format!("sh scripts/regenerate-language-files.sh {}", spec.name)
 }
 
 /// The encoding the build script embeds: gzip wins when both exist. Without the
