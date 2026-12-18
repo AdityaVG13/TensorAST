@@ -39,7 +39,10 @@ Use an external output directory when replaying, not the checked-in golden path.
 
 ## Data and tests
 
-`cases.tsv` has 74 main observations. Each line is
+`cases.tsv` has 77 main observations. The last three (2026-12-18) pin that a
+state waiting on a definite step anchored to the previous sibling
+(`(pair (string) @s . ":")`) does not stream captures early, while the
+unanchored pattern and a later anchor do. Each line is
 `name language pin cursor-settings escaped-source escaped-query`, separated by
 literal tabs. Backslash escapes in the last two columns are `\\`, `\n`, `\r`,
 `\t`; applying them once reconstructs the exact source/query bytes.
