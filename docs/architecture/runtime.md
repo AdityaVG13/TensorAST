@@ -53,6 +53,7 @@ Declared LR conflicts never fork the main parser stack:
 - `DecisionCache` (call-local open-addressed table, 16,384 slots) and `ProbeCursor { pos, snapshot }` memoize token/scanner observations across probe cursors without copying `ScanState`.
 - `parse/deferred/recognizer.rs` executes tree-free lookahead recognizers and ranks surviving alternatives with `parse/deferred/version_law.rs` (`MAX_VERSIONS = 6` - shared with the compile-time solver and isolated from `RecoveryDag`).
 - Call-local `TokenCache` (`TOKEN_SLOTS = 16,384`), `snapshot_slots` (`SNAPSHOT_SLOTS = 8,192`), and `DirectLexMemo` (`parse/input/receiver.rs`, up to `4,096` widened-portable recovery probe entries with exact `Control` step replay) live inside `Input` / `BUFFERS` and recycle safely across calls (`commit_cursor` advances `TokenCache` / snapshots).
+- `Input` shares a `ReachMemo` across widened-portable direct lexer checks within one parse. It holds at most 65,536 accept-reachability answers and clears before inserting into a full map. The error-recovery lexer still uses its own local memo.
 
 ## Tree Publication & Public API (`parse/builder.rs`, `tree.rs`, `tree/`)
 
