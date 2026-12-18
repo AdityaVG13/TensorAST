@@ -1,5 +1,8 @@
 // The crate documentation is the contract, so every code block is a doc-test.
 #![doc = include_str!("../CONTRACT.md")]
+// The two `unsafe` blocks of query capture storage sit in `arena.rs` under their own allows.
+#[deny(unsafe_code)]
+mod arena;
 mod capture_names;
 #[forbid(unsafe_code)]
 mod digest;
@@ -11,6 +14,8 @@ mod gzip;
 // The one `unsafe` call (feature `mmap`) sits in `store/map.rs` under its own allow.
 #[deny(unsafe_code)]
 pub mod store;
+#[forbid(unsafe_code)]
+pub mod streaming_iterator;
 pub use facade::{
     CallSite, CapabilityRequirement, CaptureQuantifier, CompileSpanCause, CompileSpanError, Decode,
     IncludedRangesError, InputEdit, JobHit, JobSpan, Language, LanguageActivationError,
