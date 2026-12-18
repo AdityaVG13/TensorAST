@@ -207,13 +207,7 @@ fn input(
     alternates: &[String],
 ) -> Result<Vec<u8>, StoreError> {
     if !file.bundled {
-        if let Some(bytes) = fetcher.prefetched(&file.sha256) {
-            return Ok(bytes);
-        }
-        if let Some(bytes) = fetcher.mirrored(&file.sha256, alternates) {
-            return Ok(bytes);
-        }
-        return fetcher.upstream(recipe, file);
+        return fetcher.fetch(recipe, file, alternates);
     }
     let bytes = super::BUNDLED
         .iter()

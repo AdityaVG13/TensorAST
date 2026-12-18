@@ -32,8 +32,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "corpora" / "engine-recovery-v1"
 USER_AGENT = "TensorAST"
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 RAW_SOURCE_URL_RE = re.compile(
-    r"^https://raw\.githubusercontent\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[0-9a-f]{40}/[A-Za-z0-9._/@+-]+$"
+    r"^https://raw\.githubusercontent\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/([0-9a-f]{40})/([A-Za-z0-9._/@+-]+)$"
 )
 
 
@@ -42,10 +43,21 @@ def sha256(data: bytes) -> str:
 
 
 def _validate_url(package: str, url: str) -> None:
-    if not RAW_SOURCE_URL_RE.match(url):
+    match = RAW_SOURCE_URL_RE.match(url)
+    if not match:
         raise ValueError(
             f"{package}: source URL must be a pinned raw.githubusercontent.com commit URL: {url!r}"
         )
+    owner, repo, _rev, relpath = match.groups()
+    segments = relpath.split("/")
+    if (
+        owner in (".", "..")
+        or repo in (".", "..")
+        or relpath.startswith("/")
+        or relpath.endswith("/")
+        or any(not seg or seg in (".", "..") for seg in segments)
+    ):
+        raise ValueError(f"{package}: unsafe path segments in source URL: {url!r}")
 
 
 def download(url: str) -> bytes:
@@ -65,7 +77,11 @@ def pins(size: int) -> dict[str, str]:
     rows: dict[str, str] = {}
     table = CORPUS / f"external-{size}.tsv"
     for line in table.read_text(encoding="utf-8").splitlines()[1:]:
+        if not line.strip():
+            continue
         package, digest = line.split("\t")[:2]
+        if not _SHA256_RE.match(digest):
+            raise ValueError(f"{table}: {package}: invalid SHA-256 {digest!r}")
         if rows.setdefault(package, digest) != digest:
             raise ValueError(f"{package}: conflicting grammar hashes")
     if len(rows) != size:

@@ -95,6 +95,7 @@ pub(super) struct Fetcher<'a> {
     network: bool,
     prefetched: HashMap<[u8; 32], Vec<u8>>,
     failed_urls: HashMap<String, String>,
+    failed_mirrors: HashMap<(String, String), Option<String>>,
     curl_missing: Option<String>,
     tried: Vec<String>,
 }
@@ -106,6 +107,7 @@ impl<'a> Fetcher<'a> {
             network,
             prefetched: HashMap::new(),
             failed_urls: HashMap::new(),
+            failed_mirrors: HashMap::new(),
             curl_missing: None,
             tried: Vec::new(),
         }
@@ -116,6 +118,7 @@ impl<'a> Fetcher<'a> {
     pub(super) fn clear_recipe_cache(&mut self) {
         self.prefetched.clear();
         self.failed_urls.clear();
+        self.failed_mirrors.clear();
     }
 
     /// Verified bytes cached for `digest` during the current recipe. Does not
@@ -133,12 +136,21 @@ impl<'a> Fetcher<'a> {
             .collect();
         for location in self.from {
             for name in &names {
+                let key = (location.clone(), name.clone());
+                if let Some(prev) = self.failed_mirrors.get(&key) {
+                    if let Some(reason) = prev {
+                        self.tried.push(format!("{location}/{name}: {reason}"));
+                    }
+                    continue;
+                }
                 let Some(bytes) = self.read_location(location, name) else {
+                    self.failed_mirrors.insert(key, None);
                     continue;
                 };
                 if &sha256(&bytes) == digest {
                     return Some(bytes);
                 }
+                self.failed_mirrors.insert(key, Some("other bytes".to_owned()));
                 self.tried.push(format!("{location}/{name}: other bytes"));
             }
         }
@@ -171,7 +183,9 @@ impl<'a> Fetcher<'a> {
         let mut seen = HashSet::new();
         let mut missing: Vec<&File> = Vec::new();
         for &file in files {
-            if self.prefetched(&file.sha256).is_some() || !seen.insert(file.sha256) {
+            if self.prefetched(&file.sha256).is_some()
+                || !seen.insert((file.sha256, file.path.as_str()))
+            {
                 continue;
             }
             if let Some(bytes) = self.mirrored(&file.sha256, &[]) {
@@ -244,13 +258,20 @@ impl<'a> Fetcher<'a> {
         }
     }
 
-    /// The upstream `file` of `recipe`, verified.
-    pub(super) fn upstream(&mut self, recipe: &Recipe, file: &File) -> Result<Vec<u8>, StoreError> {
-        self.tried.clear();
+    /// Fetch `file` of `recipe`, checking the per-recipe cache, then mirrors
+    /// (with `alternates`), then pinned git sources, verifying SHA-256.
+    pub(super) fn fetch(
+        &mut self,
+        recipe: &Recipe,
+        file: &File,
+        alternates: &[String],
+    ) -> Result<Vec<u8>, StoreError> {
         if let Some(bytes) = self.prefetched(&file.sha256) {
             return Ok(bytes);
         }
-        if let Some(bytes) = self.mirrored(&file.sha256, &[]) {
+        self.tried.clear();
+        if let Some(bytes) = self.mirrored(&file.sha256, alternates) {
+            self.prefetched.insert(file.sha256, bytes.clone());
             return Ok(bytes);
         }
         if let Some(message) = &self.curl_missing {
@@ -440,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn upstream_uses_prefetched_without_removing_and_rejects_tampered_cache() {
+    fn fetch_uses_prefetched_without_removing_and_rejects_tampered_cache() {
         let bytes = b"{\"name\":\"demo\"}".to_vec();
         let digest = sha256(&bytes);
         let file = File {
@@ -452,20 +473,21 @@ mod tests {
         let recipe = sample_recipe(file.clone());
         let mut fetcher = Fetcher::new(&[], false);
         fetcher.prefetched.insert(digest, bytes.clone());
-        assert_eq!(fetcher.upstream(&recipe, &file).expect("first"), bytes);
-        assert_eq!(fetcher.upstream(&recipe, &file).expect("second"), bytes);
+        assert_eq!(fetcher.fetch(&recipe, &file, &[]).expect("first"), bytes);
+        assert_eq!(fetcher.fetch(&recipe, &file, &[]).expect("second"), bytes);
 
         fetcher.prefetched.insert(digest, b"tampered".to_vec());
-        let error = fetcher.upstream(&recipe, &file).expect_err("tampered rejected");
+        let error = fetcher.fetch(&recipe, &file, &[]).expect_err("tampered rejected");
         assert_eq!(error.kind, StoreErrorKind::Fetch);
 
         fetcher.clear_recipe_cache();
         assert!(fetcher.prefetched.is_empty());
         assert!(fetcher.failed_urls.is_empty());
+        assert!(fetcher.failed_mirrors.is_empty());
     }
 
     #[test]
-    fn upstream_skips_failed_batch_url_and_reports_diagnostic() {
+    fn fetch_skips_failed_batch_url_and_reports_diagnostic() {
         let bytes = b"{\"name\":\"demo\"}".to_vec();
         let digest = sha256(&bytes);
         let file = File {
@@ -478,10 +500,49 @@ mod tests {
         let url = raw_url(&recipe.sources[0], &file.path);
         let mut fetcher = Fetcher::new(&[], true);
         fetcher.failed_urls.insert(url.clone(), "other bytes".to_owned());
-        let error = fetcher.upstream(&recipe, &file).expect_err("recorded failure");
+        let error = fetcher.fetch(&recipe, &file, &[]).expect_err("recorded failure");
         assert_eq!(error.kind, StoreErrorKind::Fetch);
         assert!(error.detail.contains(&url), "{error}");
         assert!(error.detail.contains("other bytes"), "{error}");
+    }
+
+    #[test]
+    fn fetch_preserves_mirror_alternate_diagnostic_and_avoids_reread() {
+        let mirror = TempDir::create().expect("create mirror dir");
+        let good = b"MIT".to_vec();
+        let digest = sha256(&good);
+        let alt = "demo.LICENSE".to_owned();
+        let alt_path = mirror.path().join(&alt);
+        std::fs::write(&alt_path, b"corrupt").expect("write corrupt license");
+        let file = File {
+            role: Role::License,
+            path: "LICENSE".to_owned(),
+            bundled: false,
+            sha256: digest,
+        };
+        let recipe = sample_recipe(file.clone());
+        let locations = vec![mirror.path().display().to_string()];
+        let mut fetcher = Fetcher::new(&locations, false);
+        fetcher.prefetch(&recipe, &[&file]);
+        let error = fetcher
+            .fetch(&recipe, &file, std::slice::from_ref(&alt))
+            .expect_err("corrupt alternate rejected");
+        assert_eq!(error.kind, StoreErrorKind::Fetch);
+        assert!(error.detail.contains("demo.LICENSE: other bytes"), "{error}");
+
+        std::fs::write(&alt_path, &good).expect("replace with valid license");
+        let cached = fetcher
+            .fetch(&recipe, &file, std::slice::from_ref(&alt))
+            .expect_err("cached mirror failure prevents reread");
+        assert!(cached.detail.contains("demo.LICENSE: other bytes"), "{cached}");
+
+        fetcher.clear_recipe_cache();
+        assert_eq!(
+            fetcher
+                .fetch(&recipe, &file, std::slice::from_ref(&alt))
+                .expect("after cache clear reads valid license"),
+            good
+        );
     }
 
     #[test]

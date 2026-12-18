@@ -66,8 +66,33 @@ def write_if_changed(path, data):
 
 
 def curl(url):
-    result = subprocess.run(["curl", "-fsSL", "--retry", "2", "-A", UA, url], capture_output=True)
+    result = subprocess.run(
+        [
+            "curl",
+            "-fsSL",
+            "-g",
+            "--connect-timeout",
+            "30",
+            "--max-time",
+            "120",
+            "--retry",
+            "2",
+            "-A",
+            UA,
+            "--",
+            url,
+        ],
+        capture_output=True,
+    )
     return result.stdout if result.returncode == 0 else None
+
+
+def is_safe_upstream_path(path):
+    if not isinstance(path, str) or not path or path.startswith("/") or path.endswith("/") or "\\" in path:
+        return False
+    if any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "?#%" for c in path):
+        return False
+    return all(seg and seg not in (".", "..") for seg in path.split("/"))
 
 
 def catalog():
@@ -90,7 +115,14 @@ def git_tarball(repo, ref):
     index = json.loads(read(index_path)) if os.path.exists(index_path) else {}
     link = f"https://codeload.github.com/{repo}/tar.gz/{ref}"
     digest = index.get(link)
-    if digest is None or not os.path.exists(os.path.join(CACHE, digest)):
+    data = None
+    if digest is not None:
+        cached_path = os.path.join(CACHE, digest)
+        if os.path.exists(cached_path):
+            cached = read(cached_path)
+            if sha256(cached) == digest:
+                data = cached
+    if data is None:
         data = curl(link)
         if data is None:
             return None
@@ -99,14 +131,16 @@ def git_tarball(repo, ref):
         index = json.loads(read(index_path)) if os.path.exists(index_path) else {}
         index[link] = digest
         write_if_changed(index_path, (json.dumps(index, indent=1, sort_keys=True) + "\n").encode())
-    data = read(os.path.join(CACHE, digest))
     members = {}
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
         for member in archive.getmembers():
             if member.isfile() and "/" in member.name:
+                rel = member.name.split("/", 1)[1]
+                if not is_safe_upstream_path(rel):
+                    continue
                 extracted = archive.extractfile(member)
                 if extracted is not None:
-                    members[member.name.split("/", 1)[1]] = extracted.read()
+                    members[rel] = extracted.read()
     return digest, members
 
 

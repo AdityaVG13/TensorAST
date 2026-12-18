@@ -342,7 +342,13 @@ impl fmt::Display for File {
 fn file(role: Role, path: &str, digest: &str) -> Result<File, String> {
     let sha256 = digest_of(digest)?;
     if let Some(bundled) = path.strip_prefix('@') {
-        if bundled.is_empty() || bundled.contains(['/', '\\']) || bundled.starts_with('.') {
+        if bundled.is_empty()
+            || bundled.contains(['/', '\\'])
+            || bundled.starts_with('.')
+            || bundled
+                .bytes()
+                .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'?' | b'#' | b'%'))
+        {
             return Err(format!(
                 "bundled file {path:?} must be a plain file name"
             ));
