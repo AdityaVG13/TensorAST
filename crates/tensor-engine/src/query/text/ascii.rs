@@ -1,14 +1,16 @@
 //! Bounded std-only ASCII regex lowering for query text predicates.
 //!
-//! Covers concatenations of ASCII literal bytes and ASCII-only `[...]` classes
-//! with `*`/`+`/`?` repetitions, an optional leading `^`, and an optional
-//! trailing `$`. Output is the same dense DFA tables the query executor already
-//! walks: NFA positions `0..=n` become subset bitsets (`u128`), epsilon
-//! closure skips nullable (`*`/`?`) atoms, and determinization runs over a
-//! bounded `BTreeMap<u128, u32>`. Unanchored patterns reintroduce the start
-//! closure on every byte (bytes `>= 128` match no ASCII atom, so they only
-//! restart), which keeps suffix and overlap matches alive in one
-//! left-to-right walk. Empty optional/star bodies accept through the closure,
+//! Covers ASCII literal bytes, ASCII-only `[...]` classes and scalar `.`, each
+//! with an optional `*`/`+`/`?`, joined by `|` and by groups that may be
+//! optional as a unit (`(...)?`). Groups expand into a bounded set of linear
+//! branches. Anchors are an optional leading `^`, an optional trailing `$`,
+//! and one top-level interior `$`. Output is the same dense DFA tables the
+//! query executor already walks: NFA positions `0..=n` become subset bitsets
+//! (`u128`), epsilon closure skips nullable (`*`/`?`) atoms, and
+//! determinization runs over a bounded `BTreeMap<u128, u32>`. Every state of
+//! an unanchored pattern keeps the start closure, so a match can begin at any
+//! scalar boundary and a nullable pattern accepts at the end (`(ab)?$`
+//! matches `a`). Empty optional/star bodies accept through the closure,
 //! preserving the compiler's empty-match semantics.
 //!
 //! Class/atom escapes `\n\t\r` are single bytes. The query dialect is the

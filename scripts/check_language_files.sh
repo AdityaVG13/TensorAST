@@ -7,10 +7,10 @@
 #
 #   1. records the SHA-256 of each shipped image after `gzip -dc` (the raw
 #      bytes, which are host-independent unlike gzip output),
-#   2. runs `scripts/regenerate-language-files.sh` on every catalog row,
+#   2. rebuilds every catalog row under `target/langfile/staged` without
+#      replacing or adding any files in the checkout's language directory,
 #   3. compares each recorded digest with the raw SHA-256 column of the new
-#      `target/langfile/manifest.tsv`,
-#   4. restores the shipped `.tlang.gz` files so the checkout is unchanged.
+#      manifest in the same private staging directory.
 #
 # Exit 1 names every image that differs; run the regeneration script and
 # commit the result to fix it.
@@ -21,32 +21,45 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 
+if [ -n "${TENSORAST_DUMP:-}" ]; then
+    printf 'unset TENSORAST_DUMP: verification requires a fresh writer from this checkout\n' >&2
+    exit 2
+fi
+
 languages=crates/tensor-syntax/src/languages
 target=${CARGO_TARGET_DIR:-$root/target}
 case "$target" in /*) ;; *) target="$root/$target" ;; esac
 
 sha256() {
     if command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 | cut -d' ' -f1
+        shasum -a 256
     else
-        sha256sum | cut -d' ' -f1
+        sha256sum
     fi
 }
 
-saved=$(mktemp -d)
-trap 'cp "$saved"/*.tlang.gz "$languages"/ 2>/dev/null || true; rm -rf "$saved"' EXIT
-cp "$languages"/*.tlang.gz "$saved"/
-
-shipped="$saved/shipped.tsv"
+mkdir -p "$target/langfile/staged"
+stage=$(mktemp -d "$target/langfile/staged/check.XXXXXXXX")
+cleanup() {
+    find "$stage" -type f -exec unlink {} \;
+    rmdir "$stage"
+}
+trap cleanup EXIT
+shipped="$stage/shipped.tsv"
 : >"$shipped"
-for packed in "$saved"/*.tlang.gz; do
+for packed in "$languages"/*.tlang.gz; do
+    [ -f "$packed" ] || { printf 'no shipped language files\n' >&2; exit 1; }
     name=$(basename "$packed" .tlang.gz)
-    printf '%s\t%s\n' "$name" "$(gzip -dc "$packed" | sha256)" >>"$shipped"
+    # A bad trailer can yield the complete payload. A POSIX pipeline
+    # reports the hash program's exit status, not gzip's.
+    gzip -t "$packed" || exit 1
+    digest=$(gzip -dc "$packed" | sha256)
+    printf '%s\t%s\n' "$name" "${digest%% *}" >>"$shipped"
 done
 
-sh scripts/regenerate-language-files.sh
+TENSORAST_CHECK_ID=${stage##*/} sh scripts/regenerate-language-files.sh --stage-images
 
-manifest="$target/langfile/manifest.tsv"
+manifest="$stage/manifest.tsv"
 [ -f "$manifest" ] || {
     printf 'regeneration wrote no manifest at %s\n' "$manifest" >&2
     exit 2

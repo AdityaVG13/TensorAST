@@ -117,6 +117,16 @@ Exact per-language parity counts from the Wave 7B replay:
 
 All `66` remaining holdout diffs and all `45` remaining live non-holdout diffs occur strictly inside malformed-input error-recovery tree shapes; clean inputs match `100%`.
 
+### 2.5 After the Alpha Checkpoint
+
+These measurements come after the Alpha checkpoint and do not replace its rows. Diagnosis has since inspected cases from the `663`-row set, so its aggregate is regression coverage, not a blind measure.
+
+| Replay | Source | Result | Notes |
+|---|---|---|---|
+| `6,115`-row `TSDUMP/2` replay (2026-12-12) | External black-box oracle manifest (not bundled) | `5,447 / 5,449` live NH (`5,447 / 5,452` total); `598 / 663` aggregate | [Shared repair replay](architecture/recovery-plan.md#shared-repair-replay). Remaining: `perl 663`, stale pin `go 3804`, `3` quarantined `hcl` rows |
+| 100 external grammars, current generator | `Transfer checks` workflow on `ubuntu-latest` ([run](https://github.com/AdityaVG13/TensorAST/actions/runs/49935938184)) | `2,384 / 2,500` exact trees | `500 / 500` originals, `1,884 / 2,000` edits ([details](architecture/recovery-plan.md#one-hundred-external-specifications)) |
+| 100 external grammars, inferred generator | Same run | `2,363 / 2,500` exact trees | Same reference hashes as the current generator |
+
 ---
 
 ## 3. Clean-File Runtime Latency (`corpora/engine-perf-v1`)
@@ -265,6 +275,12 @@ cargo test --workspace --profile test-fast
 python3 scripts/test_latency_audit.py --sample-per-test tensor_engine
 
 # 4. Differential oracle replay runs against an external black-box oracle manifest (not bundled)
+
+# 4b. External grammar transfer (100 pinned specifications, hash-checked fetch) and shipped image check
+python3 scripts/fetch_external_grammars.py /path/to/cache
+TA_GRAMMAR_CACHE=/path/to/cache cargo test --locked -p tensor-syntax --profile test-fast --test roster \
+  -- --ignored --nocapture external_grammar_transfer extended_grammar_transfer
+sh scripts/check_language_files.sh
 
 # 5. Native host and isolated SDK archive qualification
 sh scripts/verify-native.sh --run

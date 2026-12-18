@@ -10,6 +10,30 @@ use crate::parse::{parse_with_recovery_trace, RecoveryEvent, RecoveryTrace};
 use crate::scan::{self, ScannerConfig};
 use crate::vocab::{self, Vocab};
 
+#[test]
+fn separator_reachability_obeys_both_budgets() -> Result<(), Box<dyn std::error::Error>> {
+    let grammar = r#"{"name":"reach","extras":[{"type":"PATTERN","value":" +"}],"rules":{
+        "root":{"type":"SYMBOL","name":"long"},
+        "long":{"type":"STRING","value":" xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}"#;
+    let compiled = compile_grammar_json(grammar, None)?;
+    let loaded = Language::from_bytes(&compiled.to_bytes())?;
+    for image in [&compiled, &loaded] {
+        let mode = image.table.modes(image.table.start()).ok_or("missing mode")?.0;
+        let control = crate::control::Invocation::new(8);
+        let _ = crate::lexer::next_token_unified_direct(
+            &image.lexer, mode, b" ", 0, Some(&control), None,
+        );
+        assert!(control.failure().is_some());
+    }
+    let budget = Budget::new(CompileLimits {
+        max_allocation_bytes: 0,
+        ..CompileLimits::default()
+    });
+    let result = super::unified_dfa::verify_fast_path_equivalence(&compiled.lexer, &budget);
+    assert!(matches!(result, Err(error) if error.kind == CompileErrorKind::Resource));
+    Ok(())
+}
+
 const GRAMMAR: &str = r##"{
   "name":"g", "externals":[{"type":"SYMBOL","name":"e0"}],
   "extras":[{"type":"PATTERN","value":" +"},{"type":"SYMBOL","name":"p2"}],
