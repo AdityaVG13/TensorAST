@@ -86,8 +86,9 @@ catalog_ids() {
     awk -F '\t' '
         { sub(/\r$/, "") }
         /^($|#)/ { next }
-        NF != 7 { printf "%s:%d: expected 7 columns, found %d\n", FILENAME, NR, NF > "/dev/stderr"; exit 2 }
-        { print $1 }
+        NF != 7 { printf "%s:%d: expected 7 columns, found %d\n", FILENAME, NR, NF > "/dev/stderr"; bad = 1; exit 2 }
+        { n++; print $1 }
+        END { if (!bad && n == 0) { printf "%s: contains no language rows\n", FILENAME > "/dev/stderr"; exit 2 } }
     ' "$1"
 }
 
@@ -411,7 +412,8 @@ syntax="$out/extracted/packages/tensor-syntax-0.1.0"
 }
 recipes=$(find "$syntax/recipes" -maxdepth 1 -name '*.recipe' | wc -l | tr -d ' ')
 missing=
-for id in $(catalog_ids "$root/crates/tensor-syntax/catalog.tsv"); do
+ids=$(catalog_ids "$root/crates/tensor-syntax/catalog.tsv")
+for id in $ids; do
     [ -f "$syntax/recipes/$id.recipe" ] || missing="$missing $id"
 done
 supplied=$(sha256 "$sdk/mini.tlang") || {

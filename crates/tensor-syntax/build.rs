@@ -185,11 +185,16 @@ fn load_catalog(manifest: &Path) -> Vec<CatalogRow> {
         let grammar_dir = fields[2];
         let bad_dir = grammar_dir.is_empty()
             || grammar_dir.starts_with('/')
+            || grammar_dir.ends_with('/')
+            || grammar_dir.contains("//")
             || grammar_dir.contains('\\')
             || grammar_dir.chars().any(char::is_whitespace)
-            || Path::new(grammar_dir)
-                .components()
-                .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)));
+            || Path::new(grammar_dir).components().any(|c| {
+                matches!(
+                    c,
+                    Component::CurDir | Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            });
         if bad_dir {
             fail(&format!(
                 "catalog.tsv:{line_no}: invalid grammar_dir {grammar_dir:?}"
