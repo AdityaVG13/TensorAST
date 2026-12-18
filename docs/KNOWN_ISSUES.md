@@ -31,6 +31,10 @@ Before picking up any item below, check a few workflow constraints that save hou
 - [ ] Close remaining structural defects behind the 45 fixable live non-holdout recovery diffs and 66 aggregate blind holdout diffs without adding single-row or per-language special cases ([details](known-issues/recovery-and-parity.md#open-work-by-mechanism)).
 - [ ] Clean up fixture pins: resolve duplicate/stale pin `go 3804` and verify quarantine disposition of `hcl {184, 191, 202}` ([details](known-issues/recovery-and-parity.md#manifest-pins-quarantined-fixtures-and-ignored-tests)).
 
+### Engine law gaps
+
+- [ ] Remove the `tree-sitter` crate and npm package sources from all 40 recipes, so `tensorast add` and the `build.rs` bootstrap never download a `tree-sitter` package, and make [`scripts/check_invariants.py`](../scripts/check_invariants.py) reject them ([details](known-issues/api-packaging-and-stack.md#tree-sitter-package-sources-in-recipes)).
+
 ### Public API parity and distribution gaps
 
 - [ ] Align `Language::subtypes_for_supertype` with declared `node-types` supertypes across all 40 recipes ([details](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
