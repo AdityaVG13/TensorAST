@@ -416,6 +416,13 @@ pub(super) fn parse_source_uncontrolled<'l>(
     parse_source_with(language, source, ranges, old, None)
 }
 
+fn effective_ranges(ranges: &[Range]) -> &[Range] {
+    match ranges {
+        [Range::FULL] => &[],
+        _ => ranges,
+    }
+}
+
 fn project_ranges(
     source: &SourceMap,
     ranges: &[Range],
@@ -494,6 +501,7 @@ fn parse_source_with<'l>(
     old: Option<&Tree<'_>>,
     control: Option<&Invocation<'_>>,
 ) -> Result<(Tree<'l>, reuse::ReuseTrace), Refusal> {
+    let ranges = effective_ranges(ranges);
     let projected = project_ranges(&source, ranges, control)?;
     let plan = if ranges.is_empty()
         && source.invalid.is_empty()
@@ -598,6 +606,7 @@ pub fn parse_with_ranges<'l>(
     source: &[u8],
     ranges: &[crate::tree::Range],
 ) -> Result<Tree<'l>, crate::tree::IncludedRangesError> {
+    let ranges = effective_ranges(ranges);
     crate::tree::validate_ranges(ranges)?;
     let (Some(tree), _) = parse_reusing(language, source, ranges, None, None) else {
         unreachable!("uncontrolled ranged parse");
@@ -1228,42 +1237,51 @@ impl ParseDriver<'_, '_, '_, '_> {
         if self.input.refused() {
             return None;
         }
-        chosen.or_else(|| {
-            let subject = self.stack[base..]
+        chosen.or_else(|| self.owned_error_unit(state, base, pos, token))
+    }
+
+    #[inline(never)]
+    fn owned_error_unit(
+        &mut self,
+        state: StateId,
+        base: usize,
+        pos: u32,
+        token: crate::lexer::Token,
+    ) -> Option<Action> {
+        let subject = self.stack[base..]
+            .iter()
+            .rev()
+            .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
+            .find(|entry| !entry.extra && entry.node != NONE)?;
+        let subject = self.builder.node(subject.node);
+        actions::owned_error_unit(
+            self.language,
+            self.input,
+            state,
+            crate::lexer::Token {
+                symbol: subject.symbol,
+                start: subject.start,
+                end: subject.end,
+            },
+            token,
+            self.stack[base..]
                 .iter()
                 .rev()
                 .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .find(|entry| !entry.extra && entry.node != NONE)?;
-            let subject = self.builder.node(subject.node);
-            actions::owned_error_unit(
-                self.language,
-                self.input,
-                state,
-                crate::lexer::Token {
-                    symbol: subject.symbol,
-                    start: subject.start,
-                    end: subject.end,
-                },
-                token,
-                self.stack[base..]
-                    .iter()
-                    .rev()
-                    .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                    .filter(|entry| !entry.extra)
-                    .map(|entry| {
-                        (
-                            entry.state,
-                            if entry.node == NONE {
-                                END
-                            } else {
-                                self.builder.node(entry.node).symbol
-                            },
-                        )
-                    }),
-                self.control,
-                Phase::Recognize,
-            )
-        })
+                .filter(|entry| !entry.extra)
+                .map(|entry| {
+                    (
+                        entry.state,
+                        if entry.node == NONE {
+                            END
+                        } else {
+                            self.builder.node(entry.node).symbol
+                        },
+                    )
+                }),
+            self.control,
+            Phase::Recognize,
+        )
     }
 
     fn resolve_deferred_action(

@@ -1,5 +1,5 @@
-use super::{Follow, SeparatorCloseContext, TokenSet, facts::TokenFacts};
-use crate::compile::{CompileError, control::Budget};
+use super::{facts::TokenFacts, Follow, SeparatorCloseContext, TokenSet};
+use crate::compile::{control::Budget, CompileError};
 use crate::grammar::PreparedGrammar;
 use crate::lexer::DEAD;
 use std::collections::HashSet;
@@ -980,7 +980,7 @@ fn error_shadows(
 #[allow(clippy::expect_used, clippy::assert_is_empty, clippy::panic)]
 mod tests {
     use crate::compile::{
-        CompileErrorKind, CompileLimits, compile_grammar_json, compile_grammar_json_with_limits,
+        compile_grammar_json, compile_grammar_json_with_limits, CompileErrorKind, CompileLimits,
     };
     use crate::control::{Invocation, RefusalKind};
     use crate::language::Language;

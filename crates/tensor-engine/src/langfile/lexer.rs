@@ -705,6 +705,18 @@ impl PackedRows for PackedDfa {
             self.unified.mode_bitsets_base + idx * 8,
         )
     }
+    fn unified_bitsets_intersect(&self, a: u32, b: u32) -> bool {
+        let (words, count) = (self.unified.mode_words, self.unified.bitset_count);
+        if (a as usize) >= count || (b as usize) >= count {
+            return false;
+        }
+        let bytes = self.bytes.as_slice();
+        let base = self.unified.mode_bitsets_base;
+        let (a, b) = (a as usize * words, b as usize * words);
+        (0..words).any(|w| {
+            u64_at(bytes, base + (a + w) * 8) & u64_at(bytes, base + (b + w) * 8) != 0
+        })
+    }
     fn unified_direct_masks_len(&self) -> usize {
         self.unified.direct_masks_len
     }

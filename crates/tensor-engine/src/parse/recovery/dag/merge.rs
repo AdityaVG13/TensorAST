@@ -724,6 +724,7 @@ impl RecoveryDag {
         let mut dom_action: Option<(usize, bool)> = None;
 
         for (idx, cls) in self.classes.iter().enumerate() {
+            charge_work(work, key.pos, 1)?;
             if cls.edges().any(|e| e.pack_group == edge.pack_group) {
                 target_idx = Some(idx);
                 break;

@@ -75,7 +75,7 @@ impl Machine<'_> {
         let Step::Reduce {
             action:
                 action @ crate::table::Action::Reduce {
-                    child_count: 2.., ..
+                    child_count: count @ 2.., ..
                 },
             at,
             before,
@@ -144,6 +144,7 @@ impl Machine<'_> {
                         break;
                     }
                     if matched == confirmation {
+                        work.require(pos, usize::from(count))?;
                         let visible = self.arena.stack(resumed.stack).value.visible_weight;
                         return Ok(Some(visible.saturating_add(self.visible_nodes_for(action))));
                     }

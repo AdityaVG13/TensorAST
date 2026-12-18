@@ -102,7 +102,6 @@ impl ScannerConfig {
         heads::non_word_external(&self.entries, external)
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn entry_count(&self) -> usize {
         self.entries.len()
     }

@@ -1229,6 +1229,8 @@ fn eof_missing_reaches_goal_ctx(
         return Ok(outcome);
     }
 
+    // Sticky `denied_shared_end` updates only after every reject gate above has passed, so a
+    // candidate rejected earlier never poisons the later candidates of this session.
     if let EofSlotKind::Shared(slot_red) = slot_kind {
         *denied_shared_end |= shared_eof_end_denied(machine, ctx, slot_red, work)?;
         if *denied_shared_end {
@@ -1675,6 +1677,9 @@ pub(in crate::parse::recovery) fn complete_word_before_eof_literal(
     Ok(true)
 }
 
+/// True when `stack` holds one non-extra root above the empty base that reaches
+/// `Action::Accept` through unary `END` reductions. An error-free root fails when a unary
+/// step's production is the prefix of a longer one and its state can still shift.
 pub(in crate::parse::recovery) fn completes_document_root(
     machine: &Machine<'_>,
     input: &Input<'_, '_, '_>,
