@@ -24,30 +24,27 @@ pub(super) fn satisfies<'t, 'l>(
     // never pass vacuously: that happens when a caller supplies bytes that
     // cannot cover the node's original coordinate span (for example UTF-8 text
     // for a UTF-16 tree), where the pinned runtime instead slices out of range.
-    let mut texts = |id: u32| -> Option<Vec<_>> {
-        let mut values = Vec::new();
-        for capture in captures
+    let nodes = |id: u32| {
+        captures
             .iter()
             .take_while(|c| charge(control, c.node.start_byte(), 1))
-        {
-            if capture.index == id {
-                let text = match text {
-                    QueryText::Provider(provider) => provider(capture.node)?,
-                    QueryText::Source => capture
-                        .node
-                        .query_text(source, mode == TextMode::Provided)
-                        .map(<[u8]>::to_vec)?,
-                };
-                values.push((capture.node, text));
-            }
-        }
-        Some(values)
+            .filter(move |c| c.index == id)
+            .map(|c| c.node)
+    };
+    let mut read = |node: NodeRef<'t, 'l>| match text {
+        QueryText::Provider(provider) => provider(node),
+        QueryText::Source => node
+            .query_text(source, mode == TextMode::Provided)
+            .map(<[u8]>::to_vec),
     };
     for (index, predicate) in pattern.text.iter().enumerate() {
         let byte = captures.first().map_or(0, |c| c.node.start_byte());
         if !charge(control, byte, 1) {
             return false;
         }
+        let mut texts = |id| -> Option<Vec<_>> {
+            nodes(id).map(|node| Some((node, read(node)?))).collect()
+        };
         match predicate {
             TextPredicate::Vacuous => {}
             TextPredicate::Opaque { capture } => {
@@ -57,27 +54,34 @@ pub(super) fn satisfies<'t, 'l>(
                 capture,
                 rhs,
                 negate,
+                any,
             } => {
-                let Some(left) = texts(*capture) else {
-                    return false;
-                };
                 match rhs {
                     Operand::Capture(other) => {
-                        let Some(right) = texts(*other) else {
-                            return false;
-                        };
-                        if left.len() != right.len() {
-                            return false;
-                        }
-                        for ((node, a), (_, b)) in left.iter().zip(right) {
-                            if !charge(control, node.start_byte(), 1)
-                                || equal(a, &b, control, node.start_byte()) == *negate
-                            {
+                        let mut left = nodes(*capture);
+                        let mut right = nodes(*other);
+                        loop {
+                            let (a, b) = match (left.next(), right.next()) {
+                                (None, None) => break,
+                                (Some(a), Some(b)) => (a, b),
+                                _ => return false,
+                            };
+                            let (Some(x), Some(y)) = (read(a), read(b)) else {
+                                return false;
+                            };
+                            let hit = equal(&x, &y, control, a.start_byte()) != *negate;
+                            if *any && hit {
+                                break;
+                            }
+                            if !*any && !hit {
                                 return false;
                             }
                         }
                     }
                     Operand::Text(value) => {
+                        let Some(left) = texts(*capture) else {
+                            return false;
+                        };
                         for (node, a) in left {
                             if !charge(control, node.start_byte(), 1)
                                 || equal(&a, value.as_bytes(), control, node.start_byte())
@@ -188,10 +192,12 @@ impl Regex {
     ///
     /// Returns a diagnostic message when `pattern` is invalid or unsupported.
     pub fn new(pattern: &str) -> Result<Self, String> {
-        // Both feature modes use the same bounded source lowerers: literal
-        // search, scalar dots and ASCII class/repetition concatenations (with
-        // negated classes covering non-ASCII scalars). Richer syntax keeps the
-        // full compiler pipeline, or refuses explicitly when it is unavailable.
+        // Literal search and anchored literal/dot sequences lower directly in
+        // both feature modes. Without the compiler the bounded ASCII plan
+        // (classes, repetitions, groups, alternatives, dots) runs as is; with
+        // it, composed plans and Unicode property escapes prefer the compiler
+        // and keep the plan only as its fallback. Anything else needs the
+        // compiler or is refused.
         if let Some(lowered) = lower(pattern) {
             return Ok(lowered);
         }
@@ -227,12 +233,32 @@ impl Regex {
             mode,
         });
         let control = adapter.as_ref().map(|adapter| adapter as &dyn Control);
-        let Some(value) = lossy(value, control) else {
-            return false;
-        };
-        let bytes = value.as_bytes();
+        // Invalid bytes break scalar runs, but do not introduce text or line
+        // boundaries. Visit empty runs too: `$` matches after a final bad byte.
+        let mut start = 0;
+        loop {
+            let Some(end) = valid_end(value, start, control) else {
+                return false;
+            };
+            if self.matches_run(value, start, end, control) {
+                return true;
+            }
+            if end == value.len() || control.is_some_and(|c| c.failure().is_some()) {
+                return false;
+            }
+            start = end + 1;
+        }
+    }
+
+    fn matches_run(
+        &self,
+        bytes: &[u8],
+        start: usize,
+        end: usize,
+        control: Option<&dyn Control>,
+    ) -> bool {
         for branch in &self.branches {
-            if !charge(control, 0, 1) {
+            if !charge(control, u32::try_from(start).unwrap_or(u32::MAX), 1) {
                 return false;
             }
             let accepts = |at| match branch.end {
@@ -246,18 +272,21 @@ impl Regex {
                 }
             };
             if matches!(branch.begin, Assertion::Any | Assertion::Text) {
+                if start != 0 && branch.begin == Assertion::Text {
+                    continue;
+                }
                 if crate::lexer::pattern_matches_with_control(
                     &self.tables,
                     branch.start,
-                    bytes,
-                    0,
+                    &bytes[..end],
+                    start,
                     accepts,
                     control,
                 ) {
                     return true;
                 }
             } else {
-                for at in 0..=bytes.len() {
+                for at in start..=end {
                     if !charge(control, u32::try_from(at).unwrap_or(u32::MAX), 1) {
                         return false;
                     }
@@ -269,7 +298,7 @@ impl Regex {
                         && crate::lexer::pattern_matches_with_control(
                             &self.tables,
                             branch.start,
-                            bytes,
+                            &bytes[..end],
                             at,
                             accepts,
                             control,
@@ -317,7 +346,8 @@ pub(super) fn finish_regex(
 pub enum RegexHorizon {
     /// Bounded literal and scalar-dot subset; exact for every subject.
     Exact,
-    /// ASCII class/repetition subset without Unicode property classes.
+    /// Bounded ASCII subset (classes, repetitions, groups, alternatives and
+    /// scalar dots) without Unicode property classes.
     AsciiExact,
     /// ASCII subset that reads a Unicode property as its ASCII part: exact on
     /// ASCII subjects only.
@@ -535,7 +565,7 @@ fn fresh(rows: &mut Vec<[u32; 256]>) -> Option<u32> {
 }
 
 // Scalar `.` (any scalar except `\n`) as explicit UTF-8 continuation states.
-// The walker only ever sees lossy-validated UTF-8, so these coarse
+// The walker only ever sees valid UTF-8 runs, so these coarse
 // continuation ranges accept exactly the well-formed sequences present;
 // every other byte stays DEAD.
 fn dot(rows: &mut Vec<[u32; 256]>, from: u32) -> Option<u32> {
@@ -583,13 +613,14 @@ fn dot(rows: &mut Vec<[u32; 256]>, from: u32) -> Option<u32> {
     Some(after)
 }
 
-// Lossy predicate decoding validates at most one scalar between fuel charges.
-fn lossy<'a>(value: &'a [u8], control: Option<&dyn Control>) -> Option<std::borrow::Cow<'a, str>> {
+// Controlled validation checks at most one scalar between fuel charges.
+fn valid_end(value: &[u8], mut at: usize, control: Option<&dyn Control>) -> Option<usize> {
     if control.is_none() {
-        return Some(String::from_utf8_lossy(value));
+        return Some(match std::str::from_utf8(&value[at..]) {
+            Ok(_) => value.len(),
+            Err(error) => at + error.valid_up_to(),
+        });
     }
-    let mut out = String::new();
-    let mut at = 0;
     while at < value.len() {
         let width = match value[at] {
             0xc2..=0xdf => 2,
@@ -601,16 +632,10 @@ fn lossy<'a>(value: &'a [u8], control: Option<&dyn Control>) -> Option<std::borr
         if !charge(control, u32::try_from(at).unwrap_or(u32::MAX), end - at) {
             return None;
         }
-        match std::str::from_utf8(&value[at..end]) {
-            Ok(text) => {
-                out.push_str(text);
-                at = end;
-            }
-            Err(error) => {
-                out.push('\u{fffd}');
-                at += error.error_len().unwrap_or(end - at);
-            }
+        if std::str::from_utf8(&value[at..end]).is_err() {
+            break;
         }
+        at = end;
     }
-    Some(std::borrow::Cow::Owned(out))
+    Some(at)
 }

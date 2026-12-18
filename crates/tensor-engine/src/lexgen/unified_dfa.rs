@@ -1097,7 +1097,11 @@ pub(super) fn verify_fast_path_equivalence(
             &sample_paths,
         );
 
-        let mut direct = direct_probes(tables, mode_id);
+        let meter = |units, bytes| {
+            budget.work("lexgen", units).is_ok()
+                && (bytes == 0 || budget.alloc("lexgen", bytes, 1).is_ok())
+        };
+        let mut direct = direct_probes(tables, mode_id, &meter);
         for sample in &probes {
             budget.work("lexgen", sample.len().saturating_add(1))?;
             let mut wb_fast = None;
@@ -1111,6 +1115,7 @@ pub(super) fn verify_fast_path_equivalence(
                 Some(&mut wb_fast),
             );
             let uni = direct(sample, &mut wb_uni);
+            budget.work("lexgen", 0)?;
             if fast != uni || wb_fast != wb_uni {
                 return Err(error(format!(
                     "unified DFA fast-path mismatch in mode {mode_id} on {sample:?}: fast={fast:?} (wb={wb_fast:?}) != unified={uni:?} (wb={wb_uni:?})"
@@ -1127,7 +1132,9 @@ mod tests {
     use super::super::TokenSet;
     use crate::compile::control::{Budget, CompileLimits};
     use crate::grammar::{load, prepare};
-    use crate::lexer::{Eof, Mode, next_token_unified_direct, next_token_unified_recovery, next_token_with_control};
+    use crate::lexer::{
+        Eof, Mode, next_token_unified_direct, next_token_unified_recovery, next_token_with_control,
+    };
     use crate::vocab;
 
     /// Expose `TokenSet` helper for tests verifying partitioned fallback under reduced limits.

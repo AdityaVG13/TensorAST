@@ -330,6 +330,7 @@ fn merge_paused_enclosures(
     while p_idx < live.len() {
         let mut merged_paused = false;
         for j in 0..p_idx {
+            charge_work(work, live[p_idx].head.cursor.pos, 1)?;
             let (pi, pj) = (
                 matches!(live[p_idx].head.phase, HeadPhase::PausedAtError),
                 matches!(live[j].head.phase, HeadPhase::PausedAtError),
@@ -359,6 +360,7 @@ fn merge_paused_enclosures(
                     .is_some_and(|(a, b)| a.token == b.token && a.after == b.after)
                 && same_enclosure(machine, &live[j], &live[p_idx], work)?
             {
+                charge_work(work, live[p_idx].head.cursor.pos, live.len() - p_idx)?;
                 let removed = live.remove(p_idx);
                 live[j] = removed;
                 stats.merges += 1;
@@ -479,6 +481,7 @@ pub(in crate::parse::recovery) fn condense_frontiers_dag(
 
     for i in 0..live.len() {
         for j in 0..i {
+            charge_work(work, live[i].head.cursor.pos, 1)?;
             if super::frontier::pair_repairs(machine, live, j, i) {
                 break;
             }

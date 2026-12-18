@@ -12,8 +12,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 
 use crate::support::lang_cache;
-pub(crate) use lang_cache::compile_grammar_json;
 use tensor_engine::{control::RefusalKind, dump::dump2, parse::parse};
+pub(crate) use lang_cache::compile_grammar_json;
 
 #[path = "parse/encoding.rs"]
 mod encoding;
