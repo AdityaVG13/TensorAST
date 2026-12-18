@@ -8,10 +8,10 @@ The [workspace lint](../../Cargo.toml) forbids `unsafe`, but not every crate inh
 - [ ] Remove the manual `Sync` promise for the logger in [`tensor-syntax/src/lib.rs`](../../crates/tensor-syntax/src/lib.rs), the lifetime extension for query names in [`src/capture_names.rs`](../../crates/tensor-syntax/src/capture_names.rs) and the optional file mapping in [`src/store/map.rs`](../../crates/tensor-syntax/src/store/map.rs).
 - [ ] Review generated Node ABI code too. The [Node manifest](../../crates/tensor-node/Cargo.toml) allows unsafe code for macro expansion. The handwritten wrapper does not use it.
 
-Two proposed exceptions are approved temporarily for now, and both must be replaced later with no regressions. Neither is on main yet.
+Two temporary exceptions are approved on `main` for now, and both must be replaced later with no regressions.
 
-- [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (open PR #33, temporary exception), with no regressions.
-- [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code and with no regressions before calling the workspace clean (open PR #52, temporary exception). The proposed interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
+- [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (temporary exception on `main`, landed in #33), with no regressions.
+- [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code and with no regressions before calling the workspace clean (temporary exception on `main`, landed in #52). The interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
 
 ## `tree-sitter` package sources in recipes
 
@@ -30,7 +30,7 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 ## Drop-in platform and registry readiness
 
 - [ ] Refresh Linux `x86_64` [native checks](../../scripts/verify-native.sh), [SDK packaging](../../scripts/build-sdk-archive.sh) and [extracted SDK verification](../../scripts/verify-sdk.sh) on the current images.
-- [ ] Qualify Windows `x86_64-pc-windows-msvc` builds and tests (open PR #40). Also verify store downloads, file URIs, SDK extraction and the [Node addon](../../crates/tensor-node/tests/node_core.js) on Windows.
+- [ ] Finish Windows `x86_64-pc-windows-msvc` qualification beyond CI builds, workspace tests and [Node addon](../../crates/tensor-node/tests/node_core.js) smoke (now running in CI): verify live store downloads, automatic bootstrap, SDK extraction and packaged Windows Node binaries.
 - [ ] Prepare the product crates for possible `crates.io` distribution. The SDK ships as an archive and `tensor-engine` disables publication.
 - [ ] Publish `tensor-node` to npm with prebuilt Linux `x86_64`, macOS `aarch64` and Windows binaries. The package layout (`package.json`, strict `index.d.ts`, and `index.js` loader for `linux-x64-gnu` and `darwin-arm64`) is in place; Windows support and npm publication remain open.
 - [ ] Qualify [C99 ABI](../../crates/tensor-ffi/CONTRACT.md) and [Go bindings](../../bindings/go/README.md) on macOS and Windows (shipped on Linux `x86_64`), and add Python and browser WebAssembly bindings.

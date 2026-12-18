@@ -5,9 +5,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Zero dependencies (pure native Rust)
 
 - [ ] Remove `tree-sitter` package sources from recipes, generation and installation. Use pinned upstream or bundled data. Enforce the rule in [the invariant check](../scripts/check_invariants.py).
-- [ ] Remove unsafe code from every crate, including development tools and temporary exceptions (`#33`, `#52`), with no regressions. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
-- [ ] Replace `bumpalo` and `streaming-iterator` in the syntax facade (open PR #33). The proposed capture arena still needs a safe implementation.
-- [ ] Replace `miniz_oxide` for build-time compression, image loading and archive extraction (open PR #45).
+- [ ] Remove unsafe code from every crate, including development tools and temporary exceptions in `tensor-syntax/src/arena.rs` and `tensor-ffi`, with no regressions. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
 - [ ] Replace `memmap2` with safe owned loading or another safe way to read installed images.
 - [ ] Replace `serde_json` with shared JSON support for the compiler, adapter and JSON host. Replace `indexmap` without changing grammar rule order.
 - [ ] Replace `regex-syntax` for [lexer patterns](../crates/tensor-engine/src/lexgen/pattern.rs) and [query expressions](../crates/tensor-engine/src/lexgen/regex.rs).
@@ -15,11 +13,9 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Engine speed and memory
 
-- [ ] Meet the [workspace test latency limit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure). Bring the engine binary within its own limit (open PR #41).
+- [ ] Meet the [workspace test latency limit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure). Wire-backed fixture caching landed for the engine binary; verify the engine binary and workspace total against both limits on Linux.
 - [ ] Bring complete calls below `1.0 ms` on typical editor inputs, including first cold activation and language switches (built-in decode sharing and faster order-row validation landed).
 - [ ] Reduce the cost of conflict decisions, scanner calls and lexer lookups on [clean-file outliers](known-issues/performance-and-compiler.md#post-alpha-sub-1ms-runtime-latency).
-- [ ] Avoid repeated work on broken input in the lexer and progress reporting (open PR #35).
-- [ ] Reduce repeated subtree walks in cursor navigation and ranged queries (open PR #54).
 - [ ] Measure and tune [subtree reuse](../crates/tensor-engine/src/parse/reuse.rs) on edits across languages. Compare both work and latency with fresh parses.
 - [ ] Keep [compiler table-cell use](known-issues/performance-and-compiler.md#compiler-table-cell-headroom) below the limit as grammars grow. Reduce intermediate LR tables rather than raising the budget.
 
@@ -48,7 +44,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 - [ ] Qualify [the Node addon](../crates/tensor-node/CONTRACT.md) binaries on Linux, macOS and Windows, prepare npm publication and evaluate asynchronous calls. The package layout, loader and TypeScript declarations are in place.
 - [ ] Qualify first-party [C99 ABI](../crates/tensor-ffi/CONTRACT.md) and [Go bindings](../bindings/go/README.md) on macOS and Windows (shipped on Linux `x86_64`), replace or wrap the unsafe C interface without unsafe code, and add Python and browser WebAssembly support.
-- [ ] Qualify Windows builds and tests (open PR #40). Verify file URIs, live store installation, automatic bootstrap, SDK extraction and Node loading on Windows.
+- [ ] Finish Windows qualification beyond CI builds, workspace tests and Node smoke: verify live store installation, automatic bootstrap, SDK extraction and packaged Windows artifacts.
 - [ ] Refresh Linux [native](../scripts/verify-native.sh) and [SDK](../scripts/verify-sdk.sh) checks on the current images. Verify live automatic bootstrap separately. Assess `crates.io` readiness without assuming publication.
 
 ## Semantic workspace and agent token efficiency

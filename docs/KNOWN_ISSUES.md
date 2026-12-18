@@ -4,7 +4,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Engine law gaps
 
-- [ ] Remove unsafe code from every crate with no regressions. `tensor-measure` uses it for allocation counts. `tensor-syntax` uses it for the logger, query names and memory mapping. The query capture arena (open PR #33) and C interface (`crates/tensor-ffi`, open PR #52) are approved as temporary exceptions for now and must be replaced later with no regressions. See [unsafe code and packaging](known-issues/api-packaging-and-stack.md).
+- [ ] Remove unsafe code from every crate with no regressions. `tensor-measure` uses it for allocation counts. `tensor-syntax` uses it for the logger, query names and memory mapping. The query capture arena (`crates/tensor-syntax/src/arena.rs`) and C interface (`crates/tensor-ffi`) are approved as temporary exceptions for now and must be replaced later with no regressions. See [unsafe code and packaging](known-issues/api-packaging-and-stack.md).
 - [ ] Remove `tree-sitter` package sources from [recipes and the installer](known-issues/api-packaging-and-stack.md#tree-sitter-package-sources-in-recipes). Reject them in the invariant check.
 
 ## Recovery and parity
@@ -14,14 +14,14 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Performance and compiler headroom
 
-- [ ] Bring the [test latency audit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure) under both limits. The engine binary is only part of the total (open PR #41).
+- [ ] Bring the [test latency audit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure) under both limits. Wire-backed engine fixture caching landed, and the engine binary and workspace total still need a fresh Linux audit run.
 - [ ] Reduce [cold load and parse latency](known-issues/performance-and-compiler.md#post-alpha-sub-1ms-runtime-latency). Measure typical edit costs and reduce repeated work during parsing, recovery and queries.
 - [ ] Reduce [compiler table-cell use](known-issues/performance-and-compiler.md#compiler-table-cell-headroom) so grammar updates fit within the budget.
 
 ## Public API and distribution
 
 - [ ] Close [syntax and query gaps](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) in state numbering, lookahead order, edits and predicates.
-- [ ] Refresh Linux SDK checks, qualify Windows builds (open PR #40) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including npm publication for Node (package layout and TypeScript types are in place; prebuilt binaries and npm publication remain).
+- [ ] Refresh Linux SDK checks, finish Windows SDK extraction, live bootstrap and release qualification (Windows builds, workspace tests and Node smoke now run in CI) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including npm publication for Node (package layout and TypeScript types are in place; prebuilt binaries and npm publication remain).
 - [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) and reject stale scanner and query images (open PR #38).
 
 ## Storage and workspace

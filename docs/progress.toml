@@ -3,8 +3,8 @@
 # its line there and adds 1 to its group here, in the same commit.
 
 [roadmap]
-"Zero dependencies (pure native Rust)" = 1
-"Engine speed and memory" = 0
+"Zero dependencies (pure native Rust)" = 3
+"Engine speed and memory" = 2
 "Recovery" = 3
 "Lexer and grammar compiler" = 2
 "Languages and recipes" = 2
@@ -15,7 +15,7 @@
 
 [known-issues]
 "recovery-and-parity" = 19
-"performance-and-compiler" = 3
+"performance-and-compiler" = 5
 "Drop-in safe API baseline (shipped)" = 9
 "Drop-in platform and registry readiness" = 2
 "Public syntax, query, and edit API gaps" = 5
