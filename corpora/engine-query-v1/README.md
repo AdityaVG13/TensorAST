@@ -146,10 +146,12 @@ anchors are runtime constraints, not claims that a grammar can omit a field.
 
 Capture-mode prefix snapshots are now covered by `html-predicate*` main
 fixtures, including a failed-first competing predicate, repeated capture copies,
-root captures and competing leaf patterns. The 0.27.1 binding classifies
-`any-eq?`, `any-not-eq?`, `any-match?`, and `any-not-match?` as text predicates but
-does not filter their captures; `any-of?` does filter. `json-any-predicates` and
-`html-predicates` freeze that distinction without inventing predicate semantics.
+root captures and competing leaf patterns. With a string argument, `any-eq?`,
+`any-not-eq?`, `any-match?` and `any-not-match?` do not filter; `any-of?`
+does filter. With two captures, `any-eq?` and `any-not-eq?` pass on the
+first zipped pair satisfying the requested comparison. If no pair does,
+they pass only when both capture lists end together, including two empty
+lists.
 
 `frontier.tsv` contains 50 native observations through the same
 `tests/query.rs` entry point. These cover single-pattern limits, nested and
