@@ -1682,8 +1682,10 @@ pub(in crate::parse::recovery) fn complete_word_before_eof_literal(
 /// step's production is the prefix of a longer one and its state can still shift.
 pub(in crate::parse::recovery) fn completes_document_root(
     machine: &Machine<'_>,
+    input: &Input<'_, '_, '_>,
     stack: StackId,
     allow_trailing_extras: bool,
+    competing_unit: bool,
     work: Work<'_>,
 ) -> Result<bool, Refusal> {
     let language = machine.language();
@@ -1723,6 +1725,7 @@ pub(in crate::parse::recovery) fn completes_document_root(
         return Ok(false);
     };
     let mut state = slot.state;
+    let mut body = slot.symbol;
     for _ in 0..language.table.state_count() {
         work.require(pos as usize, 1)?;
         match language.table.actions(state, END) {
@@ -1734,10 +1737,20 @@ pub(in crate::parse::recovery) fn completes_document_root(
                 },
             ] => {
                 let rule = &language.productions[*production as usize];
-                if !slot.contained_err && machine.state_has_shift(state)? {
-                    let open = has_longer_suffix(language, rule, pos, work.control());
-                    work.require_checkpoint(pos as usize)?;
-                    if open {
+                let wrapped_item = body != slot.symbol;
+                if (!slot.contained_err || wrapped_item) && machine.state_has_shift(state)? {
+                    if !slot.contained_err {
+                        let open = has_longer_suffix(language, rule, pos, work.control());
+                        work.require_checkpoint(pos as usize)?;
+                        if open {
+                            return Ok(false);
+                        }
+                    }
+                    if !competing_unit
+                        && !input.in_repair_proof()
+                        && rule.rhs.as_ref() == [body]
+                        && started_repetition(machine, body, pos, work)?
+                    {
                         return Ok(false);
                     }
                 }
@@ -1747,6 +1760,7 @@ pub(in crate::parse::recovery) fn completes_document_root(
                 if next == state {
                     return Ok(false);
                 }
+                body = rule.lhs;
                 state = next;
             }
             _ => return Ok(false),

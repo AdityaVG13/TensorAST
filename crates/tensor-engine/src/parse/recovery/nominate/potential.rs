@@ -2,7 +2,7 @@
 //! Leaf module in `nominate/` (zero sibling deps).
 
 use crate::control::{Refusal, Work};
-use crate::language::{END, SymbolRole};
+use crate::language::{END, SymbolId, SymbolRole};
 use crate::parse::actions::same_node;
 use crate::parse::deferred::version_law::MAX_VERSIONS;
 use crate::parse::input::Input;
@@ -88,10 +88,28 @@ enum PotentialStepOutcome {
 }
 
 #[derive(Clone, Copy)]
+enum RowChoice {
+    Unopposed,
+    Wrapper(SymbolId),
+    MultipleWrappers,
+}
+
+impl RowChoice {
+    fn prefers_completed(self, direct: SymbolId) -> bool {
+        match self {
+            Self::Unopposed => false,
+            Self::Wrapper(wrapper) => direct < wrapper,
+            Self::MultipleWrappers => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct PotentialStepFlags {
     completing: bool,
     has_shift: bool,
     observed_closer: bool,
+    row_choice: RowChoice,
 }
 
 enum Expansion {
@@ -581,7 +599,14 @@ impl PotentialExpandCtx<'_, '_, '_, '_, '_> {
             return Ok(PotentialStepOutcome::CompleteRootOnly);
         }
         let completes_root = !self.cfg.at_end
-            && completes_document_root(self.machine, next.stack, flags.observed_closer, self.work)?;
+            && completes_document_root(
+                self.machine,
+                self.input,
+                next.stack,
+                flags.observed_closer,
+                child_count > 1 && flags.row_choice.prefers_completed(lhs),
+                self.work,
+            )?;
         let next_node = self.machine.arena.stack(next.stack);
         let next_depth = next_node.depth_non_extra;
         let next_state = next_node.value.state;
@@ -898,10 +923,27 @@ impl PotentialExpandCtx<'_, '_, '_, '_, '_> {
         let frame_close = is_frame_close(self.machine, base.head, self.cfg.at_end);
         let mut reduced = Vec::new();
         let mut completes_root = false;
+        let row_choice = if unique_applicable {
+            RowChoice::Unopposed
+        } else {
+            self.work.require(base.head.cursor.pos as usize, chosen.len())?;
+            let mut wrappers = chosen.iter().filter_map(|step| match *step {
+                Action::Reduce { production, child_count: 1 } => {
+                    Some(self.machine.language().productions[production as usize].lhs)
+                }
+                _ => None,
+            });
+            match (wrappers.next(), wrappers.next()) {
+                (Some(_), Some(_)) => RowChoice::MultipleWrappers,
+                (Some(lhs), None) => RowChoice::Wrapper(lhs),
+                _ => RowChoice::Unopposed,
+            }
+        };
         let flags = PotentialStepFlags {
             completing: *completing,
             has_shift,
             observed_closer,
+            row_choice,
         };
         for action in chosen {
             match self.step_reduction(&base, action, flags)? {

@@ -1401,6 +1401,20 @@ impl<'a> Machine<'a> {
         self.resolved_action_with_path(input, head, None)
     }
 
+    fn ends_in_insertion(&self, head: Head) -> Result<bool, Refusal> {
+        let mut cursor = head.journal;
+        while let Some(id) = cursor {
+            self.work.require(head.cursor.pos as usize, 1)?;
+            let entry = self.arena.journal(id);
+            match entry.step {
+                Step::Reduce { .. } => cursor = entry.parent,
+                Step::Missing { at, .. } => return Ok(at == head.cursor.pos),
+                _ => return Ok(false),
+            }
+        }
+        Ok(false)
+    }
+
     fn owned_error_unit_action(
         &mut self,
         input: &Input<'_, '_, '_>,
@@ -1602,6 +1616,8 @@ impl<'a> Machine<'a> {
             return Ok(cached);
         }
         let states = self.stack_to_states_core(head)?;
+        let after_insertion =
+            look.token.symbol == END && top.contained_err && self.ends_in_insertion(head)?;
         let outer_width = std::mem::replace(&mut input.repair_width, self.cohort_width);
         let selected = input.decide_owner(
             decision,
@@ -1612,6 +1628,7 @@ impl<'a> Machine<'a> {
             },
             &states,
             path,
+            after_insertion,
         );
         input.repair_width = outer_width;
         self.work.require_checkpoint(head.cursor.pos as usize)?;

@@ -6,6 +6,11 @@ use super::{
 use crate::fasthash::FastMap;
 use crate::parse::facts::State;
 
+pub(super) struct DecisionLook {
+    pub(super) token: Token,
+    pub(super) after_insertion: bool,
+}
+
 impl Input<'_, '_, '_> {
     pub(super) fn decide_context(
         &mut self,
@@ -13,9 +18,10 @@ impl Input<'_, '_, '_> {
         start: ProbeCursor,
         caller: &[StateId],
         context: Option<&[State]>,
-        initial: Option<Token>,
+        look: Option<DecisionLook>,
         mut path: Option<&mut deferred::normal::Path>,
     ) -> Option<Action> {
+        let initial = look.as_ref().map(|entry| entry.token);
         if let Some(action) = path
             .as_deref_mut()
             .and_then(|p| p.take(decision, start, initial, context, self.control))
@@ -87,6 +93,7 @@ impl Input<'_, '_, '_> {
                 context: if deferred { None } else { geometry },
                 failed_context: if deferred { geometry } else { None },
                 initial,
+                after_insertion: look.is_some_and(|entry| entry.after_insertion),
                 path,
             },
             start,
@@ -114,6 +121,35 @@ impl Input<'_, '_, '_> {
 
     pub(in crate::parse) fn in_repair_proof(&self) -> bool {
         self.repairing.is_some()
+    }
+
+    fn decision_boundary(
+        &mut self,
+        state: StateId,
+        from: ProbeCursor,
+    ) -> Option<deferred::DecisionBoundary> {
+        let at = self.separator_end(from.pos);
+        if at >= self.end_byte() {
+            return None;
+        }
+        let next = ProbeCursor { pos: at, ..from };
+        let error = self.error_observation(next, true, None, Phase::Recover);
+        if self.recovery_word(next).is_some() || self.refused() {
+            return None;
+        }
+        let Some(error) = error else {
+            return Some(deferred::DecisionBoundary::Unrecognized);
+        };
+        if error.acquisition != super::receiver::Acquisition::ErrorLexer
+            || error.token.start != at
+            || error.token.start >= error.token.end
+            || error.after.snapshot != from.snapshot
+        {
+            return None;
+        }
+        let literal = self.internal_error_literal(next)?;
+        (literal.token == error.token && self.probe_from(state, from)? == literal)
+            .then_some(deferred::DecisionBoundary::Literal(literal))
     }
 
     fn joined_checkpoint(&self, from: ProbeCursor, look: ProbeToken) -> bool {
@@ -307,7 +343,7 @@ impl Input<'_, '_, '_> {
         look: ProbeToken,
         states: &[State],
     ) -> Option<Action> {
-        self.decide_owner(decision, look, states, None)
+        self.decide_owner(decision, look, states, None, false)
     }
 
     pub(in crate::parse) fn decide_owner(
@@ -316,6 +352,7 @@ impl Input<'_, '_, '_> {
         look: ProbeToken,
         states: &[State],
         path: Option<&mut deferred::normal::Path>,
+        after_insertion: bool,
     ) -> Option<Action> {
         if !self.charge(Phase::Recognize, look.after.pos, states.len()) {
             return None;
@@ -330,7 +367,10 @@ impl Input<'_, '_, '_> {
             look.after,
             &caller,
             Some(states),
-            Some(look.token),
+            Some(DecisionLook {
+                token: look.token,
+                after_insertion,
+            }),
             path,
         )
     }
@@ -352,6 +392,7 @@ impl Input<'_, '_, '_> {
                 failed_context: None,
                 returns: None,
                 initial: Some(look.token),
+                after_insertion: false,
                 path: None,
             },
             look,
@@ -414,6 +455,7 @@ pub(super) struct RepairProbe<'a, 's, 'l, 'c> {
     pub(super) failed_context: Option<&'a [State]>,
     pub(super) returns: Option<&'a [State]>,
     pub(super) initial: Option<Token>,
+    after_insertion: bool,
     pub(super) path: Option<&'a mut deferred::normal::Path>,
 }
 
@@ -580,9 +622,7 @@ impl deferred::Probe for RepairProbe<'_, '_, '_, '_> {
         self.input
             .prepare_joined(states, from, look, displaced_owner, usage)
     }
-    fn unrecognized_after(&mut self, from: ProbeCursor) -> bool {
-        // An ordinary failed proof cannot reopen an independent repair or
-        // cross a recognized token. Only the live driver owns this prefix.
+    fn unrecognized_after(&mut self, from: ProbeCursor, plan: &deferred::DecisionPlan) -> bool {
         if self
             .input
             .pending
@@ -590,12 +630,9 @@ impl deferred::Probe for RepairProbe<'_, '_, '_, '_> {
         {
             return false;
         }
-        let at = self.input.separator_end(from.pos);
-        let next = ProbeCursor { pos: at, ..from };
-        at < self.input.end_byte()
-            && self.input.recovery_error(next, true, None).is_none()
-            && self.input.recovery_word(next).is_none()
-            && !self.input.refused()
+        plan.rejects_prefix(from, self.input.control, |state, cursor| {
+            self.input.decision_boundary(state, cursor)
+        }) && !self.input.refused()
     }
     fn repair_available(&self) -> bool {
         self.input.repairing.is_none()
@@ -662,6 +699,9 @@ impl deferred::Probe for RepairProbe<'_, '_, '_, '_> {
     }
     fn failed_context(&self) -> Option<&[State]> {
         self.failed_context
+    }
+    fn after_insertion(&self) -> bool {
+        self.after_insertion
     }
     fn initial(&self) -> Option<Token> {
         self.initial

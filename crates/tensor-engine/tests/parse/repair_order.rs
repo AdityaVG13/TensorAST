@@ -553,3 +553,221 @@ fn inlining_a_separator_does_not_change_the_cost_of_the_next_repair() {
     let inline = PAIRS.replacen('{', r#"{"inline":["_gap"],"#, 1);
     assert_caller_recovery(&inline, &cases);
 }
+
+#[test]
+fn a_duplicate_closer_keeps_the_earlier_reading_across_the_next_row() {
+    let section = json!({"type":"SYMBOL","name":"section"});
+    let word = json!({"type":"SYMBOL","name":"word"});
+    let row = json!({"type":"SEQ","members":[word,{"type":"STRING","value":"/"},
+        {"type":"CHOICE","members":[section,{"type":"SYMBOL","name":"link"}]}]});
+    let group = json!({"type":"SEQ","members":[{"type":"STRING","value":"{"},
+        word,{"type":"STRING","value":"="},word,{"type":"STRING","value":"}"}]});
+    let root = json!({"type":"REPEAT1","content":{"type":"SYMBOL","name":"row"}});
+    for (mut rules, one, two) in [
+        (
+            json!({"root":root,"row":row,"section":group,"link":section}),
+            "f9f14bcbc2e276dae156bb265170afc85a4ba3aa6eea4b5d454136babd741c9f",
+            "bbdc89969debdf806c088ca0c25e9ac320728d571fcb005d8de10fc7a55e370f",
+        ),
+        (
+            json!({"root":root,"link":section,"row":row,"section":group}),
+            "db423ea0fdeccf308d4eda3dbb70590fb7b3a256760dfe1f1dd6613806f4734b",
+            "6600bfec786c2021d9a28d3b2b75845c94ee8ca56957ca369729643602c76dda",
+        ),
+    ] {
+        rules["word"] = json!({"type":"PATTERN","value":"[a-z]+"});
+        let grammar = json!({"name":"probe","rules":rules,"conflicts":[["row","link"]],
+            "extras":[{"type":"PATTERN","value":"[ \t]+"}]});
+        assert_caller_recovery(
+            &grammar.to_string(),
+            &[("a/{x=y}}", one), ("a/{x=y}}a/{x=y}", two)],
+        );
+    }
+}
+
+#[test]
+fn an_extendable_list_keeps_its_finished_item_before_a_stray_ending() {
+    let row = json!({"type":"SYMBOL","name":"row"});
+    let grammar = |root| {
+        json!({"name":"probe","rules":{
+            "root":root,
+            "row":{"type":"SEQ","members":[
+                {"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}
+            ]},
+            "word":{"type":"PATTERN","value":"[a-z]+"}
+        },"extras":[{"type":"PATTERN","value":" +"}]})
+        .to_string()
+    };
+    assert_caller_recovery(
+        &grammar(json!({"type":"REPEAT1","content":row})),
+        &[
+            (
+                "a;",
+                "45a59e88ae12f6a91f9fc7c3ca516d06e18950427ac19306f229bead56769d6c",
+            ),
+            (
+                "a;;",
+                "04073283216889078eec035e3f29da037a622a3d9de56c7c9738434177f9a0ce",
+            ),
+            (
+                "a@;;",
+                "1ff6a83e46b3b7359636dd2611d17435f8806098fab69189ad3a6d9468d17eb1",
+            ),
+            (
+                "a; ;",
+                "dc311e8f4029383b9312945a2f9fbd1ffba20d149c6fbd8839df1c43dc23cb93",
+            ),
+            (
+                "a;;b;",
+                "bb0b3cd43b970052c0540159b9dccbaff570de22e001a7b0d03e5c1ea0206094",
+            ),
+            (
+                "a; b;;",
+                "17f59cb1369a98fcca56dbfdda21aba14cdcefc9b354fa2a606bed6624797a25",
+            ),
+        ],
+    );
+    assert_caller_recovery(
+        &grammar(row),
+        &[
+            (
+                "a;",
+                "45a59e88ae12f6a91f9fc7c3ca516d06e18950427ac19306f229bead56769d6c",
+            ),
+            (
+                "a;;",
+                "577919affef722325a19c15d4f2f13aba760421c694309432bda4375d031d198",
+            ),
+            (
+                "a@;;",
+                "54e3217ddf23e09650d87e51d0975462856f66120d509bf26973ef1dd7ffcec1",
+            ),
+            (
+                "a; ;",
+                "937608e2e8810ded268623997535f096eb2c5513b4799aea11644101b978ceb4",
+            ),
+        ],
+    );
+    assert_caller_recovery(
+        r#"{
+            "name":"probe","rules":{
+                "root":{"type":"REPEAT1","content":{"type":"SEQ","members":[
+                    {"type":"SYMBOL","name":"word"},{"type":"STRING","value":"="},
+                    {"type":"SYMBOL","name":"word"},{"type":"STRING","value":";"}
+                ]}},
+                "word":{"type":"PATTERN","value":"[a-z]+"}
+            },"extras":[{"type":"PATTERN","value":" +"}]
+        }"#,
+        &[
+            (
+                "a=b;",
+                "1dce5bec4daf17912cb4b850fc154e706ab76c6a719f57097faa3dc32e3a407d",
+            ),
+            (
+                "a=b;=c;",
+                "d0e54c3d6dddef084c84c9f369ffbfd74adef96c8c813624818f6063917bab98",
+            ),
+            (
+                "a=b;c=d;",
+                "7619656e05812160b2f359dcafc0d2279a66f666797e87f7d216de2ed29b4a35",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_rejected_follower_does_not_invalidate_the_shared_prefix() {
+    let mut grammar = json!({"name":"probe","rules":{
+        "root":{"type":"REPEAT","content":{"type":"SYMBOL","name":"_entry"}},
+        "row":{"type":"SEQ","members":[
+            {"type":"SYMBOL","name":"id"},
+            {"type":"CHOICE","members":[{"type":"SYMBOL","name":"tag"},{"type":"BLANK"}]}
+        ]},
+        "id":{"type":"PATTERN","value":"[0-9]+"},
+        "tag":{"type":"STRING","value":"x"},
+        "_entry":{"type":"CHOICE","members":[
+            {"type":"SYMBOL","name":"row"},{"type":"SYMBOL","name":"tag"},
+            {"type":"SEQ","members":[{"type":"STRING","value":"("},{"type":"STRING","value":")"}]}
+        ]}
+    },"extras":[{"type":"PATTERN","value":" +"}],"conflicts":[["row"]]});
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "1x",
+                "d136e977ab66f35f1292e860583032e898ad940614244aeefe74ffc83db97158",
+            ),
+            (
+                "1x)",
+                "d797bb6dbe26aeb155c5ec84c85e828c8575a1a190b2041e603e0def9c1bbd9c",
+            ),
+            (
+                "1x )",
+                "9f8eec719408e0aa5de8e5d325c476795536da773b0b62247f673f66c4db3e2c",
+            ),
+            (
+                "1x)2x",
+                "3f142f9f328035b976bf6dbc0d022d5a29d55b1e6f39056dc0beda365dedd1fa",
+            ),
+            (
+                "1x$",
+                "53c81d763e3fca75da7a57fb1ecb04a060e75e1d9b803b0571772055e7ee6fe9",
+            ),
+            (
+                "1x()",
+                "3c57154d22ce3bd7ce015d690f607d0834ed83f352b330432d5a332fd21e56eb",
+            ),
+        ],
+    );
+    grammar["rules"]["tag"] = json!({"type":"SEQ","members":[
+        {"type":"STRING","value":"x"},{"type":"STRING","value":";"}
+    ]});
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "1x;",
+                "75ace9d06c8991084d07b536b3d80c567ca3c20185801b3519867d3cabfedb69",
+            ),
+            (
+                "1x;)",
+                "92e8fa1fa54c4c3f9eccf97b517c636307384eec9853ee9e5ed5cb1fa4225456",
+            ),
+            (
+                "1x; )",
+                "f9fd27ce9a81f9d1bce0793a4fdf9ad283f7b1d746688c8aa4a0692dce5c22e9",
+            ),
+            (
+                "1x;)2x;",
+                "ef9a03cc955396597e88b4f684185375df058c2ff5acc5e24ae036cf470271dc",
+            ),
+            (
+                "1x;$",
+                "28a1f44e352079f25a496bd64e865b1893cd4eb09195d3cb003ef30792ea5dfb",
+            ),
+            (
+                "1x;()",
+                "6a5e7fce326d36bfd91f0e6c9f9e51a2ff7ef064108df35e9e5a7cd593f03052",
+            ),
+        ],
+    );
+    grammar["rules"]["letter"] = json!({"type":"STRING","value":"x"});
+    grammar["rules"]["tag"] = json!({"type":"SYMBOL","name":"letter"});
+    assert_caller_recovery(
+        &grammar.to_string(),
+        &[
+            (
+                "1x",
+                "1554c7aef903281722bc03261e9bdb7b9a7673bb2c4cda461d90ce135342e326",
+            ),
+            (
+                "1x)",
+                "0223f2c4e0235d136750d06908082646a8d0a4b2e918ee2725e6e9312b49c8c5",
+            ),
+            (
+                "1x )",
+                "b77daf5e2dcb9d96f2f8607feb580c8ddea179174bfbfaee047d22444d68753d",
+            ),
+        ],
+    );
+}
