@@ -12,8 +12,10 @@
 //! A *conflict-free* token conflicts with nothing and cannot begin with
 //! separator text; the word token, which loses ties to its keywords, is never
 //! conflict-free (JS `${` beside an identifier then `{`). The error mode
-//! admits every token except those beginning with separator text (Go and C
-//! newline tokens) and those conflicting with a conflict-free token. So a
+//! admits every token except those conflicting with a conflict-free token.
+//! A token beginning with separator text (Go and C newline tokens) conflicts
+//! with every conflict-free token it never shares a parse state with, unless
+//! that token is immediate and so has no separator text before it. So a
 //! swallowing content token never evicts operators (C `!=` over
 //! `char_literal_token1`), while TOML `bare_key` still evicts float and dates.
 //! Keywords and the word token lex through the word and are always admitted.
@@ -199,14 +201,18 @@ pub(super) fn error_tokens(
         free[word] &= !inputs.keywords.iter().any(|&k| k);
     }
     for &(t, u) in &conflicts {
-        // A token already excluded by separator overlap cannot disqualify
-        // an otherwise independent boundary (for example an escape).
+        // A token that can begin with separator text cannot disqualify an
+        // otherwise independent boundary (for example an escape).
         if !separated[u] {
             free[t] = false;
         }
     }
 
     let mut excluded = separated;
+    budget.work("lexgen", excluded.len())?;
+    for (t, slot) in excluded.iter_mut().enumerate().filter(|(_, s)| **s) {
+        *slot = separator_conflict(inputs, t, &free, budget)?;
+    }
     for &(t, u) in &conflicts {
         excluded[t] |= free[u];
     }
@@ -223,6 +229,28 @@ pub(super) fn error_tokens(
         .map(|i| u16::try_from(i).unwrap_or(u16::MAX))
         .collect();
     Ok(Alphabet { recovery, prefixes })
+}
+
+/// T, which can begin with separator text, never shares a parse state with
+/// some conflict-free token that separator text can precede.
+fn separator_conflict(
+    inputs: &Inputs<'_>,
+    t: usize,
+    free: &[bool],
+    budget: &Budget,
+) -> Result<bool, CompileError> {
+    budget.work("lexgen", free.len())?;
+    let tid = u16::try_from(t).unwrap_or(u16::MAX);
+    for (u, _) in free.iter().enumerate().filter(|&(u, &f)| f && u != t) {
+        if inputs.tokens[u].immediate {
+            continue;
+        }
+        let uid = u16::try_from(u).unwrap_or(u16::MAX);
+        if !super::coexists(inputs.sets.iter().copied(), tid, uid, budget)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Boundaries at which U can still win before T continues.
