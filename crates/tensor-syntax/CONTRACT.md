@@ -410,6 +410,10 @@ cancellation flags, query limits and engine `Invocation` values share explicit
 call permission. Logger and progress callbacks execute inside the triggering
 call. No host thread, watcher or background loop is created. DOT output is
 emitted within the initiating parse or explicit tree call; no trace daemon.
+A parse writes its graph only after its final cancellation, timeout and
+progress check, so a refused parse writes nothing. Once writing starts it
+cannot be cancelled; a write error refuses the parse (`Resource` at `Publish`)
+and may leave a partial graph.
 Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
@@ -448,10 +452,11 @@ about 121 MiB, see [wire format](../../docs/architecture/wire-format.md)),
 where a raw build reads it from the binary's read-only data.
 
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
-  predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
-  and ocaml highlight packs need them).
+  predicates outside the bounded subset can use Unicode classes and richer syntax.
 - `--no-default-features`: compiler-free runtime. Language loading, prepared
-  query packs and the bounded-regex subset still work.
+  query packs and the bounded-regex subset still work. The subset includes
+  grouped alternatives, optional groups and scalar dots with repetition.
+  All shipped query sources compile in this mode; this is not full regex parity.
 - `lang-<name>` per row and `all-languages` embed languages (none by default);
   `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
   smaller binaries with lazy one-time inflation on first use; `add`
@@ -536,7 +541,7 @@ qualification is open, and first use (activation, cold tables) is charged to the
 Parity is measured by `tests/roster.rs`, not asserted by this document. Known
 divergences at this alpha are recorded row by row, with evidence paths, in
 `docs/KNOWN_ISSUES.md` and `docs/known-issues/api-packaging-and-stack.md`: public parser
-state graphs and lookahead order, `subtypes_for_supertype`, query error text,
+state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 

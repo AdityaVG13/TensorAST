@@ -55,7 +55,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Bindings and platforms
 
-- [ ] Package [the Node addon](../crates/tensor-node/CONTRACT.md) with a loader and TypeScript types (open PR #39). Qualify binaries on Linux, macOS and Windows, prepare npm publication and evaluate asynchronous calls.
+- [ ] Qualify [the Node addon](../crates/tensor-node/CONTRACT.md) binaries on Linux, macOS and Windows, prepare npm publication and evaluate asynchronous calls. The package layout, loader and TypeScript declarations are in place.
 - [ ] Build first-party Go and C bindings (open PR #52). Replace or wrap the proposed unsafe C interface without unsafe code. Add Python and browser WebAssembly support.
 - [ ] Qualify Windows builds and tests (open PR #40). Verify file URIs, live store installation, automatic bootstrap, SDK extraction and Node loading on Windows.
 - [ ] Refresh Linux [native](../scripts/verify-native.sh) and [SDK](../scripts/verify-sdk.sh) checks on the current images. Verify live automatic bootstrap separately. Assess `crates.io` readiness without assuming publication.
