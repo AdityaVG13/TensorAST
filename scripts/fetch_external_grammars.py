@@ -25,8 +25,10 @@ import argparse
 import gzip
 import hashlib
 import io
+import re
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -73,17 +75,29 @@ def from_crate(package: str) -> bytes:
         return handle.read()
 
 
+def pins(size: int) -> dict[str, str]:
+    rows: dict[str, str] = {}
+    table = CORPUS / f"external-{size}.tsv"
+    for line in table.read_text(encoding="utf-8").splitlines()[1:]:
+        package, digest = line.split("\t")[:2]
+        if rows.setdefault(package, digest) != digest:
+            raise ValueError(f"{package}: conflicting grammar hashes")
+    if len(rows) != size:
+        raise ValueError(f"{table}: expected {size} packages")
+    return rows
+
+
 def manifest() -> list[tuple[str, str, str | None]]:
     """(package, pinned sha256, source URL or None for a crates.io archive)."""
-    rows: dict[str, tuple[str, str | None]] = {}
-    for line in (CORPUS / "external-10.tsv").read_text().splitlines()[1:]:
-        package, digest = line.split("\t")[:2]
-        rows.setdefault(package, (digest, None))
+    rows: dict[str, tuple[str, str | None]] = {p: (d, None) for p, d in pins(10).items()}
+    missing = pins(90)
     for line in (CORPUS / "external-90.sources.tsv").read_text().splitlines()[1:]:
         _, package, digest, url = line.split("\t")
-        if package in rows:
-            raise ValueError(f"{package}: listed twice")
+        if package in rows or missing.pop(package, None) != digest or not url:
+            raise ValueError(f"{package}: duplicate or inconsistent source pin")
         rows[package] = (digest, url)
+    if missing:
+        raise ValueError(f"missing sources: {sorted(missing)}")
     return [(package, digest, url) for package, (digest, url) in rows.items()]
 
 
@@ -94,7 +108,13 @@ def main() -> int:
     failures = 0
     fetched = kept = 0
     for package, digest, url in manifest():
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", package):
+            raise ValueError(f"invalid package directory: {package!r}")
         target = args.cache / package / "src" / "grammar.json"
+        if any(path.is_symlink() for path in (target.parent.parent, target.parent, target)):
+            raise ValueError(f"{package}: refusing a linked cache path")
+        if not target.resolve().is_relative_to(args.cache.resolve()):
+            raise ValueError(f"{package}: path outside the cache")
         if target.is_file() and sha256(target.read_bytes()) == digest:
             kept += 1
             continue
@@ -110,7 +130,10 @@ def main() -> int:
             failures += 1
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+            staged = Path(directory) / target.name
+            staged.write_bytes(data)
+            staged.replace(target)
         fetched += 1
     print(f"external grammars: {fetched} fetched, {kept} already present, {failures} failed")
     return 1 if failures else 0
