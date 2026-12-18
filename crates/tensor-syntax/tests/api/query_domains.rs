@@ -223,9 +223,7 @@ fn match_limit_exceeded_parity_across_local_and_whole_scopes() {
     }
 }
 
-#[test]
-fn navigation_and_ranged_query_correctness_on_large_array() {
-    let elems = 20_000_usize;
+fn large_json_array_source(elems: usize) -> String {
     let mut source = String::with_capacity(elems * 2 + 2);
     source.push('[');
     for i in 0..elems {
@@ -235,11 +233,15 @@ fn navigation_and_ranged_query_correctness_on_large_array() {
         source.push('1');
     }
     source.push(']');
+    source
+}
 
+#[test]
+fn navigation_correctness_on_large_array() {
+    let source = large_json_array_source(20_000);
     let mut parser = super::parser_for(&Language::JSON);
     let tree = parser.parse(&source, None).expect("20k json array");
 
-    // Compare TreeCursor preorder and descendant_index against plain recursive children() walk.
     let mut expected_preorder = Vec::new();
     let mut stack = vec![tree.root_node()];
     while let Some(node) = stack.pop() {
@@ -264,10 +266,7 @@ fn navigation_and_ranged_query_correctness_on_large_array() {
             "descendant_index mismatch"
         );
         cursor_preorder.push(cursor.node().id());
-        if cursor.goto_first_child() {
-            continue;
-        }
-        if cursor.goto_next_sibling() {
+        if cursor.goto_first_child() || cursor.goto_next_sibling() {
             continue;
         }
         let mut done = false;
@@ -286,7 +285,6 @@ fn navigation_and_ranged_query_correctness_on_large_array() {
     }
     assert_eq!(cursor_preorder, expected_preorder);
 
-    // Compare next_sibling and prev_sibling against direct children() walk.
     let array = tree.root_node().named_child(0).expect("array");
     let direct_children: Vec<_> = (0..array.child_count())
         .map(|i| array.child(i).unwrap().id())
@@ -307,8 +305,15 @@ fn navigation_and_ranged_query_correctness_on_large_array() {
     }
     backward.reverse();
     assert_eq!(backward, direct_children);
+}
 
-    // Compare ranged queries (byte + point windows) against unwindowed run filtered to the window.
+#[test]
+fn ranged_query_correctness_on_large_array() {
+    let elems = 20_000_usize;
+    let source = large_json_array_source(elems);
+    let mut parser = super::parser_for(&Language::JSON);
+    let tree = parser.parse(&source, None).expect("20k json array");
+
     let query = Query::new(&tree.language(), "(number) @n").unwrap();
     let all_numbers: Vec<_> = QueryCursor::new()
         .captures(&query, tree.root_node(), &source)
