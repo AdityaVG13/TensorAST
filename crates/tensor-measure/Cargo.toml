@@ -39,3 +39,7 @@ tensor-lens = { version = "=0.1.0", path = "../tensor-lens" }
 tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
 tensor-relation = { version = "=0.1.0", path = "../tensor-relation" }
 tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", features = ["all-languages"] }
+
+[features]
+# Embed the language files gzip-compressed (`tensor-syntax/embed-compressed`).
+embed-compressed = ["tensor-syntax/embed-compressed"]
