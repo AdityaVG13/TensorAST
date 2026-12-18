@@ -1,7 +1,9 @@
 //! Query compilation and cursor execution over the public tree.
 use super::types::abi_u32;
 use super::{Language, Node, Point};
+use crate::arena::{Arena, Bump, Family};
 use crate::capture_names::CaptureNames;
+use crate::streaming_iterator::{StreamingIterator, StreamingIteratorMut};
 use tensor_engine::query;
 
 use std::cell::RefCell;
@@ -9,7 +11,6 @@ use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use std::rc::Rc;
-pub use streaming_iterator::StreamingIterator;
 pub use tensor_engine::query::{
     CaptureQuantifier, QueryError, QueryErrorKind, QueryPredicate, QueryPredicateArg, QueryProperty,
 };
@@ -400,12 +401,19 @@ fn intersects_points(node: Node<'_>, range: &std::ops::Range<Point>) -> bool {
     (end > range.start || (end == start && end == range.start)) && start < range.end
 }
 
+/// Capture slots of a cursor's arena.
+struct Captures;
+
+impl Family for Captures {
+    type Of<'t> = QueryCapture<'t>;
+}
+
 struct Rows<'q, 't, 'options, T> {
     walk: query::QueryWalk<'q, 't, 'static>,
     options: QueryCursorOptions<'options>,
     root: Node<'t>,
     query: &'q Query,
-    arena: &'q bumpalo::Bump,
+    captures: Bump<'q, Captures>,
     removed: Rc<RefCell<BTreeSet<u32>>>,
     provider: T,
 }
@@ -459,9 +467,7 @@ impl<'q, 't, T> Rows<'q, 't, '_, T> {
             }
         })?;
         let row = QueryMatch::project(matched, self.query, self.root, &self.removed, |captures| {
-            &*self
-                .arena
-                .alloc_slice_fill_iter(project_captures(self.root, captures))
+            self.captures.alloc(project_captures(self.root, captures))
         });
         Some((row, index))
     }
@@ -504,9 +510,7 @@ impl<'query, 'tree, T: TextProvider<I>, I: AsRef<[u8]>> StreamingIterator
     }
 }
 
-impl<T: TextProvider<I>, I: AsRef<[u8]>> streaming_iterator::StreamingIteratorMut
-    for QueryMatches<'_, '_, '_, T, I>
-{
+impl<T: TextProvider<I>, I: AsRef<[u8]>> StreamingIteratorMut for QueryMatches<'_, '_, '_, T, I> {
     fn get_mut(&mut self) -> Option<&mut Self::Item> {
         self.current.as_mut()
     }
@@ -582,9 +586,7 @@ impl<'query, 'tree, T: TextProvider<I>, I: AsRef<[u8]>> StreamingIterator
     }
 }
 
-impl<T: TextProvider<I>, I: AsRef<[u8]>> streaming_iterator::StreamingIteratorMut
-    for QueryCaptures<'_, '_, '_, T, I>
-{
+impl<T: TextProvider<I>, I: AsRef<[u8]>> StreamingIteratorMut for QueryCaptures<'_, '_, '_, T, I> {
     fn get_mut(&mut self) -> Option<&mut Self::Item> {
         self.current.as_mut()
     }
@@ -626,16 +628,14 @@ impl<T: TextProvider<I>, I: AsRef<[u8]>> QueryCaptures<'_, '_, '_, T, I> {
 #[derive(Debug, Default)]
 pub struct QueryCursor {
     inner: query::QueryCursor,
-    // Heterogeneous lifetimes, not erased references: allocation borrows the
-    // cursor and every stored capture is Copy. Only exclusive access resets it.
-    captures: std::sync::Mutex<bumpalo::Bump>,
+    captures: Arena<Captures>,
 }
 
 impl Clone for QueryCursor {
     fn clone(&self) -> Self {
         Self {
             inner: self.inner.clone(),
-            captures: std::sync::Mutex::default(),
+            captures: Arena::default(),
         }
     }
 }
@@ -646,7 +646,7 @@ impl QueryCursor {
     pub fn new() -> Self {
         Self {
             inner: query::QueryCursor::new(),
-            captures: std::sync::Mutex::default(),
+            captures: Arena::default(),
         }
     }
 
@@ -658,11 +658,7 @@ impl QueryCursor {
         options: QueryCursorOptions<'options>,
         order: query::Order,
     ) -> Rows<'q, 't, 'options, T> {
-        let arena = self
-            .captures
-            .get_mut()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        arena.reset();
+        let captures = self.captures.reset();
         let native = T::DIRECT_SOURCE
             && provider
                 .source_bytes()
@@ -684,7 +680,7 @@ impl QueryCursor {
             query,
             root,
             provider,
-            arena,
+            captures,
             removed: Rc::new(RefCell::new(BTreeSet::new())),
         }
     }

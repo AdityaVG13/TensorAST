@@ -12,6 +12,22 @@ pub(super) fn assert_recovery_family(frozen: &str) {
 pub(super) fn assert_recovery_probes(grammar_json: &str, family: &serde_json::Value) {
     let scanner_json = family.get("scanner").map(serde_json::Value::to_string);
     let (compiled, loaded) = compile_pair(grammar_json, scanner_json.as_deref());
+    assert_pair_probes(&compiled, &loaded, family);
+}
+
+/// [`assert_recovery_probes`] for a full repo grammar: the fingerprinted cached pair
+/// under `key` ([`lang_cache::cached_pair`]) instead of a live compile on every run.
+fn assert_cached_recovery_probes(key: &str, grammar_json: &str, family: &serde_json::Value) {
+    let scanner_json = family.get("scanner").map(serde_json::Value::to_string);
+    let pair = lang_cache::cached_pair(key, grammar_json, scanner_json.as_deref());
+    assert_pair_probes(&pair.0, &pair.1, family);
+}
+
+fn assert_pair_probes(
+    compiled: &tensor_engine::Language,
+    loaded: &tensor_engine::Language,
+    family: &serde_json::Value,
+) {
     for probe in family["probes"].as_array().expect("oracle probes") {
         let source = probe["input"].as_str().expect("probe input");
         let mut expected = probe["dump"]
@@ -22,7 +38,7 @@ pub(super) fn assert_recovery_probes(grammar_json: &str, family: &serde_json::Va
             .collect::<Vec<_>>()
             .join("\n");
         expected.push('\n');
-        for language in [&compiled, &loaded] {
+        for language in [compiled, loaded] {
             let actual = dump2(&parse(language, source.as_bytes()));
             assert_eq!(actual, expected, "{} / {}", language.name, probe["id"]);
             let invocation = tensor_engine::control::Invocation::unlimited();
@@ -73,7 +89,8 @@ fn recovery_skips_preserve_spans_raw_error_flags_extras_and_boundary_ties() {
         "../../../../corpora/engine-recovery-v1/failed-enclosure.json"
     ))
     .unwrap();
-    assert_recovery_probes(
+    assert_cached_recovery_probes(
+        "go failed-enclosure",
         include_str!("../../../../grammars/go/grammar.json"),
         &enclosures,
     );
@@ -102,14 +119,22 @@ fn recovery_cost_counts_public_forest_bytes_lines_and_deletion_ties() {
         "../../../../corpora/engine-recovery-v1/json-cost.json"
     ))
     .expect("pinned JSON oracle");
-    assert_recovery_probes(include_str!("../../../../grammars/json/grammar.json"), &json);
+    assert_cached_recovery_probes(
+        "json cost",
+        include_str!("../../../../grammars/json/grammar.json"),
+        &json,
+    );
     let mut raw: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/raw-layout.json"
     ))
     .unwrap();
     raw["scanner"] =
         serde_json::from_str(include_str!("../../../../grammars/python/scanner.json")).unwrap();
-    assert_recovery_probes(include_str!("../../../../grammars/python/grammar.json"), &raw);
+    assert_cached_recovery_probes(
+        "python raw-layout",
+        include_str!("../../../../grammars/python/grammar.json"),
+        &raw,
+    );
     let checkpoints: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/scanner-checkpoints.json"
     ))

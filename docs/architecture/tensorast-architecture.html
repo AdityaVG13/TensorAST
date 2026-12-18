@@ -487,7 +487,7 @@
     <div class="section">
       <div class="section-head">
         <h2>Current checks (v0.1.1)</h2>
-        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS compile check). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
+        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS and Windows compile checks, Windows workspace tests). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>

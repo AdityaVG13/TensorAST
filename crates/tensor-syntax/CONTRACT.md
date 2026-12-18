@@ -30,7 +30,7 @@ without any viewer.
 
 | Area | Files | Responsibility |
 |---|---|---|
-| crate root & unsafe leaves | `src/lib.rs`, `src/capture_names.rs`, `src/digest.rs` | Crate re-exports (`LANGUAGE_VERSION = 15`, `MIN_COMPATIBLE_LANGUAGE_VERSION = 13`, `third_party_notices`), audited `LoggerSlot` `Sync` wrapper, erased-lifetime `CaptureNames` holder, lazy `ArtifactDigest`. |
+| crate root & unsafe leaves | `src/lib.rs`, `src/arena.rs`, `src/capture_names.rs`, `src/digest.rs`, `src/streaming_iterator.rs` | Crate re-exports (`LANGUAGE_VERSION = 15`, `MIN_COMPATIBLE_LANGUAGE_VERSION = 13`, `third_party_notices`), audited `LoggerSlot` `Sync` wrapper, query capture arena, erased-lifetime `CaptureNames` holder, lazy `ArtifactDigest`, native `StreamingIterator` traits. |
 | facade core & catalog | `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog!` macro (`SPECS`), `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
@@ -38,7 +38,8 @@ without any viewer.
 
 ## Public surface
 
-Re-exported from `src/lib.rs`; the modules themselves are private.
+The crate root re-exports the types below and exposes three public modules:
+`store`, `streaming_iterator` and `tags`.
 
 - Selection: `Language`, `Language::named`, `Language::from_path`,
   `Language::from_source`, `Language::all` (41 handles, roster order),
@@ -54,7 +55,7 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
   `Language::parse_path`, `ParseFailure`, and the tree-sitter call shape `Parser`
   (`new`, `set_language`, `parse`,
   `reset`, `set_timeout_micros`, `set_included_ranges`, `set_cancellation_flag`,
-  `set_logger`, `print_dot_graphs` on Unix), plus `parse_utf16_le`,
+  `set_logger`, `print_dot_graphs` on Unix and Windows), plus `parse_utf16_le`,
   `parse_utf16_be`, `parse_with`, `parse_with_options`, `parse_custom_encoding`
   and the `*_with_options` variants. Like the reference, `Parser` owns its
   configuration: no lifetime parameter, `Send + Sync`, and `set_logger` takes a
@@ -96,7 +97,20 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
   `add`, `add_with`, `AddOptions`.
 - Constants: `LANGUAGE_VERSION` (15, newest accepted grammar ABI) and
   `MIN_COMPATIBLE_LANGUAGE_VERSION` (13).
-- Re-export: `streaming_iterator::{StreamingIterator, StreamingIteratorMut}`.
+- Streaming iterators: the `streaming_iterator` module, a native copy of the
+  `streaming-iterator` 0.1.9 trait surface that tree-sitter re-exports
+  (`StreamingIterator`, `StreamingIteratorMut`, every method and the adapters
+  they return; without that crate's `alloc`-only `owned` and double-ended
+  `rev`). Both traits are re-exported at the crate root, so
+  `use tensor_syntax::StreamingIterator;` replaces
+  `use tree_sitter::StreamingIterator;`. Code that imports these traits from
+  the external `streaming_iterator` crate imports them from
+  `tensor_syntax::streaming_iterator` instead. That crate's sources (`convert`,
+  `convert_ref`, `convert_mut`, `empty`, `from_fn`, `once`, `once_with`,
+  `repeat`, `repeat_with`, `successors`), `windows_mut`,
+  `IntoStreamingIterator` and double-ended traits are not provided.
+  Once `fuse()` reaches the end, its size hint is exactly zero even if the
+  source could resume.
 
 The safe API is the compatibility target. This crate does not expose
 tree-sitter's raw C ABI, opaque parser pointers or generator interfaces.
@@ -350,7 +364,7 @@ and frozen transcripts live in `corpora/engine-tags-v1/README.md`.
   facade dispatch on a language name.
 - Tag coordinates are the canonical text's, so an encoded tree reports the same
   tags as the same text parsed natively.
-- Three owner-approved leaves sit outside the forbidden-unsafe facade; see
+- Four owner-approved leaves sit outside the forbidden-unsafe facade; see
   [Unsafe boundary](#unsafe-boundary).
 - Query iterators resume the engine traversal on demand. A match may require a whole
   subtree or the whole search scope (finite limits, for example). Callback-controlled
@@ -418,7 +432,7 @@ Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
 
-The facade and the engine forbid unsafe code. Three owner-approved leaves live
+The facade and the engine forbid unsafe code. Four owner-approved leaves live
 outside the facade module:
 
 - `src/lib.rs` `logger::LoggerSlot`: one audited `unsafe impl Sync`. Shared
@@ -429,13 +443,20 @@ outside the facade module:
   ownership and stores a private erased-lifetime view so the public const getter
   can borrow names from its holder. Every clone retains the owners; views drop
   first; no string or static reference escapes.
-
+- `src/arena.rs`: the chunked bump arena behind `QueryMatch::captures`. Each
+  `QueryCursor` keeps capture slots typed with an erased lifetime (lifetimes
+  never change layout) and hands out `&'cursor [QueryCapture<'tree>]` slices
+  with `'tree: 'cursor`. Chunks are only written past every earlier slice
+  through spare capacity, and are reused or freed only by a reset that needs
+  `&mut` access to the cursor, so no slice outlives its slots. Two `unsafe`
+  blocks: the slot write and the slice view.
 - `src/store/map.rs` (feature `mmap`): one `memmap2::Mmap::map` over a store
   file, sound because store files are written to a unique temporary file, made
   read-only before linking into place and never rewritten (hand edits void it);
   the mapping is leaked and cached per path.
 
-Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mmap` the third.
+Move/clone/thread tests and Miri cover the first two, the `arena` unit tests
+under Miri the third, and `tests/store.rs` with `mmap` the fourth.
 
 ## Feature flags
 
@@ -462,12 +483,14 @@ where a raw build reads it from the binary's read-only data.
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
-Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
-(public iterator traits), `tensor-engine` (the only syntax authority), optional
+Dependencies: `miniz_oxide` (inflate gzip and tarballs), `tensor-digest`
+(artifact digests), `tensor-engine` (the only syntax authority), optional
 `memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
-type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
-call duplicates the descriptor with `BorrowedFd::try_clone_to_owned`, keeping
+type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
+Windows they take `&impl std::os::windows::io::AsHandle` where the reference
+takes `&impl AsRawHandle`, so a bare `RawHandle` does not compile. Each call
+duplicates the descriptor or handle with `try_clone_to_owned`, keeping
 `#[forbid(unsafe_code)]` on `facade`. Like the reference's `fdopen(fd, "a")`,
 output is appended to the end of a seekable file, and `print_dot_graphs`
 ignores a descriptor that refuses writes, such as a read-only file. Downloads
@@ -548,8 +571,9 @@ state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 
-Distribution limits: tests cover only the mirror path of `add`; downloads,
-the build-script bootstrap and Windows paths are untested.
+Distribution limits: tests cover only the mirror path of `add`, on Linux and
+Windows CI; downloads, the build-script bootstrap and the `write_once` rename
+fallback for file systems without hard links are untested.
 
 Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
 WASM engine replacement, arbitrary application migration or language-standard

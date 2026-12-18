@@ -20,7 +20,7 @@ pub struct Parser {
     included_ranges: Vec<tensor_engine::tree::Range>,
     cancellation: Option<Arc<AtomicUsize>>,
     logger: crate::logger::LoggerSlot<'static>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     dot_graph: Option<std::fs::File>,
 }
 
@@ -119,7 +119,7 @@ impl Parser {
             included_ranges: Vec::new(),
             cancellation: None,
             logger: crate::logger::LoggerSlot::default(),
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             dot_graph: None,
         }
     }
@@ -163,7 +163,7 @@ impl Parser {
             && self.logger.as_ref().is_none()
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn write_dot(
         parsed: &EngineTree<'static>,
         dot_graph: Option<&mut std::fs::File>,
@@ -206,7 +206,7 @@ impl Parser {
         let (language, engine, old) =
             Self::parse_target(self.language.as_ref(), self.engine.as_ref(), old)?;
         let parsed = engine.parse(src, old).map_err(ParseFailure::Refused)?;
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         Self::write_dot(&parsed, self.dot_graph.as_mut())?;
         Ok(Tree::from_engine(language, parsed))
     }
@@ -298,7 +298,7 @@ impl Parser {
         {
             return Err(ParseFailure::Refused(failure));
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         Self::write_dot(tree.inner(), self.dot_graph.as_mut())?;
         Ok(tree)
     }
@@ -501,9 +501,27 @@ impl Parser {
             .filter(|output| std::io::Write::write(&mut &*output, &[]).is_ok());
     }
 
+    /// Print the resulting syntax tree as DOT after each subsequent parse,
+    /// appended to the end of a seekable file. A handle that refuses writes,
+    /// such as a read-only file, prints nothing, as in the reference.
+    /// Writing starts only after the parse passes its final cancellation,
+    /// timeout, progress and work check, so a refused parse writes nothing.
+    /// Once writing starts it cannot be revoked. A write error refuses the
+    /// parse but may leave partial output. Parsers sharing a destination must
+    /// take turns: concurrent graphs interleave, and writers holding separately
+    /// opened handles without append mode can overwrite each other.
+    #[cfg(windows)]
+    pub fn print_dot_graphs(&mut self, file: &impl std::os::windows::io::AsHandle) {
+        self.dot_graph = std::os::windows::io::AsHandle::as_handle(file)
+            .try_clone_to_owned()
+            .ok()
+            .map(std::fs::File::from)
+            .filter(|output| std::io::Write::write(&mut &*output, &[]).is_ok());
+    }
+
     /// Stop printing DOT graphs.
     pub fn stop_printing_dot_graphs(&mut self) {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             self.dot_graph = None;
         }

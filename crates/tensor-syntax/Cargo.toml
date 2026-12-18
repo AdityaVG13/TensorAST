@@ -116,9 +116,7 @@ lang-tsx_v0_20_3 = []
 lang-python_v0_20_4 = []
 
 [dependencies]
-bumpalo = "=3.20.3"
 miniz_oxide = "0.8"
-streaming-iterator = "0.1.9"
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-engine = { version = "=0.1.0", path = "../tensor-engine", default-features = false }
 memmap2 = { version = "=0.9.12", optional = true }

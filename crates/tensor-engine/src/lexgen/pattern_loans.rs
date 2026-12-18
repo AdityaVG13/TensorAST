@@ -1230,6 +1230,7 @@ mod tests {
                 |sym| !lang.table.actions(constrained, sym).is_empty(),
                 false,
                 None,
+                &mut crate::lexer::ReachMemo::default(),
             )
             .expect("global recovery token");
             assert_eq!(fallback.token.symbol, lt);
