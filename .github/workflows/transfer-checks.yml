@@ -3,14 +3,18 @@ name: Transfer checks
 # Slower checks that the per-PR CI does not run:
 # - the 100 pinned external grammar specifications (opt-in roster tests), and
 # - the shipped `.tlang.gz` language files against a fresh build of `grammars/`.
-# They run when the engine, the grammars or their fixtures change, weekly, and
-# on demand.
+# They run when the engine, its dependencies, the grammars or their fixtures
+# change, weekly, and on demand.
 
 on:
   pull_request:
     paths:
       - "crates/tensor-engine/**"
       - "crates/tensor-syntax/**"
+      - "crates/tensor-digest/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
       - "grammars/**"
       - "recipes/**"
       - "corpora/engine-recovery-v1/external-*"

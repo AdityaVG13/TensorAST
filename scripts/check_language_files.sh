@@ -10,7 +10,7 @@
 #   2. rebuilds every catalog row under `target/langfile/staged` without
 #      replacing or adding any files in the checkout's language directory,
 #   3. compares each recorded digest with the raw SHA-256 column of the new
-#      `target/langfile/manifest.tsv`.
+#      manifest in the same private staging directory.
 #
 # Exit 1 names every image that differs; run the regeneration script and
 # commit the result to fix it.
@@ -20,6 +20,11 @@ set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
+
+if [ -n "${TENSORAST_DUMP:-}" ]; then
+    printf 'unset TENSORAST_DUMP: verification requires a fresh writer from this checkout\n' >&2
+    exit 2
+fi
 
 languages=crates/tensor-syntax/src/languages
 target=${CARGO_TARGET_DIR:-$root/target}
@@ -33,8 +38,14 @@ sha256() {
     fi
 }
 
-mkdir -p "$target/langfile"
-shipped="$target/langfile/shipped.tsv"
+mkdir -p "$target/langfile/staged"
+stage=$(mktemp -d "$target/langfile/staged/check.XXXXXXXX")
+cleanup() {
+    find "$stage" -type f -exec unlink {} \;
+    rmdir "$stage"
+}
+trap cleanup EXIT
+shipped="$stage/shipped.tsv"
 : >"$shipped"
 for packed in "$languages"/*.tlang.gz; do
     [ -f "$packed" ] || { printf 'no shipped language files\n' >&2; exit 1; }
@@ -46,9 +57,9 @@ for packed in "$languages"/*.tlang.gz; do
     printf '%s\t%s\n' "$name" "${digest%% *}" >>"$shipped"
 done
 
-sh scripts/regenerate-language-files.sh --stage-images
+TENSORAST_CHECK_ID=${stage##*/} sh scripts/regenerate-language-files.sh --stage-images
 
-manifest="$target/langfile/manifest.tsv"
+manifest="$stage/manifest.tsv"
 [ -f "$manifest" ] || {
     printf 'regeneration wrote no manifest at %s\n' "$manifest" >&2
     exit 2

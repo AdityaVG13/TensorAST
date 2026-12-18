@@ -475,6 +475,9 @@ sh scripts/regenerate-language-files.sh rust json  # named rows only
 
 The gzip *bytes* are reproducible only on the same gzip implementation; across
 hosts move the raw `target/langfile/<name>.tlang` files instead.
+`sh scripts/check_language_files.sh` rebuilds every row under
+`target/langfile/staged` (`regenerate-language-files.sh --stage-images`) and
+fails if any shipped image's decompressed SHA-256 differs from the fresh build.
 
 One row by hand, same steps:
 
