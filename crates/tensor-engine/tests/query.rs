@@ -20,12 +20,15 @@ use tensor_engine::{LangFileError, Language, parse::parse};
 mod aggregate_budget;
 #[path = "query/observations.rs"]
 mod observations;
+#[cfg(feature = "compiler")]
 #[path = "query/streaming.rs"]
 mod streaming;
+#[cfg(feature = "compiler")]
 #[path = "query/structure.rs"]
 mod structure;
 #[path = "query/predicates.rs"]
 mod predicates;
+#[cfg(feature = "compiler")]
 #[path = "query/frontier.rs"]
 mod frontier;
 

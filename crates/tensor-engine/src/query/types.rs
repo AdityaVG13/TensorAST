@@ -199,15 +199,16 @@ impl Expr {
 /// A predicate call's standard text meaning, classified once by the compiler.
 #[derive(Clone, Debug)]
 pub(in crate::query) enum TextPredicate {
-    /// No capture to read, or a binding-observed `any-*` operator.
+    /// No capture to read, or an any-equality or any-match with a string RHS.
     Vacuous,
     /// A caller-owned call on a capture: its text is read but never filters.
     Opaque { capture: u32 },
-    /// `eq?` / `not-eq?`.
+    /// `eq?` / `not-eq?` and their capture-pair `any-` forms.
     Eq {
         capture: u32,
         rhs: Operand,
         negate: bool,
+        any: bool,
     },
     /// `match?` / `not-match?`; the program is the pattern's regex at the same index.
     Match { capture: u32, negate: bool },

@@ -39,12 +39,12 @@ Use an external output directory when replaying, not the checked-in golden path.
 
 ## Data and tests
 
-`cases.tsv` has 69 main observations. Each line is
+`cases.tsv` has 74 main observations. Each line is
 `name language pin cursor-settings escaped-source escaped-query`, separated by
 literal tabs. Backslash escapes in the last two columns are `\\`, `\n`, `\r`,
 `\t`; applying them once reconstructs the exact source/query bytes.
 
-`packs.tsv` adds 19 complete shipped-pack observations: unchanged JSON/CSS/HTML
+`packs.tsv` has 50 observations. The original 19 cover shipped packs: unchanged JSON/CSS/HTML
 highlights and HTML injections on existing valid/damaged inputs, TOML highlights,
 and all four Lua and all three R query files on existing valid inputs, with
 additional Lua/R damaged highlights and a positive Lua uppercase-identifier
@@ -61,8 +61,9 @@ owner with a positive child/field match and impossible child, field and sibling
 order diagnostics. They were captured from the native observer before the repair.
 The child-admissibility graph follows every original production body exposed by
 the selected public kind, preserving fields instead of treating an alias-only
-kind as a rule with no productions. All 23 pack observations now pass through
-prepared-query files and direct source compilation in both feature modes.
+kind as a rule with no productions. Valid pack queries run both from prepared
+files and directly from source in both feature modes. Invalid queries run from
+source and must report the frozen diagnostic.
 
 The Lua/R native observer loads the exact already-built Lua 0.5.0/R 1.3.0 grammar
 archives, linked outside the repo; both dynamically loaded grammars reproduce the
@@ -71,9 +72,10 @@ metadata and an empty result on its input, not a positive injected-content path.
 The shared std-only source-regex lowerer now supports ASCII classes and
 `*`/`+`/`?` concatenations, including overlap and optional text boundaries.
 Unsupported class algebra is not silently treated as a union: the full compiler
-handles it or the compiler-free subset refuses explicitly. The complete query
-target still fails at grouped-alternation capture streaming; later rows behind
-that assertion are not qualified by the pack passes. Exact native inputs,
+handles it or the compiler-free subset refuses explicitly. A class range that
+starts or ends at a class escape, such as `[\d-z]`, is refused because the
+reference rejects it. Grouped alternation
+and capture order are checked by the full corpus replay below. Exact native inputs,
 failure-first runs and semantic mutations are retained in external
 `query-observer/alias-native-20261101T100916Z/` artifacts.
 
@@ -86,7 +88,7 @@ again when the dot-delimiter mutant is restored. A separate regex-filter-bypass
 mutant is caught by the already-working CSS pack. `query-observer/tokens-native/`
 records this repair, its native freeze and final compiler/compiler-free runs.
 
-`lane06.tsv` (50 rows) and `guarantee.tsv` (13 rows) use the same six columns
+`lane06.tsv` (52 rows) and `guarantee.tsv` (13 rows) use the same six columns
 and the same `tests/query.rs` entry point. Their outputs (`lane06-*.out`,
 `guarantee-json-*.out`) are produced by
 `$TA_ORACLE_DIR/ta-oracle/target-new-offline-old/release/ta-query-observer
@@ -144,14 +146,16 @@ anchors are runtime constraints, not claims that a grammar can omit a field.
 
 Capture-mode prefix snapshots are now covered by `html-predicate*` main
 fixtures, including a failed-first competing predicate, repeated capture copies,
-root captures and competing leaf patterns. The 0.27.1 binding classifies
-`any-eq?`, `any-not-eq?`, `any-match?`, and `any-not-match?` as text predicates but
-does not filter their captures; `any-of?` does filter. `json-any-predicates` and
-`html-predicates` freeze that distinction without inventing predicate semantics.
+root captures and competing leaf patterns. With a string argument, `any-eq?`,
+`any-not-eq?`, `any-match?` and `any-not-match?` do not filter; `any-of?`
+does filter. With two captures, `any-eq?` and `any-not-eq?` pass on the
+first zipped pair satisfying the requested comparison. If no pair does,
+they pass only when both capture lists end together, including two empty
+lists.
 
-`frontier.tsv` contains 18 complete native observations through the same
-`tests/query.rs` entry point: two previously passing single-pattern limits and
-16 cross-pattern/nested/capacity controls. For `[1,2,3,4]` and
+`frontier.tsv` contains 50 native observations through the same
+`tests/query.rs` entry point. These cover single-pattern limits, nested and
+cross-pattern matches, grouped alternatives, and capture order. For `[1,2,3,4]` and
 `(array (number) @a (number) @b) @root`, the frozen number pairs are `12,23,24`
 from `matches()` at limit 2, but only `12` from `captures()`; limit 3 gives
 matches `12,23,34` and captures `12,34`. Both executions report an exceeded
@@ -169,18 +173,33 @@ Quantified and broader pool semantics remain separate unqualified boundaries.
 
 Regex predicates execute through the shared UTF-8 DFA representation and runtime
 lexer walker. The full compiler lowers richer syntax through its existing NFA/DFA
-pipeline. In both feature modes, a bounded basic subset lowers directly to those
-same tables: literal substring search with overlapping prefixes, or start-anchored
-literal/scalar-dot concatenations, each with an optional end anchor. Escaped ASCII
-punctuation is literal; dot consumes one Unicode scalar except newline. The subset
-is limited to 256 source bytes, 64 units and 512 states. Richer syntax or larger
-inputs still require the full compiler; without it they return a named Predicate
-error rather than silently becoming literal or unfiltered matches. Interior
-zero-width assertions remain explicitly refused as Predicate errors.
+pipeline. The runtime can also compile all shipped query sources without
+those compiler dependencies. Its bounded subset covers literal search, classes,
+single-atom repetition, alternatives, nested optional groups, and scalar dots.
+Escaped punctuation stays literal, except `\<` and `\>`: the reference reads
+them as word boundaries, so both feature modes refuse them. Each dot consumes
+one Unicode scalar except newline. A group can be optional as a unit; an empty
+branch, unsupported repeated
+group or oversized expansion is refused rather than approximated.
+
+The ASCII parser caps input and expansion work at 1,024, group depth and branch
+length at 64, and generated states at 512. It reuses the existing literal trie
+and subset builder. Full builds still prefer the original compiler for composed
+syntax and Unicode property classes. Without it, property escapes such as `\d`
+have their ASCII meaning. See [direct runtime checks](../../crates/tensor-engine/tests/langfile/activation.rs).
 `Query::to_bytes()` exports prepared query metadata and regex DFAs;
 `Query::from_bytes()` executes those artifacts without the `compiler` feature.
 The compiler-enabled test exports actual language/query files to the absolute
-`TA_ENGINE_QUERY_FILES` directory, which the compiler-free test then consumes.
+`TA_ENGINE_QUERY_FILES` directory. The second command runs the whole runtime-only
+target, including grouped predicates and materialization limits outside the
+`query` module. Run both commands with the same fresh directory:
+
+```sh
+export TA_ENGINE_QUERY_FILES="$(mktemp -d)"
+cargo test -p tensor-engine --test engine query::observations:: -- --ignored
+cargo test -p tensor-engine --no-default-features --test langfile -- --include-ignored
+```
+
 Eight additional fixed JSON/HTML observations cover grouped child ordering,
 parent field constraints through alternatives, sibling anchors, and overlapping
 multi-sibling repetition with and without a captured parent. The structural

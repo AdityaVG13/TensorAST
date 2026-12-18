@@ -1,0 +1,2 @@
+c/perf_*.c text eol=crlf
+bash/perf_10k.sh text eol=crlf
