@@ -343,6 +343,12 @@ pub(super) struct KeywordStack<'a> {
 }
 
 impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
+    pub(super) fn with_reach_memo<R>(&self, f: impl FnOnce(&mut lexer::ReachMemo<'static>) -> R) -> R {
+        let mut reach = self.reach_memo.take();
+        let result = f(&mut reach);
+        self.reach_memo.set(reach);
+        result
+    }
     pub(super) fn repair_certain(&self) -> bool {
         !self.repair_uncertain
     }
@@ -1361,15 +1367,18 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         let projected = self.projected_control();
         let control = projected.as_ref().map(ProjectedControl::view);
         let (token, from_string) = if self.use_unified_dfa() {
-            let matched = lexer::next_token_unified_recovery(
-                &self.language.lexer,
-                self.language.lexer.error_mode,
-                self.bytes(),
-                self.local(from.pos),
-                |_| false,
-                false,
-                control,
-            )?;
+            let matched = self.with_reach_memo(|reach| {
+                lexer::next_token_unified_recovery(
+                    &self.language.lexer,
+                    self.language.lexer.error_mode,
+                    self.bytes(),
+                    self.local(from.pos),
+                    |_| false,
+                    false,
+                    control,
+                    reach,
+                )
+            })?;
             (matched.token, matched.from_string)
         } else {
             let token = lexer::next_token_with_control(
@@ -1583,15 +1592,21 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         let (raw_token, mode_specific) = if let Some((token, _)) = external {
             (token, false)
         } else if has_unified {
-            let (matched, mode_specific) = lexer::next_token_unified_recovery_detailed(
-                &self.language.lexer,
-                lex_mode,
-                self.bytes(),
-                local,
-                |sym| lex_state.is_some_and(|st| !self.language.table.actions(st, sym).is_empty()),
-                false,
-                control,
-            )?;
+            let (matched, mode_specific) = self.with_reach_memo(|reach| {
+                lexer::next_token_unified_recovery_detailed(
+                    &self.language.lexer,
+                    lex_mode,
+                    self.bytes(),
+                    local,
+                    |sym| {
+                        lex_state
+                            .is_some_and(|st| !self.language.table.actions(st, sym).is_empty())
+                    },
+                    false,
+                    control,
+                    reach,
+                )
+            })?;
             (matched.token, mode_specific)
         } else {
             let token = lexer::next_token_with_control(
