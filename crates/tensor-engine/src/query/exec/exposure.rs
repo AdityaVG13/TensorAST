@@ -842,7 +842,8 @@ struct CaptureOutcome {
 
 /// Step-level definiteness (`Query::is_pattern_guaranteed_at_step`) of a
 /// rooted pattern's child steps. A state is released from the moment it sits
-/// on a definite step, whether or not it later completes. Json `(pair
+/// on a definite step, whether or not it later completes, except while it sits
+/// on an anchored step (`release_on`). Json `(pair
 /// [(string) @s (number) @n]? (_) @v)` on `{"a":1}` (every child step
 /// definite): the `@s` arm is released on entering the key, ahead of the
 /// same-byte finished `@v`; the `@n` arm waiting past the key takes the value,
@@ -951,6 +952,25 @@ fn has_any_definite_step(pattern: &Pattern, steps: &[Step]) -> bool {
     (0..steps.len()).any(|k| is_step_definite(pattern, steps, k))
 }
 
+/// Release of a state that moves onto step `k`. A state sitting on a step
+/// anchored to the previous sibling is not released, even if it was released
+/// before; it is released again on a later definite step or when it finishes.
+/// Probe: `(p (a) @c . "b")`, where the grammar always places `"b"` right
+/// after the first `a`, streams only the first `a`; without the anchor a
+/// later `a` streams too, though it never completes.
+fn release_on(
+    pattern: &Pattern,
+    steps: &[Step],
+    k: usize,
+    released: Option<usize>,
+    time: usize,
+) -> Option<usize> {
+    if steps.get(k).is_some_and(|step| step.anchor) {
+        return None;
+    }
+    released.or_else(|| is_step_definite(pattern, steps, k).then_some(time))
+}
+
 fn explore_definite_origin(
     matcher: &Matcher<'_, '_, '_>,
     pattern: &Pattern,
@@ -964,7 +984,7 @@ fn explore_definite_origin(
     let byte = nodes[0].node.start_byte();
     let steps = &sequence.steps;
     let enter = |k: usize, time: usize, released: Option<usize>| {
-        released.or_else(|| is_step_definite(pattern, steps, k).then_some(time))
+        release_on(pattern, steps, k, released, time)
     };
     let children = &nodes[origin].children;
     // The pattern's own capture on its root node is taken on entry, so a
@@ -1067,8 +1087,7 @@ fn advance_definite_children(
                 }
             }
             let now = 2 * last;
-            let next_released =
-                released.or_else(|| is_step_definite(pattern, steps, k + 1).then_some(now));
+            let next_released = release_on(pattern, steps, k + 1, released, now);
             states.push(DefiniteState {
                 step: k + 1,
                 position: found.next,

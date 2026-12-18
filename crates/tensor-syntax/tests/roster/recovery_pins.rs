@@ -1,7 +1,9 @@
 //! Recovery witnesses for scanner state, repaired tokens, and word contexts.
 use tensor_syntax::{Language, Parser, SPECS};
 
-use super::{checkout_root, parser::try_parser_for, tsdump::dump2};
+use super::{
+    checkout_root, parser::try_parser_for, shipped_files::shipped_file_bytes, tsdump::dump2,
+};
 
 #[cfg(feature = "engine-compiler")]
 #[path = "recovery_pins/external.rs"]
@@ -73,6 +75,37 @@ fn repeated_public_parses_preserve_recovery_tokens() {
             "cycle {cycle}: edited and fresh parses must agree"
         );
     }
+}
+
+#[test]
+fn repeated_joined_proofs_fit_a_fixed_recovery_budget() {
+    let corpus = std::fs::read(checkout_root().join("corpora/engine-perf-v1/moonbit/perf_40k.mbt"))
+        .expect("frozen recovery input");
+    let mut source = corpus[..12_486].to_vec();
+    source.insert(8_356, b')');
+    let shipped = shipped_file_bytes("moonbit", None);
+    let image = if crate::gzip::is_gzip(&shipped) {
+        crate::gzip::inflate_gzip(&shipped).expect("inflate shipped moonbit.tlang.gz")
+    } else {
+        shipped
+    };
+    let language =
+        tensor_engine::Language::from_bytes(&image).expect("shipped language file loads");
+    let tree = tensor_engine::parse::parse_with_control(
+        &language,
+        &source,
+        &[],
+        None,
+        &tensor_engine::control::Invocation::new(5_800_000),
+    )
+    .expect("repeated top-level joined proofs reuse one answer within the budget");
+    assert_eq!(
+        tensor_syntax::store::recipe::hex(&tensor_engine::sha256::sha256(
+            tensor_engine::dump::dump2(&tree).as_bytes(),
+        )),
+        "7d16831bf6639ccc5df1618dfe135aa8c50e77e940b67218e07d5167fe4fe705",
+        "budgeted tree must match the reference parser"
+    );
 }
 
 #[test]

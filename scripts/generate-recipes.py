@@ -68,7 +68,7 @@ UPSTREAM = {
     "haskell": ("tree-sitter/tree-sitter-haskell", "v0.24.1", [("crate", "tree-sitter-haskell", "0.24.1")]),
     "elixir": ("elixir-lang/tree-sitter-elixir", "v0.3.5", [("crate", "tree-sitter-elixir", "0.3.5"), ("npm", "tree-sitter-elixir", "0.3.5")]),
     "julia": ("tree-sitter/tree-sitter-julia", "v0.23.1", [("crate", "tree-sitter-julia", "0.23.1"), ("npm", "tree-sitter-julia", "0.23.1")]),
-    "perl": ("tree-sitter-perl/tree-sitter-perl", "883ab51150f32583e4f6877a6bf16e9f83b8935f", [("crate", "tree-sitter-perl", "1.1.2")]),
+    "perl": ("ganezdragon/tree-sitter-perl", "883ab51150f32583e4f6877a6bf16e9f83b8935f", [("crate", "tree-sitter-perl", "1.1.2")]),
     "r": ("r-lib/tree-sitter-r", "v1.3.0", [("crate", "tree-sitter-r", "1.3.0"), ("npm", "@davisvaughan/tree-sitter-r", "1.3.0")]),
     "hcl": ("tree-sitter-grammars/tree-sitter-hcl", "v1.1.0", [("crate", "tree-sitter-hcl", "1.1.0")]),
     "ocaml": ("tree-sitter/tree-sitter-ocaml", "v0.26.0", [("crate", "tree-sitter-ocaml", "0.26.0")]),

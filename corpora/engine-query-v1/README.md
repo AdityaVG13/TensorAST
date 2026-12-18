@@ -39,12 +39,26 @@ Use an external output directory when replaying, not the checked-in golden path.
 
 ## Data and tests
 
-`cases.tsv` has 74 main observations. Each line is
+`cases.tsv` has 77 main observations. The last three (2026-12-18) pin that a
+state waiting on a definite step anchored to the previous sibling
+(`(pair (string) @s . ":")`) does not stream captures early, while the
+unanchored pattern and a later anchor do. Each line is
 `name language pin cursor-settings escaped-source escaped-query`, separated by
 literal tabs. Backslash escapes in the last two columns are `\\`, `\n`, `\r`,
 `\t`; applying them once reconstructs the exact source/query bytes.
 
-`packs.tsv` has 50 observations. The original 19 cover shipped packs: unchanged JSON/CSS/HTML
+`packs.tsv` has 66 observations. Twelve (2026-12-16) run the
+`highlights.scm` packs added for issue #8 (yaml_v0_5_0 `old`; hcl, kotlin and
+perl `new`) over clean corpus files, `engine-tags-v1/focus/hcl/labels.hcl` and
+`operations.hcl`, and one inline kotlin and perl source each that reaches the
+keywords, operators and modifiers their clean corpora lack. The last four
+(2026-12-18) reach every remaining pattern of the hcl, kotlin and perl packs,
+so each of their patterns matches at least once. One of them,
+`class P(val x: Int = d)`, pins that a class parameter's default value is not
+captured as a parameter, in both the match and the capture streams.
+Their outputs come from a rebuilt public-API observer (tree-sitter 0.27.1, the
+pinned grammar sources) that first reproduced all eight CSS/JSON/HTML pack
+outputs below byte for byte. The original 19 cover shipped packs: unchanged JSON/CSS/HTML
 highlights and HTML injections on existing valid/damaged inputs, TOML highlights,
 and all four Lua and all three R query files on existing valid inputs, with
 additional Lua/R damaged highlights and a positive Lua uppercase-identifier

@@ -11,7 +11,7 @@ use crate::lexer::Token;
 use crate::parse::deferred::ProbeCursor;
 use crate::parse::input::Input;
 use crate::parse::recovery::facts::{
-    DEFERRED_CACHE_CAP, EndState, MISSING, RECOVERY_COST, RecoveryIndex, RowSummary,
+    DEFERRED_CACHE_CAP, EndState, ErrorExtra, MISSING, RECOVERY_COST, RecoveryIndex, RowSummary,
     deferred_plan_actions,
 };
 use crate::states::PublicState;
@@ -67,6 +67,7 @@ pub(in crate::parse::recovery) enum Operator {
 #[derive(Clone, Copy, Debug)]
 pub(in crate::parse::recovery) enum Extra {
     Enter,
+    EnterAt(StateId),
     Leave,
     Dissolve,
 }
@@ -779,15 +780,27 @@ impl<'a> Machine<'a> {
         )
     }
 
-    pub(in crate::parse::recovery) fn is_nonterminal_extra_start(
+    /// The extra action error mode takes for `symbol`: the stacked state's own
+    /// extra shift, else the error row's, which ignores ordinary actions.
+    pub(in crate::parse::recovery) fn error_extra(
         &self,
         state: StateId,
         symbol: SymbolId,
-    ) -> bool {
-        matches!(
-            self.language.table.actions(state, symbol),
-            [Action::Shift { extra: true, state: target }] if *target != state
-        )
+        pos: u32,
+    ) -> Result<Option<ErrorExtra>, Refusal> {
+        match self.language.table.actions(state, symbol) {
+            [Action::Shift {
+                extra: true,
+                state: target,
+            }] => Ok(Some(if *target == state {
+                ErrorExtra::Token
+            } else {
+                ErrorExtra::Entry(*target)
+            })),
+            _ => self
+                .index
+                .error_extra(self.language, symbol, self.work, pos),
+        }
     }
 
     /// Register an extra frame base onto `head.stack` and update `head.{frame, phase}`.
@@ -1194,7 +1207,10 @@ impl<'a> Machine<'a> {
                 let Some(look) = head.look.filter(|look| !look.at_end()) else {
                     return Ok(RecoveryOutcome::Inadmissible);
                 };
-                let extra = self.is_extra_token(top.state, look.token.symbol);
+                let extra = matches!(
+                    self.error_extra(top.state, look.token.symbol, look.token.start)?,
+                    Some(ErrorExtra::Token)
+                );
                 let island = self.open_island(&mut head, look.token.start)?;
                 self.record(&mut head, Step::Skip { look, island, extra })?;
                 head.cursor = look.after;
@@ -1707,13 +1723,17 @@ impl<'a> Machine<'a> {
         head: &mut Head,
         top: StackValue,
         at: u32,
+        error_entry: Option<StateId>,
     ) -> Result<bool, Refusal> {
-        let Some(Action::Shift {
-            state: target,
-            extra: true,
-        }) = self.resolved_action(input, *head)?
-        else {
-            return Ok(false);
+        let target = match self.resolved_action(input, *head)? {
+            Some(Action::Shift {
+                state: target,
+                extra: true,
+            }) => target,
+            _ => match error_entry {
+                Some(target) => target,
+                None => return Ok(false),
+            },
         };
         if target == top.state {
             return Ok(false);
@@ -1780,7 +1800,8 @@ impl<'a> Machine<'a> {
         let top = self.arena.stack(head.stack).value;
         let at = head.cursor.pos;
         let ok = match direction {
-            Extra::Enter => self.enter_extra(input, head, top, at)?,
+            Extra::Enter => self.enter_extra(input, head, top, at, None)?,
+            Extra::EnterAt(entry) => self.enter_extra(input, head, top, at, Some(entry))?,
             Extra::Leave => self.leave_extra(input, head, at)?,
             Extra::Dissolve => return self.dissolve_extras(head, at),
         };

@@ -9,7 +9,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Recovery and parity
 
-- [ ] Simplify [recovery returns](known-issues/recovery-and-parity.md#open-work-by-mechanism), close remaining external-grammar edit differences and open mechanism PRs (#32, #34, #47), and recheck [Perl 663](known-issues/recovery-and-parity.md#perl-663-one-opener-read-three-times) when the Perl reference updates.
+- [ ] Simplify [recovery returns](known-issues/recovery-and-parity.md#open-work-by-mechanism), close remaining external-grammar edit differences, and recheck [Perl 663](known-issues/recovery-and-parity.md#perl-663-one-opener-read-three-times) when the Perl reference updates.
 - [ ] Close the remaining `65 / 663` aggregate holdout differences on a [fresh, isolated sample](known-issues/recovery-and-parity.md#blind-holdout-aggregate) and keep held-out probes out of routine tests.
 
 ## Performance and compiler headroom
@@ -20,9 +20,9 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Public API and distribution
 
-- [ ] Close [syntax and query gaps](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) in state numbering, lookahead order, edits and predicates. Changed ranges still differ on main (open PR #43).
+- [ ] Close [syntax and query gaps](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) in state numbering, lookahead order, edits and predicates.
 - [ ] Refresh Linux SDK checks, qualify Windows builds (open PR #40) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including npm publication for Node (package layout and TypeScript types are in place; prebuilt binaries and npm publication remain).
-- [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification), reject stale scanner and query images (open PR #38) and fill applicable query pack gaps (open PR #28).
+- [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) and reject stale scanner and query images (open PR #38).
 
 ## Storage and workspace
 

@@ -52,7 +52,10 @@ ocaml_type grammars/ocaml/v0.26.0/queries/tags.scm grammars/ocaml/v0.26.0/querie
 go_v0_20_0 grammars/go/v0.20.0/queries/tags.scm - OLD go
 javascript_v0_20_1 grammars/javascript/v0.20.1/queries/tags.scm grammars/javascript/v0.20.1/queries/locals.scm OLD javascript
 typescript_v0_20_3 grammars/typescript/v0.20.3/queries/tags.scm grammars/typescript/v0.20.3/queries/locals.scm OLD typescript
-python_v0_20_4 grammars/python/v0.20.4/queries/tags.scm - OLD python'
+tsx_v0_20_3 grammars/tsx/v0.20.3/queries/tags.scm - OLD tsx
+python_v0_20_4 grammars/python/v0.20.4/queries/tags.scm - OLD python
+css grammars/css/queries/tags.scm - OLD css
+hcl grammars/hcl/queries/tags.scm - NEW hcl'
 # spec  pack (the grammar's tags.scm this focus dir freezes)  locals (or -)  build  oracle language
 FOCUS='go grammars/go/queries/tags.scm - NEW go
 ruby grammars/ruby/queries/tags.scm grammars/ruby/queries/locals.scm NEW ruby
@@ -62,7 +65,9 @@ moonbit grammars/moonbit/b63ce9169bcd831157f3b79ef8ff9219d305f9d0/queries/tags.s
 lua grammars/lua/queries/tags.scm grammars/lua/queries/locals.scm NEW lua
 typescript grammars/typescript/queries/tags.scm grammars/typescript/queries/locals.scm NEW typescript
 rust grammars/rust/queries/tags.scm - NEW rust
-python grammars/python/queries/tags.scm - NEW python'
+python grammars/python/queries/tags.scm - NEW python
+css grammars/css/queries/tags.scm - OLD css
+hcl grammars/hcl/queries/tags.scm - NEW hcl'
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 [ -f $OUT/MANIFEST.tsv ] || printf 'spec\tsuffix\tstem\tinput\tinput_sha256\tpack_sha256\ttags_sha256\toracle\n' > $OUT/MANIFEST.tsv
 # Transcript one input: spec suffix stem pack locals input build lang

@@ -6,3 +6,5 @@ source git tree-sitter/tree-sitter-typescript v0.20.3
 file grammar tsx/src/grammar.json f8465bb3a1ab48ed5420cf3fe44539fa23fa85900ace7e1865ae323f90f2806c
 file scanner @scanner.json 6337536cba9660e8671a04178131bdf1a908293b80392dc772aa73cd31ee6a14
 file license LICENSE c873307dab492c1ea6e6d26bf43d0ef9aaac09447d25ff017b20e590f9c6ebe2
+file query highlights queries/highlights.scm e0c35adb819127bfd4f853fac5419e7d8ba44760246201d04a4a5ce0228a10c5
+file query tags queries/tags.scm b391288bcc71b513a5df7c9bb232d8bc7418d7e274b125aa0aa4bdd6121a0338

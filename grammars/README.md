@@ -445,6 +445,107 @@ Absence here means absent at that pinned source, not unneeded by consumers.
 `ta-rc81.9` remains open on these three gaps plus owner ceiling approval and
 engine admission, settled separately. No provenance appendix is duplicated here.
 
+Superseded on 2026-12-16 for the three packs: see "Closing the gap" below.
+
+## Issue #8 query-pack audit (2026-12-15)
+
+Issue #8 listed ten missing packs: `tags.scm` for css, hcl, html, json and
+tsx_v0_20_3, `highlights.scm` for hcl, kotlin, perl, tsx_v0_20_3 and
+yaml_v0_5_0. Each pinned source was re-read at its exact commit: the recipe's
+crate and npm tarballs (SHA-256 checked against the recipe line) and the full
+recursive Git tree of the commit (`truncated=false`), whose `src/grammar.json`
+blob was confirmed equal to the shipped `grammar.json`.
+
+`tsx/v0.20.3/queries/` now carries the two packs the upstream `source.tsx`
+scope of `tree-sitter/tree-sitter-typescript` v0.20.3 takes from its own
+package (`package.json` `tree-sitter` entry: `highlights` and `tags` list
+`queries/highlights.scm` and `queries/tags.scm`; its `locals` is the
+JavaScript dependency's only, so `queries/locals.scm` is not copied). The
+tree-sitter-javascript packs that scope composes in come from another pin
+(`tree-sitter-javascript#f772967`) and are not included, as for
+`typescript/v0.20.3`. Origin URL
+`https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/c604297f8197b468026f2ea32119935887e01c67/queries/<name>.scm`;
+both files are byte-identical to the crate 0.20.3 and npm 0.20.3 members and
+to the `typescript/v0.20.3/queries/` copies. MIT notice: the existing
+`typescript/v0.20.3/LICENSE` (Copyright (c) 2017 GitHub), the recipe's licence input.
+
+| Landed file under grammars/ | Git blob | SHA-256 | Physical lines |
+|---|---|---|---:|
+| `tsx/v0.20.3/queries/highlights.scm` | `c758b516b9345f1ee7f98507bf38d4515b541bce` | `e0c35adb819127bfd4f853fac5419e7d8ba44760246201d04a4a5ce0228a10c5` | 35 |
+| `tsx/v0.20.3/queries/tags.scm` | `ccae934e715937a053ec317b133a1e57237de5ae` | `b391288bcc71b513a5df7c9bb232d8bc7418d7e274b125aa0aa4bdd6121a0338` | 23 |
+
+The other eight packs are `class=absent` at their pins. The audit invented,
+substituted, or borrowed no `.scm` file; the owner-approved fill that followed
+is recorded below.
+
+| Row | Missing | Pinned commit (repository) | `*.scm` at the pin (Git tree; tarballs) |
+|---|---|---|---|
+| css | tags | `98c7b3dceb24f1ee17f1322f3947e55638251c37` (tree-sitter/tree-sitter-css v0.20.0) | `queries/highlights.scm` only; crate 0.20.0 and npm 0.20.0 the same |
+| html | tags | `74cab04e10b71811a32dfdde10fd0162d55c54cc` (tree-sitter/tree-sitter-html v0.20.1) | `queries/highlights.scm`, `queries/injections.scm`; npm 0.20.1 and crate 0.20.3 the same |
+| json | tags | `c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2` (tree-sitter/tree-sitter-json v0.20.2) | `queries/highlights.scm` only; crate 0.20.2 and npm 0.20.2 the same |
+| hcl | tags, highlights | `009def4ae38ec30e5b40beeae26efe93484ab286` (tree-sitter-grammars/tree-sitter-hcl, the crate 1.1.0 VCS commit; tag `v1.1.0` is `636dbe70`, whose `src/grammar.json` differs) | none at either commit; crate 1.1.0 none, its `tree-sitter.json` lists no query |
+| kotlin | highlights | `77dd60ea0a9003ce062c9728a513ffe1aaff8c82` (tree-sitter-grammars/tree-sitter-kotlin v1.1.0) | none; crate tree-sitter-kotlin-ng 1.1.0 and npm 1.1.0 none |
+| perl | highlights | `883ab51150f32583e4f6877a6bf16e9f83b8935f` (ganezdragon/tree-sitter-perl, the crate 1.1.2 VCS commit) | none; crate 1.1.2 none |
+| yaml_v0_5_0 | highlights | `6129a83eeec7d6070b1c0567ec7ce3509ead607c` (ikatyang/tree-sitter-yaml v0.5.0) | none; npm 0.5.0 and crate 0.0.1 none |
+
+The perl crate 1.1.2 is published from `ganezdragon/tree-sitter-perl`
+(`Cargo.toml` `repository`, `.cargo_vcs_info.json`); commit `883ab511` does
+not exist in `tree-sitter-perl/tree-sitter-perl`, a different grammar whose
+`v1.1.2` tag ships `queries/highlights.scm` against another `grammar.json`.
+The perl recipe's `source git` line now names `ganezdragon/tree-sitter-perl`.
+
+### Closing the gap (2026-12-16, owner-approved)
+
+Since no pinned source ships the eight packs, the owner approved filling them
+as follows. Every pack below compiles with the reference runtime
+(tree-sitter 0.27.1 `Query::new` on the pinned grammar), and its observations
+are frozen from that reference (`corpora/engine-tags-v1`,
+`corpora/engine-query-v1/packs.tsv`).
+
+- `yaml/v0.5.0/queries/highlights.scm` is byte-identical to
+  `yaml/queries/highlights.scm`, upstream `queries/highlights.scm` of
+  tree-sitter-grammars/tree-sitter-yaml v0.7.2
+  (`https://github.com/tree-sitter-grammars/tree-sitter-yaml/blob/v0.7.2/queries/highlights.scm`,
+  the crate 0.7.2 member pinned by `recipes/yaml.recipe`), MIT. Every named
+  node, field and anonymous token it uses exists in `yaml/v0.5.0/grammar.json`
+  and it compiles against v0.5.0, so it is unedited; 2 of its 15 patterns match
+  nothing in the v0.5.0 tree corpus. Its copyright holders (2024
+  tree-sitter-grammars contributors, 2019-2021 Ika) differ from v0.5.0's, so
+  `yaml/v0.5.0/LICENSE` is now the v0.5.0 `LICENSE` (SHA-256 `b727eee9…`), an
+  empty line, then the v0.7.2 `LICENSE` (`2d181298…`), and the recipe pins that
+  combined text as its licence input (`@LICENSE`).
+- `hcl/queries/highlights.scm`, `kotlin/queries/highlights.scm` and
+  `perl/queries/highlights.scm` are authored by TensorAST from each grammar's
+  own vocabulary, with capture names already used by shipped highlights
+  packs. Every visible keyword, operator and punctuation token and every named
+  leaf of `grammar.json` is highlighted, either directly or through a
+  highlighted parent (string and regex delimiters, sigils, modifier words);
+  the rest are containers whose children carry the captures. A pattern need
+  not match the clean corpus; the `focus/hcl` files and the inline hcl, kotlin
+  and perl sources in `engine-query-v1/packs.tsv` reach what the corpora lack,
+  so every pattern of the three packs matches at least once.
+- `hcl/queries/tags.scm` (labelled blocks define their last label; traversal
+  roots, variable operands and function calls are references) and
+  `css/queries/tags.scm` (custom property declarations, `@property` rules,
+  `@keyframes` names and `@namespace` prefixes define; `var(--x)`, `animation-name`
+  identifiers (including `linear`), unambiguous `animation` names and `ns|tag`
+  prefixes refer) are authored by TensorAST and use only `#match?` and
+  `#not-any-of?`.
+- `html` and `json` get no `tags.scm`: neither language has definitions or
+  references in the tags sense, and no upstream grammar ships one. They are
+  the `TAGS_NOT_APPLICABLE` languages of `scripts/update_readme_graphics.py`,
+  so the tags meter counts the other 38.
+
+| Landed file under grammars/ | SHA-256 | Physical lines |
+|---|---|---:|
+| `yaml/v0.5.0/queries/highlights.scm` | `2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0` | 79 |
+| `yaml/v0.5.0/LICENSE` | `ff216334f31d1de66cb2e59fd02e6605ab757dd73d7c36b79780944f30f7126b` | 42 |
+| `hcl/queries/highlights.scm` | `518fe59b85bdabf2e3e14bf0968a9376886f68989b659fa382b62f396e8d5de2` | 112 |
+| `hcl/queries/tags.scm` | `42908eb1a30821cdbe34fe034f9c58456f0f9396297c5a5755f1f852a5209841` | 48 |
+| `kotlin/queries/highlights.scm` | `d470ba195bf9579fe80e3d1e75bd028f0bc88533df7fa6dd3e5f62240e5be7eb` | 275 |
+| `perl/queries/highlights.scm` | `fc68b99264835d116b661ff6e9b4b22ebe8e8bf9a2e58d8d88af649a99a9af89` | 272 |
+| `css/queries/tags.scm` | `6678dbb8a6c07026a3e0eecffbff48c0abae647b6a5c64e73dc62f492d4d1513` | 58 |
+
 ## MoonBit mbtp query data (ta-rc81.9)
 
 `moonbit/mbtp/queries/` carries the four query files shipped by the mbtp

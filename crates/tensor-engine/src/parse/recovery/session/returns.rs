@@ -1973,9 +1973,17 @@ fn price_return_candidate(
         false
     };
     let insertion = compute_insertion_competitor(env, &state.live, pass, item)?;
+    // The reference error summary counts the error marker as one more tree above the target.
+    let finished_prices_out = state.finished.as_ref().is_some_and(|(fin, _)| {
+        fin.cost
+            <= state.live[index]
+                .effective_cost()
+                .saturating_add(TREE.saturating_mul((item.target.depth as u32).saturating_add(1)))
+                .saturating_add(span_est)
+    });
     let priced_out_return = if has_live_popped_err {
         false
-    } else if loop_state.priced_out {
+    } else if loop_state.priced_out || finished_prices_out {
         true
     } else {
         dag::better_exists(

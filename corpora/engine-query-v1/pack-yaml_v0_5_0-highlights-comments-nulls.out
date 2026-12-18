@@ -1,0 +1,94 @@
+TA-QUERY/1
+N	0	boolean
+N	1	constant.builtin
+N	2	string
+N	3	number
+N	4	comment
+N	5	label
+N	6	type
+N	7	attribute
+N	8	property
+N	9	punctuation.delimiter
+N	10	punctuation.bracket
+N	11	punctuation.special
+P	0	0	27
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	27	60
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	60	156
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	156	205
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	205	225
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	225	268
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	268	281
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	7	281	357
+Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	8	357	476
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	9	476	568
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	10	568	697
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	11	697	795
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	12	795	859
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	13	859	909
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	14	909	962
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	4	4	comment	comment	0	54
+M	1	9	8	property	string_scalar	55	59
+M	2	2	2	string	string_scalar	55	59
+M	3	12	9	punctuation.delimiter	:	59	60
+M	4	2	2	string	string_scalar	61	62
+M	5	4	4	comment	comment	63	82
+M	6	9	8	property	string_scalar	83	88
+M	7	2	2	string	string_scalar	83	88
+M	8	12	9	punctuation.delimiter	:	88	89
+M	9	1	1	constant.builtin	null_scalar	90	94
+M	10	9	8	property	string_scalar	95	103
+M	11	2	2	string	string_scalar	95	103
+M	12	12	9	punctuation.delimiter	:	103	104
+M	13	1	1	constant.builtin	null_scalar	105	106
+M	14	9	8	property	string_scalar	107	112
+M	15	2	2	string	string_scalar	107	112
+M	16	12	9	punctuation.delimiter	:	112	113
+M	17	9	8	property	string_scalar	116	121
+M	18	2	2	string	string_scalar	116	121
+M	19	12	9	punctuation.delimiter	:	121	122
+M	20	0	0	boolean	boolean_scalar	123	128
+M	21	9	8	property	string_scalar	131	136
+M	22	2	2	string	string_scalar	131	136
+M	23	12	9	punctuation.delimiter	:	136	137
+M	24	0	0	boolean	boolean_scalar	138	142
+C	0	4	4	comment	comment	0	54
+C	1	2	2	string	string_scalar	55	59
+C	2	9	8	property	string_scalar	55	59
+C	3	12	9	punctuation.delimiter	:	59	60
+C	4	2	2	string	string_scalar	61	62
+C	5	4	4	comment	comment	63	82
+C	6	2	2	string	string_scalar	83	88
+C	7	9	8	property	string_scalar	83	88
+C	8	12	9	punctuation.delimiter	:	88	89
+C	9	1	1	constant.builtin	null_scalar	90	94
+C	10	2	2	string	string_scalar	95	103
+C	11	9	8	property	string_scalar	95	103
+C	12	12	9	punctuation.delimiter	:	103	104
+C	13	1	1	constant.builtin	null_scalar	105	106
+C	14	2	2	string	string_scalar	107	112
+C	15	9	8	property	string_scalar	107	112
+C	16	12	9	punctuation.delimiter	:	112	113
+C	17	2	2	string	string_scalar	116	121
+C	18	9	8	property	string_scalar	116	121
+C	19	12	9	punctuation.delimiter	:	121	122
+C	20	0	0	boolean	boolean_scalar	123	128
+C	21	2	2	string	string_scalar	131	136
+C	22	9	8	property	string_scalar	131	136
+C	23	12	9	punctuation.delimiter	:	136	137
+C	24	0	0	boolean	boolean_scalar	138	142
+L	false	false

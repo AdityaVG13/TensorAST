@@ -75,3 +75,6 @@ error-alternative-later-inner-invalid	json	old	all	{"a":1}	(array [(number) (obj
 json-missing-supertype	json	old	all	[1,{"k":}]	(MISSING _value) @v\n(MISSING _value/number) @n\n(MISSING _value/string) @s\n(_value/number) @all\n
 
 
+definite-anchored-step-holds	json	old	all	{"a":"b","c":"d"}	(pair (string) @s . ":")\n
+definite-unanchored-step-releases	json	old	all	{"a":"b","c":"d"}	(pair (string) @s ":")\n
+definite-later-anchor-releases	json	old	all	{"a":"b","c":"d"}	(pair (string) @s ":" . (_))\n
