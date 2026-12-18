@@ -25,6 +25,7 @@ Two proposed exceptions are accepted for now. Neither is on main.
 - [ ] Match reference state numbering, error-state admission and [lookahead order](../../crates/tensor-engine/src/compile/assemble/states/layout.rs). The [engine contract](../../crates/tensor-engine/CONTRACT.md) does not guarantee these.
 - [ ] Give compiled and loaded copies of the same language the same `prepared_identity`. Different table layouts can prevent subtree reuse (open PR #31).
 - [ ] Preserve caller coordinates across decoding, included ranges and edits. A decode window can split a valid UTF-8 character (open PR #22).
+- [ ] Match the reference capture stream for matches that release captures before they finish. On a node `a "b" a`, the trailing-anchor pattern `(p (a) @c "b" .)` streams both `a` in the reference but only the second in the engine. Under an enclosing node step, `(q (p (a) @c "b"))` streams the second `a`, which never completes, in the reference but not in the engine. Open PR #28 fixes a step anchored to the previous sibling.
 - [ ] Match progress and cancellation timing on tiny inputs. Do not write a DOT graph before the last cancellation check (open PR #20).
 - [ ] Account for the Unix DOT API difference. The [syntax facade](../../crates/tensor-syntax/CONTRACT.md) requires `AsFd`, so callers cannot pass a bare `RawFd`.
 - [ ] Fix unanchored optional suffixes in the compiler-free matcher. `(ab)?$` must match `a` (open PR #19).
