@@ -368,7 +368,10 @@ its own: every metadata query (`name`, `abi_version`, `metadata`,
 `node_kind_for_id`, `field_name_for_id`, `next_state`, supertypes, prepared and
 artifact identity) reads its shipped language file, decoded once per process
 alongside cached `PACKS` and `TAG_CONFIGS`, so a dormant handle answers what an
-activated one does.
+activated one does. `LanguageBundle::builtins()` entries reuse that same decode,
+so they compare equal to the activated roster handle. Any other bytes, even an
+equal copy or a prefix of the shipped file, are decoded and validated as
+supplied data and compare unequal.
 
 ## Error model
 
