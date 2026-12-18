@@ -8,6 +8,7 @@ Before writing code or filing a ticket, four documents give you the layout of th
 - [Roadmap](docs/ROADMAP.md): nine parallel workstreams organized by topic rather than sequential milestones.
 - [Known issues](docs/KNOWN_ISSUES.md): active checklists for recovery parity, test and runtime speed, public API compatibility, and packaging.
 - [Dead ends log](docs/known-issues/dead-ends.md): experiments and recovery heuristics that were already tested and reverted. Check this before changing `lexgen/`, `parse/recovery/`, or `lr/`.
+- Known issues and the roadmap list open items only. Closing an item deletes its line and adds 1 to its group in [`docs/progress.toml`](docs/progress.toml) in the same commit. Then run `python3 scripts/update_readme_graphics.py` and commit the regenerated SVGs. Each item names a shared engine mechanism; case numbers are reproducers, never the scope of a fix.
 
 Every crate in `crates/` also ships a `CONTRACT.md` describing its public surface, error model, module boundaries, and limits.
 
