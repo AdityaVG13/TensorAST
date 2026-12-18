@@ -62,6 +62,7 @@ L12 tensor-cache      Key + Horizon + Boundary invalidation cache, latency_q99, 
 
 - **`L13` [`tensor-codemode`](../../crates/tensor-codemode/CONTRACT.md):** JSON adapter (library API + line-oriented stdio binary in `src/main.rs`) exposing stateless single-file ops (`parse`, `query`, `lens`, `capsule`) and caller-owned stateful `CoreSession` transactions (`core.*`: workspace ingest, file updates, `corroborate`, atomic commits via `tensor-epoch`, `reopen`, bounded `RenameResult`, and cached lens views). Zero daemon or ambient background loops.
 - **`L13` [`tensor-node`](../../crates/tensor-node/CONTRACT.md):** Synchronous N-API `cdylib` exporting `languageNames`, `parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`, and `execute` to Node.js. Validates numeric parameters as `f64` (`0..=4_294_967_295`, finite, integer) before forwarding to `tensor-codemode` so JS `ToUint32` cannot silently coerce negative or fractional budgets.
+  The npm pack hook stages redistribution notices from the source checkout; installation runs no hook.
 - **`L99` [`tensor-measure`](../../crates/tensor-measure/CONTRACT.md):** Development-only benchmark binary featuring a private `Counting` global allocator (`allocs`, `bytes`, `nanos`) and `--complete MODE CASES.tsv REPEATS` runner (`parse`, `walk`, `query`, `edit`, `dump`, `work`). Excluded from product dependencies and SDK bundles.
 
 ## 5. SDK Archive Packaging & Verification (`scripts/`)
