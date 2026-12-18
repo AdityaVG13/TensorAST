@@ -344,7 +344,9 @@ impl PackedTable {
         if mask >= self.mask_count || exceptions >= self.mask_count || default >= lane.bound {
             return false;
         }
-        let n = self.population(exceptions);
+        let Some(n) = self.exception_count(mask, exceptions) else {
+            return false;
+        };
         first
             .checked_add(n)
             .is_some_and(|end| end <= lane.values.len)
@@ -363,11 +365,21 @@ impl PackedTable {
     fn word(&self, index: usize) -> u64 {
         u64_at(self.bytes.as_slice(), self.words + index * 8)
     }
-    fn population(&self, mask: usize) -> usize {
-        let (_, count, offset) = self.mask(mask);
-        (offset..offset + count)
-            .map(|i| self.word(i).count_ones() as usize)
-            .sum()
+    fn exception_count(&self, mask: usize, exceptions: usize) -> Option<usize> {
+        let (start, len, base) = self.mask(mask);
+        let (first, count, offset) = self.mask(exceptions);
+        let mut n = 0;
+        for i in 0..count {
+            let bits = self.word(offset + i);
+            if bits != 0 {
+                let j = (first + i).checked_sub(start)?;
+                if j >= len || bits & !self.word(base + j) != 0 {
+                    return None;
+                }
+                n += bits.count_ones() as usize;
+            }
+        }
+        Some(n)
     }
     #[inline]
     fn contains(&self, mask: usize, key: SymbolId) -> bool {
@@ -528,7 +540,6 @@ impl PackedTable {
         let default = u32::try_from(default).unwrap_or(u32::MAX);
         let values = &self.lanes[usize::from(goto)].values;
         keys.map(move |key| {
-            while exceptions.next_if(|&(_, s)| s < key).is_some() {}
             let value = exceptions
                 .next_if(|&(_, s)| s == key)
                 .map_or(default, |(i, _)| values.get(&self.bytes, first + i));

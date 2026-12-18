@@ -153,15 +153,7 @@ fn variant(
     preferred: Option<RecognitionPriority<'_>>,
     skipped: bool,
     budget: &Budget,
-) -> Result<
-    (
-        Vec<Config>,
-        Vec<Config>,
-        bool,
-        Vec<unified_dfa::ModeTokenEntry>,
-    ),
-    CompileError,
-> {
+) -> Result<(Vec<Config>, Vec<Config>, bool, Vec<unified_dfa::ModeTokenEntry>), CompileError> {
     budget.work(
         "lexgen",
         reserved
@@ -667,6 +659,7 @@ fn compatible_prefixes(
     }
     Ok(compatible)
 }
+
 
 /// Tokens other than keyword candidates that share a complete spelling with
 /// the word. Pattern candidates needed by a literal-keyword mode are plain
