@@ -68,6 +68,12 @@ impl Builder<'_> {
                     dynamic_prec: 0,
                 }]
             }
+            Expr::Inline(body) => {
+                context.charge(self.budget)?;
+                let mut nested = context.clone();
+                nested.caller_field = context.field.is_some();
+                self.flatten(body, &nested, owner)?
+            }
             Expr::Choice(members) => {
                 let mut alternatives = Vec::new();
                 for member in members {
@@ -169,7 +175,11 @@ impl Builder<'_> {
                 }
                 alternatives
             }
-            Expr::Annotate(annotation, expr) => {
+            Expr::Annotate(mut annotation, expr) => {
+                if tail == Tail::Cut && matches!(self.arena[expr], Expr::Inline(_)) {
+                    annotation.prec = None;
+                    annotation.assoc = None;
+                }
                 let nested = context.annotated(&annotation, self.budget)?;
                 let mut productions = self.flatten_at(expr, &nested, owner, tail)?;
                 self.budget.work("prepare", productions.len())?;

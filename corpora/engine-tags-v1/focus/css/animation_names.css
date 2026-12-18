@@ -1,0 +1,13 @@
+@keyframes linear {}
+@keyframes reverse {}
+
+.x {
+  animation-name: linear;
+  -webkit-animation-name: reverse;
+  animation: 1s linear;
+  -webkit-animation: 1s reverse;
+  animation-name: none;
+  animation-name: inherit;
+  animation: 1s default;
+  animation-name: default;
+}

@@ -2,17 +2,17 @@
 //! packed `RepairEdge` schema for `RecoveryDag`.
 //! Layer 1 inside `dag/` (depends on `budget`, `facts`, `frontier`, `machine`).
 
-use super::budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD};
-use super::super::facts::{MISSING, RECOVERY_COST};
-use super::super::frontier::OriginSpan;
+use super::super::facts::MISSING;
+use super::super::frontier::{Frontier, OriginSpan};
 use super::super::machine::{Head, StackId};
+use super::budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD};
 use crate::language::SymbolId;
 use crate::parse::deferred::ProbeCursor;
 use crate::table::StateId;
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SavedErrorListId(pub(crate) u32);
+pub(crate) struct SavedErrorListId(pub(crate) usize);
 
 /// Compact owner-set mask tracking `joined_seeds` across deduplicated merges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,9 +80,9 @@ pub(crate) struct RepairEdge {
     pub(crate) owner: u16,
     pub(crate) nodes: u32,
     pub(crate) birth: u32,
-    pub(crate) payload_idx: u32,
-    pub(crate) pack_group: u16,
-    pub(crate) pack_pos: u8,
+    pub(crate) payload_idx: usize,
+    pub(crate) pack_group: usize,
+    pub(crate) pack_pos: usize,
     pub(crate) saved_errors_head: Option<SavedErrorListId>,
     pub(crate) joined_seeds: JoinedSeedMask,
     pub(crate) flags: u16,
@@ -100,11 +100,7 @@ impl RepairEdge {
 
     #[must_use]
     pub(crate) const fn effective_cost(&self) -> u32 {
-        if (self.flags & EDGE_PAUSED) != 0 {
-            self.cost.saturating_add(RECOVERY_COST)
-        } else {
-            self.cost
-        }
+        Frontier::status_cost(self.cost, self.flags & EDGE_PAUSED != 0)
     }
 
     #[must_use]

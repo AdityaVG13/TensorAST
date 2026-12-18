@@ -31,7 +31,8 @@ impl Query {
     /// # Errors
     ///
     /// Returns [`QueryError`] when the query syntax, node kinds, fields,
-    /// captures, predicates, or structural constraints are invalid.
+    /// captures, predicates, or structural constraints are invalid, or when
+    /// the source's regex programs together exceed 16,777,216 transition cells.
     pub fn new(language: &Language, source: &str) -> Result<Self, QueryError> {
         compile::compile(language, source)
     }

@@ -6,16 +6,17 @@
 //! normal peers, pre-prices candidates, arbitrates sibling pasts into bounded `alt` twins,
 //! enforces post-return invariants, and nominates surviving returned frontiers.
 
-use super::super::dag;
+use super::super::dag::{self, ReturnAdmission, ReturnProgress};
 use super::super::eof::{
     eof_insertion_competitor, eof_return_from_optional_group, eof_return_with_closer,
     extra_end_prices_out, filter_eof_owners_targets, is_empty_end_return, journal_reduce_actions,
-    layout_return_price, prefer_unprojected_eof_past, receives_layout_boundary, retain_physical_end,
-    return_to_sibling_caller, rotate_crossed_layout_root, stack_contains,
+    layout_return_price, prefer_unprojected_eof_past, receives_layout_boundary,
+    retain_physical_end, return_to_sibling_caller, rotate_crossed_layout_root, stack_accepts_end,
+    stack_contains,
 };
 use super::super::facts::{MISSING, RECOVERY_COST, TREE};
 use super::super::frontier::{
-    Frontier, PastTag, SessionConfig, push_nominee, returned_frontier,
+    Frontier, NomineePlacement, PastTag, SessionConfig, progress_dominates, returned_frontier,
 };
 use super::super::machine::{
     EofOwners, Head, HeadPhase, Machine, Observation, ReturnTarget, StackId, Step, same_line_pop,
@@ -24,7 +25,7 @@ use super::super::machine::{
 use super::super::nominate::{
     CohortPast, collect_return_targets, completed_repair_return, insertion_competitor,
     order_captured_returns, parked_return, passed_caller_closer, record_nominees,
-    retain_word_before_scanner_end, seals_group_before_punctuation,
+    retain_word_before_scanner_end, seals_group_before_punctuation, single_document_body,
 };
 use super::super::trace::{self, LawId, RecoveryEvent};
 use super::context::{
@@ -34,7 +35,7 @@ use super::context::{
 use super::observation::observed_return_states;
 use super::padding::{PaddingReturnCheck, cheaper_word_return, return_through_padding};
 use crate::control::{Phase, Refusal, Work};
-use crate::language::{ERROR, SymbolRole};
+use crate::language::{END, ERROR, SymbolRole};
 use crate::parse::actions::same_node;
 use crate::parse::deferred::ProbeCursor;
 use crate::table::{Action, StateId};
@@ -100,39 +101,53 @@ impl ErrorStepContext {
 
 #[derive(Clone, Copy)]
 struct ReturnPassFlags {
+    layout_only_tail: bool,
     fresh_error: bool,
     shifted_peer: bool,
     first_new: usize,
 }
 
-/// Mutable cross-target accumulator updated as `run_error_return_phase` walks `targets`.
-pub(super) struct ReturnLoopState {
-    pub(super) recovered: bool,
-    pub(super) owns_line: bool,
+struct ReturnLoopState {
+    admission: ReturnAdmission,
     priced_out: bool,
     first_goal: Option<(StateId, usize)>,
-    nominated_owners: u16,
 }
 
 impl ReturnLoopState {
-    pub(super) fn new() -> Self {
-        Self {
-            recovered: false,
-            owns_line: false,
-            priced_out: false,
-            first_goal: None,
-            nominated_owners: 0,
+    fn offer_return(
+        &mut self,
+        env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
+        state: &mut RoundState,
+        pass: &ReturnPassCtx<'_>,
+        item: &TargetItem,
+        nominee: Frontier,
+    ) -> Result<TargetStepAction, Refusal> {
+        let cost = nominee.cost;
+        let placement = self.admission.offer_return(
+            env.machine,
+            &mut state.live,
+            nominee,
+            item.acceptance.observed_line(),
+            env.work,
+        )?;
+        if placement == NomineePlacement::AtCapacity {
+            return Ok(TargetStepAction::Continue);
         }
-    }
-
-    fn has_nominated(&self, owner: usize) -> bool {
-        owner < u16::BITS as usize && (self.nominated_owners & (1u16 << owner)) != 0
-    }
-
-    fn mark_nominated(&mut self, owner: usize) {
-        if owner < u16::BITS as usize {
-            self.nominated_owners |= 1u16 << owner;
+        env.stats.pops_emitted += 1;
+        trace::emit(|| RecoveryEvent::ReturnDecision {
+            pos: pass.ctx.current_cursor.pos,
+            target_state: item.target.state,
+            depth: item.target.depth,
+            is_empty_root: item.target.is_empty_root,
+            cost,
+            admitted: true,
+            law: LawId::ReturnAdmitted,
+        });
+        if !pass.ctx.config.separate_owners {
+            return Ok(TargetStepAction::Break);
         }
+        self.first_goal = Some((item.target.state, item.target.depth));
+        Ok(TargetStepAction::Continue)
     }
 }
 
@@ -187,12 +202,6 @@ struct ReturnCandidate {
 }
 
 enum TargetStepAction {
-    Continue,
-    Break,
-}
-
-enum ExistingPeerAction {
-    Proceed,
     Continue,
     Break,
 }
@@ -657,6 +666,59 @@ fn admit_literal_reopen(
     Ok(())
 }
 
+fn layout_only_tail(
+    env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
+    frontier: &Frontier,
+    ctx: &ErrorStepContext,
+) -> Result<bool, Refusal> {
+    if !ctx.at_end()
+        || !ctx.crossed_layout
+        || ctx.look.token.end != env.input.end_byte()
+        || ctx.config.separate_owners
+        || frontier.island_span.is_none_or(|(start, end)| start >= end)
+    {
+        return Ok(false);
+    }
+    let HeadPhase::ErrorMode(active) = ctx.current_head.phase else {
+        return Ok(false);
+    };
+    let mut journal = ctx.current_head.journal;
+    let mut consumed_extra = false;
+    for _ in 0..frontier.island_skips {
+        let Some(id) = journal else { return Ok(false) };
+        env.work.require(ctx.current_cursor.pos as usize, 1)?;
+        let node = env.machine.arena.journal(id);
+        let Step::Skip {
+            look,
+            island,
+            extra,
+        } = node.step
+        else {
+            return Ok(false);
+        };
+        let token = look.token;
+        if island != active || token.symbol == ERROR {
+            return Ok(false);
+        }
+        if extra {
+            consumed_extra |= token.start < token.end;
+        } else {
+            if token.start != token.end {
+                return Ok(false);
+            }
+            env.work.require(
+                ctx.current_cursor.pos as usize,
+                env.machine.language().scanner.entry_count(),
+            )?;
+            if !env.machine.is_layout_boundary(token.symbol) {
+                return Ok(false);
+            }
+        }
+        journal = node.parent;
+    }
+    Ok(consumed_extra)
+}
+
 fn prepare_return_targets(
     env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
     live: &[Frontier],
@@ -664,6 +726,7 @@ fn prepare_return_targets(
     eof_owners: Option<&EofOwners>,
     ctx: &ErrorStepContext,
     pasts_slice: &[Head],
+    layout_only_tail: bool,
 ) -> Result<Vec<ReturnTarget>, Refusal> {
     let allow_depth_zero = live[index].island_skips > 0;
     let current_top_state = env.machine.arena.stack(ctx.current_head.stack).value.state;
@@ -687,7 +750,19 @@ fn prepare_return_targets(
         env.work,
         ctx.current_cursor.pos,
     )?;
-    rotate_crossed_layout_root(env.machine, &live[index], &mut targets, env.work)?;
+    let first_pop = if layout_only_tail {
+        let count = targets.partition_point(|target| target.depth == 0);
+        env.work.require(ctx.current_cursor.pos as usize, count)?;
+        count
+    } else {
+        0
+    };
+    rotate_crossed_layout_root(
+        env.machine,
+        &live[index],
+        &mut targets[first_pop..],
+        env.work,
+    )?;
     if !ctx.at_end() && live[index].island_skips > 0 {
         order_captured_returns(
             env.machine,
@@ -727,10 +802,31 @@ pub(super) fn run_error_return_phase(
     index: usize,
     eof_owners: Option<&EofOwners>,
     ctx: &ErrorStepContext,
-    loop_state: &mut ReturnLoopState,
-) -> Result<(), Refusal> {
+) -> Result<ReturnProgress, Refusal> {
+    let mut loop_state = ReturnLoopState {
+        admission: ReturnAdmission::new(state.live.len(), ctx.config.separate_owners),
+        priced_out: false,
+        first_goal: None,
+    };
     let pasts_slice = build_pasts_slice(&state.live[index], ctx.current_head);
-    let targets = prepare_return_targets(env, &state.live, index, eof_owners, ctx, &pasts_slice)?;
+    let layout_only_tail = layout_only_tail(env, &state.live[index], ctx)?;
+    let targets = prepare_return_targets(
+        env,
+        &state.live,
+        index,
+        eof_owners,
+        ctx,
+        &pasts_slice,
+        layout_only_tail,
+    )?;
+    let targets = dag::return_offers(
+        env.machine,
+        &state.live[index],
+        ctx.look,
+        &targets,
+        ctx.config.separate_owners,
+        env.work,
+    )?;
     let fresh_error = has_clean_fresh_error_stack(
         env.machine,
         ctx.competes_with_insertion(),
@@ -746,6 +842,7 @@ pub(super) fn run_error_return_phase(
             k != index && !f.in_error() && f.head.cursor.pos > ctx.current_cursor.pos
         });
     let flags = ReturnPassFlags {
+        layout_only_tail,
         fresh_error,
         shifted_peer,
         first_new: state.live.len(),
@@ -788,9 +885,9 @@ pub(super) fn run_error_return_phase(
         sealed_pair,
     };
 
-    for &target in &targets {
+    for &target in targets.iter() {
         env.work.require(ctx.current_cursor.pos as usize, 1)?;
-        match process_return_target(env, state, &pass, target, loop_state)? {
+        match process_return_target(env, state, &pass, target, &mut loop_state)? {
             TargetStepAction::Continue => continue,
             TargetStepAction::Break => break,
         }
@@ -798,7 +895,7 @@ pub(super) fn run_error_return_phase(
     if !ctx.at_end() && state.live.len() > flags.first_new {
         record_nominees(&mut state.cohort, index, flags.first_new..state.live.len());
     }
-    Ok(())
+    Ok(loop_state.admission.progress())
 }
 
 fn should_skip_return_target(
@@ -824,7 +921,7 @@ fn should_skip_return_target(
     {
         return Ok(true);
     }
-    if ctx.config.separate_owners && loop_state.has_nominated(item.tag.owner) {
+    if loop_state.admission.represents(item.tag.owner) {
         return Ok(true);
     }
     if ctx.config.linked_return
@@ -970,6 +1067,107 @@ fn build_return_candidate(
     }))
 }
 
+fn absorbed_before_layout(
+    machine: &Machine<'_>,
+    prior: Head,
+    twin: Head,
+    pos: u32,
+    work: Work<'_>,
+) -> Result<bool, Refusal> {
+    let last_unit = |head: Head| {
+        let skipped = machine.arena.journal(head.journal?);
+        let Step::Skip { look, .. } = skipped.step else {
+            return None;
+        };
+        let Step::Reduce {
+            action,
+            at,
+            before,
+            provisional: true,
+            ..
+        } = machine.arena.journal(skipped.parent?).step
+        else {
+            return None;
+        };
+        (at == pos).then(|| (look, action, machine.arena.stack(before).value))
+    };
+    work.require(pos as usize, 4)?;
+    let (Some((observed, fold, left)), Some((other, candidate, right))) =
+        (last_unit(prior), last_unit(twin))
+    else {
+        return Ok(false);
+    };
+    Ok(observed.token == other.token
+        && observed.after == other.after
+        && fold == candidate
+        && left.err_cost == 0
+        && right.err_cost > 0
+        && right.span.0 < left.span.0
+        && right.span.1 == left.span.1)
+}
+
+fn preferred_layout_target(
+    env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
+    frontier: &Frontier,
+    pass: &ReturnPassCtx<'_>,
+    mut target: ReturnTarget,
+) -> Result<ReturnTarget, Refusal> {
+    let ctx = pass.ctx;
+    if target.depth != 1
+        || !ctx.at_end()
+        || !ctx.crossed_layout
+        || ctx.config.separate_owners
+        || !is_empty_end_return(env.machine, target.state)
+    {
+        return Ok(target);
+    }
+    let Some((&tag, &head)) = frontier
+        .past_tags
+        .get(target.past_idx)
+        .zip(pass.pasts_slice.get(target.past_idx))
+    else {
+        return Ok(target);
+    };
+    let stack = env.machine.arena.stack(head.stack);
+    let value = stack.value;
+    if stack.parent != Some(target.caller)
+        || value.err_cost == 0
+        || !env
+            .machine
+            .language()
+            .symbol(value.symbol)
+            .is_some_and(|s| s.role == crate::language::SymbolRole::Auxiliary)
+    {
+        return Ok(target);
+    }
+    let mut weight = value.visible_weight;
+    for (index, (peer, other)) in pass.pasts_slice.iter().zip(&frontier.past_tags).enumerate() {
+        env.work.require(ctx.current_cursor.pos as usize, 1)?;
+        if other.is_twin == tag.is_twin
+            || other.owner != tag.owner
+            || peer.frame != head.frame
+            || peer.dynamic != head.dynamic
+        {
+            continue;
+        }
+        let candidate = env.machine.arena.stack(peer.stack);
+        let fold = candidate.value;
+        if candidate.parent == stack.parent
+            && fold.public == value.public
+            && fold.state == value.state
+            && fold.symbol == value.symbol
+            && fold.span == value.span
+            && fold.err_cost == value.err_cost
+            && fold.visible_weight < weight
+            && absorbed_before_layout(env.machine, head, *peer, ctx.current_cursor.pos, env.work)?
+        {
+            target.past_idx = index;
+            weight = fold.visible_weight;
+        }
+    }
+    Ok(target)
+}
+
 fn process_return_target(
     env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
     state: &mut RoundState,
@@ -979,6 +1177,7 @@ fn process_return_target(
 ) -> Result<TargetStepAction, Refusal> {
     let ctx = pass.ctx;
     let index = pass.index;
+    let target = preferred_layout_target(env, &state.live[index], pass, target)?;
     let tag = state.live[index]
         .past_tags
         .get(target.past_idx)
@@ -1014,10 +1213,8 @@ fn process_return_target(
         return Ok(TargetStepAction::Continue);
     };
     item.acceptance = acceptance;
-    match handle_existing_return_peer(env, state, pass, &item, loop_state)? {
-        ExistingPeerAction::Proceed => {}
-        ExistingPeerAction::Continue => return Ok(TargetStepAction::Continue),
-        ExistingPeerAction::Break => return Ok(TargetStepAction::Break),
+    if let Some(step) = handle_existing_return_peer(env, state, pass, &item, loop_state)? {
+        return Ok(step);
     }
     if (!acceptance.accepts_direct() && (!ctx.at_end() || target.depth == 0))
         || (loop_state.priced_out && !acceptance.empty_end)
@@ -1216,6 +1413,12 @@ fn assess_return_acceptance(
         }
         verified_layout_end = (ctx.at_end() || ctx.is_layout_end())
             && resumed == Some((ctx.look.token, ctx.look.after));
+        if pass.flags.layout_only_tail
+            && target.depth == 0
+            && !stack_accepts_end(env.machine, base_past, env.work)?
+        {
+            return Ok(None);
+        }
     }
     let directness = if accepts_direct {
         ReturnDirectness::Direct {
@@ -1237,7 +1440,6 @@ fn apply_sibling_caller_return(
     pass: &ReturnPassCtx<'_>,
     peer_idx: usize,
     item: &TargetItem,
-    loop_state: &mut ReturnLoopState,
     emit_trace: bool,
 ) -> Result<bool, Refusal> {
     let ctx = pass.ctx;
@@ -1281,7 +1483,6 @@ fn apply_sibling_caller_return(
         });
     }
     env.stats.pops_emitted += 1;
-    loop_state.recovered = true;
     Ok(true)
 }
 
@@ -1291,9 +1492,9 @@ fn handle_existing_return_peer(
     pass: &ReturnPassCtx<'_>,
     item: &TargetItem,
     loop_state: &mut ReturnLoopState,
-) -> Result<ExistingPeerAction, Refusal> {
+) -> Result<Option<TargetStepAction>, Refusal> {
     if !item.acceptance.accepts_direct() {
-        return Ok(ExistingPeerAction::Proceed);
+        return Ok(None);
     }
     let ctx = pass.ctx;
     let index = pass.index;
@@ -1317,27 +1518,19 @@ fn handle_existing_return_peer(
             && ip.host_idx != index
             && !state.live[ip.host_idx].in_error()
             && state.live[ip.host_idx].head.cursor == ctx.current_cursor
-            && apply_sibling_caller_return(
-                env,
-                state,
-                pass,
-                ip.host_idx,
-                item,
-                loop_state,
-                true,
-            )?
+            && apply_sibling_caller_return(env, state, pass, ip.host_idx, item, true)?
         {
-            return Ok(ExistingPeerAction::Break);
+            return Ok(Some(TargetStepAction::Break));
         }
-        return Ok(ExistingPeerAction::Proceed);
+        return Ok(None);
     };
 
     let is_inserted = ctx.inserted_peer.is_some_and(|ip| ip.host_idx == peer_idx);
     if is_inserted && ctx.at_end() && !ctx.config.separate_owners && ctx.permits_pop {
-        if apply_sibling_caller_return(env, state, pass, peer_idx, item, loop_state, false)? {
-            return Ok(ExistingPeerAction::Break);
+        if apply_sibling_caller_return(env, state, pass, peer_idx, item, false)? {
+            return Ok(Some(TargetStepAction::Break));
         }
-        return Ok(ExistingPeerAction::Continue);
+        return Ok(Some(TargetStepAction::Continue));
     }
     if is_inserted {
         if ctx.at_end()
@@ -1350,15 +1543,15 @@ fn handle_existing_return_peer(
                 (ctx.current_cursor, ctx.look),
             )?
         {
-            return Ok(ExistingPeerAction::Continue);
+            return Ok(Some(TargetStepAction::Continue));
         }
-        return Ok(ExistingPeerAction::Proceed);
+        return Ok(None);
     }
     if ctx.at_end() {
-        return Ok(ExistingPeerAction::Proceed);
+        return Ok(None);
     }
     if peer_extra || peer_has_alt || ctx.current_head.in_extra() {
-        return Ok(ExistingPeerAction::Continue);
+        return Ok(Some(TargetStepAction::Continue));
     }
     if let Some((ret, cand_cost, pop_cnt, rstart)) = env.machine.return_with_island_unchecked(
         env.source,
@@ -1369,7 +1562,6 @@ fn handle_existing_return_peer(
         state.live[index].island_trees,
     )? && peer_cost < cand_cost
     {
-        env.stats.pops_emitted += 1;
         let ret_nodes = if ctx.config.separate_owners {
             1
         } else {
@@ -1386,22 +1578,11 @@ fn handle_existing_return_peer(
             None,
             birth,
         );
-        push_nominee(
-            env.machine,
-            &mut state.live,
-            pass.flags.first_new,
-            nominee,
-            ctx.config.separate_owners,
-            env.work,
-        )?;
-        loop_state.recovered = true;
-        loop_state.owns_line |= item.acceptance.observed_line();
-        if !ctx.config.separate_owners {
-            return Ok(ExistingPeerAction::Break);
-        }
-        loop_state.mark_nominated(tag.owner);
+        return loop_state
+            .offer_return(env, state, pass, item, nominee)
+            .map(Some);
     }
-    Ok(ExistingPeerAction::Continue)
+    Ok(Some(TargetStepAction::Continue))
 }
 
 fn has_live_popped_error(
@@ -1469,6 +1650,272 @@ fn compute_insertion_competitor(
     }
 }
 
+fn quote_body_reduces_on(
+    machine: &Machine<'_>,
+    mut body: Head,
+    raw: Head,
+    close: crate::language::SymbolId,
+    work: Work<'_>,
+) -> Result<bool, Refusal> {
+    let pos = raw.cursor.pos;
+    for _ in 0..super::context::MAX_JOURNAL_WALK {
+        if body.journal == raw.journal {
+            return Ok(body.stack == raw.stack);
+        }
+        let Some(id) = body.journal else { break };
+        work.require(pos as usize, 1)?;
+        let entry = machine.arena.journal(id);
+        let Step::Reduce {
+            action,
+            at,
+            before,
+            provisional: true,
+            ..
+        } = entry.step
+        else {
+            break;
+        };
+        let state = machine.arena.stack(before).value.state;
+        if at != pos || machine.language().table.actions(state, close) != [action] {
+            break;
+        }
+        body.stack = before;
+        body.journal = entry.parent;
+    }
+    Ok(false)
+}
+
+fn quote_tail_rejoins_as_empty_pair(
+    language: &crate::language::Language,
+    input: &mut crate::parse::input::Input<'_, '_, '_>,
+    look: Observation,
+    caller: StateId,
+    opened: StateId,
+    close: crate::language::SymbolId,
+    work: Work<'_>,
+) -> Result<bool, Refusal> {
+    let from = look.after;
+    let end = input.end_byte();
+    let mut shift = |state, cursor: ProbeCursor| -> Result<_, Refusal> {
+        let observed = input.observe_at(state, cursor, Phase::Recover);
+        work.require_checkpoint(cursor.pos as usize)?;
+        Ok(observed.filter(|(token, after)| {
+            token.start == cursor.pos
+                && token.end > token.start
+                && token.end == after.pos
+                && matches!(
+                    language.table.actions(state, token.symbol),
+                    [Action::Shift { extra: false, .. }]
+                )
+        }))
+    };
+    let Some((content, consumed)) = shift(opened, from)? else {
+        return Ok(false);
+    };
+    if consumed.pos - from.pos >= look.token.end - look.token.start
+        || consumed.snapshot != from.snapshot
+        || content.symbol == look.token.symbol
+        || content.symbol == close
+        || !language
+            .symbol(content.symbol)
+            .is_some_and(|s| s.role == SymbolRole::External)
+    {
+        return Ok(false);
+    }
+    let Some((open, inside)) = shift(caller, from)? else {
+        return Ok(false);
+    };
+    if open.symbol != look.token.symbol || inside.pos >= consumed.pos {
+        return Ok(false);
+    }
+    let Some((closer, after)) = shift(opened, inside)? else {
+        return Ok(false);
+    };
+    if closer.symbol != close || after != consumed || !input.closes_scanner_scope(inside, after) {
+        return Ok(false);
+    }
+    if consumed.pos == end {
+        return Ok(true);
+    }
+    let padding = input.observe_at(caller, consumed, Phase::Recover);
+    work.require_checkpoint(consumed.pos as usize)?;
+    Ok(padding.is_some_and(|(token, tail)| {
+        token.start > consumed.pos
+            && token.end == end
+            && tail.pos == end
+            && tail.snapshot == consumed.snapshot
+            && ((token.start == end && token.symbol == END)
+                || (token.start < end
+                    && language.table.actions(caller, token.symbol)
+                        == [Action::Shift {
+                            state: caller,
+                            extra: true,
+                        }]))
+    }))
+}
+
+fn pending_quote_prices_out(
+    env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
+    pass: &ReturnPassCtx<'_>,
+    item: &TargetItem,
+    span: u32,
+) -> Result<bool, Refusal> {
+    let ctx = pass.ctx;
+    let cursor = ctx.current_cursor;
+    let held = ctx.look.token;
+    let at = cursor.pos as usize;
+    let machine = &*env.machine;
+    let language = machine.language();
+    let table = &language.table;
+    if ctx.at_end()
+        || ctx.current_head.in_extra()
+        || ctx.config.separate_owners
+        || ctx.inserted_peer.is_some()
+        || pass.flags.shifted_peer
+        || held.start != cursor.pos
+        || held.end <= held.start
+        || !language
+            .symbol(held.symbol)
+            .is_some_and(|s| s.role == SymbolRole::External && s.visible)
+        || !env.input.quote_in_progress(cursor)
+        || !env.input.closes_scanner_scope(ctx.look.after, cursor)
+    {
+        return Ok(false);
+    }
+    let Some(source) = env.input.raw_source() else {
+        return Ok(false);
+    };
+    let Some(tail) = source.get(held.end as usize..) else {
+        return Ok(false);
+    };
+    env.work.require(at, 1)?;
+    if !source.get(at).is_some_and(|&b| language.is_quote_byte(b)) {
+        return Ok(false);
+    }
+    let exhausted = env.work.rows(tail, at).all(u8::is_ascii_whitespace);
+    env.work.require_checkpoint(at)?;
+    if !exhausted {
+        if ctx.look.after.pos != held.end {
+            return Ok(false);
+        }
+        if let Some(prefix) = tail.get(..(held.end - held.start) as usize) {
+            env.work.require(held.end as usize, prefix.len())?;
+            if !prefix.iter().any(u8::is_ascii_whitespace) {
+                return Ok(false);
+            }
+        }
+        env.work.require(at, 1)?;
+        let caller = machine.arena.stack(item.target.caller);
+        if caller.parent.is_none()
+            || machine.floor_of(item.base_past) == Some(item.target.caller)
+            || caller.value.symbol != ERROR
+            || caller.value.flags & FLAG_EXTRA == 0
+        {
+            return Ok(false);
+        }
+    }
+    for &past in pass.pasts_slice {
+        env.work.require(at, 1)?;
+        let node = machine.arena.stack(past.stack);
+        let Some(parent) = node.parent else { continue };
+        let opener = machine.arena.stack(parent);
+        let (open, body) = (opener.value, node.value);
+        let shift = Action::Shift {
+            state: open.state,
+            extra: false,
+        };
+        if opener.parent != Some(item.target.caller)
+            || open.symbol != held.symbol
+            || open.flags != 0
+            || open.contained_err
+            || open.span.0 >= open.span.1
+            || body.flags != 0
+            || body.contained_err
+            || body.span.0 >= body.span.1
+            || body.span != (open.span.1, cursor.pos)
+            || table.actions(item.target.state, held.symbol) != [shift]
+            || table.goto(open.state, body.symbol) != Some(body.state)
+        {
+            continue;
+        }
+        for (close, actions) in table.action_cells(body.state) {
+            env.work.require(at, 1)?;
+            let &[
+                Action::Shift {
+                    state,
+                    extra: false,
+                },
+            ] = actions
+            else {
+                continue;
+            };
+            let &[
+                reduce @ Action::Reduce {
+                    production,
+                    child_count,
+                },
+            ] = table.actions(state, held.symbol)
+            else {
+                continue;
+            };
+            let rule = &language.productions[production as usize];
+            let Some(receiver) = table.goto(item.target.state, rule.lhs) else {
+                continue;
+            };
+            if close == held.symbol
+                || !language
+                    .symbol(close)
+                    .is_some_and(|s| s.role == SymbolRole::External && s.visible)
+                || !language.is_visible(rule.lhs)
+                || rule.dynamic_precedence != 0
+                || rule.rhs.as_ref() != [open.symbol, body.symbol, close]
+                || rule.rhs.len() != usize::from(child_count)
+                || table.actions(receiver, held.symbol) != [shift]
+                || !quote_body_reduces_on(machine, past, ctx.current_head, close, env.work)?
+            {
+                continue;
+            }
+            env.work.require(at, rule.children.len())?;
+            let progress = machine
+                .visible_nodes_for(reduce)
+                .saturating_add(u32::from(language.is_visible(close)))
+                .saturating_add(u32::from(language.is_visible(held.symbol)));
+            let discarded = TREE
+                .saturating_mul(u32::from(child_count))
+                .saturating_add(span);
+            if !progress_dominates(MISSING, progress, discarded) {
+                continue;
+            }
+            let closed = env.input.recovery_missing(cursor, close);
+            env.work.require_checkpoint(at)?;
+            let Some(closed) = closed.filter(|&c| !env.input.quote_in_progress(c)) else {
+                continue;
+            };
+            let reopened = env.input.observe_at(receiver, closed, Phase::Recover);
+            env.work.require_checkpoint(at)?;
+            if !reopened
+                .is_some_and(|(token, after)| token == held && env.input.quote_in_progress(after))
+            {
+                continue;
+            }
+            if exhausted
+                || quote_tail_rejoins_as_empty_pair(
+                    language,
+                    env.input,
+                    ctx.look,
+                    item.target.state,
+                    open.state,
+                    close,
+                    env.work,
+                )?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 fn price_return_candidate(
     env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
     state: &RoundState,
@@ -1487,11 +1934,25 @@ fn price_return_candidate(
         ctx.current_cursor.pos,
         env.work,
     )?;
+    if state.live[index].island_skips == 0 && pending_quote_prices_out(env, pass, item, span_est)? {
+        return Ok(PriceOutcome::Break);
+    }
     let mut pricing_cost = state.live[index]
         .effective_cost()
         .saturating_add(TREE.saturating_mul(item.target.depth as u32))
         .saturating_add(span_est);
-    if pass.flags.fresh_error {
+    let pending_boundary = ctx.at_end()
+        && item.target.depth == 0
+        && state.live[index].island_skips > 0
+        && state
+            .finished
+            .as_ref()
+            .is_some_and(|(peer, halted)| !halted && peer.owner == item.tag.owner)
+        && (single_document_body(env.machine, item.target.caller) || {
+            let caller = env.machine.arena.stack(item.target.caller).value;
+            caller.flags == FLAG_EXTRA && env.machine.state_reaches_end(caller.state)
+        });
+    if pass.flags.fresh_error || pending_boundary {
         pricing_cost = pricing_cost.saturating_add(TREE);
     }
     let has_live_popped_err = if pass.flags.shifted_peer {
@@ -1512,9 +1973,17 @@ fn price_return_candidate(
         false
     };
     let insertion = compute_insertion_competitor(env, &state.live, pass, item)?;
+    // The reference error summary counts the error marker as one more tree above the target.
+    let finished_prices_out = state.finished.as_ref().is_some_and(|(fin, _)| {
+        fin.cost
+            <= state.live[index]
+                .effective_cost()
+                .saturating_add(TREE.saturating_mul((item.target.depth as u32).saturating_add(1)))
+                .saturating_add(span_est)
+    });
     let priced_out_return = if has_live_popped_err {
         false
-    } else if loop_state.priced_out {
+    } else if loop_state.priced_out || finished_prices_out {
         true
     } else {
         dag::better_exists(
@@ -1641,14 +2110,20 @@ fn try_arbitrate_alt_past(
     if ctx.config.separate_owners && alt_tag.is_some_and(|t| t.owner != cand.tag.owner) {
         return Ok(());
     }
-    let coalesces_error =
-        alt_caller_val.flags & FLAG_EXTRA != 0 && alt_caller_val.symbol == ERROR;
-    let coalesces_in_session = coalesces_error
-        && alt_caller_val.err_cost > 0
+    let coalesces_error = alt_caller_val.flags & FLAG_EXTRA != 0 && alt_caller_val.symbol == ERROR;
+    let coalesces_in_session = alt_caller_val.err_cost > 0;
+    let extends_error = coalesces_error
         && !ctx.config.separate_owners
         && alt_caller != item.target.caller
         && alt_past.stack != item.base_past.stack
-        && !alt_past.in_extra();
+        && !alt_past.in_extra()
+        && (coalesces_in_session
+            || env.machine.folds_same_caller_suffix(
+                item.base_past,
+                item.target.caller,
+                alt_past,
+                alt_caller,
+            ));
     let same_dyn_candidate =
         !ctx.config.separate_owners && alt_past.dynamic > cand.returned.dynamic;
     let equal_twin_candidate = (!ctx.config.separate_owners
@@ -1659,7 +2134,7 @@ fn try_arbitrate_alt_past(
         && alt_past.stack != item.base_past.stack
         && !alt_past.in_extra();
     if (!has_repaired_unit || !coalesces_error)
-        && !coalesces_in_session
+        && !extends_error
         && !same_dyn_candidate
         && !equal_twin_candidate
     {
@@ -1811,6 +2286,15 @@ fn passes_post_return_guards(
     let blocked_same_line = (ctx.at_end() || ctx.is_layout_end())
         && !ctx.closing()
         && !item.acceptance.observed_line()
+        && !(ctx.at_end()
+            && ctx.crossed_layout
+            && item.acceptance.verified_layout_end()
+            && target.depth == 1
+            && matches!(ctx.current_head.phase, HeadPhase::ErrorMode(id)
+                if env.machine.arena.island(id).layout_prefix == Some(target.caller)))
+        && !(pass.flags.layout_only_tail
+            && target.depth == 0
+            && item.acceptance.verified_layout_end())
         && same_line_pop(
             env.machine,
             env.source,
@@ -1920,15 +2404,6 @@ fn passes_post_return_guards(
         });
         return Ok(false);
     }
-    trace::emit(|| RecoveryEvent::ReturnDecision {
-        pos: ctx.current_cursor.pos,
-        target_state: target.state,
-        depth: target.depth,
-        is_empty_root: target.is_empty_root,
-        cost: cand.cost,
-        admitted: true,
-        law: LawId::ReturnAdmitted,
-    });
     Ok(true)
 }
 
@@ -1943,14 +2418,13 @@ fn finalize_and_push_nominee(
     let ctx = pass.ctx;
     let index = pass.index;
     let target = item.target;
-    if ctx.at_end() && state.live[index].island_skips == 0 {
+    if ctx.at_end() {
         retain_physical_end(
             env.machine,
             env.input,
-            ctx.current_cursor,
-            ctx.look,
+            &state.live[index],
+            &state.live,
             &mut cand.returned,
-            env.work,
         )?;
     } else {
         env.machine
@@ -2008,7 +2482,6 @@ fn finalize_and_push_nominee(
             env.work,
         )?;
     }
-    env.stats.pops_emitted += 1;
     let mut return_nodes = if !ctx.config.separate_owners {
         state.live[index].island_skips.saturating_add(1)
     } else if target.depth == 0
@@ -2052,22 +2525,7 @@ fn finalize_and_push_nominee(
     if cand.returned.in_extra() {
         nominee.saved_errors = state.live[index].saved_errors.clone();
     }
-    push_nominee(
-        env.machine,
-        &mut state.live,
-        pass.flags.first_new,
-        nominee,
-        ctx.config.separate_owners,
-        env.work,
-    )?;
-    loop_state.first_goal = Some((target.state, target.depth));
-    loop_state.recovered = true;
-    loop_state.owns_line |= item.acceptance.observed_line();
-    if !ctx.config.separate_owners {
-        return Ok(TargetStepAction::Break);
-    }
-    loop_state.mark_nominated(cand.tag.owner);
-    Ok(TargetStepAction::Continue)
+    loop_state.offer_return(env, state, pass, item, nominee)
 }
 
 fn find_ancestor_repetition(
@@ -2737,6 +3195,7 @@ mod wave3_s3_gemini_tests {
             index: 0,
             ctx: &ctx,
             flags: ReturnPassFlags {
+                layout_only_tail: false,
                 fresh_error: false,
                 shifted_peer: false,
                 first_new: 1,

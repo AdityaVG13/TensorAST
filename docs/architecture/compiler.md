@@ -9,6 +9,9 @@ Public entry points in `src/compile.rs`:
 - `compile_grammar_json(grammar, scanner) -> Result<Language, CompileError>`
 - `compile_grammar_json_with_limits(grammar, scanner, limits) -> Result<(Language, CompileStats), CompileError>`
 - `vocabulary_of(grammar_json) -> Result<Vocab, CompileError>` (runs `load -> prepare -> vocab` for caller-visible vocabulary inspection without table construction)
+- `grammar::Generator::Current.compile(grammar, scanner, limits)` and `Generator::Current.vocabulary_of(grammar)` select a specific target for both operations.
+
+The first three calls infer the original generator conventions from `$schema` and `reserved`. Use these to reproduce a pinned build. When regenerating an older description with a known newer generator, select that target instead. The same bytes can legitimately produce different trees: on a hidden rule for a literal between brackets, the older build hides the literal while the newer build exposes an anonymous child. Target selection follows input validation and precedes preparation. It never rewrites the description or changes its source digest. Bind caches to the prepared language, not the source digest alone. [Paired test](../../crates/tensor-engine/tests/compile.rs).
 
 Every compilation allocates one shared `Budget` (`Rc<State>`) spanning eight budget stages (`compile::control::STAGES = ["load", "prepare", "vocab", "lr", "resolve", "lexgen", "scan", "assemble"]`, where `lexgen` is `STAGES[5]` and `scan` is `STAGES[6]`). In actual pipeline execution (`compile.rs`), `scan::configure` runs immediately before `lexgen::build` so lexer generation already sees `Some(&scanner)` and `Some(&deferred)`:
 
@@ -43,6 +46,9 @@ Exhaustion records a sticky `CompileError { kind: CompileErrorKind::Resource, ..
 
 - `grammar/load.rs` parses `grammar.json` into AST `Rule` trees (`Blank`, `String`, `Pattern`, `Symbol`, `Seq`, `Choice`, `Repeat`, `Repeat1`, `Field`, `Alias`, `Prec`, `DynamicPrec`, `Token { immediate, .. }`, `Reserved`).
 - `grammar/prepare.rs` and submodules (`alias_uses`, `flatten`, `lexical`, `lower`, `promote`, `reachability`, `finish`) lower rule expressions into flat `Production`s over indexed `Sym` (`End`, `Terminal`, `External`, `NonTerminal`), extract token definitions, compute `reserved_sets`, and identify `extra_symbols` and `supertypes`.
+- [Token declarations](../../crates/tensor-engine/src/grammar/prepare/lexical.rs) are indexed before simplification. One plain outer token wrapper can denote the same declaration as its contents. Nested wrappers, immediacy and explicit precedence can separate declarations even when the two match the same bytes. Only a shared declaration inherits its first occurrence's priority. Promotion, lowering, extras and reserved sets use the same index; none reconstruct identity from the compiled matcher.
+- A token has no internal syntax children. Its matcher strips fields, aliases and dynamic precedence inside the token, retains lexical precedence, and takes immediacy from the declaration rather than an arbitrary branch. Invalid embedded symbols still fail preparation.
+- An inlined rule is not a pasted sequence. [Lowering](../../crates/tensor-engine/src/grammar/prepare/lower.rs) retains its scope in the expression arena. [Flattening](../../crates/tensor-engine/src/grammar/prepare/flatten.rs) ends the definition's own reduction scope independently of an empty caller suffix. A field supplied by the caller still binds the expanded steps. The distinction disappears before LR construction. See the [paired reference controls](../../crates/tensor-engine/tests/parse/tree_shape.rs).
 
 ### 2. Vocabulary Numbering (`vocab/`)
 

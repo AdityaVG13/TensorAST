@@ -497,6 +497,8 @@ pub struct ScannerConfig {
     pub(super) longest: bool,
     /// Successful scans retain a checkpoint even when its payload is neutral.
     pub(super) neutral_checkpoint: bool,
+    /// A synthesized `MISSING` external leaves the scanner state unchanged.
+    pub(super) missing_stateless: bool,
     pub(super) sentinel: Option<usize>,
     pub(super) tab: u16,
     pub(super) layout_comment: Box<[u8]>,
@@ -511,6 +513,23 @@ pub struct ScannerConfig {
     pub(super) starts: heads::Starts,
     /// Derived per-valid-set candidate rows (built on first use, never serialized).
     pub(super) modes: heads::ModeRows,
+}
+
+impl ScannerConfig {
+    pub(crate) fn has_delayed_bodies(&self) -> bool {
+        !self.heredocs.is_empty()
+    }
+
+    pub(crate) fn begins_heredoc_content(&self, begin: u32, content: u32) -> bool {
+        let row = |i: u32| self.entries.get(i as usize).map(|entry| &entry.primitive);
+        matches!(
+            (row(begin), row(content)),
+            (
+                Some(Primitive::Heredoc { group: a, phase: HeredocPhase::Begin }),
+                Some(Primitive::Heredoc { group: b, phase: HeredocPhase::Content }),
+            ) if a == b
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -591,8 +610,9 @@ impl Matched {
     }
 }
 
-/// Allocation-free, value-comparable scanner snapshot. Stacks are bounded at 64
-/// nested external regions; overflow refuses a token, never truncates state.
+/// Value-comparable scanner snapshot. Each stack holds its first frames inline
+/// and is bounded at `DEPTH` frames; overflow refuses a token, never truncates
+/// state.
 /// Names/delimiters are source spans, not copied strings. A snapshot is valid for
 /// its source revision; incremental callers must relocate spans after edits.
 #[derive(Clone, Debug, PartialEq, Eq)]

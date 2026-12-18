@@ -2,6 +2,219 @@ use super::compile_grammar_json;
 use super::recovery_cases::{assert_recovery_family, assert_recovery_probes};
 use super::tree_shape::assert_dump;
 
+pub(super) fn terminated_mark(comment: &str) -> (tensor_engine::Language, tensor_engine::Language) {
+    let grammar = serde_json::json!({
+        "name": "probe",
+        "rules": {
+            "root": {"type": "SEQ", "members": [
+                {"type": "STRING", "value": "!"}, {"type": "STRING", "value": ";"}
+            ]},
+            (comment): {"type": "PATTERN", "value": "#+"}
+        },
+        "extras": [{"type": "PATTERN", "value": "[ \n]+"}, {"type": "SYMBOL", "name": comment}]
+    });
+    crate::parse::compile_pair(&grammar.to_string(), None)
+}
+
+#[test]
+fn an_empty_error_starts_after_padding_but_includes_hidden_tokens() {
+    let (compiled, loaded) = terminated_mark("_comment");
+    for language in [&compiled, &loaded] {
+        for (source, span, point) in [
+            (" \n  ", 4..4, (1, 2)),
+            ("  #  ", 2..5, (0, 2)),
+            ("", 0..0, (0, 0)),
+        ] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!((root.kind(), root.child_count()), ("ERROR", 0));
+            assert_eq!(root.start_byte()..root.end_byte(), span, "{source:?}");
+            assert_eq!(root.range().start_point, point);
+        }
+    }
+}
+
+#[test]
+fn a_leading_comment_does_not_turn_a_duplicate_into_an_inner_operand() {
+    let (compiled, loaded) = terminated_mark("comment");
+    for language in [&compiled, &loaded] {
+        for source in ["#! !;", "#! !;!", "#! !;@", "#!!;!"] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!(root.kind(), "root", "{source:?}");
+            assert_eq!(root.child(0).unwrap().kind(), "comment");
+            let error = root.child(1).unwrap();
+            assert_eq!(error.kind(), "ERROR", "{source:?}");
+            assert_eq!(error.start_byte()..error.end_byte(), 1..2);
+            let kept = root.child(2).unwrap();
+            assert_eq!(kept.kind(), "!");
+            assert_eq!(kept.end_byte(), root.child(3).unwrap().start_byte());
+        }
+    }
+}
+
+#[test]
+fn an_unrecognized_byte_before_a_required_token_preserves_the_earlier_repair() {
+    let grammar = r#"{"name":"probe","rules":{"root":{"type":"SEQ","members":[
+        {"type":"STRING","value":"!"},{"type":"STRING","value":";"},
+        {"type":"STRING","value":"!"},{"type":"STRING","value":";"}]}},
+        "extras":[{"type":"PATTERN","value":" +"}]}"#;
+    let (compiled, loaded) = super::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        for (source, errors) in [
+            ("!; ;!@;!", &[(2, 3..4), (4, 5..6), (6, 7..8)][..]),
+            ("!; ;!@;@", &[(2, 3..4), (4, 5..6), (6, 7..8)]),
+            ("!; ;!@;;", &[(2, 3..4), (4, 5..7)]),
+        ] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!(root.child_count() as usize, 4 + errors.len(), "{source:?}");
+            for (index, span) in errors {
+                let error = root.child(*index).unwrap();
+                assert_eq!(error.kind(), "ERROR", "{source:?}");
+                assert_eq!(&(error.start_byte()..error.end_byte()), span);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_completed_item_stays_clean_when_its_parent_cannot_finish() {
+    let grammar = r#"{"name":"probe","rules":{
+        "root":{"type":"SEQ","members":[{"type":"STRING","value":"("},
+            {"type":"SYMBOL","name":"row"},{"type":"STRING","value":")"}]},
+        "row":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"STRING","value":";"}]}}}"#;
+    let (compiled, loaded) = super::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        for (source, kind, last, missing) in [
+            ("(!!;", "root", ")", true),
+            ("(!!;@", "ERROR", "ERROR", false),
+            ("(!!;)", "root", ")", false),
+        ] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!(root.kind(), kind, "{source:?}");
+            let error = root.child(1).unwrap();
+            assert_eq!(error.kind(), "ERROR", "{source:?}");
+            assert_eq!(error.start_byte()..error.end_byte(), 1..2);
+            let row = root.child(2).unwrap();
+            assert_eq!(row.kind(), "row");
+            assert_eq!(row.start_byte()..row.end_byte(), 2..4);
+            assert!(!row.has_error());
+            let ending = root.child(3).unwrap();
+            assert_eq!(ending.kind(), last);
+            assert_eq!(ending.is_missing(), missing);
+        }
+    }
+}
+
+#[test]
+fn an_incomplete_pair_keeps_the_first_operand_until_the_second_item_can_finish() {
+    let grammar = r##"{"name":"probe","rules":{
+        "root":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"STRING","value":";"},
+            {"type":"STRING","value":"!"},{"type":"STRING","value":";"}]},
+        "comment":{"type":"PATTERN","value":"#+"}},
+        "extras":[{"type":"PATTERN","value":" +"},{"type":"SYMBOL","name":"comment"}]}"##;
+    let (compiled, loaded) = super::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        for (source, kind, index, span) in [
+            ("!!;", "ERROR", 1, 1..2),
+            ("!@!;", "ERROR", 1, 1..3),
+            ("!#!;", "ERROR", 2, 2..3),
+            ("!#!;!;", "root", 0, 0..1),
+            ("!!;!", "root", 0, 0..1),
+        ] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            assert_eq!(root.kind(), kind, "{source:?}");
+            let error = root.child(index).unwrap();
+            assert_eq!(error.kind(), "ERROR", "{source:?}");
+            assert_eq!(error.start_byte()..error.end_byte(), span, "{source:?}");
+            if source.contains('#') {
+                assert_eq!(root.child(1).unwrap().kind(), "comment");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_completed_prefix_keeps_the_next_pair_free_to_insert_its_terminator() {
+    let grammar = r#"{"name":"probe","rules":{
+        "root":{"type":"REPEAT1","content":{"type":"SYMBOL","name":"pair"}},
+        "pair":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"STRING","value":";"},
+            {"type":"STRING","value":"!"},{"type":"STRING","value":";"}]}},
+        "extras":[{"type":"PATTERN","value":" +"}]}"#;
+    let (compiled, loaded) = super::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        let tree = tensor_engine::parse::parse(language, b"!;!;! !;!");
+        let root = tree.root();
+        let first = root.child(0).unwrap();
+        assert_eq!(first.kind(), "pair");
+        assert!(!first.has_error());
+        let error = root.child(1).unwrap();
+        assert_eq!(error.kind(), "ERROR");
+        assert_eq!(error.start_byte()..error.end_byte(), 4..5);
+        let second = root.child(2).unwrap();
+        assert_eq!(second.kind(), "pair");
+        assert_eq!(second.start_byte()..second.end_byte(), 6..9);
+        let missing = second.child(3).unwrap();
+        assert_eq!(missing.kind(), ";");
+        assert!(missing.is_missing());
+    }
+}
+
+#[test]
+fn a_second_duplicate_leaves_the_complete_row_between_the_two_errors() {
+    let grammar = r##"{"name":"probe","rules":{
+        "root":{"type":"REPEAT1","content":{"type":"SYMBOL","name":"row"}},
+        "row":{"type":"SEQ","members":[{"type":"STRING","value":"!"},{"type":"STRING","value":";"}]},
+        "comment":{"type":"PATTERN","value":"#+"}},
+        "extras":[{"type":"PATTERN","value":" +"},{"type":"SYMBOL","name":"comment"}]}"##;
+    let (compiled, loaded) = super::compile_pair(grammar, None);
+    for language in [&compiled, &loaded] {
+        for (source, start) in [("!!;;", 1), ("! !;;", 2), ("!#!;;", 2)] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            let row = root.child(root.child_count() - 2).unwrap();
+            assert_eq!(row.kind(), "row", "{source:?}");
+            assert!(!row.has_error());
+            assert_eq!(row.start_byte()..row.end_byte(), start..start + 2);
+            assert_eq!(root.child(0).unwrap().kind(), "ERROR");
+            assert_eq!(root.child(root.child_count() - 1).unwrap().kind(), "ERROR");
+        }
+    }
+}
+
+#[test]
+fn a_line_break_before_a_comment_does_not_hide_the_final_terminator() {
+    let (compiled, loaded) = terminated_mark("comment");
+    for language in [&compiled, &loaded] {
+        for source in ["!;#!;;", "!;\n#!;;", "!;\n#!@;", "!;\n#!@;;"] {
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let root = tree.root();
+            let error = root.child(1).unwrap();
+            assert_eq!(error.kind(), "ERROR", "{source:?}");
+            assert_eq!(error.start_byte(), 1);
+            assert_eq!(error.end_byte() as usize, source.len() - 1);
+            assert_eq!(root.child(2).unwrap().kind(), ";");
+        }
+    }
+}
+
+#[test]
+fn a_long_comment_can_make_preserving_the_first_terminator_cheaper() {
+    let (compiled, loaded) = terminated_mark("comment");
+    for language in [&compiled, &loaded] {
+        for (width, error_index, expected) in [(103, 1, 1..107), (104, 3, 106..109)] {
+            let source = format!("!;{}!;;", "#".repeat(width));
+            let tree = tensor_engine::parse::parse(language, source.as_bytes());
+            let error = tree.root().child(error_index).unwrap();
+            assert_eq!(error.kind(), "ERROR", "{width}");
+            assert_eq!(error.start_byte()..error.end_byte(), expected);
+        }
+    }
+}
+
 fn assert_uses_recognizers(language: &tensor_engine::Language) {
     assert!((0..language.deferred.len()).any(|id| {
         language

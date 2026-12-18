@@ -29,8 +29,10 @@
 //! unit: `reproducible_nodes` fences the nearest public parent of every hidden
 //! leaf, and `kept` propagates that verdict upward. A hidden nonterminal is
 //! harmless: either its subtree ends in a hidden leaf (fenced) or its end is
-//! its last visible descendant's end, which the copy also shows. Zero-width
-//! leaves are excluded by `det`.
+//! its last visible descendant's end, which the copy also shows. A hidden
+//! extra is the exception: a direct-edge copy cannot carry the
+//! `FLAG_EXTRA_SCOPE` of the children it exposes, so `kept` refuses their
+//! parent. Zero-width leaves are excluded by `det`.
 
 use super::actions;
 use super::builder::{Builder, Edge};
@@ -41,7 +43,7 @@ use crate::control::{Control, Phase, checkpoint, sort_charged};
 use crate::language::{ChildInfo, END, Language, SymbolId};
 use crate::lexer::Token;
 use crate::table::{Action, StateId};
-use crate::tree::{NodeRef, Range, Tree};
+use crate::tree::{NodeRef, Tree};
 
 use std::collections::HashMap;
 
@@ -363,14 +365,6 @@ impl ReusePlan<'_, '_> {
     }
 }
 
-/// The default full-source window a fresh parse carries.
-const FULL: Range = Range {
-    start_byte: 0,
-    end_byte: u32::MAX,
-    start_point: (0, 0),
-    end_point: (u32::MAX, u32::MAX),
-};
-
 /// Prove a bounded reuse plan, or return `None` for a full reparse.
 ///
 /// The caller contract is the same as the classic incremental one: the old
@@ -397,8 +391,7 @@ pub(super) fn build_plan<'t, 'l>(
     if !old.coordinates_are_canonical() {
         return None;
     }
-    let included = old.included_ranges();
-    if included.len() != 1 || included[0] != FULL {
+    if !old.parsed_whole_input() {
         return None;
     }
     if old.root().has_error() {
@@ -630,8 +623,9 @@ fn certify_units<'t, 'l>(
         if let Some(parent) = stack.last_mut() {
             parent.clean &= proof.clean;
             // Without side tables, any direct child field would add a lookup entry.
-            parent.kept &=
-                proof.kept && (reproducible.is_some() || node.field_id() == 0 || node.is_extra());
+            parent.kept &= proof.kept
+                && !node.extra_scoped()
+                && (reproducible.is_some() || node.field_id() == 0 || node.is_extra());
             parent.deterministic &= proof.deterministic;
             if let Some(before) = parent.last {
                 // Different states between adjacent leaves imply unrecorded
