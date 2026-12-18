@@ -158,9 +158,19 @@ impl Tree {
         let _ = Self::append_dot_engine(&self.inner, &mut std::fs::File::from(fd));
     }
 
+    /// Append this tree as a Graphviz DOT graph to an open file handle.
+    #[cfg(windows)]
+    pub fn print_dot_graph(&self, file: &impl std::os::windows::io::AsHandle) {
+        let Ok(handle) = std::os::windows::io::AsHandle::as_handle(file).try_clone_to_owned()
+        else {
+            return;
+        };
+        let _ = Self::append_dot_engine(&self.inner, &mut std::fs::File::from(handle));
+    }
+
     /// Append like the reference's `fdopen(fd, "a")`. Pipes and sockets cannot
     /// seek, so they keep their position.
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     pub(super) fn append_dot_engine(
         tree: &EngineTree<'static>,
         file: &mut std::fs::File,

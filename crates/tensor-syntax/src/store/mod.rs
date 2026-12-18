@@ -283,7 +283,8 @@ pub(crate) fn write_once(path: &Path, bytes: &[u8], digest: &[u8; 32]) -> Result
     drop(file);
     let placed = written.and_then(|()| match std::fs::hard_link(&temp, path) {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-        Err(_) => std::fs::rename(&temp, path),
+        Err(_) => std::fs::rename(&temp, path)
+            .or_else(|error| if path.is_file() { Ok(()) } else { Err(error) }),
         Ok(()) => Ok(()),
     });
     let _ = std::fs::remove_file(&temp);

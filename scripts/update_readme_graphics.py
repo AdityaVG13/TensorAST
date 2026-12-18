@@ -800,7 +800,7 @@ def render_dropin_svg(theme: Theme, m: dict[str, object]) -> str:
         ),
         (
             "Platforms & Package Registries",
-            f"{dist_pct:.1f}% · macOS + Linux N-API · no Win / WASM / registries",
+            f"{dist_pct:.1f}% · macOS, Linux + Windows N-API · no WASM / registries",
             dist_pct / 100.0,
             theme.purple,
             "0.62s",

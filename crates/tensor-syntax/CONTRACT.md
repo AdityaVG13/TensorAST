@@ -54,7 +54,7 @@ Re-exported from `src/lib.rs`; the modules themselves are private.
   `Language::parse_path`, `ParseFailure`, and the tree-sitter call shape `Parser`
   (`new`, `set_language`, `parse`,
   `reset`, `set_timeout_micros`, `set_included_ranges`, `set_cancellation_flag`,
-  `set_logger`, `print_dot_graphs` on Unix), plus `parse_utf16_le`,
+  `set_logger`, `print_dot_graphs` on Unix and Windows), plus `parse_utf16_le`,
   `parse_utf16_be`, `parse_with`, `parse_with_options`, `parse_custom_encoding`
   and the `*_with_options` variants. Like the reference, `Parser` owns its
   configuration: no lifetime parameter, `Send + Sync`, and `set_logger` takes a
@@ -466,8 +466,10 @@ Dependencies: `miniz_oxide` (inflate gzip and tarballs), `streaming-iterator`
 (public iterator traits), `tensor-engine` (the only syntax authority), optional
 `memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
-type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. Each
-call duplicates the descriptor with `BorrowedFd::try_clone_to_owned`, keeping
+type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
+Windows they take `&impl std::os::windows::io::AsHandle` where the reference
+takes `&impl AsRawHandle`, so a bare `RawHandle` does not compile. Each call
+duplicates the descriptor or handle with `try_clone_to_owned`, keeping
 `#[forbid(unsafe_code)]` on `facade`. Like the reference's `fdopen(fd, "a")`,
 output is appended to the end of a seekable file, and `print_dot_graphs`
 ignores a descriptor that refuses writes, such as a read-only file. Downloads
@@ -548,8 +550,9 @@ state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 
-Distribution limits: tests cover only the mirror path of `add`; downloads,
-the build-script bootstrap and Windows paths are untested.
+Distribution limits: tests cover only the mirror path of `add`, on Linux and
+Windows CI; downloads, the build-script bootstrap and the `write_once` rename
+fallback for file systems without hard links are untested.
 
 Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
 WASM engine replacement, arbitrary application migration or language-standard
