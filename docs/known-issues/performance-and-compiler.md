@@ -18,6 +18,7 @@ The target covers loading and parsing, including language switches. On the [clea
 - [ ] Avoid repeated lexer walks and needless progress calculations on broken input (open PR #35). Reuse identical repair decisions when recovery joins paths (open PR #50).
 - [ ] Avoid rescanning siblings and counting whole subtrees on cursor moves. Skip irrelevant subtrees in bounded queries (open PR #54).
 - [ ] Measure [incremental reuse](../../crates/tensor-engine/src/parse/reuse.rs) on typical edits. Compare work and elapsed time against a fresh parse of the same text.
+- [ ] Keep observed parses off the per-charge slow path. With a cancellation flag, timeout, logger or progress callback set, every work charge computes a source point ([`control.rs`](../../crates/tensor-engine/src/control.rs) `unobserved`), so a cancellation flag alone made a 1.10 MB JSON array parse about 5 times slower (`1,131 ms` against `227 ms`). `UNREPRODUCIBLE`: measured for PR #20 (best of 3, test profile); the harness is not checked in.
 
 ## Compiler table-cell headroom
 
