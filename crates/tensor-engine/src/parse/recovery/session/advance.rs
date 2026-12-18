@@ -51,7 +51,7 @@ struct NormalOutcomeStep {
     look: Observation,
     look_visible: bool,
     refresh: bool,
-    leave_info: Option<(u32, u32)>,
+    leave_info: Option<u32>,
     contextual_end: Option<(ProbeCursor, StateId, SymbolId)>,
 }
 
@@ -165,6 +165,7 @@ pub(super) fn advance_normal(
             session_closed: None,
             eof_reach: None,
             cohort: Vec::new(),
+            eof_display: Vec::new(),
         };
         let mut horizon = *last;
         for (i, missed) in expected.into_iter().enumerate() {
@@ -841,7 +842,7 @@ fn apply_normal_extra_step(
     frontier: &mut Frontier,
     next: Head,
     op: Operator,
-    leave_info: Option<(u32, u32)>,
+    leave_info: Option<u32>,
 ) {
     if matches!(op, Operator::Extra(Extra::Enter)) {
         if let Some(origin) = frontier.origin.as_mut()
@@ -850,8 +851,7 @@ fn apply_normal_extra_step(
             origin.live = false;
         }
         machine.set_frame_nodes(next.frame, frontier.nodes);
-    } else if let Some((saved_nodes, inner_err)) = leave_info {
-        frontier.cost = frontier.cost.saturating_sub(inner_err);
+    } else if let Some(saved_nodes) = leave_info {
         frontier.nodes = if matches!(next.phase, HeadPhase::ErrorMode(_)) {
             saved_nodes
         } else {

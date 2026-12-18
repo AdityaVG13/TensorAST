@@ -310,26 +310,23 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// Return `(saved_nodes, inner_err_cost)` for the active extra frame before `Extra::Leave`.
+    /// Return the saved node count of the active extra frame before `Extra::Leave`.
     pub(in crate::parse::recovery) fn extra_leave_info(
         &self,
         head: Head,
-    ) -> Result<Option<(u32, u32)>, Refusal> {
+    ) -> Result<Option<u32>, Refusal> {
         let Some(frame) = head.frame.map(|id| self.frames[id]) else {
             return Ok(None);
         };
-        let mut err_cost = 0u32;
         let mut next = head.stack;
         while next != frame.base {
             self.work.require(head.cursor.pos as usize, 1)?;
-            let node = self.arena.stack(next);
-            err_cost = err_cost.saturating_add(node.value.err_cost);
-            let Some(parent) = node.parent else {
+            let Some(parent) = self.arena.stack(next).parent else {
                 return Ok(None);
             };
             next = parent;
         }
-        Ok(Some((frame.saved_nodes, err_cost)))
+        Ok(Some(frame.saved_nodes))
     }
 
     #[allow(clippy::option_option)]
@@ -710,7 +707,7 @@ impl<'a> Machine<'a> {
                 empty_end,
             },
         )?;
-        head.stack = self.push_tail_onto(stack, Some((target, public, 0, false)))?;
+        head.stack = self.push_tail_onto(stack, Some((target, public, 0)))?;
         head.dynamic = head.dynamic.saturating_add(rule.dynamic_precedence);
         let origin = head.look.map_or(top.public, |look| look.origin);
         self.record(
@@ -1698,17 +1695,16 @@ impl<'a> Machine<'a> {
     fn push_tail_onto(
         &mut self,
         mut stack: StackId,
-        rebind: Option<(StateId, PublicState, u8, bool)>,
+        rebind: Option<(StateId, PublicState, u8)>,
     ) -> Result<StackId, Refusal> {
         let tail = std::mem::take(&mut self.tail);
         let res = (|| {
             for &entry in tail.iter().rev() {
                 let value = match rebind {
-                    Some((state, public, extra_flag, zero_err)) => StackValue {
+                    Some((state, public, extra_flag)) => StackValue {
                         state,
                         public,
                         flags: entry.flags | extra_flag,
-                        err_cost: if zero_err { 0 } else { entry.err_cost },
                         ..entry
                     },
                     None => entry,
@@ -1766,8 +1762,9 @@ impl<'a> Machine<'a> {
             return Ok(false);
         };
         let value = self.arena.stack(caller).value;
-        head.stack =
-            self.push_tail_onto(caller, Some((value.state, value.public, FLAG_EXTRA, true)))?;
+        // Rebinding marks the extra, not a free repair. EOF forest scoring
+        // still needs any damage inside it, even after this frame is gone.
+        head.stack = self.push_tail_onto(caller, Some((value.state, value.public, FLAG_EXTRA)))?;
         head.frame = frame.previous;
         head.phase = frame.saved_phase;
         self.record(head, Step::LeaveExtra)?;

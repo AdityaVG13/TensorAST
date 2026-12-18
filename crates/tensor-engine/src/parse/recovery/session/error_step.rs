@@ -9,8 +9,8 @@ use super::super::dag;
 use super::super::dag::ReturnProgress;
 use super::super::dag::budget::overflow_room;
 use super::super::eof::{
-    best_halted_past, closer_padding_cursor, record_finished, retain_physical_end,
-    return_before_optional_body,
+    EofCompletion, best_halted_past, closer_padding_cursor, eof_completion, record_finished,
+    retain_physical_end, return_before_optional_body, top_non_extra,
 };
 use super::super::facts::{ErrorExtra, RECOVERY_COST, TREE};
 use super::super::frontier::{Frontier, returned_frontier, save_error_frame};
@@ -45,8 +45,15 @@ pub(super) fn step_error(
     else {
         return Ok(());
     };
-    let Some((current_head, look)) =
-        try_error_preempt(env, state, index, current_head, current_state, look)?
+    let Some((current_head, look)) = try_error_preempt(
+        env,
+        state,
+        index,
+        current_head,
+        current_state,
+        look,
+        entry.outside_forked,
+    )?
     else {
         return Ok(());
     };
@@ -209,13 +216,16 @@ fn try_error_preempt(
     mut current_head: Head,
     current_state: StateId,
     mut look: Observation,
+    outside_forked: bool,
 ) -> Result<Option<(Head, Observation)>, Refusal> {
     // 0a. EOF inside an unfinished nonterminal extra frame dissolves the extra frames back to
-    //     the outer stack (`recover_versions_error::abandon_extras`).
+    //     the outer stack (`recover_versions_error::abandon_extras`), unless the paused entry
+    //     already forked that dissolved copy.
     if look.at_end() && current_head.in_extra() {
-        if let RecoveryOutcome::Continue(dissolved) =
-            env.machine
-                .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
+        if !outside_forked
+            && let RecoveryOutcome::Continue(dissolved) =
+                env.machine
+                    .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
         {
             if state.live[index].island_skips == 0 && state.live[index].island_cost == 0 {
                 state.live[index].cost = state.live[index].cost.saturating_sub(RECOVERY_COST);
@@ -476,17 +486,26 @@ fn finish_error_at_eof(
     } else {
         ctx.current_cursor.pos
     };
-    let (halted_head, halted_tag, halted_cost) = best_halted_past(
+    let complete_handle = eof_complete_handle(env, state.live[index].head)?;
+    let (halted_head, halted_tag, halted_cost, display) = best_halted_past(
         env.machine,
         env.source,
         &state.live[index],
         upto,
+        complete_handle,
         env.work,
     )?;
     if let RecoveryOutcome::HaltedForest(halted) =
         env.machine
             .apply(env.input, halted_head, Operator::Finish(Finish::Halt))?
     {
+        if let Some(display) = display
+            && let RecoveryOutcome::HaltedForest(shown) =
+                env.machine
+                    .apply(env.input, display, Operator::Finish(Finish::Halt))?
+        {
+            state.eof_display.push(((halted.stack, halted.journal), shown));
+        }
         let mut fin = state.live[index].clone();
         fin.head = halted;
         fin.owner = halted_tag.owner;
@@ -508,6 +527,29 @@ fn finish_error_at_eof(
     }
     state.live[index].head.phase = HeadPhase::Halted;
     Ok(())
+}
+
+/// Whether the raw EOF head is a fresh terminal leaf classified `CompleteHandle`.
+fn eof_complete_handle(
+    env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
+    head: Head,
+) -> Result<bool, Refusal> {
+    let top = env.machine.arena.stack(head.stack).value;
+    let leaf = top_non_extra(env.machine, head.stack, head.cursor.pos, env.work)?
+        .map_or(top, |(_, _, v)| v);
+    if top.contained_err
+        || env
+            .machine
+            .language()
+            .symbol(leaf.symbol)
+            .is_none_or(|s| s.role != SymbolRole::Terminal)
+    {
+        return Ok(false);
+    }
+    Ok(matches!(
+        eof_completion(env.machine, env.input, head, env.work)?,
+        EofCompletion::CompleteHandle(_)
+    ))
 }
 
 /// A resumed past owns a scanner-checkpoint-changing external token or a full table;

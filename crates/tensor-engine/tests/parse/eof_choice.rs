@@ -61,6 +61,67 @@ fn a_hidden_choice_can_supply_the_last_value_but_not_a_second_missing_token() {
 }
 
 #[test]
+fn an_eof_error_publishes_the_equal_cost_unit_reduction_of_its_last_leaf() {
+    // Complete dumps from tree-sitter 0.25.10. The leaf state still shifts
+    // '.', so the raw leaf and its `name` reduction share the EOF error; at
+    // equal cost the reference keeps the later, reduced path.
+    let grammar = r#"{
+        "name":"hold",
+        "word":"identifier",
+        "extras":[{"type":"PATTERN","value":"\\s"}],
+        "rules":{
+            "source":{"type":"SEQ","members":[
+                {"type":"STRING","value":"project"},
+                {"type":"SYMBOL","name":"name"},
+                {"type":"STRING","value":"is"},
+                {"type":"STRING","value":"end"}
+            ]},
+            "name":{"type":"SEQ","members":[
+                {"type":"SYMBOL","name":"identifier"},
+                {"type":"REPEAT","content":{"type":"SEQ","members":[
+                    {"type":"STRING","value":"."},
+                    {"type":"SYMBOL","name":"identifier"}
+                ]}}
+            ]},
+            "identifier":{"type":"PATTERN","value":"[a-z]+"}
+        }
+    }"#;
+    assert_caller_recovery(
+        grammar,
+        &[
+            (
+                "project a",
+                "801132251bd77ed1d049a1e0f63f495af4d3555896fa4ab870eccdcb8bde2187",
+            ),
+            (
+                "project a ",
+                "1caf6455fa4e4c991eb7b49cdf87c678ffc06d042a280aa658c204d7a75f42a3",
+            ),
+            (
+                "project a.",
+                "1df1902b51b697b5936625a0b21996be94aa80495c6e932a3aee296acfc2d843",
+            ),
+            (
+                "project a.b",
+                "2fad26f8cef1e7c5fad97907a09e54af275dd75b9d75fab8bc70e86b0eaa8870",
+            ),
+            (
+                "project a.b ",
+                "2d10317a7874f2cb1f00b987d0a34883607df4c5f559f06353dd8b9dffaa3187",
+            ),
+            (
+                "project",
+                "90a285b262ba9017a1379d22827e95262914a08c9c020400a73f436c0b4db60c",
+            ),
+            (
+                "project a is end",
+                "2a84ffe179e8588f72b441cb7b68cf0c13a97bf326f516f6c72274618ec53373",
+            ),
+        ],
+    );
+}
+
+#[test]
 fn a_shared_end_belongs_to_the_repeat_not_its_hidden_spelling() {
     let form = json!({"type":"CHOICE", "members":[
         {"type":"SYMBOL", "name":"letter"},
@@ -812,6 +873,107 @@ fn inserted_end_with_a_possible_next_row_keeps_the_first_return() {
             (
                 "@[a]@[c",
                 "cce7f128d0745b67d21eb5e5b188e424280254110f0e4ac6abaa725caf1ecf7f",
+            ),
+        ],
+    );
+}
+
+const NOTE_EXTRA: &str = r#"{
+    "name":"vx",
+    "extras":[{"type":"PATTERN","value":"\\s"},{"type":"SYMBOL","name":"note"}],
+    "rules":{
+        "source":{"type":"REPEAT","content":{"type":"SYMBOL","name":"word"}},
+        "word":{"type":"PATTERN","value":"[a-z]+"},
+        "note":{"type":"SEQ","members":[
+            {"type":"STRING","value":"!"},
+            {"type":"SYMBOL","name":"word"}
+        ]}
+    }
+}"#;
+
+#[test]
+fn a_missing_token_inside_an_extra_keeps_its_error_cost() {
+    // Complete dumps from tree-sitter 0.25.10. The missing word that would
+    // finish the `note` extra costs 610, so wrapping its '!' in an ERROR
+    // (601) wins at EOF.
+    assert_caller_recovery(
+        NOTE_EXTRA,
+        &[
+            (
+                "a !",
+                "cb4ef1633c4816f82b34a72c4b6aa67f5015ff797a110e58be0b477e8bd8c892",
+            ),
+            (
+                "a ! ",
+                "da533098c87c0a5cf3b4d41464fb7f10fc90031269fac43236b1f27c76426336",
+            ),
+            (
+                "a ! b c !",
+                "1ae148eeb43d0d01305a732e41680060f7022a5fe9d367221fa609db01ded0c9",
+            ),
+            (
+                "a ! b",
+                "9574f3382477e3930d17ed4bb7774ad41ee76b0041594559fd567611fd6f34be",
+            ),
+            (
+                "a ! !",
+                "b433d59c819469cde063ad0345dce18b93a7472ef539bb4dc551337db2f1eec4",
+            ),
+            (
+                "a !!",
+                "7b512d27d454b63a44a03d4091b54fa797e3998e9291d2e2112a8196700e8ae8",
+            ),
+            (
+                "! a b",
+                "2b57b8b22ca65611f260c7fc275e9f060084340b0de13e761ebcec175fbf35d9",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn an_end_inside_an_unfinished_extra_halts_once() {
+    // Complete dumps from tree-sitter 0.25.10. The reference halts the
+    // paused note once, before its equal-cost return to the root accepts,
+    // so the later return wins the tie.
+    assert_caller_recovery(
+        NOTE_EXTRA,
+        &[
+            (
+                "!",
+                "7afd2eb5ec1840a9b92973ea948c2112c9adc38e2104b75f576fe039fd4dfe95",
+            ),
+            (
+                "! a",
+                "9d02bd9b55d0bbbb53129dcac9a34883213399338ca21b936be690c48119fb6c",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn leaving_an_extra_keeps_its_damage_in_the_end_forest() {
+    // Full tree-sitter 0.25.10 dumps. An extra with an inserted word
+    // still contributes damage after returning to its caller. Compare
+    // two unfinished notes with a completed second (or first) note.
+    assert_caller_recovery(
+        NOTE_EXTRA,
+        &[
+            (
+                "!!",
+                "f51f400bab72e5b0f9e5ec56b56441a2dca5999322269bbe11a110969a0d1d4e",
+            ),
+            (
+                "! !",
+                "a216a262f6c6ffddf63c1617a897ac3846edf3634b2b5baac677f2a04d6b72c6",
+            ),
+            (
+                "!!a",
+                "658f58cf49cec798b2d5a3183632d79ca7908d97c477d578f9c6906ca7694b0e",
+            ),
+            (
+                "!a!",
+                "151bfd28c05904d8c599ddfde01e570728ef15f067cca6af91e7cd7cfb6d9fa6",
             ),
         ],
     );

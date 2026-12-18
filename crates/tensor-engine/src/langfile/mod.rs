@@ -158,7 +158,7 @@ fn feed_action(h: &mut IdentityHasher, action: crate::table::Action) {
 /// validation scratch are excluded; they never change observable behavior.
 pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
     let mut h = IdentityHasher::new();
-    h.blob(b"tensor-engine prepared identity v1");
+    h.blob(b"tensor-engine prepared identity v2");
     h.blob(&language.grammar_digest);
     h.text(&language.name);
     h.usizele(language.symbols.len());
@@ -168,6 +168,17 @@ pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
         h.flag(s.visible);
         h.flag(s.supertype);
         h.byte(s.role.to_byte());
+    }
+    // Bind the fallback used by Language::id_for_kind as well as explicit IDs.
+    // An omitted map and an explicit identity map hash the same way.
+    for i in 0..language.symbols.len() {
+        h.u16le(
+            language
+                .lookup_symbols
+                .get(i)
+                .copied()
+                .unwrap_or_else(|| u16::try_from(i).unwrap_or(crate::language::ERROR)),
+        );
     }
     h.usizele(language.fields.len());
     for f in &language.fields {
@@ -185,13 +196,12 @@ pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
             h.u16le(s);
         }
     }
-    h.usizele(language.public_symbols.len());
-    for &s in &language.public_symbols {
-        h.u16le(s);
-    }
-    h.usizele(language.grammar_visible.len());
-    for &v in &language.grammar_visible {
-        h.flag(v);
+    // Effective alias and visibility maps, as `Language::to_bytes` writes them:
+    // an omitted map and its explicit expansion hash the same way.
+    for i in 0..language.symbols.len() {
+        let id = u16::try_from(i).unwrap_or(crate::language::ERROR);
+        h.u16le(language.public_symbol(id));
+        h.flag(language.grammar_is_visible(id));
     }
     h.usizele(language.productions.len());
     for p in &language.productions {
@@ -199,7 +209,7 @@ pub(crate) fn prepared_identity(language: &Language) -> [u8; 32] {
         h.i32le(p.dynamic_precedence);
         h.usizele(p.children.len());
         for c in &p.children {
-            h.u16le(c.alias.unwrap_or(crate::language::ERROR));
+            h.u32le(c.alias.map_or(u32::MAX, u32::from));
             h.u16le(c.field);
         }
         h.usizele(p.rhs.len());
