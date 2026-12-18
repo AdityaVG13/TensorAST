@@ -227,6 +227,12 @@ Invariants:
   incremental recognition reused work.
 - Byte offsets and `Point`s are reported in the caller's original encoding
   coordinates, including UTF-16 and chunked-reader input.
+- `Tree::included_ranges` preserves the declared windows on a fresh parse.
+  Node points need not equal those declarations. A token ending at a shared
+  byte uses the left window's extent; a token starting there uses the right
+  window's origin subject to the preceding token's position. A later-row
+  empty marker can extend the left token at that boundary. A marker inside
+  a token does not split it.
 
 ## Error model
 
