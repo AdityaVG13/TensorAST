@@ -152,6 +152,29 @@ fn catalogs_are_all_or_nothing_and_reject_damage() {
 }
 
 #[test]
+fn member_damage_is_not_a_metadata_failure() {
+    let dir = directory("member-damage");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"old"), None).unwrap();
+    let next = root_with(&store, Some(a), b"new");
+    let b = store.commit(&next, Some(a)).unwrap();
+    let member = store.vault().root().join(BlobId::from_bytes(sha256(b"new")).hex());
+    #[cfg(unix)]
+    {
+        let saved = member.with_extension("saved");
+        fs::rename(&member, &saved).unwrap();
+        std::os::unix::fs::symlink(&member, &member).unwrap();
+        assert!(matches!(store.repair(), Err(RootError::Io(_))));
+        assert_eq!(store.current().unwrap(), Some(b));
+        fs::rename(saved, &member).unwrap();
+    }
+    fs::write(member, b"bad").unwrap();
+    assert!(store.load(b).is_err());
+    fs::rename(dir.join("CURRENT"), dir.join("old-pointer")).unwrap();
+    assert_eq!(store.repair().unwrap().unwrap().id, a);
+}
+
+#[test]
 fn kill_between_stage_and_publish_keeps_previous_root() {
     if let Ok(dir) = std::env::var("TA_EPOCH_CRASH_CHILD") {
         crash_child(Path::new(&dir));
@@ -216,6 +239,28 @@ fn crash_child(root: &Path) -> ! {
         std::thread::sleep(Duration::from_secs(1));
     }
     std::process::exit(1)
+}
+
+#[cfg(unix)]
+#[test]
+fn unsyncable_vault_cannot_advance_pointer() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = directory("vault-barrier");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"a"), None).unwrap();
+    let next = root_with(&store, Some(a), b"b");
+    let b = store.stage(&next).unwrap();
+    let path = store.vault().root();
+    let original = fs::metadata(path).unwrap().permissions();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o111)).unwrap();
+    let denied = fs::File::open(path).is_err();
+    let result = store.publish(b, Some(a));
+    fs::set_permissions(path, original).unwrap();
+    if denied {
+        assert!(matches!(result, Err(RootError::Io(_))));
+        assert_eq!(store.current().unwrap(), Some(a));
+    }
 }
 
 #[test]
@@ -929,6 +974,19 @@ fn journal_failure_does_not_fail_a_published_pointer() {
 }
 
 #[test]
+fn audit_rejects_disconnected_histories() {
+    let dir = directory("two-first-roots");
+    let store = EpochStore::new(&dir).unwrap();
+    let a = store.commit(&root_with(&store, None, b"a"), None).unwrap();
+    fs::rename(dir.join("CURRENT"), dir.join("old-pointer")).unwrap();
+    let b = store.commit(&root_with(&store, None, b"b"), None).unwrap();
+    let audit = store.audit().unwrap();
+    assert_eq!(audit.roots, vec![a, b]);
+    assert_eq!(audit.current, Some(b));
+    assert!(!audit.is_chain());
+}
+
+#[test]
 fn audit_rejects_a_journal_that_extends_past_current() {
     let root = directory("audit-tail");
     let store = EpochStore::new(&root).expect("store");
@@ -1005,4 +1063,47 @@ fn parse_hex(text: &str) -> EpochId {
         *slot = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).expect("hex");
     }
     EpochId::from(BlobId::from_bytes(bytes))
+}
+
+#[cfg(unix)]
+#[test]
+fn write_only_journal_preserves_publishes_with_or_without_a_torn_line() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for (label, tail) in [("write-only", ""), ("write-only-torn", "01234567")] {
+        let root = directory(label);
+        let store = EpochStore::new(&root).expect("store");
+        let first = root_with(&store, None, b"first");
+        let first_id = store.commit(&first, None).expect("publish first");
+        let journal = root.join(JOURNAL_FILE);
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&journal)
+            .expect("journal")
+            .write_all(tail.as_bytes())
+            .expect("set journal tail");
+        let restore = RestorePermissions(&journal);
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o200)).expect("write only");
+        if fs::read(&journal).is_ok() {
+            // Effective user can read a write-only file.
+            return;
+        }
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&journal)
+            .expect("publisher has append access");
+        let second = root_with(&store, Some(first_id), b"second");
+        let second_id = store
+            .commit(&second, Some(first_id))
+            .expect("publish second");
+        assert_eq!(store.current().unwrap(), Some(second_id));
+        fs::remove_file(root.join("CURRENT")).expect("lose pointer");
+        assert!(matches!(store.recover(), Err(RootError::Io(_))));
+        assert!(matches!(store.repair(), Err(RootError::Io(_))));
+        assert!(!root.join("CURRENT").exists());
+        drop(restore);
+        assert_eq!(store.recover().unwrap().unwrap().id, second_id, "{label}");
+        assert_eq!(store.repair().unwrap().unwrap().id, second_id);
+        assert!(store.audit().unwrap().is_chain());
+    }
 }

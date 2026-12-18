@@ -7,7 +7,7 @@ L0. `tensor-epoch` publishes a single immutable manifest and its two ordered cat
 Dependencies, exactly as declared in `Cargo.toml`:
 
 - `tensor-digest`: the single SHA-256 implementation.
-- `tensor-vault`: `BlobId`, `Vault::put`, `Vault::get`, `Vault::contains`.
+- `tensor-vault`: `BlobId`, `Vault::put`, `Vault::get`.
 
 No other crate. The crate never parses syntax, never reads a workspace and
 never decides what a root means; it stores bytes the caller already produced.
@@ -39,7 +39,7 @@ Identity and values:
 - `Catalog`: ordered, duplicate-free `BlobId` list (`new` refusing duplicates, `members`, `len`, `is_empty`, `encode`, `decode`, `digest`).
 - `EpochRoot`: `new(parent, vault_root, segment_catalog, pack_catalog, receipts)`, accessors `parent`, `vault_root`, `segment_catalog`, `pack_catalog`, `receipts`, plus `encode`, `decode`, `digest`.
 - `Recovery { id, root, current, superseded }`: the newest readable root and whether `CURRENT` already names it.
-- `Audit { roots, unreadable, forks, dangling, current, current_journaled }`: includes `is_chain()`, the single-root chain proof over the journal.
+- `Audit { roots, unreadable, forks, dangling, discontinuities, current, current_journaled }`: includes `is_chain()`, the single-root chain proof over the journal.
 
 Publisher:
 
@@ -48,8 +48,8 @@ Publisher:
 - `current()` reads the pointer (`Ok(None)` when absent).
 - `root(parent, vault_root, segments, packs, receipts)` stores both catalogs and
   returns the manifest that names them.
-- `verify(&root)` decodes both catalogs and confirms every named blob is
-  present.
+- `verify(&root)` decodes both catalogs and reads and hashes every named blob,
+  including the vault and receipt roots.
 - `load(id)` decodes the manifest and runs `verify`.
 - `stage(&root)` writes the manifest to the vault without moving `CURRENT`.
 - `publish(id, expected)` takes the lease, re-checks the parent, atomically
@@ -94,19 +94,28 @@ produce the same bytes, so the digest is a stable name.
 - Publication is one atomic rename of `CURRENT` performed while holding an
   exclusive advisory lock on `LEASE`. The expected-parent check
   (`current()? == expected && root.parent == expected`) happens inside the
-  lock.
-- A crash before the rename leaves the previous pointer authoritative; a crash
-  after it leaves the new pointer authoritative. There is no intermediate
-  state a reader can observe.
+  lock. On Unix, publication and repair require a successful sync of the
+  vault directory before replacing the pointer, including when all blobs
+  already existed. The pointer directory sync is still best effort.
+- A process crash before the rename leaves the previous pointer authoritative;
+  a process crash after it leaves the new pointer authoritative. Readers never
+  see a half-written pointer. Power loss is different: directory sync is best
+  effort. An older intact pointer can survive even when the journal records a
+  newer child. Recovery trusts the intact pointer; audit can reveal divergence.
 - `stage` verifies before it writes, so an unverifiable manifest is never
   stored as a candidate.
 - `load` is all-or-nothing: bad catalogs, missing members and tampered bytes
   fail the whole load.
 - `JOURNAL` is evidence, not authority. A failed append does not undo a
   published pointer; `audit().current_journaled` reports the degraded journal.
-  Each id is appended in one write, after a newline that ends any torn earlier
-  append, so a torn line never hides a later root.
+  One `write_all` may take multiple writes. A complete id without its final
+  newline is readable. The next append terminates any unterminated line so
+  even an incomplete id cannot hide a later root. If the publisher only has
+  append access, it adds the separator unconditionally to a nonempty journal;
+  readers ignore blank lines. Recovery still requires read access when it
+  needs the journal.
 - `Audit::is_chain` requires: no unreadable entry, no fork, no dangling parent,
+  one parentless first root, each later distinct root naming its predecessor,
   `CURRENT` present in the journal, and `CURRENT` equal to the last distinct
   journaled root.
 - Root ids are the SHA-256 of the encoded manifest; a root never aliases another
@@ -122,7 +131,7 @@ produce the same bytes, so the digest is a stable name.
 - `Decode(&'static str)`: malformed manifest, catalog, or pointer text.
 - `MissingMember(BlobId)`: a catalog or the manifest names bytes the vault does not hold.
 - `DuplicateMember(BlobId)`: a catalog repeats a member (refused at construction and at decode).
-- `Conflict`: the caller's expected parent no longer matches the pointer, or the manifest's declared parent differs. The caller must reopen and reconcile instead of retrying blind.
+- `Conflict`: the caller's expected parent no longer matches the pointer, or the manifest's declared parent differs. The caller must reopen and reconcile instead of retrying blind. From `repair`, it means `CURRENT` or the recovered root changed between the first look and the second recovery under the lease (a concurrent publish or journal append, or another repair); calling `repair` again recovers from the new state.
 - `Busy`: another process holds the lease; retry policy belongs to the caller.
 
 Journal append failure after publication is intentionally swallowed; the
@@ -187,6 +196,7 @@ None. The default feature set is the whole crate.
 - `unreadable_manifest_fails_closed_instead_of_rolling_back`
 - `repair_never_rolls_back_a_root_journaled_after_it_looked` (`JOURNAL` FIFO forces the interleaving)
 - `a_torn_journal_append_does_not_hide_later_roots`
+- `write_only_journal_preserves_publishes_with_or_without_a_torn_line` (Unix)
 - `corrupt_pointer_scan_reads_only_manifests`
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`

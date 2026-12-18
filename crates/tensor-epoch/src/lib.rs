@@ -12,8 +12,9 @@
 //! replaces `CURRENT`; [`EpochStore::commit`] runs all three. `publish` takes
 //! an exclusive advisory file lock on `LEASE` (the OS releases it on process
 //! exit, so there is no TTL and no stale-steal window), re-checks the expected
-//! parent, then replaces the pointer with one atomic rename. A crash between
-//! any two steps leaves `CURRENT` at the prior root.
+//! parent, then replaces the pointer with one atomic rename. A process crash
+//! before that rename leaves the prior pointer. Directory sync is best effort,
+//! so a power loss can undo an acknowledged rename.
 //!
 //! `JOURNAL` is an append-only list of published root ids written after the
 //! pointer rename on a best-effort basis. It is not authoritative: a failed
@@ -330,7 +331,9 @@ pub enum RootError {
     MissingMember(BlobId),
     /// A catalog repeats a member.
     DuplicateMember(BlobId),
-    /// The caller's expected parent does not match the pointer.
+    /// The caller's expected parent does not match the pointer, or, from
+    /// [`EpochStore::repair`], `CURRENT` or the recovered root changed before
+    /// the repair took the lease.
     Conflict,
     /// Another publisher holds the epoch lease.
     Busy,
@@ -343,7 +346,7 @@ impl fmt::Display for RootError {
             Self::Decode(reason) => write!(f, "epoch root is corrupt: {reason}"),
             Self::MissingMember(id) => write!(f, "epoch member {id} is missing"),
             Self::DuplicateMember(id) => write!(f, "epoch catalog repeats member {id}"),
-            Self::Conflict => f.write_str("epoch parent does not match the current pointer"),
+            Self::Conflict => f.write_str("epoch parent mismatch or recovery state changed"),
             Self::Busy => f.write_str("another publisher holds the epoch lease"),
         }
     }
@@ -399,6 +402,8 @@ pub struct Audit {
     pub forks: Vec<(EpochId, Vec<EpochId>)>,
     /// Roots whose parent is not in the recorded set.
     pub dangling: Vec<EpochId>,
+    /// Roots whose parent differs from their predecessor in first-seen order.
+    pub discontinuities: Vec<EpochId>,
     /// Pointer value, when one exists.
     pub current: Option<EpochId>,
     /// Whether `CURRENT` appears in the recorded set.
@@ -416,6 +421,7 @@ impl Audit {
         self.unreadable.is_empty()
             && self.forks.is_empty()
             && self.dangling.is_empty()
+            && self.discontinuities.is_empty()
             && self.current_journaled
             && self
                 .current
@@ -487,10 +493,8 @@ impl EpochStore {
         ))
     }
 
-    /// Verify a root's catalogs and confirm its members are present.
-    ///
-    /// Member bytes are checked by the vault when read; this method establishes
-    /// that the catalogs are intact and nothing they name is missing.
+    /// Verify the root's catalogs and the content addresses of every member,
+    /// including the vault and receipt roots.
     ///
     /// # Errors
     ///
@@ -794,11 +798,16 @@ impl EpochStore {
             }
         }
         let mut children: Vec<(EpochId, Vec<EpochId>)> = Vec::new();
+        let mut previous = None;
         for id in &audit.roots {
+            let expected = previous.replace(*id);
             let Ok(root) = self.load(*id) else {
                 audit.unreadable.push(*id);
                 continue;
             };
+            if root.parent != expected {
+                audit.discontinuities.push(*id);
+            }
             let Some(parent) = root.parent else {
                 continue;
             };
@@ -821,11 +830,7 @@ impl EpochStore {
     }
 
     fn member(&self, id: BlobId) -> Result<(), RootError> {
-        if self.vault.contains(id) {
-            Ok(())
-        } else {
-            Err(RootError::MissingMember(id))
-        }
+        self.read_blob(id).map(drop)
     }
 
     fn read_blob(&self, id: BlobId) -> Result<Vec<u8>, RootError> {
@@ -858,6 +863,10 @@ impl EpochStore {
     }
 
     fn write_pointer(&self, id: EpochId) -> Result<(), RootError> {
+        // A concurrent put may have renamed a blob that we reused before
+        // syncing its name. Sync the directory containing those names first.
+        #[cfg(unix)]
+        fs::File::open(self.vault.root())?.sync_all()?;
         let temporary = self.directory.join(format!(
             ".tmp-{}-{}",
             std::process::id(),
@@ -874,21 +883,30 @@ impl EpochStore {
         Ok(())
     }
 
-    /// Append `id` as one line in one write. A torn earlier append leaves no
-    /// trailing newline; it gets one first, so this id never joins that
-    /// fragment in a line the journal reader skips.
+    /// Submit one line to `write_all`, which may retry short writes. End an
+    /// unterminated line first: a complete id remains readable and a partial
+    /// id cannot hide this one.
     fn append_journal(&self, id: EpochId) -> Result<(), RootError> {
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .read(true)
-            .append(true)
-            .open(self.directory.join(JOURNAL_FILE))?;
+        let path = self.directory.join(JOURNAL_FILE);
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        let (mut file, readable) = match options.read(true).open(&path) {
+            Ok(file) => (file, true),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                // An append-only publisher cannot inspect the last byte. A
+                // spare blank line is ignored by journal(), a joined id is not.
+                (options.read(false).open(&path)?, false)
+            }
+            Err(error) => return Err(error.into()),
+        };
         let mut line = Vec::with_capacity(ID_DIGITS + 2);
         if file.metadata()?.len() > 0 {
             let mut last = [0_u8];
-            file.seek(io::SeekFrom::End(-1))?;
-            file.read_exact(&mut last)?;
-            if last != *b"\n" {
+            if readable {
+                file.seek(io::SeekFrom::End(-1))?;
+                file.read_exact(&mut last)?;
+            }
+            if !readable || last != *b"\n" {
                 line.push(b'\n');
             }
         }
