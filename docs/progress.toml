@@ -5,19 +5,19 @@
 [roadmap]
 "Zero dependencies (pure native Rust)" = 1
 "Engine speed and memory" = 0
-"Recovery" = 0
+"Recovery" = 1
 "Lexer and grammar compiler" = 0
 "Languages and recipes" = 1
-"Drop-in syntax and query API" = 0
+"Drop-in syntax and query API" = 2
 "Bindings and platforms" = 2
 "Semantic workspace and agent token efficiency" = 0
 "Formal verification (TLA+ and Lean)" = 0
 
 [known-issues]
-"recovery-and-parity" = 3
+"recovery-and-parity" = 16
 "performance-and-compiler" = 3
 "Drop-in safe API baseline (shipped)" = 9
 "Drop-in platform and registry readiness" = 2
-"Public syntax, query, and edit API gaps" = 0
+"Public syntax, query, and edit API gaps" = 3
 "Packaging and platform qualification" = 2
 "Storage, semantic, and host stack (L0 and L7-L13)" = 3

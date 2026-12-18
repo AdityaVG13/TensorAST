@@ -35,6 +35,8 @@ mod recovery_gates;
 mod recovery_literals;
 #[path = "parse/recovery_selection.rs"]
 mod recovery_selection;
+#[path = "parse/recovery_transfer.rs"]
+mod recovery_transfer;
 #[path = "parse/recovery_work.rs"]
 mod recovery_work;
 #[path = "parse/repeated_owner.rs"]

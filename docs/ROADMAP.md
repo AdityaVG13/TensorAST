@@ -25,15 +25,14 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Recovery
 
-- [ ] Compare repair costs without losing distinct callers (open PR #23). Keep local errors inside their enclosing expressions (open PR #24) and preserve completed rows (open PR #25).
 - [ ] Use the error state to classify extras (open PR #32). Preserve hidden extra children in the tree (open PR #47).
 - [ ] Resolve missing tokens and return choices at EOF. Preserve final leaf reductions (open PR #46) and charge missing tokens inside unfinished extras (open PR #48).
-- [ ] Close the [remaining malformed-input cases](known-issues/recovery-and-parity.md#open-work-by-mechanism), including layout, enclosure folding and unknown byte runs. Check that repairs generalize to unseen grammars (open PR #26).
-- [ ] Resolve duplicate and quarantined replay pins. Improve [blind parity](known-issues/recovery-and-parity.md#blind-holdout-aggregate) through general fixes developed on synthetic and non-holdout inputs only.
+- [ ] Simplify [recovery returns](../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering and close remaining [external-grammar edit differences](architecture/recovery-plan.md#one-hundred-external-specifications).
+- [ ] Improve [blind parity](known-issues/recovery-and-parity.md#blind-holdout-aggregate) on a fresh, isolated sample through general fixes developed on synthetic and non-holdout inputs only.
 
 ## Lexer and grammar compiler
 
-- [ ] Unify token borrowing across modes without bypassing scanner masks. Preserve declaration identity and context (open PR #21). Admit nonconflicting separator-led tokens in error mode (open PR #34).
+- [ ] Admit nonconflicting separator-led tokens in error mode (open PR #34).
 - [ ] Fix [committed shifts](known-issues/recovery-and-parity.md#committed-shift-lr-table-splits) that diverge before recovery starts.
 - [ ] Match public state IDs, error-state admission and lookahead order against the [reference observations](../corpora/engine-public-states-v1/README.md).
 - [ ] Make `prepared_identity` independent of the storage layout so compiled and loaded languages can share incremental work (open PR #31).
@@ -48,9 +47,7 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Drop-in syntax and query API
 
 - [ ] Match [changed ranges](../crates/tensor-engine/src/tree/edit.rs) across hidden nodes, extras and edit boundaries (open PR #43).
-- [ ] Keep decoded input, included ranges and edits in the caller's coordinates (open PR #22).
-- [ ] Match progress callback timing on tiny inputs. Publish DOT output only after the final cancellation check (open PR #20).
-- [ ] Fix runtime-only regex matching for optional suffixes (open PR #19). Match capture-pair predicates and invalid UTF-8 behavior against the reference.
+- [ ] Match capture-pair predicates and invalid UTF-8 behavior in query predicates against the reference.
 - [ ] Check the declarative scanner's heredoc expansion and label prefixes, newline change flags, implicit extras and edit deletion boundaries against repeatable reference cases for every grammar.
 
 ## Bindings and platforms

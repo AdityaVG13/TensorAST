@@ -3,6 +3,9 @@ use tensor_syntax::{Language, Parser, SPECS};
 
 use super::{checkout_root, parser::try_parser_for, tsdump::dump2};
 
+#[cfg(feature = "engine-compiler")]
+#[path = "recovery_pins/external.rs"]
+mod external;
 #[path = "recovery_pins/go.rs"]
 mod go;
 #[path = "recovery_pins/sexps.rs"]

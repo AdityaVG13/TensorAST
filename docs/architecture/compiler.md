@@ -46,6 +46,9 @@ Exhaustion records a sticky `CompileError { kind: CompileErrorKind::Resource, ..
 
 - `grammar/load.rs` parses `grammar.json` into AST `Rule` trees (`Blank`, `String`, `Pattern`, `Symbol`, `Seq`, `Choice`, `Repeat`, `Repeat1`, `Field`, `Alias`, `Prec`, `DynamicPrec`, `Token { immediate, .. }`, `Reserved`).
 - `grammar/prepare.rs` and submodules (`alias_uses`, `flatten`, `lexical`, `lower`, `promote`, `reachability`, `finish`) lower rule expressions into flat `Production`s over indexed `Sym` (`End`, `Terminal`, `External`, `NonTerminal`), extract token definitions, compute `reserved_sets`, and identify `extra_symbols` and `supertypes`.
+- [Token declarations](../../crates/tensor-engine/src/grammar/prepare/lexical.rs) are indexed before simplification. One plain outer token wrapper can denote the same declaration as its contents. Nested wrappers, immediacy and explicit precedence can separate declarations even when the two match the same bytes. Only a shared declaration inherits its first occurrence's priority. Promotion, lowering, extras and reserved sets use the same index; none reconstruct identity from the compiled matcher.
+- A token has no internal syntax children. Its matcher strips fields, aliases and dynamic precedence inside the token, retains lexical precedence, and takes immediacy from the declaration rather than an arbitrary branch. Invalid embedded symbols still fail preparation.
+- An inlined rule is not a pasted sequence. [Lowering](../../crates/tensor-engine/src/grammar/prepare/lower.rs) retains its scope in the expression arena. [Flattening](../../crates/tensor-engine/src/grammar/prepare/flatten.rs) ends the definition's own reduction scope independently of an empty caller suffix. A field supplied by the caller still binds the expanded steps. The distinction disappears before LR construction. See the [paired reference controls](../../crates/tensor-engine/tests/parse/tree_shape.rs).
 
 ### 2. Vocabulary Numbering (`vocab/`)
 

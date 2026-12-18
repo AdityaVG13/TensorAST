@@ -20,6 +20,7 @@ TensorAST is a universal, zero-per-language syntax and structural workspace stac
 | [Byte Lexer & Unified Masked DFA](lexer.md) | `lexgen/`, `lexer/`, `parse/input/receiver.rs` | Mode interning, closer/pattern loans, `UnifiedDfa`, external arbitration, layout fallback |
 | [Universal Runtime Driver](runtime.md) | `parse/`, `scan/`, `tree/`, `query/` | Single-stack shift/reduce loop, transactional scanner primitives, incremental reuse, `QueryWalk` |
 | [Bounded Symbolic Recovery](recovery.md) | `parse/recovery/`, `compile/assemble/end_cells.rs` | Acyclic recovery DAG (`facts -> publish`), `EndBorrowClass`, `RecoveryDag`, session/EOF arbitration |
+| [Recovery for 100 More Languages](recovery-plan.md) | Return admission and future recipe qualification | Damage estimates, pilot results, and rollout criteria |
 | [Language File Wire Format Specification](wire-format.md) | `langfile/`, `scan/langfile.rs` | 184B header, 7 aligned sections, `wire::Budget`, lazy proof bitsets, format upgrades, `prepared_identity()` |
 | [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`268` source files, `14` families; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
 | [Benchmarks & Verification Ledger](../BENCHMARKS.md) | Parity, runtime latency, compile envelope, test audit | Grounded measurements and exact pass/fail status for the Alpha checkpoint |
