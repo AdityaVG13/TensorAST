@@ -18,8 +18,8 @@ use super::super::nominate::capture_cohort;
 use super::super::trace::{self, RecoveryEvent};
 use super::advance::advance_normal;
 use super::context::{
-    ErrorEntryConfig, ROUND_BASE_BUDGET, RoundState, SessionEnv, is_inactive_phase,
-    is_settled_phase,
+    is_inactive_phase, is_settled_phase, ErrorEntryConfig, RoundState, SessionEnv,
+    ROUND_BASE_BUDGET,
 };
 use super::error_step::step_error;
 use super::observation::recovery_quote;
@@ -87,6 +87,7 @@ pub(in crate::parse::recovery) fn run_seeds(
         session_closed: None,
         eof_reach: None,
         cohort: Vec::new(),
+        eof_display: Vec::new(),
     };
     let mut settled_owner: Option<usize> = None;
     let mut open_quote: Option<(StackId, Token)> = None;
@@ -150,6 +151,9 @@ pub(in crate::parse::recovery) fn run_seeds(
     }
 
     env.input.invalidate_cohort();
+    if let Some((ref fin, true)) = state.finished {
+        env.work.require(fin.head.cursor.pos as usize, state.eof_display.len())?;
+    }
     if let Some((ref fin, eof_halt)) = state.finished {
         trace::emit(|| RecoveryEvent::SessionWinner {
             pos: fin.head.cursor.pos,
@@ -159,8 +163,16 @@ pub(in crate::parse::recovery) fn run_seeds(
             pops_emitted: env.stats.pops_emitted,
         });
     }
+    let eof_display = state.eof_display;
     Ok(state.finished.map(|(fin, eof_halt)| SessionResult {
-        winner: fin.head,
+        winner: if eof_halt {
+            eof_display
+                .iter()
+                .find(|&&(key, _)| key == (fin.head.stack, fin.head.journal))
+                .map_or(fin.head, |&(_, shown)| shown)
+        } else {
+            fin.head
+        },
         owner: fin.owner,
         cost: fin.cost,
         eof_halt: Some(eof_halt),
@@ -240,6 +252,7 @@ fn step_round_frontier(
                     eof_owners: None,
                     inserted_peer: None,
                     admission: (0, 0),
+                    outside_forked: false,
                 },
             )?;
             if let Some(reach) = state.eof_reach.take() {
