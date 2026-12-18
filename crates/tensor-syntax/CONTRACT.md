@@ -536,7 +536,7 @@ qualification is open, and first use (activation, cold tables) is charged to the
 Parity is measured by `tests/roster.rs`, not asserted by this document. Known
 divergences at this alpha are recorded row by row, with evidence paths, in
 `docs/KNOWN_ISSUES.md` and `docs/known-issues/api-packaging-and-stack.md`: public parser
-state graphs and lookahead order, `subtypes_for_supertype`, query error text,
+state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 
