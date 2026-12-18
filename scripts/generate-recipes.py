@@ -9,11 +9,11 @@ hardcoding a compiler-output hash:
   `scanner.json`, the query packs of `pack_dir` (the grammar's `queries/`, else
   the first pin directory beside it or its family directory), and the licence;
 * every input is looked up by SHA-256 among the members of the pinned GitHub
-  revision archive below (downloaded once into target/recipe-sources/, or
-  $TENSORAST_RECIPE_CACHE when set, named by its SHA-256, so that directory
-  also serves `tensorast add --from`); a file the archive does not hold is
-  marked `@<name>` and resolved directly from `grammars/` in a checkout (staged
-  into `recipes/<name>/` only when packaging);
+  commit archive (downloaded once into the maintainer-only cache
+  `target/recipe-sources/`, or `$TENSORAST_RECIPE_CACHE` when set, for path
+  discovery); a file the archive does not hold is marked `@<name>` and
+  resolved directly from `grammars/` in a checkout (staged into
+  `recipes/<name>/` only when packaging);
 * `abi`, `version`, `repo` and pinned 40-char commit `rev` come from
   grammars/origins.json (keyed by grammar dir);
 * the licence text is also written to crates/tensor-syntax/src/languages/<name>.LICENSE,
@@ -104,7 +104,9 @@ def git_tarball(repo, ref):
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
         for member in archive.getmembers():
             if member.isfile() and "/" in member.name:
-                members[member.name.split("/", 1)[1]] = archive.extractfile(member).read()
+                extracted = archive.extractfile(member)
+                if extracted is not None:
+                    members[member.name.split("/", 1)[1]] = extracted.read()
     return digest, members
 
 
@@ -143,10 +145,10 @@ def local_license(*bases):
 
 
 def is_safe_repo(repo):
-    if not isinstance(repo, str):
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
         return False
-    parts = repo.split("/")
-    return len(parts) == 2 and all(part and part not in (".", "..") and "\\" not in part for part in parts)
+    owner, name = repo.split("/")
+    return owner not in (".", "..") and name not in (".", "..")
 
 
 def load_origins():

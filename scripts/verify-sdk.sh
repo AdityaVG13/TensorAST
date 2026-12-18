@@ -96,7 +96,32 @@ recipes=$(find "$syntax/recipes" -maxdepth 1 -name '*.recipe' | wc -l | tr -d ' 
 missing=
 ids=$(catalog_ids "$catalog")
 for id in $ids; do
-    [ -f "$syntax/recipes/$id.recipe" ] || missing="$missing $id"
+    rfile="$syntax/recipes/$id.recipe"
+    if [ ! -f "$rfile" ]; then
+        missing="$missing $id"
+        continue
+    fi
+    if grep -qE '^[[:space:]]*source[[:space:]]+(crate|npm)[[:space:]]' "$rfile"; then
+        printf 'recipe %s carries forbidden crate/npm source\n' "$rfile" >&2
+        exit 2
+    fi
+    bad_src=$(grep -E '^[[:space:]]*source[[:space:]]' "$rfile" \
+        | grep -vE '^source git [A-Za-z0-9._-]+/[A-Za-z0-9._-]+ [0-9a-f]{40}$' || true)
+    if [ -n "$bad_src" ]; then
+        printf 'recipe %s carries non-pinned source line: %s\n' "$rfile" "$bad_src" >&2
+        exit 2
+    fi
+    if grep -E '^[[:space:]]*source git ' "$rfile" | grep -qE '(^|/)\.\.(/| )'; then
+        printf 'recipe %s carries unsafe repo segment\n' "$rfile" >&2
+        exit 2
+    fi
+    if grep -E '^[[:space:]]*file[[:space:]]' "$rfile" | awk '{
+        tok = ($2 == "query") ? $4 : $3
+        if (tok !~ /^@/) found = 1
+    } END { exit !found }' && ! grep -qE '^[[:space:]]*source git ' "$rfile"; then
+        printf 'recipe %s has non-bundled files without a pinned source git line\n' "$rfile" >&2
+        exit 2
+    fi
 done
 [ -z "$missing" ] || {
     printf 'no recipe for catalog row(s):%s\n' "$missing" >&2

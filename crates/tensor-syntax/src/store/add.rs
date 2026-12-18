@@ -73,6 +73,16 @@ pub fn add_with(names: &[&str], options: &AddOptions) -> Result<Vec<PathBuf>, St
 }
 
 fn add_one(store: &Path, recipe: &Recipe, fetcher: &mut Fetcher<'_>) -> Result<PathBuf, StoreError> {
+    let result = add_one_inner(store, recipe, fetcher);
+    fetcher.clear_recipe_cache();
+    result
+}
+
+fn add_one_inner(
+    store: &Path,
+    recipe: &Recipe,
+    fetcher: &mut Fetcher<'_>,
+) -> Result<PathBuf, StoreError> {
     let key_hex = hex(&key(&recipe.name)?);
     let license_file = recipe.file(&Role::License);
     let license_path = license_file.map(|_| super::root::license_file(store, &key_hex));
@@ -96,14 +106,20 @@ fn add_one(store: &Path, recipe: &Recipe, fetcher: &mut Fetcher<'_>) -> Result<P
     } else {
         None
     };
+    let mirrored_license = if need_license
+        && let Some(file) = license_file
+        && !file.bundled
+    {
+        fetcher.mirrored(&file.sha256, &[format!("{key_hex}.LICENSE")])
+    } else {
+        None
+    };
     let need_compile = need_install && mirrored_tlang.is_none();
     let mut to_prefetch: Vec<&File> = Vec::new();
     if need_license
+        && mirrored_license.is_none()
         && let Some(file) = license_file
         && !file.bundled
-        && fetcher
-            .mirrored(&file.sha256, &[format!("{key_hex}.LICENSE")])
-            .is_none()
     {
         to_prefetch.push(file);
     }
@@ -119,7 +135,10 @@ fn add_one(store: &Path, recipe: &Recipe, fetcher: &mut Fetcher<'_>) -> Result<P
     if need_license
         && let (Some(file), Some(path)) = (license_file, license_path)
     {
-        let text = input(recipe, file, fetcher, &[format!("{key_hex}.LICENSE")])?;
+        let text = match mirrored_license {
+            Some(bytes) => bytes,
+            None => input(recipe, file, fetcher, &[format!("{key_hex}.LICENSE")])?,
+        };
         write_once(&path, &text, &file.sha256)?;
     }
     if !need_install {
@@ -188,6 +207,9 @@ fn input(
     alternates: &[String],
 ) -> Result<Vec<u8>, StoreError> {
     if !file.bundled {
+        if let Some(bytes) = fetcher.prefetched(&file.sha256) {
+            return Ok(bytes);
+        }
         if let Some(bytes) = fetcher.mirrored(&file.sha256, alternates) {
             return Ok(bytes);
         }

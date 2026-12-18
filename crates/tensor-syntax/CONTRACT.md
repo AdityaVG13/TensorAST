@@ -346,7 +346,8 @@ buffer itself is reserved fallibly.
   or `tensorast add`, `load_installed`, and `TENSORAST_EMBED_LANGUAGES` for
   `extended` rows.
 - **Notices**: `third_party_notices()` is `(language, licence)` for every
-  embedded language whose recipe pins a licence (perl ships none upstream).
+  embedded language whose recipe pins a licence (all 41 shipped languages
+  currently pin one).
 
 ## Tags
 

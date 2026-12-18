@@ -42,12 +42,12 @@ Because every language runs through the same engine, incremental reparsing on ed
   </a>
 </div>
 
-<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (277 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
+<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (276 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
 
 - **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.tsv`](crates/tensor-syntax/catalog.tsv), never a `<lang>.rs` parser module.
 - **Explicit ownership, zero daemons:** No ambient threads, background watchers, or hidden caches; callers own every parse, fuel limit, cache, and epoch commit.
 - **Compiler-free runtime consumption:** Applications loading `.tlang` files (`default-features = false`) never pull grammar-compiler or regex-compilation dependencies.
-- **Zero `tree-sitter` code in the workspace:** No `tree-sitter` crates, C sources, or vendored parsers appear in workspace manifests or lockfiles; differential tests run against an external black-box oracle (enforced across manifests, lockfiles, and `recipes/` by [`scripts/check_invariants.py`](scripts/check_invariants.py)).
+- **Zero `tree-sitter` code in the workspace:** No `tree-sitter` crates, C sources, or vendored parsers appear in workspace manifests or lockfiles; differential tests run against an external black-box oracle (enforced across manifests, lockfiles, recipes, origins, store code, and fetch scripts by [`scripts/check_invariants.py`](scripts/check_invariants.py)).
 
 ## What TensorAST Provides
 

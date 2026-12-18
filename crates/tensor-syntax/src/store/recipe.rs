@@ -215,7 +215,7 @@ impl Recipe {
                     })?);
                 }
                 ["source", "git", repo, reference] => {
-                    if repo.split('/').count() != 2 || !safe_segments(repo) {
+                    if !is_safe_repo(repo) {
                         return Err(fail(format!("git repository {repo:?} must be owner/name")));
                     }
                     if !is_commit_sha(reference) {
@@ -227,6 +227,12 @@ impl Recipe {
                         repo: (*repo).to_owned(),
                         reference: (*reference).to_owned(),
                     });
+                }
+                ["source", "git", ..] => {
+                    return Err(fail(
+                        "malformed `source git` line: use `source git OWNER/REPO COMMIT_SHA`"
+                            .to_owned(),
+                    ));
                 }
                 ["source", kind, ..] => {
                     return Err(fail(format!(
@@ -348,7 +354,11 @@ fn file(role: Role, path: &str, digest: &str) -> Result<File, String> {
             sha256,
         });
     }
-    if path.starts_with('/') || path.contains('\\') || !safe_segments(path) {
+    if path.starts_with('/')
+        || path.contains('\\')
+        || path.bytes().any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'?' | b'#' | b'%'))
+        || !safe_segments(path)
+    {
         return Err(format!(
             "upstream path {path:?} must be relative to the package root without `..`"
         ));
@@ -365,6 +375,22 @@ fn put_str(buf: &mut Vec<u8>, text: &str) {
     let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
     buf.extend_from_slice(&len.to_le_bytes());
     buf.extend_from_slice(text.as_bytes());
+}
+
+fn is_safe_repo(repo: &str) -> bool {
+    let mut parts = repo.split('/');
+    let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let valid_segment = |seg: &str| {
+        !seg.is_empty()
+            && seg != "."
+            && seg != ".."
+            && seg.bytes().all(|b| {
+                b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+            })
+    };
+    valid_segment(owner) && valid_segment(name)
 }
 
 fn is_commit_sha(reference: &str) -> bool {

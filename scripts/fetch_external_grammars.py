@@ -31,16 +31,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "corpora" / "engine-recovery-v1"
+USER_AGENT = "TensorAST"
+RAW_SOURCE_URL_RE = re.compile(
+    r"^https://raw\.githubusercontent\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[0-9a-f]{40}/[A-Za-z0-9._/@+-]+$"
+)
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _validate_url(package: str, url: str) -> None:
+    if not RAW_SOURCE_URL_RE.match(url):
+        raise ValueError(
+            f"{package}: source URL must be a pinned raw.githubusercontent.com commit URL: {url!r}"
+        )
+
+
 def download(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:
                 return response.read()
         except OSError as error:
             if attempt == 3:
@@ -65,18 +77,36 @@ def manifest() -> list[tuple[str, str, str]]:
     """(package, pinned sha256, raw source URL) across external-10 and external-90."""
     rows: dict[str, tuple[str, str]] = {}
     missing_10 = pins(10)
-    for line in (CORPUS / "external-10.sources.tsv").read_text(encoding="utf-8").splitlines()[1:]:
-        package, digest, url = line.split("\t")
-        if package in rows or missing_10.pop(package, None) != digest or not url:
+    lines_10 = (CORPUS / "external-10.sources.tsv").read_text(encoding="utf-8").splitlines()
+    if not lines_10 or lines_10[0].split("\t") != ["package", "grammar_sha256", "source"]:
+        raise ValueError("external-10.sources.tsv: unexpected header")
+    for line in lines_10[1:]:
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3:
+            raise ValueError(f"external-10.sources.tsv: expected 3 columns, got {len(parts)}: {line!r}")
+        package, digest, url = parts
+        _validate_url(package, url)
+        if package in rows or missing_10.pop(package, None) != digest:
             raise ValueError(f"{package}: duplicate or inconsistent source pin")
         rows[package] = (digest, url)
     if missing_10:
         raise ValueError(f"missing external-10 sources: {sorted(missing_10)}")
 
     missing_90 = pins(90)
-    for line in (CORPUS / "external-90.sources.tsv").read_text(encoding="utf-8").splitlines()[1:]:
-        _, package, digest, url = line.split("\t")
-        if package in rows or missing_90.pop(package, None) != digest or not url:
+    lines_90 = (CORPUS / "external-90.sources.tsv").read_text(encoding="utf-8").splitlines()
+    if not lines_90 or lines_90[0].split("\t") != ["cohort", "package", "grammar_sha256", "source"]:
+        raise ValueError("external-90.sources.tsv: unexpected header")
+    for line in lines_90[1:]:
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) != 4:
+            raise ValueError(f"external-90.sources.tsv: expected 4 columns, got {len(parts)}: {line!r}")
+        _, package, digest, url = parts
+        _validate_url(package, url)
+        if package in rows or missing_90.pop(package, None) != digest:
             raise ValueError(f"{package}: duplicate or inconsistent source pin")
         rows[package] = (digest, url)
     if missing_90:

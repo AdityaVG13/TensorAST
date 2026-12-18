@@ -74,6 +74,7 @@ fn json() -> &'static Recipe {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn recipe_text_round_trips_and_refuses_each_malformed_line() {
     for recipe in store::recipes() {
         assert_eq!(
@@ -118,6 +119,41 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
             format!("{base}source git o/r 0123456789ABCDEF0123456789ABCDEF01234567\n"),
             4,
             "40-character lowercase hexadecimal commit SHA",
+        ),
+        (
+            format!("{base}source git o/r\n"),
+            4,
+            "malformed `source git` line",
+        ),
+        (
+            format!("{base}source git o/r {sha} extra\n"),
+            4,
+            "malformed `source git` line",
+        ),
+        (
+            format!("{base}source git o/r?x=1 {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/r#frag {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/r\\x {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}file query tags src/tags.scm?x=1 {digest}\n"),
+            4,
+            "upstream path",
+        ),
+        (
+            format!("{base}file query tags src/tags.scm#frag {digest}\n"),
+            4,
+            "upstream path",
         ),
         (
             format!("{base}frobnicate 1\n"),
@@ -451,4 +487,26 @@ fn receipt_key_omits_crate_version_and_tracks_inputs() {
         .expect("toml has a scanner");
     scanner.sha256[0] ^= 0xff;
     assert_ne!(store::receipt_key(&recipe), before);
+}
+
+#[test]
+fn add_installs_missing_license_alongside_mirrored_tlang_without_compile_inputs() {
+    let key = hex(&store::cache_key(json()));
+    let json_bytes = decompressed_language("json");
+    let license_bytes = read(repo().join("grammars/json/LICENSE"));
+    let from = mirror(
+        "mirrored-tlang-and-license",
+        &[
+            (format!("{key}.tlang"), json_bytes.clone()),
+            (format!("{key}.LICENSE"), license_bytes.clone()),
+        ],
+    );
+    let store = scratch("mirrored-tlang-and-license");
+    let paths = store::add_with(&["json"], &offline(&store, &[&from]))
+        .expect("mirrored .tlang + .LICENSE need no compile inputs");
+    let lang_path = store::language_path(&store, "json").unwrap();
+    let license_path = store::version_dir(&store).join(format!("{key}.LICENSE"));
+    assert_eq!(paths, vec![lang_path.clone()]);
+    assert_eq!(read(&lang_path), json_bytes);
+    assert_eq!(read(&license_path), license_bytes);
 }

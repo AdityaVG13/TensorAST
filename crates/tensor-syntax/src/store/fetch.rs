@@ -6,10 +6,13 @@
 use super::recipe::{File, Recipe, Source, hex};
 use super::{StoreError, StoreErrorKind, sha256};
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const USER_AGENT: &str = "TensorAST";
+const CONNECT_TIMEOUT: &str = "30";
+const MAX_TIME: &str = "120";
 
 /// Private RAII directory for batched multi-file `curl` downloads.
 struct TempDir(PathBuf);
@@ -47,34 +50,52 @@ impl Drop for TempDir {
     }
 }
 
+fn is_allowed_url(url: &str) -> bool {
+    let valid_scheme = url.starts_with("http://")
+        || url.starts_with("https://")
+        || url.starts_with("file://");
+    valid_scheme && url.bytes().all(|b| b > 0x20 && b != 0x7f)
+}
+
 fn raw_url(source: &Source, path: &str) -> String {
     let Source::Git { repo, reference } = source;
     format!("https://raw.githubusercontent.com/{repo}/{reference}/{path}")
 }
 
-fn build_batch_args(dir: &Path, items: &[(usize, String)]) -> Vec<String> {
+fn build_batch_args(dir: &Path, items: &[(usize, String)]) -> Vec<OsString> {
     let mut args = vec![
-        "-sSL".to_owned(),
-        "--compressed".to_owned(),
-        "--retry".to_owned(),
-        "2".to_owned(),
-        "-A".to_owned(),
-        USER_AGENT.to_owned(),
+        OsString::from("-sSL"),
+        OsString::from("-g"),
+        OsString::from("--compressed"),
+        OsString::from("--connect-timeout"),
+        OsString::from(CONNECT_TIMEOUT),
+        OsString::from("--max-time"),
+        OsString::from(MAX_TIME),
+        OsString::from("--retry"),
+        OsString::from("2"),
+        OsString::from("-A"),
+        OsString::from(USER_AGENT),
     ];
     for (idx, url) in items {
-        args.push("-o".to_owned());
-        args.push(dir.join(idx.to_string()).display().to_string());
-        args.push(url.clone());
+        if !url.starts_with("https://") || url.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+            continue;
+        }
+        args.push(OsString::from("-o"));
+        args.push(dir.join(idx.to_string()).into_os_string());
+        args.push(OsString::from(url));
     }
     args
 }
 
 /// One add call's fetch state: the mirrors, whether listed sources may be
-/// downloaded, and bytes prefetched in a single batched `curl` connection.
+/// downloaded, and per-recipe bytes prefetched in a single batched `curl`
+/// connection.
 pub(super) struct Fetcher<'a> {
     from: &'a [String],
     network: bool,
     prefetched: HashMap<[u8; 32], Vec<u8>>,
+    failed_urls: HashMap<String, String>,
+    curl_missing: Option<String>,
     tried: Vec<String>,
 }
 
@@ -84,8 +105,26 @@ impl<'a> Fetcher<'a> {
             from,
             network,
             prefetched: HashMap::new(),
+            failed_urls: HashMap::new(),
+            curl_missing: None,
             tried: Vec::new(),
         }
+    }
+
+    /// Release per-recipe cached bytes and failure records so memory stays
+    /// bounded across large `--all` installs.
+    pub(super) fn clear_recipe_cache(&mut self) {
+        self.prefetched.clear();
+        self.failed_urls.clear();
+    }
+
+    /// Verified bytes cached for `digest` during the current recipe. Does not
+    /// remove the entry so distinct roles sharing one digest both hit it.
+    pub(super) fn prefetched(&self, digest: &[u8; 32]) -> Option<Vec<u8>> {
+        self.prefetched
+            .get(digest)
+            .filter(|bytes| &sha256(bytes) == digest)
+            .cloned()
     }
 
     pub(super) fn mirrored(&mut self, digest: &[u8; 32], alternates: &[String]) -> Option<Vec<u8>> {
@@ -126,13 +165,13 @@ impl<'a> Fetcher<'a> {
     /// reused `curl` invocation per source. Files satisfied by mirrors or
     /// already prefetched are skipped; SHA-256 verification gates every entry.
     pub(super) fn prefetch(&mut self, recipe: &Recipe, files: &[&File]) {
-        if !self.network || files.is_empty() {
+        if !self.network || files.is_empty() || self.curl_missing.is_some() {
             return;
         }
         let mut seen = HashSet::new();
         let mut missing: Vec<&File> = Vec::new();
         for &file in files {
-            if self.prefetched.contains_key(&file.sha256) || !seen.insert(file.sha256) {
+            if self.prefetched(&file.sha256).is_some() || !seen.insert(file.sha256) {
                 continue;
             }
             if let Some(bytes) = self.mirrored(&file.sha256, &[]) {
@@ -145,20 +184,31 @@ impl<'a> Fetcher<'a> {
             return;
         }
         for source in &recipe.sources {
-            let remaining: Vec<&File> = missing
+            let remaining: Vec<(&File, String)> = missing
                 .iter()
                 .copied()
-                .filter(|file| !self.prefetched.contains_key(&file.sha256))
+                .filter(|file| self.prefetched(&file.sha256).is_none())
+                .map(|file| (file, raw_url(source, &file.path)))
+                .filter(|(_, url)| !self.failed_urls.contains_key(url))
                 .collect();
             if remaining.is_empty() {
                 break;
             }
             if remaining.len() == 1 {
-                let file = remaining[0];
-                if let Some(bytes) = self.download(&raw_url(source, &file.path))
-                    && sha256(&bytes) == file.sha256
-                {
-                    self.prefetched.insert(file.sha256, bytes);
+                let (file, url) = &remaining[0];
+                match self.download(url) {
+                    Some(bytes) if sha256(&bytes) == file.sha256 => {
+                        self.prefetched.insert(file.sha256, bytes);
+                    }
+                    Some(_) => {
+                        self.failed_urls.insert(url.clone(), "other bytes".to_owned());
+                    }
+                    None => {
+                        if self.curl_missing.is_some() {
+                            return;
+                        }
+                        self.failed_urls.insert(url.clone(), "unavailable".to_owned());
+                    }
                 }
                 continue;
             }
@@ -168,20 +218,27 @@ impl<'a> Fetcher<'a> {
             let items: Vec<(usize, String)> = remaining
                 .iter()
                 .enumerate()
-                .map(|(idx, file)| (idx, raw_url(source, &file.path)))
+                .map(|(idx, (_, url))| (idx, url.clone()))
                 .collect();
             let args = build_batch_args(temp_dir.path(), &items);
             if let Err(error) = Command::new("curl").args(&args).output() {
-                self.tried
-                    .push(format!("curl could not run ({error}): install curl"));
+                let message = format!("curl could not run ({error}): install curl");
+                self.curl_missing = Some(message.clone());
+                self.tried.push(message);
                 return;
             }
-            for (idx, file) in remaining.iter().enumerate() {
+            for (idx, (file, url)) in remaining.iter().enumerate() {
                 let out_path = temp_dir.path().join(idx.to_string());
-                if let Ok(bytes) = std::fs::read(&out_path)
-                    && sha256(&bytes) == file.sha256
-                {
-                    self.prefetched.insert(file.sha256, bytes);
+                match std::fs::read(&out_path) {
+                    Ok(bytes) if sha256(&bytes) == file.sha256 => {
+                        self.prefetched.insert(file.sha256, bytes);
+                    }
+                    Ok(_) => {
+                        self.failed_urls.insert(url.clone(), "other bytes".to_owned());
+                    }
+                    Err(_) => {
+                        self.failed_urls.insert(url.clone(), "unavailable".to_owned());
+                    }
                 }
             }
         }
@@ -190,19 +247,41 @@ impl<'a> Fetcher<'a> {
     /// The upstream `file` of `recipe`, verified.
     pub(super) fn upstream(&mut self, recipe: &Recipe, file: &File) -> Result<Vec<u8>, StoreError> {
         self.tried.clear();
-        if let Some(bytes) = self.prefetched.remove(&file.sha256)
-            && sha256(&bytes) == file.sha256
-        {
+        if let Some(bytes) = self.prefetched(&file.sha256) {
             return Ok(bytes);
         }
         if let Some(bytes) = self.mirrored(&file.sha256, &[]) {
             return Ok(bytes);
         }
+        if let Some(message) = &self.curl_missing {
+            self.tried.push(message.clone());
+            return Err(self.failure(&recipe.name, &file.path, &file.sha256));
+        }
         for source in &recipe.sources {
-            if let Some(bytes) = self.source_file(source, &file.path)
-                && sha256(&bytes) == file.sha256
-            {
-                return Ok(bytes);
+            if !self.network {
+                continue;
+            }
+            let url = raw_url(source, &file.path);
+            if let Some(reason) = self.failed_urls.get(&url) {
+                self.tried.push(format!("{url}: {reason}"));
+                continue;
+            }
+            match self.download(&url) {
+                Some(bytes) if sha256(&bytes) == file.sha256 => {
+                    self.prefetched.insert(file.sha256, bytes.clone());
+                    return Ok(bytes);
+                }
+                Some(_) => {
+                    self.failed_urls.insert(url.clone(), "other bytes".to_owned());
+                    self.tried.push(format!("{url}: other bytes"));
+                }
+                None => {
+                    if self.curl_missing.is_some() {
+                        break;
+                    }
+                    self.failed_urls.insert(url.clone(), "unavailable".to_owned());
+                    self.tried.push(format!("{url}: unavailable"));
+                }
             }
         }
         Err(self.failure(&recipe.name, &file.path, &file.sha256))
@@ -231,20 +310,8 @@ impl<'a> Fetcher<'a> {
         )
     }
 
-    fn source_file(&mut self, source: &Source, path: &str) -> Option<Vec<u8>> {
-        if !self.network {
-            return None;
-        }
-        let url = raw_url(source, path);
-        let bytes = self.download(&url);
-        if bytes.is_none() {
-            self.tried.push(format!("{url}: unavailable"));
-        }
-        bytes
-    }
-
     fn read_location(&mut self, location: &str, name: &str) -> Option<Vec<u8>> {
-        if location.contains("://") {
+        if is_allowed_url(location) {
             let local = location.starts_with("file://");
             if !local && !self.network {
                 return None;
@@ -255,15 +322,33 @@ impl<'a> Fetcher<'a> {
     }
 
     fn download(&mut self, url: &str) -> Option<Vec<u8>> {
+        if !is_allowed_url(url) || self.curl_missing.is_some() {
+            return None;
+        }
         let output = Command::new("curl")
-            .args(["-fsSL", "--compressed", "--retry", "2", "-A", USER_AGENT, url])
+            .args([
+                "-fsSL",
+                "-g",
+                "--compressed",
+                "--connect-timeout",
+                CONNECT_TIMEOUT,
+                "--max-time",
+                MAX_TIME,
+                "--retry",
+                "2",
+                "-A",
+                USER_AGENT,
+                "--",
+                url,
+            ])
             .output();
         match output {
             Ok(output) if output.status.success() => Some(output.stdout),
             Ok(_) => None,
             Err(error) => {
-                self.tried
-                    .push(format!("curl could not run ({error}): install curl"));
+                let message = format!("curl could not run ({error}): install curl");
+                self.curl_missing = Some(message.clone());
+                self.tried.push(message);
                 None
             }
         }
@@ -275,6 +360,19 @@ impl<'a> Fetcher<'a> {
 mod tests {
     use super::*;
     use crate::store::recipe::Role;
+
+    fn sample_recipe(file: File) -> Recipe {
+        Recipe {
+            name: "demo".to_owned(),
+            abi: None,
+            version: None,
+            sources: vec![Source::Git {
+                repo: "owner/repo".to_owned(),
+                reference: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+            }],
+            files: vec![file],
+        }
+    }
 
     #[test]
     fn raw_url_uses_pinned_commit_sha() {
@@ -289,27 +387,34 @@ mod tests {
     }
 
     #[test]
-    fn batch_args_omit_fail_flag_and_write_per_index() {
-        let dir = Path::new("/tmp/batch-check");
+    fn batch_args_harden_curl_and_write_per_index() {
+        let dir = Path::new("batch-check");
         let items = vec![
             (0, "https://example.invalid/a".to_owned()),
             (1, "https://example.invalid/b".to_owned()),
         ];
         let args = build_batch_args(dir, &items);
-        assert!(args.contains(&"-sSL".to_owned()));
-        assert!(!args.contains(&"-fsSL".to_owned()));
-        assert!(args.contains(&"--compressed".to_owned()));
-        assert_eq!(
-            &args[6..],
-            &[
-                "-o",
-                "/tmp/batch-check/0",
-                "https://example.invalid/a",
-                "-o",
-                "/tmp/batch-check/1",
-                "https://example.invalid/b",
-            ]
-        );
+        let expected = vec![
+            OsString::from("-sSL"),
+            OsString::from("-g"),
+            OsString::from("--compressed"),
+            OsString::from("--connect-timeout"),
+            OsString::from(CONNECT_TIMEOUT),
+            OsString::from("--max-time"),
+            OsString::from(MAX_TIME),
+            OsString::from("--retry"),
+            OsString::from("2"),
+            OsString::from("-A"),
+            OsString::from(USER_AGENT),
+            OsString::from("-o"),
+            dir.join("0").into_os_string(),
+            OsString::from("https://example.invalid/a"),
+            OsString::from("-o"),
+            dir.join("1").into_os_string(),
+            OsString::from("https://example.invalid/b"),
+        ];
+        assert!(!args.contains(&OsString::from("-fsSL")));
+        assert_eq!(args, expected);
     }
 
     #[test]
@@ -324,7 +429,18 @@ mod tests {
     }
 
     #[test]
-    fn upstream_returns_verified_prefetched_bytes() {
+    fn read_location_rejects_non_http_file_schemes_and_flag_like_urls() {
+        let mut fetcher = Fetcher::new(&[], true);
+        assert_eq!(fetcher.read_location("-K://foo", "x"), None);
+        assert_eq!(fetcher.read_location("ftp://example.invalid", "x"), None);
+        assert!(fetcher.curl_missing.is_none());
+        assert!(!is_allowed_url("https://example.invalid/a\nb"));
+        assert!(is_allowed_url("https://example.invalid/a"));
+        assert!(is_allowed_url("file:///tmp/mirror"));
+    }
+
+    #[test]
+    fn upstream_uses_prefetched_without_removing_and_rejects_tampered_cache() {
         let bytes = b"{\"name\":\"demo\"}".to_vec();
         let digest = sha256(&bytes);
         let file = File {
@@ -333,19 +449,61 @@ mod tests {
             bundled: false,
             sha256: digest,
         };
-        let recipe = Recipe {
-            name: "demo".to_owned(),
-            abi: None,
-            version: None,
-            sources: vec![Source::Git {
-                repo: "owner/repo".to_owned(),
-                reference: "0123456789abcdef0123456789abcdef01234567".to_owned(),
-            }],
-            files: vec![file.clone()],
-        };
+        let recipe = sample_recipe(file.clone());
         let mut fetcher = Fetcher::new(&[], false);
         fetcher.prefetched.insert(digest, bytes.clone());
-        assert_eq!(fetcher.upstream(&recipe, &file).expect("prefetched"), bytes);
-        assert!(!fetcher.prefetched.contains_key(&digest));
+        assert_eq!(fetcher.upstream(&recipe, &file).expect("first"), bytes);
+        assert_eq!(fetcher.upstream(&recipe, &file).expect("second"), bytes);
+
+        fetcher.prefetched.insert(digest, b"tampered".to_vec());
+        let error = fetcher.upstream(&recipe, &file).expect_err("tampered rejected");
+        assert_eq!(error.kind, StoreErrorKind::Fetch);
+
+        fetcher.clear_recipe_cache();
+        assert!(fetcher.prefetched.is_empty());
+        assert!(fetcher.failed_urls.is_empty());
+    }
+
+    #[test]
+    fn upstream_skips_failed_batch_url_and_reports_diagnostic() {
+        let bytes = b"{\"name\":\"demo\"}".to_vec();
+        let digest = sha256(&bytes);
+        let file = File {
+            role: Role::Grammar,
+            path: "src/grammar.json".to_owned(),
+            bundled: false,
+            sha256: digest,
+        };
+        let recipe = sample_recipe(file.clone());
+        let url = raw_url(&recipe.sources[0], &file.path);
+        let mut fetcher = Fetcher::new(&[], true);
+        fetcher.failed_urls.insert(url.clone(), "other bytes".to_owned());
+        let error = fetcher.upstream(&recipe, &file).expect_err("recorded failure");
+        assert_eq!(error.kind, StoreErrorKind::Fetch);
+        assert!(error.detail.contains(&url), "{error}");
+        assert!(error.detail.contains("other bytes"), "{error}");
+    }
+
+    #[test]
+    fn prefetch_with_network_off_does_not_fetch() {
+        let bytes = b"{\"name\":\"demo\"}".to_vec();
+        let digest = sha256(&bytes);
+        let file_a = File {
+            role: Role::Grammar,
+            path: "src/grammar.json".to_owned(),
+            bundled: false,
+            sha256: digest,
+        };
+        let file_b = File {
+            role: Role::License,
+            path: "LICENSE".to_owned(),
+            bundled: false,
+            sha256: sha256(b"MIT"),
+        };
+        let recipe = sample_recipe(file_a.clone());
+        let mut fetcher = Fetcher::new(&[], false);
+        fetcher.prefetch(&recipe, &[&file_a, &file_b]);
+        assert!(fetcher.prefetched.is_empty());
+        assert!(fetcher.failed_urls.is_empty());
     }
 }

@@ -25,8 +25,8 @@ body:
   - type: textarea
     id: upstream
     attributes:
-      label: Upstream grammar repository, pinned revision, and license
-      description: Link the upstream grammar source, revision/tag, and license identifier (`THIRD-PARTY-GRAMMARS.md` compliance).
+      label: Upstream grammar repository, pinned 40-character git commit SHA, and license
+      description: Link the upstream grammar repository, full 40-character lowercase hex commit SHA (not a mutable tag), and license identifier (`grammars/origins.json`, `recipes/`, `crates/tensor-syntax/catalog.tsv`, and `THIRD-PARTY-GRAMMARS.md`).
     validations:
       required: true
   - type: textarea
