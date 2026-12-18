@@ -488,11 +488,20 @@ fn reusable_session_sends_did_change_without_restarting_or_rereading_disk() {
     assert_eq!(session.document_version("main.py"), Some(2));
     assert_eq!(third.fields[0].value.matches("change:").count(), 2);
 
-    // Removing a file sends didClose and decrements open document count.
+    // Removing a file sends didClose; re-adding it restarts version at 1,
+    // and definitions resolve even into unsaved in-memory buffers.
     workspace.remove("lib.py").expect("remove lib");
     session.sync(&workspace).expect("sync after remove");
     assert_eq!(session.open_document_count(), 1);
     assert_eq!(session.document_version("lib.py"), None);
+
+    workspace
+        .ingest("unsaved/lib2.py", python(), "def helper():\n    return 3\n")
+        .expect("ingest unsaved");
+    let fourth = session.collect(&workspace, "main.py").expect("unsaved target");
+    assert_eq!(fourth.bindings.len(), 1);
+    assert_eq!(fourth.bindings[0].target_file.as_ref(), "unsaved/lib2.py");
+    assert_eq!(session.document_version("unsaved/lib2.py"), Some(1));
 
     session.shutdown().expect("clean shutdown");
     let _ = fs::remove_dir_all(&root);
@@ -500,7 +509,7 @@ fn reusable_session_sends_did_change_without_restarting_or_rereading_disk() {
 
 #[test]
 fn session_rejects_path_traversal_without_poisoning_and_poisons_on_protocol_error() {
-    let (root, mut workspace) = python_project(
+    let (root, workspace) = python_project(
         "session-guards",
         &[("main.py", "def caller():\n    pass\n")],
     );
@@ -545,8 +554,9 @@ while True:
     assert!(first_err.to_string().contains("closed"), "{first_err}");
     let second_err = crashed.collect(&workspace, "main.py").expect_err("poisoned");
     assert!(second_err.to_string().contains("poisoned"), "{second_err}");
+    let shut_err = crashed.shutdown().expect_err("poisoned shutdown");
+    assert!(shut_err.to_string().contains("poisoned"), "{shut_err}");
 
-    workspace.update("main.py", python(), "def caller():\n    return 1\n").expect("edit");
     session.shutdown().expect("shutdown healthy session");
     let _ = fs::remove_dir_all(&root);
 }

@@ -160,6 +160,40 @@ pub(crate) fn canonical(path: &Path) -> Result<PathBuf, AdapterError> {
         .map_err(|error| AdapterError::new(format!("canonicalize {}: {error}", path.display())))
 }
 
+/// Canonicalize `path`, or if its leaf/tail does not yet exist on disk,
+/// canonicalize the nearest existing ancestor (detected via `symlink_metadata`
+/// so dangling symlinks are never bypassed) and re-append the remaining tail.
+fn canonicalize_with_nonexistent_tail(path: &Path) -> Result<PathBuf, AdapterError> {
+    if path
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return Err(AdapterError::new("path contains parent traversal"));
+    }
+    if path.symlink_metadata().is_ok() {
+        return canonical(path);
+    }
+    let mut existing = path;
+    let mut tail = Vec::new();
+    while existing.symlink_metadata().is_err() {
+        let Some(name) = existing.file_name() else {
+            return Err(AdapterError::new(format!(
+                "path has no existing ancestor: {}",
+                path.display()
+            )));
+        };
+        tail.push(name.to_os_string());
+        existing = existing.parent().ok_or_else(|| {
+            AdapterError::new(format!("path has no existing ancestor: {}", path.display()))
+        })?;
+    }
+    let mut resolved = canonical(existing)?;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    Ok(resolved)
+}
+
 /// Resolve a workspace-relative path inside canonical `project` without
 /// requiring the file to exist on disk (for unsaved in-memory buffers), while
 /// rejecting path traversal and symlink escapes outside `project`.
@@ -167,10 +201,14 @@ pub(crate) fn resolve_workspace_file(project: &Path, relative: &str) -> Result<P
     if relative.is_empty() {
         return Err(AdapterError::new("workspace path must be nonempty"));
     }
-    let mut normals = Vec::new();
+    let mut joined = project.to_path_buf();
+    let mut count = 0_usize;
     for component in Path::new(relative).components() {
         match component {
-            Component::Normal(part) => normals.push(part),
+            Component::Normal(part) => {
+                joined.push(part);
+                count += 1;
+            }
             _ => {
                 return Err(AdapterError::new(format!(
                     "workspace path must be relative without traversal: {relative}"
@@ -178,45 +216,16 @@ pub(crate) fn resolve_workspace_file(project: &Path, relative: &str) -> Result<P
             }
         }
     }
-    if normals.is_empty() {
+    if count == 0 {
         return Err(AdapterError::new(format!(
             "workspace path must be nonempty: {relative}"
         )));
     }
-    let mut joined = project.to_path_buf();
-    for part in &normals {
-        joined.push(part);
-    }
-    if joined.exists() {
-        let resolved = canonical(&joined)?;
-        if !resolved.starts_with(project) {
-            return Err(AdapterError::new(format!(
-                "workspace path escapes project root: {relative}"
-            )));
-        }
-        return Ok(resolved);
-    }
-    let mut existing = joined.as_path();
-    let mut tail = Vec::new();
-    while !existing.exists() {
-        let Some(name) = existing.file_name() else {
-            return Err(AdapterError::new(format!(
-                "workspace path has no existing ancestor: {relative}"
-            )));
-        };
-        tail.push(name.to_os_string());
-        existing = existing.parent().ok_or_else(|| {
-            AdapterError::new(format!("workspace path has no existing ancestor: {relative}"))
-        })?;
-    }
-    let mut resolved = canonical(existing)?;
+    let resolved = canonicalize_with_nonexistent_tail(&joined)?;
     if !resolved.starts_with(project) {
         return Err(AdapterError::new(format!(
             "workspace path escapes project root: {relative}"
         )));
-    }
-    for part in tail.into_iter().rev() {
-        resolved.push(part);
     }
     Ok(resolved)
 }
@@ -273,17 +282,7 @@ fn encode_uri_bytes(prefix: &str, path: &str, preserve_drive_colon: bool) -> Str
 
 pub(crate) fn uri_path(uri: &str) -> Result<PathBuf, AdapterError> {
     let path = decode_uri_path(uri)?;
-    let candidate = Path::new(&path);
-    if candidate.exists() {
-        canonical(candidate)
-    } else if candidate
-        .components()
-        .any(|part| matches!(part, Component::ParentDir))
-    {
-        Err(AdapterError::new("file URI path contains parent traversal"))
-    } else {
-        Ok(candidate.to_path_buf())
-    }
+    canonicalize_with_nonexistent_tail(Path::new(&path))
 }
 
 pub(crate) fn decode_uri_path(uri: &str) -> Result<String, AdapterError> {
