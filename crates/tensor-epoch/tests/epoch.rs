@@ -44,13 +44,15 @@ impl AsRef<std::ffi::OsStr> for Scratch {
 }
 
 fn directory(label: &str) -> Scratch {
-    Scratch(std::env::temp_dir().join(format!(
+    let path = std::env::temp_dir().join(format!(
         "ta-epoch-{label}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos())
-    )))
+    ));
+    fs::create_dir(&path).expect("reserve a fresh epoch test directory");
+    Scratch(path)
 }
 
 fn root_with(store: &EpochStore, parent: Option<EpochId>, marker: &[u8]) -> EpochRoot {
