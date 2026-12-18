@@ -246,3 +246,30 @@ fn observed_parse_matches_unobserved_tree_and_half_fuel_refuses() {
         }
     }
 }
+
+#[test]
+fn one_charge_reports_one_origin_even_when_its_logger_parses() {
+    use tensor_engine::control::Control;
+    let language = cached_language(Grammar::Json);
+    let slot = Cell::new(None::<&Invocation<'_>>);
+    let busy = Cell::new(false);
+    let points = std::cell::RefCell::new(Vec::new());
+    let logger = |progress: &Progress| {
+        if busy.get() {
+            return;
+        }
+        points.borrow_mut().push(progress.point);
+        if points.borrow().len() == 1 {
+            busy.set(true);
+            parse_with_control(language, b"\n0", &[], None, slot.get().expect("bound"))
+                .expect("nested parse");
+            busy.set(false);
+        }
+    };
+    let invocation = Invocation::unlimited().with_logger(&logger);
+    slot.set(Some(&invocation));
+    assert!(invocation.charge(Phase::Lex, 2, 512));
+    let points = points.borrow();
+    assert_eq!(points.len(), 2, "{points:?}");
+    assert_eq!(points[0], points[1], "{points:?}");
+}

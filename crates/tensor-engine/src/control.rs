@@ -569,6 +569,13 @@ impl<'a> Invocation<'a> {
         if self.remaining.get() < work64 {
             return self.fail(RefusalKind::Fuel, progress());
         }
+        // A logger can bind another source between polls of the same charge.
+        let mut origin = None;
+        let mut current = || {
+            let mut event = *origin.get_or_insert_with(&progress);
+            event.work = self.spent.get();
+            event
+        };
         let mut left = work;
         while left != 0 {
             let step = left.min(WORK_PER_PERMISSION_POLL - self.since_poll.get());
@@ -578,14 +585,14 @@ impl<'a> Invocation<'a> {
             left -= step;
             if self.since_poll.get() == WORK_PER_PERMISSION_POLL {
                 self.since_poll.set(0);
-                if !self.poll(progress()) {
+                if !self.poll(current()) {
                     return false;
                 }
             }
         }
         if force {
             self.since_poll.set(0);
-            self.poll(progress())
+            self.poll(current())
         } else {
             true
         }

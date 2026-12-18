@@ -856,7 +856,7 @@ fn mode_start_prefers_empty(tables: &LexTables, mode_id: u16) -> Option<u32> {
 }
 
 /// Walk length from which a masked walk checks, at each power of two, that an
-/// admitted accept is still reachable. Shorter tokens pay nothing.
+/// admitted accept is still reachable. Shorter walks skip the search.
 const LONG_WALK: usize = 256;
 
 /// Whether `state` may still reach a non-separator, non-keyword accept for
@@ -877,19 +877,25 @@ fn accept_reachable(
 ) -> Option<bool> {
     let states = tables.unified_partition_meta(pi).map_or(0, |meta| meta.3);
     let row = 1 + tables.class_count;
-    if state >= states || budget < row {
+    let words = (states as usize).div_ceil(64);
+    if state >= states || budget < row + words {
         return Some(true);
     }
-    let mut spent = 0;
-    let mut seen = vec![0_u64; (states as usize).div_ceil(64)];
+    work.ticks(byte, words)?;
+    let mut remaining = budget - words;
+    let mut seen = vec![0_u64; words];
     seen[state as usize / 64] |= 1 << (state % 64);
     let mut pending = std::collections::VecDeque::from([state]);
+    let per_accept = 1 + tables.unified_mode_words();
     while let Some(cur) = pending.pop_front() {
-        let cost = row + tables.unified_accept_len(pi, cur);
-        spent += cost;
-        if spent > budget {
+        let accepts = tables.unified_accept_len(pi, cur);
+        let Some(cost) = accepts.checked_mul(per_accept).and_then(|n| row.checked_add(n)) else {
+            return Some(true);
+        };
+        if cost > remaining {
             return Some(true);
         }
+        remaining -= cost;
         work.ticks(byte, cost)?;
         if unified_state_best_non_kw(tables, pi, cur, ctx_flag, mask, None, None).is_some() {
             return Some(true);
@@ -2367,3 +2373,7 @@ pub(crate) fn next_token_with_word_boundary(
         accept.from_string,
     ))
 }
+
+#[cfg(test)]
+#[path = "../../tests/lexer/accept_budget.rs"]
+mod accept_budget;
