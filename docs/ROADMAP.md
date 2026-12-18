@@ -17,21 +17,19 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 - [ ] Meet the [workspace test latency limit](known-issues/performance-and-compiler.md#workspace-test-latency-audit-failure). Bring the engine binary within its own limit (open PR #41).
 - [ ] Bring complete calls below `1.0 ms` on typical editor inputs, including first cold activation and language switches (built-in decode sharing and faster order-row validation landed).
-- [ ] Reduce the cost of conflict decisions, scanner calls and lexer lookups on [clean-file outliers](known-issues/performance-and-compiler.md#post-alpha-sub-1ms-runtime-latency). Reuse lexer reachability results (open PR #44).
-- [ ] Avoid repeated work on broken input in the lexer and progress reporting (open PR #35) and in joined repair decisions (open PR #50).
+- [ ] Reduce the cost of conflict decisions, scanner calls and lexer lookups on [clean-file outliers](known-issues/performance-and-compiler.md#post-alpha-sub-1ms-runtime-latency).
+- [ ] Avoid repeated work on broken input in the lexer and progress reporting (open PR #35).
 - [ ] Reduce repeated subtree walks in cursor navigation and ranged queries (open PR #54).
 - [ ] Measure and tune [subtree reuse](../crates/tensor-engine/src/parse/reuse.rs) on edits across languages. Compare both work and latency with fresh parses.
 - [ ] Keep [compiler table-cell use](known-issues/performance-and-compiler.md#compiler-table-cell-headroom) below the limit as grammars grow. Reduce intermediate LR tables rather than raising the budget.
 
 ## Recovery
 
-- [ ] Use the error state to classify extras (open PR #32). Preserve hidden extra children in the tree (open PR #47).
 - [ ] Simplify [recovery returns](../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering and close remaining [external-grammar edit differences](architecture/recovery-plan.md#one-hundred-external-specifications).
 - [ ] Improve [blind parity](known-issues/recovery-and-parity.md#blind-holdout-aggregate) on a fresh, isolated sample through general fixes developed on synthetic and non-holdout inputs only.
 
 ## Lexer and grammar compiler
 
-- [ ] Admit nonconflicting separator-led tokens in error mode (open PR #34).
 - [ ] Fix [committed shifts](known-issues/recovery-and-parity.md#committed-shift-lr-table-splits) that diverge before recovery starts.
 - [ ] Match public state IDs, error-state admission and lookahead order against the [reference observations](../corpora/engine-public-states-v1/README.md).
 
@@ -43,7 +41,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Drop-in syntax and query API
 
-- [ ] Match [changed ranges](../crates/tensor-engine/src/tree/edit.rs) across hidden nodes, extras and edit boundaries (open PR #43).
 - [ ] Match capture-pair predicates and invalid UTF-8 behavior in query predicates against the reference.
 - [ ] Check the declarative scanner's heredoc expansion and label prefixes, newline change flags, implicit extras and edit deletion boundaries against repeatable reference cases for every grammar.
 

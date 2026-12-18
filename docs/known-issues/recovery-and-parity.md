@@ -6,10 +6,6 @@ The [replay ledger](../BENCHMARKS.md) records `45` malformed-input differences o
 
 The [latest replay](../architecture/recovery-plan.md#shared-repair-replay) matches **5,447 of 5,452** visible trees, or **5,447 of 5,449** excluding the three HCL quarantines. Of the 41 cases remaining after the pilot, 40 match. These replay counts are `UNREPRODUCIBLE` from this tree: the oracle manifest is not bundled ([reproducibility commands](../BENCHMARKS.md#6-reproducibility-commands), item 4). Every item below is an engine mechanism shared by all grammars.
 
-### Lex-mode borrowing and literal isolation
-
-- [ ] Admit separator-led tokens in error mode when they do not conflict (open PR #34).
-
 ### Perl 663: one opener read three times
 
 **Confirmed bug in the Perl extension used for comparison, not a missing TensorAST rule.** The original file has an extra quote on line 13. Both parsers flag it. Both finish the one `USAGE` string on line 23. The reference then starts a second string that never closes, losing both function definitions. TensorAST keeps both functions and reads `exit $code;` as code. Removing the extra quote gives rows `672` and `5074`, where the complete trees agree.
@@ -35,10 +31,6 @@ Perl 5.34.1 and 5.44.0 both print `first` and exit with status 7 under `-Mstrict
 
 - [ ] Simplify [`crates/tensor-engine/src/parse/recovery/session/returns.rs`](../../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering instead of stacked order-dependent filters.
 - [ ] Investigate the [clean-input slowdown](../architecture/recovery-plan.md#shared-repair-replay) without dropping checks for cancellation, scanner state or complete tree output.
-
-### Error-mode unknown-byte coalescing
-
-- [ ] Classify extras using the error state, not the state before the error (open PR #32). Preserve children of hidden extras (open PR #47).
 
 ### Resolved in the shared repair stack
 
