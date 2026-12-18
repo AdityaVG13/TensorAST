@@ -28,6 +28,14 @@ impl<T> std::fmt::Debug for Derived<T> {
     }
 }
 impl<T> Derived<T> {
+    pub(crate) fn get_or_try_init<E>(&self, init: impl FnOnce() -> Result<T, E>) -> Result<&T, E> {
+        if let Some(value) = self.0.get() {
+            return Ok(value);
+        }
+        let value = init()?;
+        Ok(self.0.get_or_init(|| value))
+    }
+
     #[inline]
     pub(crate) fn get_or_init(&self, init: impl FnOnce() -> T) -> &T {
         self.0.get_or_init(init)

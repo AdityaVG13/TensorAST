@@ -2,10 +2,10 @@
 //! packed `RepairEdge` schema for `RecoveryDag`.
 //! Layer 1 inside `dag/` (depends on `budget`, `facts`, `frontier`, `machine`).
 
-use super::budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD};
-use super::super::facts::{MISSING, RECOVERY_COST};
-use super::super::frontier::OriginSpan;
+use super::super::facts::MISSING;
+use super::super::frontier::{Frontier, OriginSpan};
 use super::super::machine::{Head, StackId};
+use super::budget::{LOOKAHEAD_CONFIRM, MAX_PRUNE_SPREAD};
 use crate::language::SymbolId;
 use crate::parse::deferred::ProbeCursor;
 use crate::table::StateId;
@@ -100,11 +100,7 @@ impl RepairEdge {
 
     #[must_use]
     pub(crate) const fn effective_cost(&self) -> u32 {
-        if (self.flags & EDGE_PAUSED) != 0 {
-            self.cost.saturating_add(RECOVERY_COST)
-        } else {
-            self.cost
-        }
+        Frontier::status_cost(self.cost, self.flags & EDGE_PAUSED != 0)
     }
 
     #[must_use]

@@ -33,6 +33,49 @@ impl Input<'_, '_, '_> {
             return None;
         }
         let repaired = context.is_some_and(|s| s.iter().any(|s| s.has_error));
+        let live = !self.in_repair_proof();
+        let resumed = !live
+            && repaired
+            && context.is_some_and(|states| {
+                let [.., error, shifted] = states else {
+                    return false;
+                };
+                error.extra
+                    && error.symbol == ERROR
+                    && error.has_error
+                    && error.cost > 0
+                    && error.start < error.end
+                    && error.end <= shifted.start
+                    && !shifted.extra
+                    && !shifted.has_error
+                    && shifted.start < shifted.end
+                    && matches!(language.table.actions(error.state, shifted.symbol),
+                    [Action::Shift { state: next, extra: false }] if *next == shifted.state)
+            });
+        let mut deferred = false;
+        let geometry = context.filter(|states| {
+            let mut prefix = true;
+            states.iter().all(|state| {
+                if !state.extra {
+                    prefix &= state.symbol == crate::language::END;
+                    return true;
+                }
+                if state.symbol == ERROR { return true; }
+                if state.has_error || state.cost != 0 { return false; }
+                if !language.is_visible(state.symbol) { return true; }
+                if state.start >= state.end { return false; }
+                if prefix { return true; }
+                match language.symbol(state.symbol).map(|s| s.role) {
+                    Some(crate::language::SymbolRole::External) => repaired,
+                    Some(crate::language::SymbolRole::Terminal) if live || resumed => {
+                        deferred |= !repaired;
+                        (live && repaired) || matches!(language.table.actions(state.state, state.symbol),
+                            [Action::Shift { state: target, extra: true }] if *target == state.state)
+                    }
+                    _ => false,
+                }
+            })
+        });
         let mut cache = self.buffers.decisions.take().unwrap_or_default();
         let result = deferred::choose_with_probe(
             language,
@@ -41,31 +84,8 @@ impl Input<'_, '_, '_> {
             RepairProbe {
                 input: self,
                 returns: context,
-                context: context.filter(|states| {
-                    // An extra before any grammar child belongs to the document
-                    // prefix. It remains in the geometry but cannot choose a caller.
-                    let first_child = states
-                        .iter()
-                        .position(|s| !s.extra && s.symbol != crate::language::END);
-                    states.iter().enumerate().all(|(i, state)| {
-                        !state.extra
-                            || state.symbol == ERROR
-                            || (!state.has_error
-                                && state.cost == 0
-                                && (!language.is_visible(state.symbol)
-                                    || first_child.is_some_and(|first| i < first)
-                                        && state.start < state.end
-                                    || repaired
-                                        && state.end > state.start
-                                        && language.symbol(state.symbol).is_some_and(|s| {
-                                            matches!(
-                                                s.role,
-                                                crate::language::SymbolRole::Terminal
-                                                    | crate::language::SymbolRole::External
-                                            )
-                                        })))
-                    })
-                }),
+                context: if deferred { None } else { geometry },
+                failed_context: if deferred { geometry } else { None },
                 initial,
                 path,
             },
@@ -171,7 +191,6 @@ impl Input<'_, '_, '_> {
             context,
             look,
             displaced_owner,
-            replay,
         };
         let slots = key.states.iter().fold(1_usize, |total, (states, _)| {
             total.saturating_add(states.len()).saturating_add(1)
@@ -330,6 +349,7 @@ impl Input<'_, '_, '_> {
             &mut RepairProbe {
                 input: self,
                 context: None,
+                failed_context: None,
                 returns: None,
                 initial: Some(look.token),
                 path: None,
@@ -391,6 +411,7 @@ impl Input<'_, '_, '_> {
 pub(super) struct RepairProbe<'a, 's, 'l, 'c> {
     pub(super) input: &'a mut Input<'s, 'l, 'c>,
     pub(super) context: Option<&'a [State]>,
+    pub(super) failed_context: Option<&'a [State]>,
     pub(super) returns: Option<&'a [State]>,
     pub(super) initial: Option<Token>,
     pub(super) path: Option<&'a mut deferred::normal::Path>,
@@ -411,7 +432,6 @@ struct JoinedKey {
     context: RepairContext,
     look: Option<ProbeToken>,
     displaced_owner: bool,
-    replay: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -639,6 +659,9 @@ impl deferred::Probe for RepairProbe<'_, '_, '_, '_> {
     }
     fn context(&self) -> Option<&[State]> {
         self.context
+    }
+    fn failed_context(&self) -> Option<&[State]> {
+        self.failed_context
     }
     fn initial(&self) -> Option<Token> {
         self.initial

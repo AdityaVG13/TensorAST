@@ -2,7 +2,7 @@
 //! queue; resolver streams share a cache but never overwrite each other's modes.
 use super::deferred::{self, DecisionCache, ProbeCursor, ProbeToken};
 use super::frames::{self, StackOps, Stepped};
-use crate::control::{Control, Phase, RefusalKind};
+use crate::control::{Control, Phase, RefusalKind, Work};
 use crate::language::{ERROR, Language, SymbolId};
 use crate::lexer::{self, Token};
 use crate::scan::{self, ScanState};
@@ -335,6 +335,12 @@ pub(super) struct Input<'s, 'l, 'c> {
     pub(super) recovery_final_at: Option<u32>,
 }
 
+pub(super) struct KeywordStack<'a> {
+    pub origin: PublicState,
+    pub pos: u32,
+    pub entries: &'a mut dyn Iterator<Item = Option<(StateId, PublicState)>>,
+}
+
 impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
     pub(super) fn repair_certain(&self) -> bool {
         !self.repair_uncertain
@@ -435,6 +441,169 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
             token.len().saturating_add(padding.len()),
         ) && !token.iter().all(u8::is_ascii_whitespace)
             && padding.iter().all(|byte| matches!(byte, b' ' | b'\t'))
+    }
+
+    pub(in crate::parse) fn word_before_hidden_pattern(&self, held: Token) -> Option<SymbolId> {
+        let token = self.language.symbol(held.symbol)?;
+        (token.role == crate::language::SymbolRole::Terminal && !token.visible)
+            .then_some(self.language.lexer.word?)
+    }
+
+    pub(in crate::parse) fn can_replay_word_pattern(
+        &self,
+        state: StateId,
+        projected: StateId,
+    ) -> bool {
+        let table = &self.language.table;
+        let modes = &self.language.lexer.modes;
+        let (Some((source, scanner)), Some((target, next_scanner))) =
+            (table.modes(state), table.modes(projected))
+        else {
+            return false;
+        };
+        if source == target || scanner != next_scanner {
+            return false;
+        }
+        let (Some(a), Some(b)) = (
+            modes.get(usize::from(source)),
+            modes.get(usize::from(target)),
+        ) else {
+            return false;
+        };
+        a.keywords != lexer::DEAD
+            && a.keywords == b.keywords
+            && a.keywords_after_separator == b.keywords_after_separator
+            && a.word_allowed == b.word_allowed
+            && a.word_allowed_after_separator == b.word_allowed_after_separator
+    }
+
+    pub(in crate::parse) fn caller_pattern(
+        &mut self,
+        state: StateId,
+        caller: StateId,
+        end: u32,
+        held: Token,
+    ) -> Option<Token> {
+        let language = self.language;
+        let table = &language.table;
+        let lexer = &language.lexer;
+        let word = lexer.word?;
+        let entry = self.pending?;
+        if self.pending_literal_prefix.is_some()
+            || entry.token != held
+            || entry.from != self.recovery_start(end)
+            || entry.after.snapshot != entry.from.snapshot
+            || entry.after.pos != held.end
+            || entry.literal
+            || !matches!(entry.acquisition, receiver::Acquisition::StateLexer(_))
+            || !table.actions(state, held.symbol).is_empty()
+            || !matches!(table.actions(caller, word), [Action::Shift { state: to, extra: false }] if *to == state)
+        {
+            return None;
+        }
+        let charge = |n| self.charge(Phase::Recover, end, n);
+        let step @ Action::Reduce {
+            production,
+            child_count: 1,
+        } = table.eager_candidate(state, Some(&charge))?
+        else {
+            return None;
+        };
+        let rule = &language.productions[production as usize];
+        if !super::actions::transparent_unit(language, step)
+            || *rule.rhs != [word]
+            || rule.dynamic_precedence != 0
+        {
+            return None;
+        }
+        let projected = table.goto(caller, rule.lhs)?;
+        if !self.can_replay_word_pattern(state, projected) {
+            return None;
+        }
+        let peer = self.lex(projected, entry.from)?;
+        let token = peer.token;
+        if token.start != held.start
+            || token.end < held.end
+            || token.symbol == held.symbol
+            || !language.is_visible(token.symbol)
+            || peer.after.snapshot != entry.from.snapshot
+            || peer.after.pos != token.end
+            || !matches!(peer.acquisition, receiver::Acquisition::StateLexer(_))
+            || !table.actions(projected, token.symbol).is_empty()
+            || !table.actions(state, token.symbol).is_empty()
+            || !matches!(
+                table.actions(caller, token.symbol),
+                [Action::Shift { extra: false, .. }]
+            )
+        {
+            return None;
+        }
+        let error = self.error_observation(entry.from, true, Some(state), Phase::Recover)?;
+        if error.token != token
+            || error.after != peer.after
+            || error.acquisition != receiver::Acquisition::ErrorLexer
+            || self.refused()
+        {
+            return None;
+        }
+        self.pending = Some(Buffered {
+            modes: entry.modes,
+            receiver: std::num::NonZeroU32::new(state + 1),
+            ..peer
+        });
+        Some(token)
+    }
+
+    pub(super) fn observes_required_token(
+        &self,
+        state: StateId,
+        from: ProbeCursor,
+        token: Token,
+    ) -> bool {
+        let lexer = &self.language.lexer;
+        let Some((id, _)) = self.language.table.modes(state) else {
+            return false;
+        };
+        if !lexer
+            .modes
+            .get(usize::from(id))
+            .is_some_and(|mode| mode.eof == lexer::Eof::Reject)
+        {
+            return false;
+        }
+        let projected = self.projected_control();
+        lexer::next_token_with_control(
+            lexer,
+            id,
+            self.bytes(),
+            self.local(from.pos),
+            projected.as_ref().map(ProjectedControl::view),
+        )
+        .is_some_and(|held| self.map_token(held) == token)
+    }
+
+    pub(super) fn can_restart_as_visible(&self, state: StateId, token: Token) -> bool {
+        if self.language.is_visible(token.symbol) {
+            return false;
+        }
+        let Some((mode, _)) = self.language.table.modes(state) else {
+            return false;
+        };
+        let projected = self.projected_control();
+        let start = self.local(token.start);
+        lexer::next_token_with_control(
+            &self.language.lexer,
+            mode,
+            self.bytes(),
+            start,
+            projected.as_ref().map(ProjectedControl::view),
+        )
+        .is_some_and(|other| {
+            other.start == start
+                && other.end == self.local(token.end)
+                && self.language.is_visible(other.symbol)
+                && !self.language.table.actions(state, other.symbol).is_empty()
+        })
     }
 
     pub(super) fn shifted_line_break(&self, start: u32, end: u32) -> bool {
@@ -563,6 +732,11 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
                 return false;
             };
             let table = &self.language.table;
+            if let Some(follow) =
+                super::actions::ReductionFollow::direct(self.language, state, action, entry.token)
+            {
+                return follow.rejecting_target(below).is_none();
+            }
             table.actions(state, entry.token.symbol).contains(&action)
                 && (self
                     .language
@@ -591,25 +765,42 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
     /// word it can (reference log `switch from_keyword`): Java
     /// `void f(int permits)` lexes `permits` where a superclass type may end,
     /// reduces `int`, and then names the parameter. The caller has found no
-    /// action for the keyword itself. A switch requires a keyword action or
-    /// a recorded reduction in the public row that originally saw the token.
+    /// action for the keyword itself. A completed row may also have lexed a
+    /// widened keyword that only its word can own. Verify the same full word
+    /// before reducing; never borrow a shift from another receiver.
     pub fn keyword_as_word(
         &self,
         lexed_in: StateId,
         state: StateId,
         token: Token,
-        origin: Option<PublicState>,
+        live: Option<KeywordStack<'_>>,
     ) -> Option<Token> {
         let word = self.language.lexer.word?;
         let table = &self.language.table;
-        if token.symbol == word
-            || state == lexed_in
-            || table.actions(lexed_in, token.symbol).is_empty()
-                && origin.is_none_or(|public| {
-                    self.language.public_states.transition(public, token.symbol)
-                        != PublicState::ERROR
-                })
-            || table.actions(state, word).is_empty()
+        let word_cell = table.actions(state, word);
+        if token.symbol == word || word_cell.is_empty() {
+            return None;
+        }
+        if state == lexed_in {
+            if live.is_none()
+                || !matches!(
+                    word_cell,
+                    [Action::Reduce {
+                        child_count: 1..,
+                        ..
+                    }]
+                )
+                || !table.actions(state, token.symbol).is_empty()
+            {
+                return None;
+            }
+        } else if table.actions(lexed_in, token.symbol).is_empty()
+            && live.as_ref().is_none_or(|owner| {
+                self.language
+                    .public_states
+                    .transition(owner.origin, token.symbol)
+                    != PublicState::ERROR
+            })
         {
             return None;
         }
@@ -626,7 +817,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         let lexer = &self.language.lexer;
         let view = self.projected_control();
         let control = view.as_ref().map(ProjectedControl::view);
-        (lexer::extracted_keyword(
+        let word = (lexer::extracted_keyword(
             lexer,
             self.bytes(),
             token.symbol,
@@ -638,7 +829,104 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
         .then_some(Token {
             symbol: word,
             ..token
-        })
+        })?;
+        if state == lexed_in {
+            self.verify_word_receiver(&mut live?, state, token, word)?;
+        }
+        Some(word)
+    }
+
+    fn verify_word_receiver(
+        &self,
+        live: &mut KeywordStack<'_>,
+        state: StateId,
+        keyword: Token,
+        word: Token,
+    ) -> Option<()> {
+        let table = &self.language.table;
+        let states = &self.language.public_states;
+        let charge = |n| self.charge(Phase::Recognize, keyword.start, n);
+        let mut stack = live.entries.take_while(|_| charge(1)).flatten().peekable();
+        let (mut row, mut public) = stack.next()?;
+        if (row, public) != (state, live.origin) {
+            return None;
+        }
+        let mut owner = None;
+        for _ in 0..table.state_count() {
+            if !charge(1)
+                || matches!(public, PublicState::INVALID | PublicState::ERROR)
+                || public != states.origin(row)
+                || !table.actions(row, keyword.symbol).is_empty()
+                || states.transition(public, keyword.symbol) != PublicState::INVALID
+                || !super::actions::scanner_free(
+                    self.language,
+                    row,
+                    live.pos,
+                    self.control,
+                    Phase::Recognize,
+                )
+            {
+                return None;
+            }
+            let cell = table.actions(row, word.symbol);
+            let next = states.transition(public, word.symbol);
+            let mode = table.modes(row)?.0;
+            if owner.is_some_and(|previous| previous != (next, mode)) {
+                return None;
+            }
+            if let [
+                Action::Shift {
+                    state: target,
+                    extra: false,
+                },
+            ] = cell
+            {
+                if matches!(next, PublicState::ERROR | PublicState::INVALID)
+                    || next != states.origin(*target)
+                {
+                    return None;
+                }
+                let view = self.projected_control();
+                let actual = lexer::next_token_with_control(
+                    &self.language.lexer,
+                    mode,
+                    self.bytes(),
+                    self.local(live.pos),
+                    view.as_ref().map(ProjectedControl::view),
+                )?;
+                return (self.map_token(actual) == word).then_some(());
+            }
+            let [
+                action @ Action::Reduce {
+                    child_count: count @ 1..,
+                    ..
+                },
+            ] = cell
+            else {
+                return None;
+            };
+            // A private repeat fold can precede an already admitted public shift.
+            if next != PublicState::ERROR {
+                if row == state || next == PublicState::INVALID {
+                    return None;
+                }
+                owner = Some((next, mode));
+            }
+            if table.actions(row, crate::language::END) != cell
+                || table.eager_candidate(row, Some(&charge)) != Some(*action)
+            {
+                return None;
+            }
+            // The simulated result replaces the top, so only the other children consume callers.
+            for _ in 1..*count {
+                stack.next()?;
+            }
+            let &(below, caller) = stack.peek()?;
+            let (lhs, _) = super::actions::node(self.language, *action)?;
+            row = table.goto(below, lhs)?;
+            public = states.transition(caller, lhs);
+        }
+        None
     }
 
     pub fn peek(&self) -> Option<Token> {
@@ -1086,10 +1374,15 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
             )?;
             (token, false)
         };
+        let literal = token.end > token.start
+            && (from_string
+                || self.language.lexer.string_token_at(
+                    token.symbol,
+                    token.start as usize,
+                    Work::new(control, Phase::Lex),
+                ));
         let token = self.map_token(token);
-        (token.end > token.start
-            && (from_string || self.language.lexer.string_token(token.symbol)))
-        .then_some(ProbeToken {
+        literal.then_some(ProbeToken {
             token,
             after: ProbeCursor {
                 pos: token.end,

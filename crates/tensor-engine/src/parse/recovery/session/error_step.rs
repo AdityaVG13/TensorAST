@@ -6,6 +6,7 @@
 //! invokes `run_error_return_phase`, and finishes via EOF halt or `SkipUnit`.
 
 use super::super::dag;
+use super::super::dag::ReturnProgress;
 use super::super::dag::budget::overflow_room;
 use super::super::eof::{
     best_halted_past, closer_padding_cursor, record_finished, retain_physical_end,
@@ -19,12 +20,10 @@ use super::super::machine::{
 };
 use super::super::nominate::skipped_name_opener;
 use super::context::{
-    ErrorEntryConfig, MAX_SKIP_STALLS, RoundState, SessionEnv, build_pasts_slice,
-    default_past_tag, is_crossed_layout, span_price_or_zero,
+    ErrorEntryConfig, MAX_SKIP_STALLS, RoundState, SessionEnv, build_pasts_slice, default_past_tag,
+    is_crossed_layout, span_price_or_zero,
 };
-use super::returns::{
-    ErrorStepContext, ReturnLoopState, build_error_step_context, run_error_return_phase,
-};
+use super::returns::{ErrorStepContext, build_error_step_context, run_error_return_phase};
 use crate::control::{Phase, Refusal};
 use crate::language::{ERROR, SymbolRole};
 use crate::lexer::Token;
@@ -61,31 +60,19 @@ pub(super) fn step_error(
     );
 
     // Shallow-first ReturnToCaller across all potential-reduction pasts (at most ONE return per error round).
-    let mut loop_state = ReturnLoopState::new();
-    let skipped_name =
-        skipped_name_opener(env.machine, env.input, current_head, look, env.work)?;
-    if look.token.symbol != ERROR && !skipped_name && (entry.permits_pop || ctx.at_end()) {
-        run_error_return_phase(
-            env,
-            state,
-            index,
-            entry.eof_owners,
-            &ctx,
-            &mut loop_state,
-        )?;
-    }
+    let skipped_name = skipped_name_opener(env.machine, env.input, current_head, look, env.work)?;
+    let progress =
+        if look.token.symbol == ERROR || skipped_name || !(entry.permits_pop || ctx.at_end()) {
+            ReturnProgress::None
+        } else {
+            run_error_return_phase(env, state, index, entry.eof_owners, &ctx)?
+        };
 
     if ctx.at_end() {
         return finish_error_at_eof(env, state, index, &ctx);
     }
 
-    if should_halt_instead_of_skip(
-        env,
-        state.live.len(),
-        &ctx,
-        loop_state.recovered,
-        loop_state.owns_line,
-    ) {
+    if should_halt_instead_of_skip(env, state.live.len(), &ctx, progress) {
         state.live[index].head.phase = HeadPhase::Halted;
         return Ok(());
     }
@@ -116,15 +103,7 @@ pub(super) fn step_error(
         return Ok(());
     }
     if state.live[index].island_crossings.recovery_run
-        && matches!(
-            ctx.look.provenance,
-            ObsOrigin::ExternalScanner {
-                eof_substituted: true,
-                ..
-            }
-        )
-        && ctx.look.token.start < ctx.look.token.end
-        && ctx.look.token.end >= env.input.end_byte()
+        && ctx.look.substituted_tail(env.input.end_byte())
         && state.live.len() < overflow_room()
         && let Some((token, after, provenance)) = env.input.state_recovery_observation(
             ctx.current_state,
@@ -203,9 +182,24 @@ fn prepare_error_observation(
         frontier.head.phase = HeadPhase::Halted;
         return Ok(None);
     };
-    let current_head = frontier.head;
     let current_state = env.machine.arena.stack(obs_stack).value.state;
-    Ok(Some((current_head, current_state, look)))
+    if look.token.start == look.token.end
+        && look.after.snapshot != frontier.head.cursor.snapshot
+        && frontier.island_trees == 1
+        && let Some(span) = frontier.island_span
+        && frontier.island_origin.snapshot == frontier.head.cursor.snapshot
+    {
+        let direct =
+            env.input
+                .restart_after_literal(current_state, frontier.head.cursor, span, look);
+        env.work
+            .require_checkpoint(frontier.head.cursor.pos as usize)?;
+        if let Some(resumed) = direct {
+            frontier.head.look = Some(resumed);
+            return Ok(Some((frontier.head, current_state, resumed)));
+        }
+    }
+    Ok(Some((frontier.head, current_state, look)))
 }
 
 fn try_error_preempt(
@@ -451,16 +445,13 @@ fn finish_error_at_eof(
                 .get(past_idx)
                 .copied()
                 .unwrap_or_else(|| default_past_tag(&state.live[index]));
-            if state.live[index].island_skips == 0 {
-                retain_physical_end(
-                    env.machine,
-                    env.input,
-                    ctx.current_cursor,
-                    ctx.look,
-                    &mut returned,
-                    env.work,
-                )?;
-            }
+            retain_physical_end(
+                env.machine,
+                env.input,
+                &state.live[index],
+                &state.live,
+                &mut returned,
+            )?;
             env.stats.pops_emitted += 1;
             let birth = env.alloc_birth();
             state.live.push(returned_frontier(
@@ -521,9 +512,13 @@ fn should_halt_instead_of_skip(
     env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
     live_len: usize,
     ctx: &ErrorStepContext,
-    recovered: bool,
-    owns_line: bool,
+    progress: ReturnProgress,
 ) -> bool {
+    match progress {
+        ReturnProgress::None => return false,
+        ReturnProgress::OwnsLine => return true,
+        ReturnProgress::Resumed => {}
+    }
     let (retired_paused, inserted_count) = ctx.admission;
     let base_pre = ctx
         .pre_return_live
@@ -546,7 +541,7 @@ fn should_halt_instead_of_skip(
             .language()
             .symbol(ctx.look.token.symbol)
             .is_some_and(|s| s.role == SymbolRole::External);
-    recovered && (owns_line || occupied > MAX_VERSIONS || changes_checkpoint)
+    occupied > MAX_VERSIONS || changes_checkpoint
 }
 
 fn apply_error_skip_mode(

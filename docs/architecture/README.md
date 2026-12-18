@@ -21,7 +21,7 @@ TensorAST is a universal, zero-per-language syntax and structural workspace stac
 | [Universal Runtime Driver](runtime.md) | `parse/`, `scan/`, `tree/`, `query/` | Single-stack shift/reduce loop, transactional scanner primitives, incremental reuse, `QueryWalk` |
 | [Bounded Symbolic Recovery](recovery.md) | `parse/recovery/`, `compile/assemble/end_cells.rs` | Acyclic recovery DAG (`facts -> publish`), `EndBorrowClass`, `RecoveryDag`, session/EOF arbitration |
 | [Language File Wire Format Specification](wire-format.md) | `langfile/`, `scan/langfile.rs` | 184B header, 7 aligned sections, `wire::Budget`, lazy proof bitsets, format upgrades, `prepared_identity()` |
-| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`262` source files, `14` families; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
+| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`267` source files, `14` families; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
 | [Benchmarks & Verification Ledger](../BENCHMARKS.md) | Parity, runtime latency, compile envelope, test audit | Grounded measurements and exact pass/fail status for the Alpha checkpoint |
 | [Known Issues & Open Work](../KNOWN_ISSUES.md) | Engine, compiler, API, packaging, L0 and L7-L13 | Contributor task checklists, remaining recovery diffs, and disproved approaches |
 | [Roadmap](../ROADMAP.md) | Fluid parallel workstreams | Zero-dependency native rewrites, speed, recovery, languages, bindings, token-efficient workspaces, and formal verification |

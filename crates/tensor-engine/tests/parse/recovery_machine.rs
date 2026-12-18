@@ -252,3 +252,104 @@ fn error_mode_observes_error_lexer_and_return_restores_normal_phase() {
     let look = head.look.expect("error-mode observation");
     assert_eq!(look.provenance, super::machine::ObsOrigin::ErrorLexer);
 }
+
+#[test]
+fn only_declared_scanner_restarts_can_change_nesting_during_a_skip() {
+    let spec = r#"{
+        "name":"fence",
+        "externals":[{"type":"SYMBOL","name":"open"},{"type":"SYMBOL","name":"close"},{"type":"SYMBOL","name":"stop"}],
+        "rules":{"document":{"type":"SEQ","members":[
+            {"type":"SYMBOL","name":"open"},{"type":"STRING","value":"a"},{"type":"SYMBOL","name":"close"}
+        ]}}
+    }"#;
+    for restart in [false, true] {
+        let scanner = serde_json::json!({"version":1,"tokens":[
+            {"external":"open","primitive":"literal","text":"<","stack":"push"},
+            {"external":"close","primitive":"literal","text":">","stack":"pop","recovery":restart},
+            {"external":"stop","primitive":"never","sentinel":true}
+        ]});
+        let compiled = compile_fixture(spec, Some(&scanner.to_string()));
+        let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
+        for language in [&compiled, &loaded] {
+            let mut input = Input::with_ranges_and_control(language, b"<a!>", &[], None).unwrap();
+            let (mut machine, mut head) =
+                Machine::start(language, None, input.recovery_start(0)).unwrap();
+            for op in [
+                Operator::Observe,
+                Operator::Shift,
+                Operator::Observe,
+                Operator::Shift,
+                Operator::Observe,
+            ] {
+                let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).unwrap()
+                else {
+                    panic!("expected progress during {op:?}");
+                };
+                head = next;
+            }
+            let observation = head.look.unwrap();
+            assert_eq!(observation.token.symbol, crate::language::ERROR);
+            assert_eq!(observation.token.end, if restart { 3 } else { 4 });
+            assert_eq!(observation.after.snapshot, head.cursor.snapshot);
+            let state = machine.arena.stack(head.stack).value.state;
+            let closer = input
+                .recovery_token(
+                    state,
+                    ProbeCursor {
+                        pos: 3,
+                        ..head.cursor
+                    },
+                )
+                .unwrap();
+            assert_eq!(closer.token.end, 4);
+            assert!(input.closes_scanner_scope(head.cursor, closer.after));
+        }
+    }
+}
+
+#[test]
+fn completed_return_charges_children() {
+    use crate::control::{Invocation, Phase, Work};
+    use crate::table::Action;
+    let members = vec![serde_json::json!({"type":"STRING","value":"a"}); 12];
+    let spec = serde_json::json!({"name":"wide","rules":{"doc":{"type":"SEQ","members":members}}});
+    let lang = compile_fixture(&spec.to_string(), None);
+    let production = lang.productions.iter().position(|p| p.children.len() == 12).unwrap() as u32;
+    let mut input = Input::with_ranges_and_control(&lang, b"aaaa", &[], None).unwrap();
+    let (mut m, seed) = Machine::start(&lang, None, input.recovery_start(0)).unwrap();
+    let RecoveryOutcome::Continue(h) = m.apply(&mut input, seed, Operator::Observe).unwrap() else { panic!() };
+    let mut look = h.look.unwrap();
+    let island = m.arena.push_island(None, 0).unwrap();
+    let mut resumed = seed;
+    let mut direct = seed;
+    for i in 0..4 {
+        look.token.start = i;
+        look.token.end = i + 1;
+        look.after.pos = i + 1;
+        let shift = Step::Shift { look, target: 0, extra: false };
+        direct.journal = Some(m.arena.push_journal(direct.journal, i, shift).unwrap());
+        if i == 3 {
+            let span = (0, 3);
+            let mut v = m.arena.stack(seed.stack).value;
+            v.span = span;
+            v.symbol = crate::language::ERROR;
+            v.flags = crate::tree::FLAG_EXTRA;
+            v.is_error_node = true;
+            let before = m.arena.push_stack(Some(seed.stack), v).unwrap();
+            let ret = Step::Return { popped: 0, keep: 1, span, weight: 1, caller_state: v.state };
+            let reduce = Step::Reduce { action: Action::Reduce { production, child_count: 12 }, at: i,
+                origin: v.public, before, provisional: false, contested: false };
+            for step in [ret, reduce, shift] {
+                resumed.journal = Some(m.arena.push_journal(resumed.journal, i, step).unwrap());
+            }
+        } else {
+            let skip = Step::Skip { look, island, extra: false };
+            resumed.journal = Some(m.arena.push_journal(resumed.journal, i, skip).unwrap());
+        }
+    }
+    resumed.cursor = look.after;
+    direct.cursor = look.after;
+    let score = |fuel: &Invocation<'_>| m.completed_return_progress(resumed, direct, 2, Work::new(Some(fuel), Phase::Recover));
+    assert!(score(&Invocation::unlimited()).unwrap().is_some());
+    assert!(score(&Invocation::new(8)).is_err());
+}
