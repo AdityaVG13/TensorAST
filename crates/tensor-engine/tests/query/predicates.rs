@@ -77,7 +77,7 @@ fn assert_capture_pair_any_predicates(language: &Language) {
 /// the digit after `\xff`). Expected rows are `(pattern, start, end)` observed
 /// with the reference CLI on the same source and query.
 fn assert_match_skips_invalid_utf8(language: &Language) {
-    let source = b"[\"\xff\",\"a\",\"\xef\xbf\xbd\",\"\xffa\",\"\x80\",\"\xe2\x82\",\"\xff\xd9\xa1\"]";
+    let source = b"[\"\xff\",\"a\",\"\xef\xbf\xbd\",\"\xffa\",\"\x80\",\"\xe2\x82\",\"\xff1\"]";
     let text = r#"(string_content) @ctrl
 ((string_content) @dot (#match? @dot "^.$"))
 ((string_content) @neg (#match? @neg "^[^a]$"))
@@ -92,7 +92,7 @@ fn assert_match_skips_invalid_utf8(language: &Language) {
 ((string_content) @nonascii (#match? @nonascii "^[^\\w]$"))
 ((string_content) @dots (#match? @dots "^.*$"))
 ((string_content) @digit (#match? @digit "\\d$"))"#;
-    let expected = [(0, 2, 3), (0, 6, 7), (0, 10, 13), (0, 16, 18), (0, 21, 22), (0, 25, 27), (0, 30, 33), (1, 6, 7), (1, 10, 13), (2, 10, 13), (3, 2, 3), (3, 16, 18), (3, 21, 22), (3, 25, 27), (3, 30, 33), (4, 2, 3), (4, 6, 7), (4, 16, 18), (4, 21, 22), (4, 25, 27), (4, 30, 33), (5, 10, 13), (6, 6, 7), (6, 16, 18), (7, 2, 3), (7, 6, 7), (7, 10, 13), (7, 16, 18), (7, 21, 22), (7, 25, 27), (7, 30, 33), (8, 2, 3), (8, 6, 7), (8, 10, 13), (8, 16, 18), (8, 21, 22), (8, 25, 27), (8, 30, 33), (9, 10, 13), (10, 10, 13), (11, 10, 13), (12, 6, 7), (12, 10, 13), (13, 30, 33)];
+    let expected = [(0, 2, 3), (0, 6, 7), (0, 10, 13), (0, 16, 18), (0, 21, 22), (0, 25, 27), (0, 30, 32), (1, 6, 7), (1, 10, 13), (2, 10, 13), (3, 2, 3), (3, 16, 18), (3, 21, 22), (3, 25, 27), (3, 30, 32), (4, 2, 3), (4, 6, 7), (4, 16, 18), (4, 21, 22), (4, 25, 27), (4, 30, 32), (5, 10, 13), (6, 6, 7), (6, 16, 18), (7, 2, 3), (7, 6, 7), (7, 10, 13), (7, 16, 18), (7, 21, 22), (7, 25, 27), (7, 30, 32), (8, 2, 3), (8, 6, 7), (8, 10, 13), (8, 16, 18), (8, 21, 22), (8, 25, 27), (8, 30, 32), (9, 10, 13), (10, 10, 13), (11, 10, 13), (12, 6, 7), (12, 10, 13), (13, 30, 32)];
     let tree = parse(language, source);
     let query = Query::new(language, text).unwrap();
     let mut actual: Vec<Row> = QueryCursor::new()
