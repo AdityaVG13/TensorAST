@@ -1,6 +1,5 @@
 //! Edits relocate the old tree, not its syntax. Reparsing may therefore use a
 //! full parse while remaining observably equivalent to parsing without reuse.
-use super::ranges::{add_point, sub_point};
 use super::{
     FLAG_EXTRA, FLAG_HAS_CHANGES, FieldId, InputEdit, Node, NodeRef, Point, Projection, Range,
     SymbolId, Tree, ref_add_point, ref_sub_point,
@@ -132,23 +131,6 @@ fn shift_window_boundary(byte: u32, point: Point, edit: &InputEdit) -> (u32, Poi
     relocate(byte, point, edit)
 }
 
-fn shift(byte: u32, point: Point, edit: &InputEdit) -> (u32, Point) {
-    let start = shift_byte(byte, edit);
-    if byte >= edit.old_end_byte {
-        (
-            start,
-            add_point(
-                edit.new_end_position,
-                sub_point(point, edit.old_end_position),
-            ),
-        )
-    } else if byte > edit.start_byte {
-        (start, edit.new_end_position)
-    } else {
-        (byte, point)
-    }
-}
-
 /// Reference handle relocation: a byte at or after the old edit end moves with
 /// the replacement, a byte inside the replacement snaps to its new end, and a
 /// byte before the edit is untouched. Points use the reference's own addition.
@@ -238,8 +220,8 @@ impl Tree<'_> {
                     edit.old_end_byte > fact.padding_start
                 };
             let points = &mut body.geometry[index as usize].points;
-            let (start, start_point) = shift(old.start, points.0, edit);
-            let (end, end_point) = shift(old.end, points.1, edit);
+            let (start, start_point) = relocate(old.start, points.0, edit);
+            let (end, end_point) = relocate(old.end, points.1, edit);
             *points = (start_point, end_point);
             let node = &mut body.nodes[index as usize];
             node.start = start;
@@ -267,8 +249,8 @@ impl Tree<'_> {
             .chain(body.query_parents.iter_mut().map(|(_, r)| r))
         {
             (range.start_byte, range.start_point) =
-                shift(range.start_byte, range.start_point, edit);
-            (range.end_byte, range.end_point) = shift(range.end_byte, range.end_point, edit);
+                relocate(range.start_byte, range.start_point, edit);
+            (range.end_byte, range.end_point) = relocate(range.end_byte, range.end_point, edit);
         }
         for (i, range) in body.included_ranges.iter_mut().enumerate() {
             let start = |point| shift_window_boundary(range.start_byte, point, edit);

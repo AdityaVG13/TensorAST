@@ -22,6 +22,9 @@
 #
 #   sh scripts/regenerate-language-files.sh              # every catalog row
 #   sh scripts/regenerate-language-files.sh rust python   # named rows only
+#   sh scripts/regenerate-language-files.sh --stage-images # step 3 writes to
+#       target/langfile/staged instead of src/languages (used by
+#       scripts/check_language_files.sh); must be the first argument
 #
 # `gzip` bytes are only reproducible on the same gzip implementation: compare
 # the raw SHA-256 column (host-independent) when regenerating on another host.
@@ -98,6 +101,18 @@ check_storage() {
 check_storage
 images="$target/langfile"
 mkdir -p "$images"
+if [ "${1:-}" = "--stage-images" ]; then
+    # Verification compares the fresh manifest, never files left by an
+    # earlier run or a partially completed write to the checkout.
+    case "${TENSORAST_CHECK_ID:-}" in
+        '') images="$images/staged" ;;
+        *[!a-zA-Z0-9._-]*|.|..) exit 2 ;;
+        *) images="$images/staged/$TENSORAST_CHECK_ID" ;;
+    esac
+    languages="$images"
+    mkdir -p "$languages"
+    shift
+fi
 manifest="$images/manifest.tsv"
 manifest_tmp="$manifest.tmp"
 
