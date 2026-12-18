@@ -82,8 +82,8 @@ Bindings are thin language wrappers around the Rust core so tools written in oth
 - [ ] Harden the existing Node.js native module ([`crates/tensor-node`](../crates/tensor-node/CONTRACT.md)) across Linux, macOS `aarch64`, and Windows, add an npm `package.json` plus TypeScript `.d.ts` definitions, and evaluate async N-API ergonomics alongside synchronous calls.
 - [ ] Build first-party bindings for Python, Go, C ABI, and WebAssembly (WASM), with clean FFI patterns so more language bindings can be added later.
 - [x] Qualify macOS `aarch64` native compiles, clippy, `tensor-syntax`/`tensor-adapter`/`tensor-codemode` tests, N-API module (`node_core.js`), live `tensorast add --all` recipe fetches, and downloadable Alpha SDK archive verification (`scripts/verify-native.sh --run`, `scripts/build-sdk-archive.sh`, and `scripts/verify-sdk.sh --run`).
-- [ ] Qualify Windows (`x86_64-pc-windows-msvc`) native compiles, tests, `tensor-node` N-API builds, live `store::add` fetches, `build.rs` auto-bootstrap, Windows store/URI paths, refreshed Linux Alpha SDK archive verification, and `crates.io` publication prep.
-- [x] Enforce workspace invariants, clippy, workspace tests, 4-way sharded engine tests, syntax feature tests, macOS `cargo check`, and Rust `1.95` floor checks on `main` and pull requests via [`.github/workflows/pr.yml`](../.github/workflows/pr.yml).
+- [ ] Qualify Windows (`x86_64-pc-windows-msvc`) live `store::add` fetches, `build.rs` auto-bootstrap and SDK archives (compiles, clippy, workspace and store tests, and `tensor-node` `node_core.js` already run in Windows CI), refreshed Linux Alpha SDK archive verification, and `crates.io` publication prep.
+- [x] Enforce workspace invariants, clippy, workspace tests, 4-way sharded engine tests, syntax feature tests, macOS `cargo check`, Windows check, clippy and tests, and Rust `1.95` floor checks on `main` and pull requests via [`.github/workflows/pr.yml`](../.github/workflows/pr.yml).
 
 ## Semantic workspace and agent token efficiency
 

@@ -407,6 +407,10 @@ cancellation flags, query limits and engine `Invocation` values share explicit
 call permission. Logger and progress callbacks execute inside the triggering
 call. No host thread, watcher or background loop is created. DOT output is
 emitted within the initiating parse or explicit tree call; no trace daemon.
+A parse writes its graph only after its final cancellation, timeout and
+progress check, so a refused parse writes nothing. Once writing starts it
+cannot be cancelled; a write error refuses the parse (`Resource` at `Publish`)
+and may leave a partial graph.
 Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
@@ -527,8 +531,9 @@ state graphs and lookahead order, `subtypes_for_supertype`, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 
-Distribution limits: tests cover only the mirror path of `add`; downloads,
-the build-script bootstrap and Windows paths are untested.
+Distribution limits: tests cover only the mirror path of `add`, on Linux and
+Windows CI; downloads, the build-script bootstrap and the `write_once` rename
+fallback for file systems without hard links are untested.
 
 Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
 WASM engine replacement, arbitrary application migration or language-standard
