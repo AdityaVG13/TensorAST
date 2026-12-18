@@ -6,12 +6,13 @@
 //! invokes `run_error_return_phase`, and finishes via EOF halt or `SkipUnit`.
 
 use super::super::dag;
+use super::super::dag::ReturnProgress;
 use super::super::dag::budget::overflow_room;
 use super::super::eof::{
-    best_halted_past, closer_padding_cursor, record_finished, retain_physical_end,
-    return_before_optional_body,
+    EofCompletion, best_halted_past, closer_padding_cursor, eof_completion, record_finished,
+    retain_physical_end, return_before_optional_body, top_non_extra,
 };
-use super::super::facts::{RECOVERY_COST, TREE};
+use super::super::facts::{ErrorExtra, RECOVERY_COST, TREE};
 use super::super::frontier::{Frontier, returned_frontier, save_error_frame};
 use super::super::machine::{
     Extra, Finish, Head, HeadPhase, ObsOrigin, Observation, Operator, RecoveryOutcome, Step,
@@ -19,12 +20,10 @@ use super::super::machine::{
 };
 use super::super::nominate::skipped_name_opener;
 use super::context::{
-    ErrorEntryConfig, MAX_SKIP_STALLS, RoundState, SessionEnv, build_pasts_slice,
-    default_past_tag, is_crossed_layout, span_price_or_zero,
+    ErrorEntryConfig, MAX_SKIP_STALLS, RoundState, SessionEnv, build_pasts_slice, default_past_tag,
+    is_crossed_layout, span_price_or_zero,
 };
-use super::returns::{
-    ErrorStepContext, ReturnLoopState, build_error_step_context, run_error_return_phase,
-};
+use super::returns::{ErrorStepContext, build_error_step_context, run_error_return_phase};
 use crate::control::{Phase, Refusal};
 use crate::language::{ERROR, SymbolRole};
 use crate::lexer::Token;
@@ -46,8 +45,15 @@ pub(super) fn step_error(
     else {
         return Ok(());
     };
-    let Some((current_head, look)) =
-        try_error_preempt(env, state, index, current_head, current_state, look)?
+    let Some((current_head, look)) = try_error_preempt(
+        env,
+        state,
+        index,
+        current_head,
+        current_state,
+        look,
+        entry.outside_forked,
+    )?
     else {
         return Ok(());
     };
@@ -61,31 +67,19 @@ pub(super) fn step_error(
     );
 
     // Shallow-first ReturnToCaller across all potential-reduction pasts (at most ONE return per error round).
-    let mut loop_state = ReturnLoopState::new();
-    let skipped_name =
-        skipped_name_opener(env.machine, env.input, current_head, look, env.work)?;
-    if look.token.symbol != ERROR && !skipped_name && (entry.permits_pop || ctx.at_end()) {
-        run_error_return_phase(
-            env,
-            state,
-            index,
-            entry.eof_owners,
-            &ctx,
-            &mut loop_state,
-        )?;
-    }
+    let skipped_name = skipped_name_opener(env.machine, env.input, current_head, look, env.work)?;
+    let progress =
+        if look.token.symbol == ERROR || skipped_name || !(entry.permits_pop || ctx.at_end()) {
+            ReturnProgress::None
+        } else {
+            run_error_return_phase(env, state, index, entry.eof_owners, &ctx)?
+        };
 
     if ctx.at_end() {
         return finish_error_at_eof(env, state, index, &ctx);
     }
 
-    if should_halt_instead_of_skip(
-        env,
-        state.live.len(),
-        &ctx,
-        loop_state.recovered,
-        loop_state.owns_line,
-    ) {
+    if should_halt_instead_of_skip(env, state.live.len(), &ctx, progress) {
         state.live[index].head.phase = HeadPhase::Halted;
         return Ok(());
     }
@@ -116,15 +110,7 @@ pub(super) fn step_error(
         return Ok(());
     }
     if state.live[index].island_crossings.recovery_run
-        && matches!(
-            ctx.look.provenance,
-            ObsOrigin::ExternalScanner {
-                eof_substituted: true,
-                ..
-            }
-        )
-        && ctx.look.token.start < ctx.look.token.end
-        && ctx.look.token.end >= env.input.end_byte()
+        && ctx.look.substituted_tail(env.input.end_byte())
         && state.live.len() < overflow_room()
         && let Some((token, after, provenance)) = env.input.state_recovery_observation(
             ctx.current_state,
@@ -203,9 +189,24 @@ fn prepare_error_observation(
         frontier.head.phase = HeadPhase::Halted;
         return Ok(None);
     };
-    let current_head = frontier.head;
     let current_state = env.machine.arena.stack(obs_stack).value.state;
-    Ok(Some((current_head, current_state, look)))
+    if look.token.start == look.token.end
+        && look.after.snapshot != frontier.head.cursor.snapshot
+        && frontier.island_trees == 1
+        && let Some(span) = frontier.island_span
+        && frontier.island_origin.snapshot == frontier.head.cursor.snapshot
+    {
+        let direct =
+            env.input
+                .restart_after_literal(current_state, frontier.head.cursor, span, look);
+        env.work
+            .require_checkpoint(frontier.head.cursor.pos as usize)?;
+        if let Some(resumed) = direct {
+            frontier.head.look = Some(resumed);
+            return Ok(Some((frontier.head, current_state, resumed)));
+        }
+    }
+    Ok(Some((frontier.head, current_state, look)))
 }
 
 fn try_error_preempt(
@@ -215,13 +216,16 @@ fn try_error_preempt(
     mut current_head: Head,
     current_state: StateId,
     mut look: Observation,
+    outside_forked: bool,
 ) -> Result<Option<(Head, Observation)>, Refusal> {
     // 0a. EOF inside an unfinished nonterminal extra frame dissolves the extra frames back to
-    //     the outer stack (`recover_versions_error::abandon_extras`).
+    //     the outer stack (`recover_versions_error::abandon_extras`), unless the paused entry
+    //     already forked that dissolved copy.
     if look.at_end() && current_head.in_extra() {
-        if let RecoveryOutcome::Continue(dissolved) =
-            env.machine
-                .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
+        if !outside_forked
+            && let RecoveryOutcome::Continue(dissolved) =
+                env.machine
+                    .apply(env.input, current_head, Operator::Extra(Extra::Dissolve))?
         {
             if state.live[index].island_skips == 0 && state.live[index].island_cost == 0 {
                 state.live[index].cost = state.live[index].cost.saturating_sub(RECOVERY_COST);
@@ -237,16 +241,20 @@ fn try_error_preempt(
         return Ok(None);
     }
 
+    let error_extra = if look.at_end() {
+        None
+    } else {
+        env.machine
+            .error_extra(current_state, look.token.symbol, look.token.start)?
+    };
+
     // 0b. Save outer ErrorMode when entering a nonterminal extra frame inside ErrorMode.
-    if !look.at_end()
-        && env
-            .machine
-            .is_nonterminal_extra_start(current_state, look.token.symbol)
-    {
-        if let RecoveryOutcome::Continue(entered) =
-            env.machine
-                .apply(env.input, current_head, Operator::Extra(Extra::Enter))?
-        {
+    if let Some(ErrorExtra::Entry(entry)) = error_extra {
+        if let RecoveryOutcome::Continue(entered) = env.machine.apply(
+            env.input,
+            current_head,
+            Operator::Extra(Extra::EnterAt(entry)),
+        )? {
             env.machine
                 .set_frame_nodes(entered.frame, state.live[index].nodes);
             state.live[index].head = entered;
@@ -259,7 +267,7 @@ fn try_error_preempt(
 
     // 0c. Single-token extras in error mode are shifted/absorbed with 0 tree cost and never trigger ReturnToCaller
     //     (`recover_versions_error.rs:265-277`).
-    if !look.at_end() && env.machine.is_extra_token(current_state, look.token.symbol) {
+    if error_extra == Some(ErrorExtra::Token) {
         apply_error_skip_mode(
             env,
             &mut state.live[index],
@@ -451,16 +459,13 @@ fn finish_error_at_eof(
                 .get(past_idx)
                 .copied()
                 .unwrap_or_else(|| default_past_tag(&state.live[index]));
-            if state.live[index].island_skips == 0 {
-                retain_physical_end(
-                    env.machine,
-                    env.input,
-                    ctx.current_cursor,
-                    ctx.look,
-                    &mut returned,
-                    env.work,
-                )?;
-            }
+            retain_physical_end(
+                env.machine,
+                env.input,
+                &state.live[index],
+                &state.live,
+                &mut returned,
+            )?;
             env.stats.pops_emitted += 1;
             let birth = env.alloc_birth();
             state.live.push(returned_frontier(
@@ -481,17 +486,26 @@ fn finish_error_at_eof(
     } else {
         ctx.current_cursor.pos
     };
-    let (halted_head, halted_tag, halted_cost) = best_halted_past(
+    let complete_handle = eof_complete_handle(env, state.live[index].head)?;
+    let (halted_head, halted_tag, halted_cost, display) = best_halted_past(
         env.machine,
         env.source,
         &state.live[index],
         upto,
+        complete_handle,
         env.work,
     )?;
     if let RecoveryOutcome::HaltedForest(halted) =
         env.machine
             .apply(env.input, halted_head, Operator::Finish(Finish::Halt))?
     {
+        if let Some(display) = display
+            && let RecoveryOutcome::HaltedForest(shown) =
+                env.machine
+                    .apply(env.input, display, Operator::Finish(Finish::Halt))?
+        {
+            state.eof_display.push(((halted.stack, halted.journal), shown));
+        }
         let mut fin = state.live[index].clone();
         fin.head = halted;
         fin.owner = halted_tag.owner;
@@ -515,15 +529,42 @@ fn finish_error_at_eof(
     Ok(())
 }
 
+/// Whether the raw EOF head is a fresh terminal leaf classified `CompleteHandle`.
+fn eof_complete_handle(
+    env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
+    head: Head,
+) -> Result<bool, Refusal> {
+    let top = env.machine.arena.stack(head.stack).value;
+    let leaf = top_non_extra(env.machine, head.stack, head.cursor.pos, env.work)?
+        .map_or(top, |(_, _, v)| v);
+    if top.contained_err
+        || env
+            .machine
+            .language()
+            .symbol(leaf.symbol)
+            .is_none_or(|s| s.role != SymbolRole::Terminal)
+    {
+        return Ok(false);
+    }
+    Ok(matches!(
+        eof_completion(env.machine, env.input, head, env.work)?,
+        EofCompletion::CompleteHandle(_)
+    ))
+}
+
 /// A resumed past owns a scanner-checkpoint-changing external token or a full table;
 /// do not also keep skipping in parallel (`recover_versions_error.rs:860-876`).
 fn should_halt_instead_of_skip(
     env: &SessionEnv<'_, '_, '_, '_, '_, '_>,
     live_len: usize,
     ctx: &ErrorStepContext,
-    recovered: bool,
-    owns_line: bool,
+    progress: ReturnProgress,
 ) -> bool {
+    match progress {
+        ReturnProgress::None => return false,
+        ReturnProgress::OwnsLine => return true,
+        ReturnProgress::Resumed => {}
+    }
     let (retired_paused, inserted_count) = ctx.admission;
     let base_pre = ctx
         .pre_return_live
@@ -546,7 +587,7 @@ fn should_halt_instead_of_skip(
             .language()
             .symbol(ctx.look.token.symbol)
             .is_some_and(|s| s.role == SymbolRole::External);
-    recovered && (owns_line || occupied > MAX_VERSIONS || changes_checkpoint)
+    occupied > MAX_VERSIONS || changes_checkpoint
 }
 
 fn apply_error_skip_mode(

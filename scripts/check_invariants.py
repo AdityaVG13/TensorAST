@@ -51,6 +51,8 @@ FORBIDDEN_LANG_LITERALS: frozenset[str] = frozenset(
         "perl",
         "php",
         "postfix",
+        "proto",
+        "protobuf",
         "python",
         "r",
         "ruby",
@@ -85,6 +87,7 @@ LAYER_ORDER: dict[str, int] = {
     "tensor-lens": 11,
     "tensor-cache": 12,
     "tensor-codemode": 13,
+    "tensor-ffi": 13,
     "tensor-node": 13,
     "tensor-measure": 99,
 }

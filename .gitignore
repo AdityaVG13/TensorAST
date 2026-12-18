@@ -1,6 +1,10 @@
 .DS_Store
 __MACOSX/
 /target
+/formal/tla2tools.jar
+/crates/tensor-node/*.node
+/crates/tensor-node/*.tgz
+/crates/tensor-node/licenses/
 __pycache__/
 *.pyc
 

@@ -11,9 +11,10 @@
 //!
 //! A `<name>.tlang(.gz)` from a `TENSORAST_LANG_DIR` holding `receipts.tsv`
 //! (always the checkout's `src/languages`) must also match its receipt: the
-//! recipe key it was built for and its raw SHA-256, written by
-//! `scripts/regenerate-language-files.sh`. A scanner or query change refuses the
-//! stale file by name; `<key>.tlang` and store files are keyed by construction.
+//! version-independent receipt key, every per-input row digest, and the raw
+//! image SHA-256 written by `scripts/regenerate-language-files.sh`, plus (in a
+//! checkout) every input `dump.rs` reads under `grammars/<dir>`. Verified bytes
+//! are staged in `OUT_DIR` before embedding so nothing re-reads the source path.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -52,9 +53,11 @@ const ENV: &[&str] = &[
 ];
 
 struct LoadedRecipe {
+    grammar_dir: &'static str,
     recipe_path: PathBuf,
     parsed: recipe::Recipe,
     key: [u8; 32],
+    receipt_key: [u8; 32],
     bundled: Vec<(String, PathBuf)>,
 }
 
@@ -66,7 +69,7 @@ struct Found {
 }
 
 /// `receipts.tsv`: `<name>\t<field>\t<sha256>` rows, where field is `key`
-/// (the recipe key), `image` (raw SHA-256) or a key input role.
+/// (the version-independent receipt key), `image` (raw SHA-256) or a key input role.
 struct Receipts {
     path: PathBuf,
     rows: BTreeMap<String, BTreeMap<String, [u8; 32]>>,
@@ -166,12 +169,16 @@ fn load_recipes(manifest: &Path, dir: &Path) -> BTreeMap<&'static str, LoadedRec
             bundled.push((file.path.clone(), resolved));
         }
         let key = tensor_digest::sha256(&parsed.key_input(&pkg_version, root::LANGFILE_VERSION));
+        let receipt_key =
+            tensor_digest::sha256(&parsed.receipt_key_input(root::LANGFILE_VERSION));
         recipes.insert(
             name,
             LoadedRecipe {
+                grammar_dir,
                 recipe_path: path,
                 parsed,
                 key,
+                receipt_key,
                 bundled,
             },
         );
@@ -199,7 +206,9 @@ fn resolve_bundled(
     }
     let grammar = manifest.join("../../grammars").join(grammar_dir);
     let candidate = match &file.role {
-        recipe::Role::Query(_) => pack_dir(&grammar).map(|dir| dir.join(&file.path)),
+        recipe::Role::Query(_) => pack_dir(&grammar)
+            .unwrap_or_else(|error| fail(&error))
+            .map(|dir| dir.join(&file.path)),
         recipe::Role::License => [Some(grammar.as_path()), grammar.parent()]
             .into_iter()
             .flatten()
@@ -226,29 +235,30 @@ fn is_pin(name: &str) -> bool {
     tag || (name.len() == 40 && name.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-fn pack_dir(grammar: &Path) -> Option<PathBuf> {
+fn pack_dir(grammar: &Path) -> Result<Option<PathBuf>, String> {
     let own = grammar.join("queries");
     if own.is_dir() {
-        return Some(own);
+        return Ok(Some(own));
     }
     for base in [Some(grammar), grammar.parent()].into_iter().flatten() {
-        let mut pins: Vec<_> = fs::read_dir(base)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.file_name().and_then(|n| n.to_str()).is_some_and(is_pin)
-                    && !path.join("grammar.json").exists()
-                    && path.join("queries").is_dir()
-            })
-            .collect();
+        let mut pins = Vec::new();
+        for entry in fs::read_dir(base).map_err(|error| format!("{}: {error}", base.display()))? {
+            let path = entry
+                .map_err(|error| format!("{}: {error}", base.display()))?
+                .path();
+            if path.file_name().and_then(|n| n.to_str()).is_some_and(is_pin)
+                && !path.join("grammar.json").exists()
+                && path.join("queries").is_dir()
+            {
+                pins.push(path);
+            }
+        }
         pins.sort();
         if let Some(pin) = pins.first() {
-            return Some(pin.join("queries"));
+            return Ok(Some(pin.join("queries")));
         }
     }
-    None
+    Ok(None)
 }
 
 fn check_features(manifest: &Path) {
@@ -274,6 +284,15 @@ fn check_features(manifest: &Path) {
     }
 }
 
+struct ResolveCtx<'a> {
+    manifest: &'a Path,
+    lang_dir: Option<&'a Path>,
+    receipts: Option<&'a Receipts>,
+    store: Option<&'a Path>,
+    out_dir: &'a Path,
+    embed_compressed: bool,
+}
+
 fn resolve(
     manifest: &Path,
     out_dir: &Path,
@@ -289,17 +308,15 @@ fn resolve(
     let receipts = lang_dir
         .as_deref()
         .and_then(|dir| load_receipts(manifest, dir));
-    let locate = |name: &'static str| {
-        locate(
-            name,
-            &recipes[name],
-            lang_dir.as_deref(),
-            receipts.as_ref(),
-            store.as_deref(),
-            out_dir,
-            embed_compressed,
-        )
+    let ctx = ResolveCtx {
+        manifest,
+        lang_dir: lang_dir.as_deref(),
+        receipts: receipts.as_ref(),
+        store: store.as_deref(),
+        out_dir,
+        embed_compressed,
     };
+    let locate = |name: &'static str| locate(&ctx, name, &recipes[name]);
     let mut found = Vec::new();
     let mut missing = Vec::new();
     for &name in enabled {
@@ -334,24 +351,16 @@ fn resolve(
     found
 }
 
-fn locate(
-    name: &'static str,
-    loaded: &LoadedRecipe,
-    lang_dir: Option<&Path>,
-    receipts: Option<&Receipts>,
-    store: Option<&Path>,
-    out_dir: &Path,
-    embed_compressed: bool,
-) -> Option<Found> {
+fn locate(ctx: &ResolveCtx<'_>, name: &'static str, loaded: &LoadedRecipe) -> Option<Found> {
     let hex = recipe::hex(&loaded.key);
     let mut candidates = Vec::new();
-    if let Some(dir) = lang_dir {
+    if let Some(dir) = ctx.lang_dir {
         candidates.push((dir.join(format!("{hex}.tlang")), None));
         for file in [format!("{name}.tlang.gz"), format!("{name}.tlang")] {
-            candidates.push((dir.join(file), receipts));
+            candidates.push((dir.join(file), ctx.receipts));
         }
     }
-    if let Some(store) = store {
+    if let Some(store) = ctx.store {
         candidates.push((root::language_file(store, &hex), None));
     }
     let (path, receipts) = candidates.into_iter().find(|(path, _)| path.is_file())?;
@@ -363,7 +372,7 @@ fn locate(
         gzip::inflate_gzip(&bytes)
             .unwrap_or_else(|| fail(&format!("{}: malformed gzip language file", path.display())))
     } else {
-        bytes
+        bytes.clone()
     };
     let grammar = loaded
         .parsed
@@ -385,40 +394,51 @@ fn locate(
     }
     let actual = tensor_digest::sha256(&payload);
     if let Some(receipts) = receipts {
-        check_receipt(name, loaded, &path, &actual, receipts);
+        check_receipt(ctx.manifest, name, loaded, &path, &actual, receipts);
     }
-    let embedded = if embed_compressed {
+    // Always stage verified bytes in OUT_DIR so include_bytes! embeds the
+    // exact buffer that was checked, never a later read of the source path.
+    let embedded = if ctx.embed_compressed {
+        let out_path = ctx.out_dir.join(format!("{name}.tlang.gz"));
         if was_gzip {
-            path
+            write_bytes_if_changed(&out_path, &bytes);
         } else {
             let compressed = gzip::compress_gzip(&payload);
-            let out_path = out_dir.join(format!("{name}.tlang.gz"));
             write_bytes_if_changed(&out_path, &compressed);
-            out_path
         }
-    } else if was_gzip {
-        let out_path = out_dir.join(format!("{name}.tlang"));
-        write_bytes_if_changed(&out_path, &payload);
         out_path
     } else {
-        path
+        let out_path = ctx.out_dir.join(format!("{name}.tlang"));
+        write_bytes_if_changed(&out_path, &payload);
+        out_path
     };
     Some(Found {
         name,
         path: embedded,
         digest: actual,
-        license: license(name, &loaded.parsed, &hex, lang_dir, store),
+        license: license(
+            name,
+            &loaded.parsed,
+            &hex,
+            ctx.lang_dir,
+            ctx.store,
+            ctx.out_dir,
+        ),
     })
 }
 
 fn load_receipts(manifest: &Path, dir: &Path) -> Option<Receipts> {
     let path = dir.join("receipts.tsv");
     let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
+        Ok(text) => {
+            println!("cargo:rerun-if-changed={}", path.display());
+            text
+        }
         Err(error) => {
             // Only an absent file opts an override directory out of checks.
             // Invalid UTF-8 or an I/O error must not disable stale-image detection.
             if error.kind() != std::io::ErrorKind::NotFound {
+                println!("cargo:rerun-if-changed={}", path.display());
                 fail(&format!("{}: {error}", path.display()));
             }
             let checkout = manifest.join("src/languages");
@@ -428,6 +448,7 @@ fn load_receipts(manifest: &Path, dir: &Path) -> Option<Receipts> {
             ) {
                 return None;
             }
+            println!("cargo:rerun-if-changed={}", path.display());
             fail(&format!(
                 "{}: {error}: the checkout's language files are checked against their \
                  receipts; rerun scripts/regenerate-language-files.sh",
@@ -466,6 +487,7 @@ fn load_receipts(manifest: &Path, dir: &Path) -> Option<Receipts> {
 }
 
 fn check_receipt(
+    manifest: &Path,
     name: &str,
     loaded: &LoadedRecipe,
     path: &Path,
@@ -480,34 +502,43 @@ fn check_receipt(
             receipts.path.display()
         ));
     };
-    if row.get("key") != Some(&loaded.key) {
-        let inputs = loaded.parsed.key_files();
-        let mut changes: Vec<String> = inputs
-            .iter()
-            .filter_map(|file| match row.get(&file.role.to_string()) {
-                Some(digest) if digest == &file.sha256 => None,
-                Some(_) => Some(format!("{} {file}", file.role)),
-                None => Some(format!("added {} {file}", file.role)),
+    let inputs = loaded.parsed.key_files();
+    let mut changes: Vec<String> = inputs
+        .iter()
+        .filter_map(|file| match row.get(&file.role.to_string()) {
+            Some(digest) if digest == &file.sha256 => None,
+            Some(_) => Some(format!("{} {file}", file.role)),
+            None => Some(format!("added {} {file}", file.role)),
+        })
+        .collect();
+    changes.extend(
+        row.keys()
+            .filter(|field| {
+                !matches!(field.as_str(), "key" | "image")
+                    && !inputs.iter().any(|file| file.role.to_string() == **field)
             })
-            .collect();
-        changes.extend(
-            row.keys()
-                .filter(|field| {
-                    !matches!(field.as_str(), "key" | "image")
-                        && !inputs.iter().any(|file| file.role.to_string() == **field)
-                })
-                .map(|field| format!("removed {field}")),
-        );
-        let what = if changes.is_empty() {
-            format!(
-                "the recipe key of {name} changed with the same inputs (crate version, \
-                 language file version, or the recipe's abi or version line)"
-            )
-        } else {
-            format!("recipes/{name}.recipe changed {}", changes.join(", "))
-        };
+            .map(|field| format!("removed {field}")),
+    );
+    let key_matches = row.get("key") == Some(&loaded.receipt_key);
+    if !key_matches || !changes.is_empty() {
+        if !key_matches && !changes.is_empty() {
+            fail(&format!(
+                "{} is stale: recipes/{name}.recipe changed {} since {} was written; {rerun}",
+                path.display(),
+                changes.join(", "),
+                receipts.path.display()
+            ));
+        }
+        if key_matches {
+            fail(&format!(
+                "{} has inconsistent receipt rows for {name} ({}): {rerun}",
+                receipts.path.display(),
+                changes.join(", ")
+            ));
+        }
         fail(&format!(
-            "{} is stale: {what} since {} was written; {rerun}",
+            "{} is stale: the receipt key of {name} changed with the same inputs \
+             (language file version, or the recipe's abi or version line) since {} was written; {rerun}",
             path.display(),
             receipts.path.display()
         ));
@@ -522,6 +553,81 @@ fn check_receipt(
                 .map_or_else(|| "none".to_owned(), recipe::hex)
         ));
     }
+    if !manifest.join("recipes").is_dir() && manifest.join("../../grammars").is_dir() {
+        check_checkout_grammar_inputs(manifest, name, loaded);
+    }
+}
+
+/// Verify every file `dump.rs` reads under `grammars/<dir>` matches the recipe,
+/// catching unlisted or changed `scanner.json` / `*.scm` files and I/O errors.
+fn check_checkout_grammar_inputs(manifest: &Path, name: &str, loaded: &LoadedRecipe) {
+    let gdir = manifest.join("../../grammars").join(loaded.grammar_dir);
+    println!("cargo:rerun-if-changed={}", gdir.display());
+    let mut actual: BTreeMap<String, [u8; 32]> = BTreeMap::new();
+    let grammar_path = gdir.join("grammar.json");
+    println!("cargo:rerun-if-changed={}", grammar_path.display());
+    let grammar_bytes = fs::read(&grammar_path)
+        .unwrap_or_else(|error| fail(&format!("{}: {error}", grammar_path.display())));
+    actual.insert("grammar".to_owned(), tensor_digest::sha256(&grammar_bytes));
+
+    let scanner_path = gdir.join("scanner.json");
+    match fs::read(&scanner_path) {
+        Ok(bytes) => {
+            println!("cargo:rerun-if-changed={}", scanner_path.display());
+            actual.insert("scanner".to_owned(), tensor_digest::sha256(&bytes));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => fail(&format!("{}: {error}", scanner_path.display())),
+    }
+
+    let pdir = pack_dir(&gdir).unwrap_or_else(|error| fail(&error));
+    if let Some(pdir) = pdir {
+        println!("cargo:rerun-if-changed={}", pdir.display());
+        let entries = fs::read_dir(&pdir)
+            .unwrap_or_else(|error| fail(&format!("{}: {error}", pdir.display())));
+        for entry in entries {
+            let file = entry
+                .unwrap_or_else(|error| fail(&format!("{}: {error}", pdir.display())))
+                .path();
+            if file.extension().is_some_and(|e| e == "scm") {
+                println!("cargo:rerun-if-changed={}", file.display());
+                let stem = file
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_else(|| fail(&format!("{}: query pack name is not UTF-8", file.display())));
+                let bytes = fs::read(&file)
+                    .unwrap_or_else(|error| fail(&format!("{}: {error}", file.display())));
+                actual.insert(format!("query {stem}"), tensor_digest::sha256(&bytes));
+            }
+        }
+    }
+
+    let expected: BTreeMap<String, [u8; 32]> = loaded
+        .parsed
+        .key_files()
+        .into_iter()
+        .map(|file| (file.role.to_string(), file.sha256))
+        .collect();
+    if actual != expected {
+        let mut diffs = Vec::new();
+        for (role, got) in &actual {
+            match expected.get(role) {
+                Some(want) if want == got => {}
+                Some(_) => diffs.push(format!("modified {role}")),
+                None => diffs.push(format!("unlisted {role}")),
+            }
+        }
+        for role in expected.keys() {
+            if !actual.contains_key(role) {
+                diffs.push(format!("missing {role}"));
+            }
+        }
+        fail(&format!(
+            "grammars/{} does not match recipes/{name}.recipe ({}): rerun scripts/generate-recipes.py {name} and scripts/regenerate-language-files.sh {name}",
+            loaded.grammar_dir,
+            diffs.join(", ")
+        ));
+    }
 }
 
 fn license(
@@ -530,6 +636,7 @@ fn license(
     hex: &str,
     lang_dir: Option<&Path>,
     store: Option<&Path>,
+    out_dir: &Path,
 ) -> Option<PathBuf> {
     let pinned = recipe.file(&recipe::Role::License)?;
     let mut candidates = Vec::new();
@@ -540,10 +647,14 @@ fn license(
     if let Some(store) = store {
         candidates.push(root::license_file(store, hex));
     }
-    candidates.into_iter().find(|path| {
-        fs::read(path).is_ok_and(|bytes| {
-            tensor_digest::sha256(&bytes) == pinned.sha256 && String::from_utf8(bytes).is_ok()
-        })
+    candidates.into_iter().find_map(|path| {
+        let bytes = fs::read(&path).ok()?;
+        (tensor_digest::sha256(&bytes) == pinned.sha256 && String::from_utf8(bytes.clone()).is_ok())
+            .then(|| {
+                let out_path = out_dir.join(format!("{name}.LICENSE"));
+                write_bytes_if_changed(&out_path, &bytes);
+                out_path
+            })
     })
 }
 

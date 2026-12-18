@@ -1,22 +1,23 @@
 #!/bin/sh
-# Check that the build script refuses a stale shipped language file.
+# Check that the build script refuses a stale shipped language file and that
+# receipt generation fails closed on mismatched inputs or unreadable receipts.
 #
 # Copies the checkout's sources, recipes, grammars and shipped language files to
 # a temporary directory and runs `cargo check -p tensor-syntax --features
 # lang-<name>` there once per case:
 #
 #   untouched tree                               builds
+#   crate version bumped (0.1.0 -> 0.1.99)       builds (receipt key omits version)
 #   bundled scanner edited, recipe line updated  refuses: names <name>, `scanner`
+#   bundled scanner edited, recipe NOT updated   refuses (grammars/ check)
+#   unlisted query file added under queries/     refuses (grammars/ check)
 #   bundled query pack edited, recipe updated    refuses: names <name>, `query <pack>`
+#   per-input receipt row corrupted, key kept    refuses (inconsistent receipt rows)
 #   image payload changed, receipt kept          refuses: names the raw SHA-256
 #   receipts.tsv removed from src/languages      refuses
 #   TENSORAST_LANG_DIR with <name>.tlang.gz only builds (header check alone)
-#   override dir with invalid UTF-8 receipts      refuses
-#   TENSORAST_LANG_DIR with <recipe key>.tlang   builds (keyed by construction)
-#
-# The recipe update stands in for scripts/generate-recipes.py, which rewrites
-# the SHA-256 of an edited `@` file the same way. The store is an empty
-# temporary directory and TENSORAST_NO_FETCH is set, so nothing is fetched.
+#   override dir with invalid UTF-8 receipts     refuses
+#   TENSORAST_LANG_DIR with <store key>.tlang    builds (keyed by construction)
 #
 #   sh scripts/check_language_receipts.sh          # toml
 #   sh scripts/check_language_receipts.sh NAME     # a row with an `@` scanner and `@` query
@@ -60,9 +61,14 @@ sha256() {
 }
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+    find "$work" -type f -exec chmod u+w {} + 2>/dev/null || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
 
-# Exercise full regeneration with no retired names, without compiling grammars.
+# Exercise full regeneration with no retired names, and fail-closed write_receipts
+# on unreadable existing receipts, without compiling grammars.
 (
     mkdir -p "$work/regenerate"
     cd "$work/regenerate"
@@ -74,20 +80,72 @@ trap 'rm -rf "$work"' EXIT
     : >recipes/a.recipe
     : >grammars/a/grammar.json
     printf 'a\tkey\t%064d\n' 1 >expected
-    printf '#!/bin/sh\nif [ "$#" -eq 3 ]; then printf a >"$3"; else test -s "$1"; fi\n' >dump
-    printf '#!/bin/sh\ncat expected\n' >receipt
+    cat >dump <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--inputs-out" ]; then
+    : >"$2"
+    shift 2
+fi
+if [ "$#" -eq 3 ]; then
+    printf a >"$3"
+else
+    test -s "$1"
+fi
+EOF
+    cat >receipt <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--compiled-inputs" ]; then
+    test -f "$2"
+    shift 2
+fi
+cat expected
+EOF
     chmod +x dump receipt
     TENSORAST_DUMP="$PWD/dump" TENSORAST_RECEIPTS="$PWD/receipt" CARGO_TARGET_DIR="$PWD/target" \
         sh scripts/regenerate-language-files.sh >/dev/null
     sed '/^#/d' "$src/languages/receipts.tsv" >actual
     diff -u expected actual
-    printf 'ok    full regeneration preserves receipts when no rows retire\n'
+    printf 'ok    %-52s\n' "full regeneration preserves receipts when no rows retire"
+
+    if [ "$(id -u)" -ne 0 ]; then
+        printf '# header\nb\tkey\t%064d\n' 2 >"$src/languages/receipts.tsv"
+        chmod 000 "$src/languages/receipts.tsv"
+        if TENSORAST_DUMP="$PWD/dump" TENSORAST_RECEIPTS="$PWD/receipt" CARGO_TARGET_DIR="$PWD/target" \
+            sh scripts/regenerate-language-files.sh a >/dev/null 2>&1; then
+            chmod 600 "$src/languages/receipts.tsv"
+            printf 'FAIL  unreadable receipts.tsv should fail regeneration\n' >&2
+            exit 1
+        fi
+        chmod 600 "$src/languages/receipts.tsv"
+        grep -q '^b	key	' "$src/languages/receipts.tsv"
+        printf 'ok    %-52s\n' "unreadable receipts.tsv fails closed and keeps rows"
+    fi
+)
+
+# Verify language_receipts --compiled-inputs rejects mismatched input digests.
+receipt_bin="${CARGO_TARGET_DIR:-$root/target}/release/examples/language_receipts"
+if [ ! -x "$receipt_bin" ]; then
+    "$cargo" build --release -p tensor-syntax --example language_receipts --locked >/dev/null
+fi
+(
+    mkdir -p "$work/printer"
+    gzip -dc "crates/tensor-syntax/src/languages/$name.tlang.gz" >"$work/printer/$name.tlang"
+    img_sha=$(sha256 "$work/printer/$name.tlang")
+    printf 'abi\t0\nversion\tnone\nimage\t%s\ngrammar\t%064d\n' "$img_sha" 0 >"$work/printer/bad.inputs"
+    if "$receipt_bin" --compiled-inputs "$work/printer/bad.inputs" "$work/printer" "recipes/$name.recipe" \
+        >"$work/printer/out" 2>"$work/printer/err"; then
+        printf 'FAIL  language_receipts accepted mismatched --compiled-inputs\n' >&2
+        exit 1
+    fi
+    printf 'ok    %-52s\n' "language_receipts refuses mismatched compiled inputs"
 )
 
 copy="$work/checkout"
 mkdir -p "$copy" "$work/store" "$work/override"
-tar -cf - Cargo.toml Cargo.lock rust-toolchain.toml .cargo crates recipes grammars |
-    (cd "$copy" && tar -xf -)
+tar_items="Cargo.toml Cargo.lock rust-toolchain.toml crates recipes grammars"
+[ -d .cargo ] && tar_items="$tar_items .cargo"
+# shellcheck disable=SC2086
+tar -cf - $tar_items | (cd "$copy" && tar -xf -)
 languages="$copy/crates/tensor-syntax/src/languages"
 log="$work/build.log"
 failures=0
@@ -122,7 +180,6 @@ expect() {
     needle=
 }
 
-# set_sha ROLE PACK SHA256: rewrite the digest of one recipe `file` line.
 set_sha() {
     awk -v role="$1" -v pack="$2" -v sha="$3" '
         $1 == "file" && $2 == role && (pack == "" || $3 == pack) { $NF = sha }
@@ -132,17 +189,34 @@ set_sha() {
 
 recipe_saved="$work/recipe.saved"
 cp "$copy/recipes/$name.recipe" "$recipe_saved"
+(cd "$copy" && tar -cf "$work/manifests.tar" Cargo.toml Cargo.lock crates/*/Cargo.toml)
 
 expect "untouched tree" builds
+
+# Simulate a workspace version bump (0.1.0 -> 0.1.99) including exact sibling pins.
+for mf in "$copy/Cargo.toml" "$copy"/crates/*/Cargo.toml; do
+    sed -e 's/^version = "0\.1\.0"/version = "0.1.99"/' \
+        -e 's/version = "=0\.1\.0"/version = "=0.1.99"/g' "$mf" >"$mf.tmp"
+    mv "$mf.tmp" "$mf"
+done
+expect "workspace crate version bump (0.1.99)" builds
+(cd "$copy" && tar -xf "$work/manifests.tar")
 
 edited="$copy/grammars/$grammar/$scanner"
 cp "$edited" "$work/scanner.saved"
 printf '\n' >>"$edited"
+expect "scanner @$scanner edited, recipe untouched" refuses
 set_sha scanner "" "$(sha256 "$edited")"
 needle="$name.tlang.gz is stale: recipes/$name.recipe changed scanner @$scanner since"
-expect "scanner @$scanner edited" refuses
+expect "scanner @$scanner edited, recipe updated" refuses
 cp "$work/scanner.saved" "$edited"
 cp "$recipe_saved" "$copy/recipes/$name.recipe"
+
+extra="$copy/grammars/$grammar/queries/extra_unlisted.scm"
+printf '; unlisted\n' >"$extra"
+needle="unlisted query extra_unlisted"
+expect "unlisted query file added under grammars/" refuses
+rm "$extra"
 
 edited="$copy/grammars/$grammar/queries/$query"
 cp "$edited" "$work/query.saved"
@@ -152,6 +226,16 @@ needle="$name.tlang.gz is stale: recipes/$name.recipe changed query $pack @$quer
 expect "query $pack @$query edited" refuses
 cp "$work/query.saved" "$edited"
 cp "$recipe_saved" "$copy/recipes/$name.recipe"
+
+receipts_saved="$work/receipts.saved.orig"
+cp "$languages/receipts.tsv" "$receipts_saved"
+awk -F '\t' -v OFS='\t' -v name="$name" '
+    $1 == name && $2 == "scanner" { $3 = sprintf("%064d", 0) }
+    { print }
+' "$receipts_saved" >"$languages/receipts.tsv"
+needle="inconsistent receipt rows for $name"
+expect "corrupted per-input row with matching key" refuses
+cp "$receipts_saved" "$languages/receipts.tsv"
 
 packed="$languages/$name.tlang.gz"
 cp "$packed" "$work/packed.saved"
@@ -177,9 +261,9 @@ printf '\377\n' >"$work/invalid-receipts/receipts.tsv"
 needle="receipts.tsv: "
 expect "override dir with invalid UTF-8 receipts" refuses TENSORAST_LANG_DIR="$work/invalid-receipts"
 
-key=$(awk -F '\t' -v name="$name" '$1 == name && $2 == "key" { print $3 }' "$languages/receipts.tsv")
+key=$("$receipt_bin" --store-key "$copy/recipes/$name.recipe")
 cp "$work/raw.tlang" "$work/override/$key.tlang"
-expect "override dir with <recipe key>.tlang" builds TENSORAST_LANG_DIR="$work/override"
+expect "override dir with <store key>.tlang" builds TENSORAST_LANG_DIR="$work/override"
 
 expect "untouched tree again" builds
 

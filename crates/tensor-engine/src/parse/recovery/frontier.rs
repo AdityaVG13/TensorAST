@@ -2,29 +2,37 @@
 //! Layer 3 in `facts -> machine -> frontier -> eof -> nominate -> session -> publish`.
 //! Never imports `Builder` or higher layers (`eof`, `nominate`, `session`, `publish`).
 
+mod dispute;
 mod dominance;
 mod enclosure;
 mod twin;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum NomineePlacement {
+    Added(usize),
+    Packed(usize),
+    AtCapacity,
+}
+
 #[cfg(all(test, feature = "compiler"))]
 pub(super) use super::facts::MAX_COST_DIFFERENCE;
 #[cfg(all(test, feature = "compiler"))]
-pub(super) use dominance::snapshot_dominates;
+pub(super) use dominance::{SavedErrorFrame, snapshot_dominates};
 pub(in crate::parse) use dominance::progress_dominates;
 #[cfg(feature = "shadow_audit")]
 pub(super) use dominance::better_exists;
 pub(super) use dominance::{
     Frontier, FrontierSeed, InsertedPeer, IslandCrossings, OriginSpan, PastTag, Policy,
-    SavedErrorFrame, SessionConfig, SessionResult, SessionStats, completed_suffix,
+    SessionConfig, SessionResult, SessionStats, completed_suffix,
     restore_error_frame, returned_frontier, save_error_frame,
 };
+pub(super) use dispute::meets_recovered_duplicate;
 pub(super) use enclosure::{
-    MissingForkTarget, fork_missing_returns, meets_recovered_duplicate, prefer_unfinished_eof_twin,
-    prefer_unfinished_twin,
+    MissingForkTarget, fork_missing_returns, prefer_unfinished_eof_twin, prefer_unfinished_twin,
 };
 pub(super) use twin::{
     absorb_reduced, arbitrate_twin_on_reduce, compare_closed_peer_skip, distinct_shift_callers,
-    pair_repairs, prefers_twin_over_primary, push_nominee, resolve_pausing_twin, same_enclosure,
+    pair_repairs, prefers_twin_over_primary, push_nominee, resolve_pausing_twin, same_enclosure, same_repair,
     step_twin_non_reduce,
 };
 

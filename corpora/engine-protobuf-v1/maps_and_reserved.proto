@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package acme.config.v1;
+
+message Config {
+  reserved 2, 15, 9 to 11;
+  reserved "legacy_flag", "old_name";
+  map<string, int64> limits = 1;
+  repeated string tags = 3 [packed = true];
+}

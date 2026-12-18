@@ -14,6 +14,8 @@ use tensor_engine::{
 use crate::support::lang_cache;
 pub(crate) use lang_cache::compile_grammar_json;
 
+#[path = "tree/changed_ranges.rs"]
+mod changed_ranges;
 #[path = "tree/edits.rs"]
 mod edits;
 
@@ -472,6 +474,12 @@ fn inherited_single_field_lookup_is_not_the_cursor_field_projection() {
             assert_eq!(root.child_by_field_name("outer"), Some(a));
             assert_eq!(root.child_by_field_name("inner"), Some(a));
             assert_eq!(root.children_by_field_name("outer").count(), 0);
+            for (pattern, expected) in [("(source !outer) @n", 0), ("(source !decl) @n", 1)] {
+                let query = tensor_engine::query::Query::new(&language, pattern).unwrap();
+                let matches = tensor_engine::query::QueryCursor::new()
+                    .matches(&query, root, source.as_bytes());
+                assert_eq!(matches.len(), expected, "{pattern}");
+            }
             let mut cursor = tree.walk();
             assert!(cursor.goto_first_child());
             assert_eq!(cursor.field_name(), Some("inner"));

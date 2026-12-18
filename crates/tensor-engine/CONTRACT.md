@@ -59,7 +59,9 @@ Source tree by layer; each row is a real directory or file.
   `from_static_bytes` validate a complete file before publishing (borrowed input
   is copied, owned input retained, static input keeps its lifetime).
   `Language::to_bytes` writes one. `Language::prepared_identity` hashes
-  behavior-bearing content; caches and package metadata are excluded.
+  behavior-bearing content, including effective kind lookups. Caches and
+  package metadata are excluded. Rebuild caches and identity indexes that
+  used version 1 prepared identities; artifact-digest indexes are unaffected.
   `MAX_IDS = 1 << 16`; `SymbolId`/`FieldId` are `u16`; `END = 0`,
   `ERROR = u16::MAX`. Lookup helpers: `symbol`, `symbol_name`, `id_for_kind`,
   `field_id`, `field_name`, `public_symbol`, `subtypes_for_supertype`,
@@ -79,7 +81,8 @@ Source tree by layer; each row is a real directory or file.
   `language`, `included_ranges`, `with_offset`, `source_len`,
   `canonical_source`, `original_byte`, `is_retained_source`,
   `tree_source_bytes`, `canonical_byte_range`, `edit(&InputEdit)`,
-  `changed_ranges(&Tree)`. Each `Node` carries `index`, `id` (opaque
+  `changed_ranges(&Tree)` and `changed_ranges_with_control(&Tree, &dyn Control)`.
+  Each `Node` carries `index`, `id` (opaque
   process-local identity), `symbol`, `next_parse_state` (execution state, reuse
   only), `public_states` (`states::NodeStates`: entry/exit `PublicState`, never
   used to execute actions) and `field`. `NodeRef` is the borrowed public view:
@@ -125,6 +128,11 @@ tail metadata so reloaded bytes always validate as v11. The header carries
 optional grammar package semantic-version metadata; it is not part of behavior
 identity. See [`docs/architecture/wire-format.md`](../../docs/architecture/wire-format.md).
 
+The scanner's `missing_stateless` flag preserves scanner state when recovery
+inserts a missing external token. Scanned tokens still apply their effects.
+Setting this flag changes the prepared behavior identity. Leaving it clear
+preserves the existing identity for that scanner.
+
 Readers use checked little-endian access (`wire.rs`), bounded counts charged
 before allocation (`wire::Budget`), aligned section spans and cross-table
 validation (`validate.rs`) before any runtime call. Unknown versions, tags,
@@ -147,6 +155,10 @@ immutable file bytes: exact, never serialized, never compared, empty after clone
 
 Feature `compiler` (default). Entry points `compile_grammar_json(grammar,
 scanner)` and `compile_grammar_json_with_limits(grammar, scanner, limits)`.
+The methods `compile(grammar, scanner, limits)` and `vocabulary_of(grammar)` on
+a `grammar::Generator` value (`PreSchema`, `PreReserved` or `Current`) build for
+that generator target instead of inferring it from `$schema` and `reserved`. The
+source digest still names the unmodified bytes.
 
 Stage order (`compile/control.rs::STAGES`): load, prepare, vocab, lr, resolve,
 lexgen, scan, assemble. `CompileLimits` fields and defaults:
@@ -223,6 +235,12 @@ Invariants:
   incremental recognition reused work.
 - Byte offsets and `Point`s are reported in the caller's original encoding
   coordinates, including UTF-16 and chunked-reader input.
+- `Tree::included_ranges` preserves the declared windows on a fresh parse.
+  Node points need not equal those declarations. A token ending at a shared
+  byte uses the left window's extent; a token starting there uses the right
+  window's origin subject to the preceding token's position. A later-row
+  empty marker can extend the left token at that boundary. A marker inside
+  a token does not split it.
 
 ## Error model
 
@@ -241,6 +259,8 @@ Three separate channels, never conflated:
 
 Malformed but validly encoded source is *not* an error channel: it produces
 `ERROR`/`MISSING` nodes in a complete tree.
+During recovery, returning from a nonterminal extra does not erase repair
+cost from the candidate tree.
 
 ## Determinism
 
@@ -263,6 +283,9 @@ Every operation is a call with a named caller:
   ranges, lexing, scanning, recognition, recovery, publication, reconciliation
   and query traversal share that one permission. Helpers receive a sealed view
   and cannot reset it.
+- Controlled changed-range comparison charges included-window boundaries in
+  `Phase::Reconcile` as well as tree traversal. Refusal leaves both trees
+  unchanged and returns no partial range list.
 - Reader callbacks may split scalars across chunks; permission is checked after
   callback return, including at EOF.
 - Compilation has its own `CompileLimits` budget; encoding a language file is a
@@ -292,11 +315,11 @@ explicitly; they never silently degrade to literal or unfiltered matches. Public
 
 ## Tests
 
-Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules (`parse/recovery/mod.rs` and `query/codec.rs`). `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
+Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules that include files from `tests/` (`langfile/mod.rs`, `lexgen/mod.rs`, `lexgen/donors.rs`, `parse/recovery/mod.rs` and `query/codec.rs`); run those with `--lib`. `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
 
 | Target / Module | Entry / Files | Covers |
 |---|---|---|
-| `langfile` (`--no-default-features` compatible) | `tests/langfile.rs` -> `langfile/{activation,packed_tables,budgets,deferred,aggregate_budget,fixture}.rs`, `crucible.rs`, `kernel.rs` | Language-file conformance (`v11` literal fixtures, `v6..=v10` backward read + `to_bytes()` upgrade, wire budgets, zero-copy packed tables) and the two research modules' fuel/seal gates. |
+| `langfile` (`--no-default-features` compatible) | `tests/langfile.rs` -> `langfile/{activation,packed_tables,budgets,deferred,aggregate_budget,fixture}.rs`, `crucible.rs`, `kernel.rs`; without `compiler` also `query.rs` -> `query/{aggregate_budget,observations,predicates}.rs` | Language-file conformance (`v11` literal fixtures, `v6..=v10` backward read + `to_bytes()` upgrade, wire budgets, zero-copy packed tables) and the two research modules' fuel/seal gates. Without `compiler` it also replays the query files that `engine`'s ignored `query::observations::` tests export to `TA_ENGINE_QUERY_FILES`. |
 | `engine` (`--features compiler`) | `tests/engine.rs` -> `parity.rs`, `compile.rs`, `grammar.rs`, `vocab.rs`, `lr.rs`, `resolve.rs`, `lexer.rs`, `lexer/unified_masked_dfa.rs`, `scan.rs`, `scan_eof.rs`, `scan_heredoc.rs`, `langfile_live.rs`, `parse.rs`, `tree.rs`, `tree/edits.rs`, `parse/encoding.rs`, `query.rs`, `soak.rs`, `unseen.rs` | Complete TSDUMP/2 parity floors, compile stages against oracle dumps, unified masked DFA recovery/partition controls, scanner EOF/heredoc primitives, live compiled-vs-wire equality, edit/encoding/query checks, full corpus soak roundtrips, and unseen synthetic grammars. |
 | Library unit tests | `cargo test -p tensor-engine --lib` (`src/parse/recovery/mod.rs` -> `tests/parse/recovery_{deferred,eof,extra_frame,nested_eof_caller,end_cell,dag}.rs`, plus `tests/query/small_query_budget.rs`) | Direct internal invariants for `EndBorrowClass`, `RecoveryDag`, extra-frame unwind, EOF nomination, and compact query codec bounds. |
 

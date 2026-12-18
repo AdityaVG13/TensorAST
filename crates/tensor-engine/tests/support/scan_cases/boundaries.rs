@@ -198,6 +198,52 @@ fn clean_selector_and_optional_tag_fixtures_match_the_oracle() {
 }
 
 #[test]
+fn terminators_distinguish_continuations_after_a_closer() {
+    for (pins, expression) in [
+        (
+            ["typescript", "tsx"],
+            "bfe2fd4e855f86db34894b6b17d26ff20453ba53cc430eae02d115aaa753c482",
+        ),
+        (
+            ["typescript/v0.20.3", "tsx/v0.20.3"],
+            "da9006c5902fcd64d02c22b67e8de898ba32e1750fbeb28dd3bf52f4a420f35f",
+        ),
+    ] {
+        let cases = [
+            (
+                "class Packet{port}:X}",
+                "458577796bd3855c8bba6b93e6388aeec5ecbf494984661dedc67af292e9c4eb",
+            ),
+            (
+                "class Port{read()}:",
+                "eaa692726d3beb8abf65fbbe7912fb5e98dbc9cfb08927b8391f124cb0694b24",
+            ),
+            (
+                "class Packet{port \t}\r\n:",
+                "68c8bd6e5e61e8117fe6591ac6af1f29f3b7f770a817de0fa3ff900467ed6a4d",
+            ),
+            (
+                "class Packet{port\n}:",
+                "5b9762e7a1b40f5869b955e1aa0bc2c9d17151a0f3bd3dbcd213aba0124b8505",
+            ),
+            (
+                "class Packet{port}/*n*/:",
+                "8ddbb239ef3e2807aa7f78e4f1fadb7a83c7dc17d6a31bcc41cb78284fe136d0",
+            ),
+            (
+                "function f({p}:Opts) {}",
+                "01b7551d06d9added0d4b7f7f4ad1ae183e8ac0cb79e107e9712b8bf71ef224b",
+            ),
+            ("const P = x ? () => { return y } : z;", expression),
+        ];
+        for pin in pins {
+            let pair = support::language_pair(pin);
+            support::assert_pair_dump_digests(&[&pair.0, &pair.1], &cases, pin);
+        }
+    }
+}
+
+#[test]
 fn template_question_markup_and_statement_boundaries() {
     // Oracle-new JavaScript 0.25.0 / TypeScript 0.23.2. Mutants: template
     // whitespace skipped; '?' eats optional chaining/nullish coalescing; a

@@ -96,6 +96,7 @@ impl std::error::Error for Refusal {}
 pub(crate) mod sealed {
     pub(crate) trait Sealed {
         fn bind_source(&self, _source: std::sync::Arc<crate::parse::encoding::SourceMap>) {}
+        fn bind_lines(&self, _lines: std::sync::Arc<crate::tree::Lines>) {}
         /// Only the source owner's lexical view can contain decoded FF atoms.
         fn decoded_atoms(&self) -> bool {
             false
@@ -324,6 +325,11 @@ impl<'a> Work<'a> {
 /// daemon or resettable helper budget is part of this permission.
 type ProgressCallback<'a> = &'a mut dyn FnMut(&Progress) -> bool;
 
+enum Location {
+    Source(std::sync::Arc<crate::parse::encoding::SourceMap>),
+    Lines(std::sync::Arc<crate::tree::Lines>),
+}
+
 /// One caller-owned operation with optional limits and progress callbacks.
 pub struct Invocation<'a> {
     unlimited: bool,
@@ -337,7 +343,7 @@ pub struct Invocation<'a> {
     parse_error_at_end: Cell<bool>,
     logger: Option<&'a dyn Fn(&Progress)>,
     failure: Cell<Option<Refusal>>,
-    location: RefCell<Option<std::sync::Arc<crate::parse::encoding::SourceMap>>>,
+    location: RefCell<Option<Location>>,
 }
 
 impl<'a> Invocation<'a> {
@@ -407,17 +413,19 @@ impl<'a> Invocation<'a> {
     pub fn failure(&self) -> Option<Refusal> {
         self.failure.get()
     }
-    /// Poll after adapter-owned publication work, using the bound source's end.
+    /// Final publication poll at the bound source's end. Adapters write side
+    /// effects, such as DOT output, only after it passes.
     #[doc(hidden)]
     pub fn checkpoint_source_end(&self) -> bool {
-        let end = self.location.borrow().as_ref().map_or(0, |loc| {
-            u32::try_from(loc.lexical().len()).unwrap_or(u32::MAX)
+        let end = self.location.borrow().as_ref().map_or(0, |loc| match loc {
+            Location::Source(map) => u32::try_from(map.lexical().len()).unwrap_or(u32::MAX),
+            Location::Lines(lines) => lines.end,
         });
         self.checkpoint(Phase::Publish, end)
     }
 
     pub(crate) fn set_source(&self, map: std::sync::Arc<crate::parse::encoding::SourceMap>) {
-        *self.location.borrow_mut() = Some(map);
+        *self.location.borrow_mut() = Some(Location::Source(map));
     }
     /// True when no limit or observer can change a charge's answer.
     ///
@@ -440,17 +448,14 @@ impl<'a> Invocation<'a> {
         self.spent.set(self.spent.get().saturating_add(work));
     }
     fn progress(&self, phase: Phase, byte: u32) -> Progress {
-        let (byte, point) = self
-            .location
-            .borrow()
-            .as_ref()
-            .map_or((byte, (0, byte)), |map| {
-                if phase == Phase::Query || phase == Phase::Reconcile {
-                    (byte, map.original_point(byte))
-                } else {
-                    map.lexical_location(byte)
-                }
-            });
+        let (byte, point) = match self.location.borrow().as_ref() {
+            None => (byte, (0, byte)),
+            Some(Location::Lines(lines)) => (byte, lines.point(byte)),
+            Some(Location::Source(map)) if matches!(phase, Phase::Query | Phase::Reconcile) => {
+                (byte, map.original_point(byte))
+            }
+            Some(Location::Source(map)) => map.lexical_location(byte),
+        };
         Progress {
             phase,
             byte,
@@ -520,7 +525,7 @@ impl<'a> Invocation<'a> {
     }
     pub(crate) fn charge_input(&self, phase: Phase, byte: u32, point: Point, work: usize) -> bool {
         self.charge_at(
-            Progress {
+            || Progress {
                 phase,
                 byte,
                 point,
@@ -532,7 +537,7 @@ impl<'a> Invocation<'a> {
     }
     pub(crate) fn checkpoint_input(&self, phase: Phase, byte: u32, point: Point) -> bool {
         self.charge_at(
-            Progress {
+            || Progress {
                 phase,
                 byte,
                 point,
@@ -559,15 +564,23 @@ impl<'a> Invocation<'a> {
             },
         )
     }
-    fn charge_at(&self, mut progress: Progress, work: usize, force: bool) -> bool {
+    /// `progress` reports the current work; it is evaluated only to poll or fail.
+    fn charge_at(&self, progress: impl Fn() -> Progress, work: usize, force: bool) -> bool {
         const WORK_PER_PERMISSION_POLL: usize = 256;
         if self.failure.get().is_some() {
             return false;
         }
         let work64 = u64::try_from(work).unwrap_or(u64::MAX);
         if self.remaining.get() < work64 {
-            return self.fail(RefusalKind::Fuel, progress);
+            return self.fail(RefusalKind::Fuel, progress());
         }
+        // A logger can bind another source between polls of the same charge.
+        let mut origin = None;
+        let mut current = || {
+            let mut event = *origin.get_or_insert_with(&progress);
+            event.work = self.spent.get();
+            event
+        };
         let mut left = work;
         while left != 0 {
             let step = left.min(WORK_PER_PERMISSION_POLL - self.since_poll.get());
@@ -577,16 +590,14 @@ impl<'a> Invocation<'a> {
             left -= step;
             if self.since_poll.get() == WORK_PER_PERMISSION_POLL {
                 self.since_poll.set(0);
-                progress.work = self.spent.get();
-                if !self.poll(progress) {
+                if !self.poll(current()) {
                     return false;
                 }
             }
         }
         if force {
             self.since_poll.set(0);
-            progress.work = self.spent.get();
-            self.poll(progress)
+            self.poll(current())
         } else {
             true
         }
@@ -630,6 +641,9 @@ impl sealed::Sealed for Invocation<'_> {
     fn bind_source(&self, source: std::sync::Arc<crate::parse::encoding::SourceMap>) {
         self.set_source(source);
     }
+    fn bind_lines(&self, lines: std::sync::Arc<crate::tree::Lines>) {
+        *self.location.borrow_mut() = Some(Location::Lines(lines));
+    }
 }
 impl Control for Invocation<'_> {
     fn charge(&self, phase: Phase, byte: u32, work: usize) -> bool {
@@ -637,14 +651,14 @@ impl Control for Invocation<'_> {
             self.charge_work(work);
             return true;
         }
-        self.charge_at(self.progress(phase, byte), work, false)
+        self.charge_at(|| self.progress(phase, byte), work, false)
     }
     fn checkpoint(&self, phase: Phase, byte: u32) -> bool {
         if self.unobserved() {
             self.charge_work(1);
             return true;
         }
-        self.charge_at(self.progress(phase, byte), 1, true)
+        self.charge_at(|| self.progress(phase, byte), 1, true)
     }
     fn failure(&self) -> Option<Refusal> {
         self.failure.get()

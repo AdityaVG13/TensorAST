@@ -128,13 +128,24 @@ impl Recipe {
     pub fn key_input(&self, pkg_version: &str, langfile_version: u32) -> Vec<u8> {
         let mut out = Vec::from(&b"tensorast-recipe-store-v1\0"[..]);
         out.extend_from_slice(&langfile_version.to_le_bytes());
-        let put = |buf: &mut Vec<u8>, text: &str| {
-            let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
-            buf.extend_from_slice(&len.to_le_bytes());
-            buf.extend_from_slice(text.as_bytes());
-        };
-        put(&mut out, pkg_version);
-        put(&mut out, &self.name);
+        put_str(&mut out, pkg_version);
+        self.write_common_key_fields(&mut out);
+        out
+    }
+
+    /// Canonical byte preimage for a checked-in language file's receipt key
+    /// under `langfile_version`, independent of the crate version so version
+    /// bumps do not invalidate unchanged shipped images.
+    #[must_use]
+    pub fn receipt_key_input(&self, langfile_version: u32) -> Vec<u8> {
+        let mut out = Vec::from(&b"tensorast-language-receipt-v1\0"[..]);
+        out.extend_from_slice(&langfile_version.to_le_bytes());
+        self.write_common_key_fields(&mut out);
+        out
+    }
+
+    fn write_common_key_fields(&self, out: &mut Vec<u8>) {
+        put_str(out, &self.name);
         out.extend_from_slice(&self.abi.unwrap_or(0).to_le_bytes());
         match self.version {
             Some(version) => {
@@ -148,17 +159,16 @@ impl Recipe {
         out.extend_from_slice(&count.to_le_bytes());
         for file in inputs {
             match &file.role {
-                Role::Grammar => put(&mut out, "grammar"),
-                Role::Scanner => put(&mut out, "scanner"),
+                Role::Grammar => put_str(out, "grammar"),
+                Role::Scanner => put_str(out, "scanner"),
                 Role::Query(pack) => {
-                    put(&mut out, "query");
-                    put(&mut out, pack);
+                    put_str(out, "query");
+                    put_str(out, pack);
                 }
                 Role::License => {}
             }
             out.extend_from_slice(&file.sha256);
         }
-        out
     }
 
     /// The inputs [`Self::key_input`] binds, sorted by role: every file but
@@ -389,6 +399,12 @@ fn file(role: Role, path: &str, digest: &str) -> Result<File, String> {
         bundled: false,
         sha256,
     })
+}
+
+fn put_str(buf: &mut Vec<u8>, text: &str) {
+    let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
+    buf.extend_from_slice(&len.to_le_bytes());
+    buf.extend_from_slice(text.as_bytes());
 }
 
 fn safe_segments(path: &str) -> bool {

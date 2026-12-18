@@ -119,6 +119,37 @@ fn peer_shift_target(machine: &Machine<'_>, peer: &Frontier, look: Observation) 
     }
 }
 
+pub(super) fn retire_replayed_activation(
+    machine: &Machine<'_>,
+    live: &mut [Frontier],
+    work: Work<'_>,
+) -> Result<(), Refusal> {
+    if live.len() < 2 || !machine.language().scanner.has_delayed_bodies() {
+        return Ok(());
+    }
+    for index in 0..live.len() {
+        let returned = &live[index];
+        let head = returned.head;
+        if head.phase != HeadPhase::Normal || returned.alt.is_some() || head.in_extra() {
+            continue;
+        }
+        for peer in live.iter() {
+            work.require(head.cursor.pos as usize, 1)?;
+            if peer.owner == returned.owner
+                && peer.head.phase == HeadPhase::Normal
+                && peer.head.journal != head.journal
+                && machine
+                    .shared_return(head, peer.head, work)?
+                    .is_some_and(|r| r.replayed_activation())
+            {
+                live[index].head.phase = HeadPhase::Halted;
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn find_return_in_journal(
     machine: &Machine<'_>,
     start: Option<JournalId>,
@@ -616,7 +647,9 @@ mod parked_shift_tests {
                     };
                     head = reduced;
                 }
-                other => return Err(format!("unexpected actions at state {state}: {other:?}").into()),
+                other => {
+                    return Err(format!("unexpected actions at state {state}: {other:?}").into());
+                }
             }
         }
         Err("exceeded reduce loop limit".into())

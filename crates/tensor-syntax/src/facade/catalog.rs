@@ -43,6 +43,7 @@ macro_rules! catalog {
             CSS "css" "css" ["css"] [] [] [];
             YAML "yaml" "yaml" ["yaml" "yml"] [] [] [];
             TOML "toml" "toml" ["toml"] ["Cargo.lock"] [] [];
+            PROTOBUF "protobuf" "protobuf" ["proto"] [] [] [];
             // Older-schema grammar data retained for compatibility roster B. Same families
             // as above, so no extension, basename, interpreter or leading text
             // selects them.

@@ -3,11 +3,11 @@
 
 use super::super::facts::VERSION_INDEX_CAP;
 use super::super::machine::{Head, Machine, Observation, StackValue};
+use super::super::trace::{self, RecoveryEvent};
 use super::primitives::{
     completes_accepting_document, insertion_versions, is_unnamed_literal, journal_reduce_actions,
     top_non_extra,
 };
-use super::super::trace::{self, RecoveryEvent};
 use crate::control::{Phase, Refusal, Work};
 use crate::language::{END, SymbolId};
 use crate::parse::input::Input;
@@ -90,11 +90,11 @@ fn is_longer_visible_prefix(
     slot: StackValue,
     look: Observation,
     production: u32,
-) -> bool {
+) -> Result<bool, Refusal> {
     let language = machine.language();
     let short = &language.productions[production as usize];
     let pos = seed.cursor.pos;
-    slot.visible_weight == 1
+    Ok(slot.visible_weight == 1
         && slot.span.0 < slot.span.1
         && slot.flags & FLAG_EXTRA == 0
         && !slot.contained_err
@@ -105,11 +105,11 @@ fn is_longer_visible_prefix(
         && short.rhs.as_ref() == [slot.symbol]
         && language.grammar_is_visible(short.lhs)
         && input.eof_after_observed_syntax(slot.span.0, pos)
-        && machine.productions_of(short.lhs).any(|longer| {
+        && machine.productions_of(short.lhs, pos)?.any(|longer| {
             longer.rhs.len() > 1
                 && longer.rhs.starts_with(&short.rhs)
                 && longer.children.starts_with(&short.children)
-        })
+        }))
 }
 
 fn is_line_break_literal_handle(
@@ -166,9 +166,7 @@ pub(in crate::parse::recovery) fn eof_completion(
     let reds = machine.potential_reductions(slot.state)?;
     let has_shift = machine.state_has_shift(slot.state)?;
     let has_empty_suffix = match reds.first() {
-        Some(&a) if has_shift => {
-            empty_suffix_completion(machine, Some(slot.state), a, pos, work)?
-        }
+        Some(&a) if has_shift => empty_suffix_completion(machine, Some(slot.state), a, pos, work)?,
         _ => false,
     };
     if !has_shift || has_empty_suffix {
@@ -190,7 +188,7 @@ pub(in crate::parse::recovery) fn eof_completion(
         },
     ] = reds
     {
-        if is_longer_visible_prefix(machine, input, seed, slot, look, *production) {
+        if is_longer_visible_prefix(machine, input, seed, slot, look, *production)? {
             work.require_checkpoint(pos as usize)?;
             return Ok(EofCompletion::Ordinary);
         }
@@ -352,9 +350,15 @@ pub(in crate::parse::recovery) fn filter_eof_potential_pasts(
                     !top.contained_err
                         && top.span.0 < leaf.span.0
                         && top.span.1 == leaf.span.1
-                        && chain
-                            .iter()
-                            .any(|&a| matches!(a, Action::Reduce { child_count: 2.., .. }))
+                        && chain.iter().any(|&a| {
+                            matches!(
+                                a,
+                                Action::Reduce {
+                                    child_count: 2..,
+                                    ..
+                                }
+                            )
+                        })
                         && chain.iter().any(|&a| {
                             matches!(a, Action::Reduce { production, .. }
                                 if language.productions.get(production as usize).is_some_and(|r| {
@@ -429,7 +433,7 @@ pub(in crate::parse::recovery) fn empty_suffix_completion(
         };
         Some((open, close, target))
     };
-    for longer in machine.productions_of(short.lhs) {
+    for longer in machine.productions_of(short.lhs, pos)? {
         work.require(pos as usize, short.rhs.len().saturating_add(1))?;
         let Some(suffix) = longer.rhs.strip_prefix(short.rhs.as_ref()) else {
             continue;
@@ -456,7 +460,7 @@ pub(in crate::parse::recovery) fn empty_suffix_completion(
                     ))
         };
         if matches_group(suffix)
-            || matches!(suffix, [only] if machine.productions_of(*only).any(|p| matches_group(&p.rhs)))
+            || matches!(suffix, [only] if machine.productions_of(*only, pos)?.any(|p| matches_group(&p.rhs)))
         {
             return Ok(true);
         }

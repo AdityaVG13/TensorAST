@@ -398,6 +398,110 @@ fn assert_mut_stream<S: tensor_syntax::StreamingIteratorMut>(stream: &mut S) {
     let _ = stream.get_mut();
 }
 
+#[test]
+fn pinned_consumer_streaming_iterators_keep_the_reference_surface() {
+    use tensor_syntax::StreamingIteratorMut;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+    fn capture_total<'q, 't: 'q>(
+        stream: impl StreamingIterator<Item = QueryMatch<'q, 't>>,
+    ) -> usize {
+        stream.fold(0, |total, matched| total + matched.captures.len())
+    }
+    assert_send_sync::<QueryCursor>();
+    let language = Language::RUST.activate().unwrap();
+    let tree = language.parse("fn ab() { let x = 1; let y = x; }");
+    let root = tree.root_node();
+    let source = tree.source();
+    let query = Query::new(&language, "(identifier) @id").unwrap();
+    let start = |matched: &QueryMatch<'_, '_>| matched.captures[0].node.start_byte();
+    let mut cursor = QueryCursor::new();
+    let mut other = QueryCursor::new();
+
+    let mut matches = cursor.matches(&query, root, source);
+    matches.advance();
+    assert!(!matches.is_done());
+    let first = matches.get().unwrap().captures;
+    let rest: Vec<usize> = matches.by_ref().map_deref(start).collect();
+    assert!(matches.is_done() && matches.get().is_none());
+    assert_eq!(rest, [14, 25, 29]);
+    assert_eq!(first[0].node.byte_range(), 3..5);
+    let dynamic: &mut dyn StreamingIterator<Item = QueryMatch<'_, '_>> = &mut matches;
+    assert!(dynamic.next().is_none());
+
+    assert_eq!(capture_total(cursor.matches(&query, root, source)), 4);
+    macro_rules! run {
+        () => {
+            cursor.matches(&query, root, source)
+        };
+    }
+    let short = |matched: &QueryMatch<'_, '_>| matched.captures[0].node.byte_range().len() == 1;
+    assert_eq!(run!().filter(short).count(), 3);
+    assert_eq!(
+        run!()
+            .skip(1)
+            .take(2)
+            .fuse()
+            .fold(0, |sum, m| sum + start(m)),
+        39
+    );
+    assert_eq!(run!().find(|m| start(m) == 25).map(start), Some(25));
+    assert_eq!(run!().position(|m| start(m) == 29), Some(3));
+    assert!(run!().any(short) && !run!().all(short));
+    assert_eq!(run!().skip_while(|m| start(m) < 20).count(), 2);
+    assert_eq!(run!().map(start).take_while(|&byte| byte < 20).count(), 2);
+    assert_eq!(
+        run!()
+            .filter_map_deref(|m| short(m).then(|| start(m)))
+            .sum::<usize>(),
+        68
+    );
+    let mut seen = 0;
+    run!().inspect(|_| seen += 1).for_each(|_| {});
+    assert_eq!(seen, 4);
+    assert_eq!(run!().chain(other.matches(&query, root, source)).count(), 8);
+
+    let mut stream = cursor.matches(&query, root, source);
+    assert_eq!(stream.next_mut().map(|m| start(m)), Some(3));
+    assert_eq!(stream.fold_mut(0, |sum, m| sum + start(m)), 68);
+    let mut captures = cursor.captures(&query, root, source);
+    let second = captures
+        .nth(1)
+        .map(|(m, index)| m.captures[*index].node.start_byte());
+    assert_eq!(second, Some(14));
+}
+
+#[test]
+fn pinned_consumer_fused_stream_reports_no_remaining_items() {
+    // A valid streaming source may yield new items after None. It knows the
+    // exact length of each run.
+    struct Pulse(Option<u8>);
+
+    impl StreamingIterator for Pulse {
+        type Item = u8;
+
+        fn advance(&mut self) {
+            self.0 = self.0.is_none().then_some(7);
+        }
+
+        fn get(&self) -> Option<&u8> {
+            self.0.as_ref()
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            let remaining = usize::from(self.0.is_none());
+            (remaining, Some(remaining))
+        }
+    }
+
+    let mut items = Pulse(None).fuse().copied();
+    assert_eq!(items.size_hint(), (1, Some(1)));
+    assert_eq!(items.next(), Some(7));
+    assert_eq!(items.next(), None);
+    assert_eq!(items.size_hint(), (0, Some(0)));
+    assert_eq!(items.count(), 0);
+}
+
 fn assert_query_pattern_flags(language: &Language, query: &Query) {
     let step = QueryCursorState::default();
     assert_eq!(step.current_byte_offset(), 0);

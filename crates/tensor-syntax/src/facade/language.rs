@@ -421,7 +421,8 @@ impl Language {
         )
     }
 
-    /// Declared subtype ids for one supertype, derived from grammar productions.
+    /// Ordered subtype ids of one id listed by [`Self::supertypes`]; empty for
+    /// any other id.
     #[must_use]
     pub fn subtypes_for_supertype(&self, supertype: u16) -> &[u16] {
         self.engine()
@@ -429,7 +430,9 @@ impl Language {
     }
 
     /// Declared supertype symbol ids, in the language file's order. Empty for a
-    /// language without supertypes.
+    /// language without supertypes, and for grammar ABI 13 and 14, which have
+    /// no subtype table in the reference runtime either;
+    /// [`Self::node_kind_is_supertype`] still reports each kind's flag there.
     #[must_use]
     pub fn supertypes(&self) -> &[u16] {
         self.engine().map_or(&[], |engine| engine.supertypes())

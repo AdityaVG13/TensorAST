@@ -1196,20 +1196,21 @@ pub(in crate::parse::recovery) fn eof_return_from_optional_group(
     stack_accepts_end(machine, caller_head, work)
 }
 
-/// Transfer a fresh padded physical-EOF observation to a repaired head when the scanner is
-/// unchanged, the returned state sees padding at `cursor`, confirms the same EOF at `after`,
-/// and accepts `END`.
 pub(in crate::parse::recovery) fn retain_physical_end(
     machine: &mut Machine<'_>,
     input: &mut Input<'_, '_, '_>,
-    cursor: ProbeCursor,
-    look: Observation,
+    source: &Frontier,
+    live: &[Frontier],
     head: &mut Head,
-    work: Work<'_>,
 ) -> Result<(), Refusal> {
+    let Some(look) = source.head.look else {
+        return Ok(());
+    };
+    let work = machine.work();
+    let cursor = source.head.cursor;
     let token = look.token;
     let after = look.after;
-    if !look.at_end()
+    if token.symbol != END
         || cursor.pos >= after.pos
         || head.cursor != cursor
         || head.look.is_some()
@@ -1235,6 +1236,16 @@ pub(in crate::parse::recovery) fn retain_physical_end(
             && probe.after.snapshot == cursor.snapshot
     }) {
         return Ok(());
+    }
+    if source.island_skips > 0 {
+        work.require(cursor.pos as usize, live.len())?;
+        if live.iter().any(|peer| {
+            peer.owner == source.owner
+                && matches!(peer.head.phase, HeadPhase::Normal)
+                && peer.head.cursor == source.island_origin
+        }) {
+            return Ok(());
+        }
     }
     let confirmed = input.recovery_token(state, after);
     work.require_checkpoint(cursor.pos as usize)?;

@@ -17,28 +17,34 @@ pub(crate) use lang_cache::compile_grammar_json;
 
 #[path = "parse/encoding.rs"]
 mod encoding;
+#[path = "parse/header_observation.rs"]
+mod header_observation;
+#[path = "parse/invocation.rs"]
+mod invocation;
+#[path = "parse/layout_recovery.rs"]
+mod layout_recovery;
 #[path = "parse/line_end.rs"]
 mod line_end;
+#[path = "parse/malformed_corpus.rs"]
+mod malformed_corpus;
+#[path = "parse/recovery_cases.rs"]
+mod recovery_cases;
 #[path = "parse/recovery_gates.rs"]
 mod recovery_gates;
 #[path = "parse/recovery_literals.rs"]
 mod recovery_literals;
-#[path = "parse/recovery_work.rs"]
-mod recovery_work;
-#[path = "parse/returns.rs"]
-mod returns;
-#[path = "parse/invocation.rs"]
-mod invocation;
-#[path = "parse/tree_shape.rs"]
-mod tree_shape;
-#[path = "parse/recovery_cases.rs"]
-mod recovery_cases;
-#[path = "parse/malformed_corpus.rs"]
-mod malformed_corpus;
 #[path = "parse/recovery_selection.rs"]
 mod recovery_selection;
-#[path = "parse/layout_recovery.rs"]
-mod layout_recovery;
+#[path = "parse/recovery_transfer.rs"]
+mod recovery_transfer;
+#[path = "parse/recovery_work.rs"]
+mod recovery_work;
+#[path = "parse/repeated_owner.rs"]
+mod repeated_owner;
+#[path = "parse/returns.rs"]
+mod returns;
+#[path = "parse/tree_shape.rs"]
+mod tree_shape;
 
 pub(crate) fn sha256_hex(text: &str) -> String {
     lang_cache::sha256_hex(text.as_bytes())
@@ -162,7 +168,7 @@ pub(crate) fn cached_pair(
             if grammar != Grammar::PythonV0_20_4 {
                 return lang_cache::cached_repo_pair(grammar.dir());
             }
-            let mut compiled = (*lang_cache::live_repo_compiled(grammar.dir())).clone();
+            let mut compiled = lang_cache::repo_owner(grammar.dir());
             compiled.grammar_abi = std::num::NonZeroU16::new(14);
             let loaded = lang_cache::wire_twin(&compiled, &compiled.to_bytes());
             Arc::new((compiled, loaded))

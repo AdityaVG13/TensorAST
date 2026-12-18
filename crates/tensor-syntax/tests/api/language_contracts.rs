@@ -55,7 +55,6 @@ struct ContractRow {
     calls_at_least: Option<(usize, &'static [&'static str])>,
     min_kinds: &'static [(&'static str, usize)],
     packs: &'static [&'static str],
-    no_highlights: bool,
     def_tags: &'static [&'static [&'static str]],
     require_ref_tag: bool,
     edit: EditTarget,
@@ -73,7 +72,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("call_expression", 2), ("string_literal", 1)],
         packs: &["highlights", "locals", "tags"],
-        no_highlights: false,
         def_tags: &[&["class"], &["method", "function"]],
         require_ref_tag: true,
         edit: EditTarget::Field { container: "class_declaration", field: "name", expected: "Greeterx" },
@@ -89,7 +87,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("call", 2), ("identifier", 1), ("do_block", 1)],
         packs: &["highlights", "injections", "tags"],
-        no_highlights: false,
         def_tags: &[&["module"], &["function"]],
         require_ref_tag: false,
         edit: EditTarget::Token { kind: "identifier", before: "greet", expected: "greetx" },
@@ -105,7 +102,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("function", 2), ("apply", 1)],
         packs: &["highlights", "injections", "locals", "tags"],
-        no_highlights: false,
         def_tags: &[&["function"]],
         require_ref_tag: true,
         edit: EditTarget::Token { kind: "variable", before: "double", expected: "doublex" },
@@ -121,7 +117,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("call_expression", 2), ("string_literal", 2)],
         packs: &["highlights", "tags"],
-        no_highlights: false,
         def_tags: &[&["function"]],
         require_ref_tag: false,
         edit: EditTarget::Token { kind: "identifier", before: "greet", expected: "greetx" },
@@ -136,8 +131,7 @@ const ROWS: &[ContractRow] = &[
         exact_kinds: &[("package_header", 1), ("class_declaration", 1), ("function_declaration", 2)],
         calls_at_least: None,
         min_kinds: &[("call_expression", 2), ("navigation_expression", 1)],
-        packs: &["tags"],
-        no_highlights: true,
+        packs: &["highlights", "tags"],
         def_tags: &[&["class"], &["function", "method"]],
         require_ref_tag: true,
         edit: EditTarget::Token { kind: "identifier", before: "main", expected: "mainx" },
@@ -153,7 +147,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("apply_expression", 2)],
         packs: &["folds", "highlights", "indents", "injections", "locals", "tags", "textobjects"],
-        no_highlights: false,
         def_tags: &[&["function"]],
         require_ref_tag: true,
         edit: EditTarget::Token { kind: "lowercase_identifier", before: "main", expected: "mainx" },
@@ -171,8 +164,7 @@ const ROWS: &[ContractRow] = &[
             "call_expression_with_args_with_brackets",
         ])),
         min_kinds: &[("variable_declaration", 1)],
-        packs: &["tags"],
-        no_highlights: true,
+        packs: &["highlights", "tags"],
         def_tags: &[&["function"]],
         require_ref_tag: false,
         edit: EditTarget::Field { container: "function_definition", field: "name", expected: "greetx" },
@@ -196,7 +188,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[],
         packs: &["highlights", "injections", "injections-text", "tags"],
-        no_highlights: false,
         def_tags: &[&["class"], &["function"]],
         require_ref_tag: true,
         edit: EditTarget::Field { container: "method_declaration", field: "name", expected: "greetx" },
@@ -217,7 +208,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("call_expression", 1)],
         packs: &["highlights", "indents", "locals", "tags"],
-        no_highlights: false,
         def_tags: &[&["class"], &["function"]],
         require_ref_tag: true,
         edit: EditTarget::Field { container: "class_definition", field: "name", expected: "Greeterx" },
@@ -238,7 +228,6 @@ const ROWS: &[ContractRow] = &[
         calls_at_least: None,
         min_kinds: &[("call_expression", 3), ("interpolated_expression", 1)],
         packs: &["folds", "highlights", "indents", "injections", "locals", "outline", "tags", "textobjects"],
-        no_highlights: false,
         def_tags: &[&["class"], &["function", "method"]],
         require_ref_tag: false,
         edit: EditTarget::Field { container: "function_declaration", field: "name", expected: "greetx" },
@@ -299,18 +288,12 @@ fn assert_clean_tree(row: &ContractRow, tree: &Tree) {
 
 fn assert_packs_and_tags(row: &ContractRow, language: &Language, tree: &Tree) {
     let label = row.name;
-    if row.no_highlights {
-        assert!(
-            language.query_pack("highlights").is_none(),
-            "{label} has no highlights"
-        );
-    }
     for &pack in row.packs {
         let query = language
             .query_pack(pack)
             .unwrap_or_else(|| panic!("{label} {pack} pack"))
             .unwrap_or_else(|e| panic!("{label} {pack} compile: {e}"));
-        if pack == "highlights" || (row.no_highlights && pack == "tags") {
+        if pack == "highlights" {
             assert!(
                 QueryCursor::new()
                     .matches(&query, tree.root_node(), row.source)

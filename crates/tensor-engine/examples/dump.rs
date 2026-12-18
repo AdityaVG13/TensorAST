@@ -10,6 +10,7 @@ use tensor_engine::{CompileLimits, Language};
 
 struct CliArgs {
     positional: Vec<String>,
+    inputs_out: Option<String>,
     shadow_mode: Option<String>,
     shadow_json: bool,
     shadow_strict: bool,
@@ -18,6 +19,7 @@ struct CliArgs {
 fn parse_cli(raw: impl Iterator<Item = String>) -> Result<CliArgs, ExitCode> {
     let mut out = CliArgs {
         positional: Vec::new(),
+        inputs_out: None,
         shadow_mode: None,
         shadow_json: false,
         shadow_strict: false,
@@ -28,6 +30,14 @@ fn parse_cli(raw: impl Iterator<Item = String>) -> Result<CliArgs, ExitCode> {
             out.shadow_json = true;
         } else if arg == "--shadow-strict" {
             out.shadow_strict = true;
+        } else if arg == "--inputs-out" {
+            let Some(val) = iter.next() else {
+                eprintln!("--inputs-out requires PATH");
+                return Err(ExitCode::from(2));
+            };
+            out.inputs_out = Some(val);
+        } else if let Some(val) = arg.strip_prefix("--inputs-out=") {
+            out.inputs_out = Some(val.to_owned());
         } else if arg == "--shadow" {
             let Some(val) = iter.next() else {
                 eprintln!("--shadow requires <end-cell|masked-dfa|recovery-dag>");
@@ -45,7 +55,7 @@ fn parse_cli(raw: impl Iterator<Item = String>) -> Result<CliArgs, ExitCode> {
     }
     if out.positional.len() < 2 || out.positional.len() > 3 {
         eprintln!(
-            "usage: dump [--shadow MODE] [--shadow-json] [--shadow-strict] LANG FILE [LANGFILE_OUT]"
+            "usage: dump [--inputs-out PATH] [--shadow MODE] [--shadow-json] [--shadow-strict] LANG FILE [LANGFILE_OUT]"
         );
         return Err(ExitCode::from(2));
     }
@@ -144,7 +154,7 @@ fn main() -> ExitCode {
     {
         load(lang)
     } else {
-        compile(lang, cli.positional.get(2))
+        compile(lang, cli.positional.get(2), cli.inputs_out.as_deref())
     };
     let language = match language {
         Ok(language) => language,
@@ -365,7 +375,7 @@ fn load(lang: &str) -> Result<Language, ExitCode> {
     }
 }
 
-fn compile(lang: &str, out: Option<&String>) -> Result<Language, ExitCode> {
+fn compile(lang: &str, out: Option<&String>, inputs_out: Option<&str>) -> Result<Language, ExitCode> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../grammars")
         .join(lang);
@@ -376,7 +386,15 @@ fn compile(lang: &str, out: Option<&String>) -> Result<Language, ExitCode> {
             return Err(ExitCode::from(2));
         }
     };
-    let scanner = fs::read_to_string(dir.join("scanner.json")).ok();
+    let scanner_path = dir.join("scanner.json");
+    let scanner = match fs::read_to_string(&scanner_path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            eprintln!("{}: {e}", scanner_path.display());
+            return Err(ExitCode::from(2));
+        }
+    };
     let (abi, version) = origin(lang).map_err(|error| {
         eprintln!("{error}");
         ExitCode::from(1)
@@ -394,12 +412,20 @@ fn compile(lang: &str, out: Option<&String>) -> Result<Language, ExitCode> {
     {
         limits.max_duration = Duration::from_secs(seconds.max(1));
     }
-    let texts = match (out, pack_dir(&dir)) {
-        (Some(_), Some(packs)) => read_packs(&packs).map_err(|error| {
+    let texts = if out.is_some() {
+        let pdir = pack_dir(&dir).map_err(|error| {
             eprintln!("{error}");
             ExitCode::from(1)
-        })?,
-        _ => Vec::new(),
+        })?;
+        match pdir {
+            Some(packs) => read_packs(&packs).map_err(|error| {
+                eprintln!("{error}");
+                ExitCode::from(1)
+            })?,
+            None => Vec::new(),
+        }
+    } else {
+        Vec::new()
     };
     let packs: Vec<(&str, &str)> = texts
         .iter()
@@ -442,12 +468,59 @@ fn compile(lang: &str, out: Option<&String>) -> Result<Language, ExitCode> {
             stats.allocation_bytes,
             defaults.max_allocation_bytes
         );
-        if let Err(e) = fs::write(path, language.to_bytes()) {
+        let raw_bytes = language.to_bytes();
+        if let Err(e) = fs::write(path, &raw_bytes) {
             eprintln!("{path}: {e}");
             return Err(ExitCode::from(2));
         }
+        if let Some(inputs_path) = inputs_out {
+            write_compiled_inputs(inputs_path, abi, version, &raw_bytes, &grammar, scanner.as_deref(), &texts)?;
+        }
     }
     Ok(language)
+}
+
+fn write_compiled_inputs(
+    path: &str,
+    abi: Option<NonZeroU16>,
+    version: Option<[u8; 3]>,
+    raw_bytes: &[u8],
+    grammar: &str,
+    scanner: Option<&str>,
+    packs: &[(String, String)],
+) -> Result<(), ExitCode> {
+    use std::fmt::Write as _;
+    let mut lines = String::new();
+    match abi {
+        Some(v) => {
+            let _ = writeln!(lines, "abi\t{v}");
+        }
+        None => lines.push_str("abi\tnone\n"),
+    }
+    match version {
+        Some([a, b, c]) => {
+            let _ = writeln!(lines, "version\t{a}.{b}.{c}");
+        }
+        None => lines.push_str("version\tnone\n"),
+    }
+    let _ = writeln!(lines, "image\t{}", tensor_digest::hex(&tensor_digest::sha256(raw_bytes)));
+    let _ = writeln!(lines, "grammar\t{}", tensor_digest::hex(&tensor_digest::sha256(grammar.as_bytes())));
+    if let Some(text) = scanner {
+        let _ = writeln!(lines, "scanner\t{}", tensor_digest::hex(&tensor_digest::sha256(text.as_bytes())));
+    }
+    let mut sorted: Vec<_> = packs.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, text) in sorted {
+        let _ = writeln!(
+            lines,
+            "query {name}\t{}",
+            tensor_digest::hex(&tensor_digest::sha256(text.as_bytes()))
+        );
+    }
+    fs::write(path, lines).map_err(|e| {
+        eprintln!("{path}: {e}");
+        ExitCode::from(2)
+    })
 }
 
 /// The grammar's declared ABI and version from `grammars/origins.json`, if listed.
@@ -499,42 +572,47 @@ fn is_pin(name: &str) -> bool {
 
 /// The grammar's `queries` directory, else the first (sorted) pin directory's
 /// `queries` beside the grammar or beside its shared family directory.
-fn pack_dir(grammar: &Path) -> Option<std::path::PathBuf> {
+fn pack_dir(grammar: &Path) -> Result<Option<std::path::PathBuf>, String> {
     let own = grammar.join("queries");
     if own.is_dir() {
-        return Some(own);
+        return Ok(Some(own));
     }
     let family = grammar.parent();
     for base in [Some(grammar), family].into_iter().flatten() {
-        let mut pins: Vec<_> = fs::read_dir(base)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(is_pin)
-                    && !path.join("grammar.json").exists()
-                    && path.join("queries").is_dir()
-            })
-            .collect();
+        let mut pins = Vec::new();
+        for entry in fs::read_dir(base).map_err(|e| format!("{}: {e}", base.display()))? {
+            let path = entry
+                .map_err(|e| format!("{}: {e}", base.display()))?
+                .path();
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(is_pin)
+                && !path.join("grammar.json").exists()
+                && path.join("queries").is_dir()
+            {
+                pins.push(path);
+            }
+        }
         pins.sort();
         if let Some(pin) = pins.first() {
-            return Some(pin.join("queries"));
+            return Ok(Some(pin.join("queries")));
         }
     }
-    None
+    Ok(None)
 }
 
 /// Every `<name>.scm` in `dir` as `(name, text)`, sorted by path.
 fn read_packs(dir: &Path) -> Result<Vec<(String, String)>, String> {
-    let mut files: Vec<_> = fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "scm"))
-        .collect();
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = entry
+            .map_err(|e| format!("{}: {e}", dir.display()))?
+            .path();
+        if path.extension().is_some_and(|e| e == "scm") {
+            files.push(path);
+        }
+    }
     files.sort();
     files
         .into_iter()

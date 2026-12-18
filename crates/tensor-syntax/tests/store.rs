@@ -3,6 +3,9 @@
 //! `--from` path), the install invariants, and loading installed files.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+#[path = "../src/facade/gzip.rs"]
+mod gzip;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Barrier};
 use tensor_syntax::store::{self, AddOptions, Recipe, Role, StoreErrorKind, recipe::hex};
@@ -52,8 +55,10 @@ fn json_inputs() -> Vec<(String, Vec<u8>)> {
 }
 
 fn decompressed_language(name: &str) -> Vec<u8> {
-    let packed = read(repo().join(format!("crates/tensor-syntax/src/languages/{name}.tlang.gz")));
-    miniz_oxide::inflate::decompress_to_vec(&packed[10..packed.len() - 8]).unwrap()
+    let packed = read(repo().join(format!(
+        "crates/tensor-syntax/src/languages/{name}.tlang.gz"
+    )));
+    gzip::inflate_gzip(&packed).unwrap()
 }
 
 fn offline(store: &Path, from: &[&Path]) -> AddOptions {
@@ -98,7 +103,11 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
             4,
             "unknown file role",
         ),
-        (base.replace("grammar.json ab", "grammar.json AB"), 3, "not a SHA-256"),
+        (
+            base.replace("grammar.json ab", "grammar.json AB"),
+            3,
+            "not a SHA-256",
+        ),
         (
             format!("{base}file grammar other/grammar.json {digest}\n"),
             4,
@@ -142,9 +151,14 @@ fn every_recipe_input_is_the_repository_input() {
     let notices = tensor_syntax::third_party_notices();
     for recipe in store::recipes() {
         let name = &recipe.name;
-        let on_disk = std::fs::read_to_string(repo().join("recipes").join(format!("{name}.recipe")))
-            .expect("root recipe file");
-        assert_eq!(&Recipe::parse(&on_disk).unwrap(), recipe, "{name} root recipe");
+        let on_disk =
+            std::fs::read_to_string(repo().join("recipes").join(format!("{name}.recipe")))
+                .expect("root recipe file");
+        assert_eq!(
+            &Recipe::parse(&on_disk).unwrap(),
+            recipe,
+            "{name} root recipe"
+        );
         let spec = tensor_syntax::SPECS
             .iter()
             .find(|spec| spec.name == recipe.name)
@@ -198,6 +212,11 @@ fn every_recipe_input_is_the_repository_input() {
         notices.len(),
         licensed,
         "one notice per embedded licensed language"
+    );
+    assert_eq!(
+        licensed,
+        store::recipes().len(),
+        "every shipped language carries its licence"
     );
 }
 
@@ -359,4 +378,29 @@ fn concurrent_installs_leave_one_complete_file() {
         2,
         "one file and its licence"
     );
+}
+
+#[test]
+fn receipt_key_omits_crate_version_and_tracks_inputs() {
+    let mut recipe = store::recipe("toml").expect("toml recipe").clone();
+    let v1_store = recipe.key_input("0.1.0", store::LANGFILE_VERSION);
+    let v2_store = recipe.key_input("0.2.0", store::LANGFILE_VERSION);
+    assert_ne!(v1_store, v2_store);
+    let receipt_bytes = recipe.receipt_key_input(store::LANGFILE_VERSION);
+    assert_ne!(receipt_bytes, v1_store);
+    assert_eq!(store::receipt_key(&recipe), store::receipt_key(&recipe));
+    assert_ne!(store::receipt_key(&recipe), store::cache_key(&recipe));
+
+    let before = store::receipt_key(&recipe);
+    assert_ne!(
+        recipe.receipt_key_input(store::LANGFILE_VERSION + 1),
+        receipt_bytes
+    );
+    let scanner = recipe
+        .files
+        .iter_mut()
+        .find(|file| file.role == store::Role::Scanner)
+        .expect("toml has a scanner");
+    scanner.sha256[0] ^= 0xff;
+    assert_ne!(store::receipt_key(&recipe), before);
 }

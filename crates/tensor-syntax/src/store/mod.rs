@@ -72,6 +72,13 @@ pub fn cache_key(recipe: &Recipe) -> [u8; 32] {
     sha256(&recipe.key_input(env!("CARGO_PKG_VERSION"), root::LANGFILE_VERSION))
 }
 
+/// Deterministic receipt key of `recipe` for this wire-format version (omits
+/// the crate version so version bumps do not invalidate unchanged images).
+#[must_use]
+pub fn receipt_key(recipe: &Recipe) -> [u8; 32] {
+    sha256(&recipe.receipt_key_input(root::LANGFILE_VERSION))
+}
+
 /// The store path of `name`'s language file under `root`, whether or not it
 /// is installed.
 ///
@@ -283,7 +290,8 @@ pub(crate) fn write_once(path: &Path, bytes: &[u8], digest: &[u8; 32]) -> Result
     drop(file);
     let placed = written.and_then(|()| match std::fs::hard_link(&temp, path) {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-        Err(_) => std::fs::rename(&temp, path),
+        Err(_) => std::fs::rename(&temp, path)
+            .or_else(|error| if path.is_file() { Ok(()) } else { Err(error) }),
         Ok(()) => Ok(()),
     });
     let _ = std::fs::remove_file(&temp);

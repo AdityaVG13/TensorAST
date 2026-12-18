@@ -1,5 +1,54 @@
-use crate::parse::compile_grammar_json;
+use crate::parse::{Grammar, assert_cached_dumps, compile_grammar_json};
 use tensor_engine::{Language, dump::dump2, parse::parse};
+
+#[test]
+fn a_rejected_pattern_cannot_extend_the_next_word() {
+    assert_cached_dumps(
+        Grammar::Moonbit,
+        &[
+            (
+                "f x",
+                "b2fca26861e97506fe54fee0441975a8c605576ce33383e6c3d7ef865efe5908",
+            ),
+            (
+                "f let",
+                "6fbeba6a5f73d758ef8074ea103f1c558e796fe497dee631ce08569cb96c6c55",
+            ),
+            (
+                "f if",
+                "641c7f28cde41076f39e95ca061b0c235564548fcca2b252e391943b4f5ba54c",
+            ),
+            (
+                "f aβ",
+                "b858dbf0aaab4c77569c9d4cec7c4169364202a10dcb75d081bbaaec8b7a286a",
+            ),
+            (
+                "f x-y",
+                "c58b42a071a0f22a6ce6d81fb96b06062b954526a8867b0e53bf0b98cb169a20",
+            ),
+            (
+                "f x=1",
+                "18d07df880809088e2013f88fa8ce3a0d55f74ca0a2e705156a8eecff1d74839",
+            ),
+            (
+                "f\nx=1",
+                "4d49a6b66cc39824a35116e681a6bc7a2819039c95f6e70d14cede2d8edb3951",
+            ),
+            (
+                "f(x-y=1)",
+                "66811a3b9a4c5a865e25747c1358830534463a8de7f121c90195762b66611f57",
+            ),
+            (
+                "f(x=1);f x",
+                "ebde60007764149766253fb75088f698bcf151d569662183e693531be63e9c1e",
+            ),
+            (
+                "f=1",
+                "c1bd5ae9512691d76cf91d3ae890f9da406ce5e9a26de3b7821e0ab7ed3d96e7",
+            ),
+        ],
+    );
+}
 
 #[test]
 fn rejected_tokens_use_compiled_closer_spellings() {
@@ -35,6 +84,8 @@ fn rejected_tokens_use_compiled_closer_spellings() {
     .unwrap();
     let expected_group = dump2(&parse(&language, b"(x @)"));
     let expected_tag = dump2(&parse(&language, b"<x @/>"));
+    assert!(expected_group.contains("0.0.3\t)\t4\t5\t0\t4\t0\t5\t-\ta\t-\t-\t-\t-\t0\n"));
+    assert!(expected_tag.contains("0.0.3\t/>\t4\t6\t0\t4\t0\t6\t-\ta\t-\t-\t-\t-\t0\n"));
 
     let [group_end_id, tag_end_id] = [")", "/>"].map(|spelling| {
         language
