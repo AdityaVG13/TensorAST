@@ -28,6 +28,30 @@ fn find_missing_close(machine: &Machine<'_>, head: Head, language: &Language) ->
 }
 
 #[test]
+fn unknown_run_stops_before_a_token_that_owns_its_leading_space() {
+    let compiled = compile_fixture(
+        r#"{"name":"probe","rules":{"root":{"type":"SEQ","members":[
+            {"type":"STRING","value":" x"},{"type":"STRING","value":";"}]}},
+            "extras":[{"type":"PATTERN","value":" +"}]}"#,
+        None,
+    );
+    let loaded = Language::from_bytes(&compiled.to_bytes()).expect("reload");
+    for lang in [&compiled, &loaded] {
+        let mut input = Input::with_ranges_and_control(lang, b"@ x;", &[], None).expect("input");
+        let state = lang.table.start();
+        let cursor = input.recovery_start(0);
+        let valid = input.recovery_token(state, input.recovery_start(1)).expect("space is syntax");
+        assert_eq!((valid.token.start, valid.token.end), (1, 3));
+        let bad = input
+            .symbolic_observation(state, cursor, None, crate::states::PublicState::default(), true)
+            .expect("unlimited work")
+            .expect("unknown byte");
+        assert_eq!(bad.token.symbol, crate::language::ERROR);
+        assert_eq!((bad.token.start, bad.token.end, bad.after.pos), (0, 1, 1));
+    }
+}
+
+#[test]
 fn missing_shift_records_zero_width_repair_without_consuming_the_cursor() {
     let language = super::tests::fixture();
     let mut input = Input::with_ranges_and_control(&language, b"", &[], None).expect("input");
@@ -54,6 +78,35 @@ fn missing_shift_records_zero_width_repair_without_consuming_the_cursor() {
         machine.arena.journal(head.journal.expect("repair journal")).step,
         Step::Missing { symbol: inserted, at: 0, .. } if inserted == symbol
     ));
+}
+
+#[test]
+fn filtered_reductions_still_charge_nomination_fuel() {
+    use crate::control::{Invocation, Phase, RefusalKind, Work};
+    let lang = compile_fixture(
+        r#"{"name":"probe","extras":[],"rules":{
+            "root":{"type":"SEQ","members":[
+                {"type":"SYMBOL","name":"row"},
+                {"type":"CHOICE","members":[{"type":"STRING","value":";"},{"type":"STRING","value":":"}]},
+                {"type":"STRING","value":"!"}]},
+            "row":{"type":"SYMBOL","name":"id"},"id":{"type":"PATTERN","value":"[a-z]"}
+        }}"#,
+        None,
+    );
+    let mut input = Input::with_ranges_and_control(&lang, b"a!", &[], None).expect("input");
+    let (mut machine, mut head) = Machine::start(&lang, None, input.recovery_start(0)).expect("seed");
+    for op in [Operator::Observe, Operator::Shift, Operator::Observe] {
+        let RecoveryOutcome::Continue(next) = machine.apply(&mut input, head, op).expect("step") else {
+            panic!("fixture action rejected");
+        };
+        head = next;
+    }
+    let fuel = Invocation::new(1);
+    let result = super::nominate::nominate_missing(
+        &mut machine, &mut input, Work::new(Some(&fuel), Phase::Recover),
+        head, &[head], &[], None, 1, &mut false,
+    );
+    assert!(matches!(result, Err(err) if err.kind == RefusalKind::Fuel));
 }
 
 #[test]

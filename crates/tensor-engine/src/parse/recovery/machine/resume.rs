@@ -13,6 +13,7 @@ pub(in crate::parse::recovery) struct SharedReturn {
     caller: CallerChange,
     pub(in crate::parse::recovery) coalesced: bool,
     pub(in crate::parse::recovery) kept_reduced: bool,
+    pub(in crate::parse::recovery) preserves_enclosure: bool,
 }
 
 impl SharedReturn {
@@ -279,11 +280,20 @@ impl Machine<'_> {
                     {
                         break;
                     }
+                    let mut preserves_enclosure = false;
                     let kept_new_error = if let (Some(previous), Some(caller)) =
                         (b.parent, self.arena.stack(kept.stack).parent)
                     {
                         work.require(pos, 1)?;
                         let node = self.arena.stack(caller);
+                        if node.value.is_error_node && let Some(parent) = boundary.parent {
+                            let opener = self.arena.stack(parent).value;
+                            preserves_enclosure = opener.flags == 0
+                                && opener.span.0 < opener.span.1
+                                && node.value.span.0 <= opener.span.0
+                                && opener.span.1 <= node.value.span.1
+                                && self.is_paired_opener(opener.symbol);
+                        }
                         matches!(
                             self.arena.journal(previous).step,
                             Step::Return { keep, span, .. } if node.height > keep
@@ -306,6 +316,7 @@ impl Machine<'_> {
                     };
                     return Ok(Some(SharedReturn {
                         caller,
+                        preserves_enclosure: preserves_enclosure && kept_new_error,
                         coalesced: boundary.height <= keep,
                         kept_reduced,
                     }));

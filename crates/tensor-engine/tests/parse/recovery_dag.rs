@@ -32,7 +32,7 @@ fn make_edge(
     missing_count: u16,
     confirmed_clean_shifts: u16,
     nodes: u32,
-    pack_group: u16,
+    pack_group: usize,
     owner: u16,
 ) -> RepairEdge {
     RepairEdge {
@@ -48,7 +48,7 @@ fn make_edge(
         stack_depth_non_extra: 1,
         owner,
         nodes,
-        birth: u32::from(pack_group),
+        birth: u32::try_from(pack_group).expect("test group fits birth"),
         payload_idx: 0,
         pack_group,
         pack_pos: 0,
@@ -439,11 +439,20 @@ fn dag_eviction_reserves_min_pure_structural_slots_and_preserves_saved_errors() 
             missing,
             0,
             1,
-            u16::try_from(i).expect("group"),
+            usize::from(u16::MAX) + i,
             u16::try_from(i).expect("owner"),
         );
         dag.insert_edge(&machine, key, &edge, true, work).expect("insert");
     }
+    assert_eq!(dag.classes.len(), 20);
+    let key = build_bucket_key(&machine, seed, 0, true, work).expect("key");
+    let mut extra = make_edge(seed, 700, 1, 0, 1, 0, 0);
+    extra.saved_errors_head = Some(SavedErrorListId(0));
+    let fuel = Invocation::new(1);
+    let limited = Work::new(Some(&fuel), Phase::Recover);
+    let refusal = dag.insert_edge(&machine, key, &extra, true, limited)
+        .expect_err("saved errors do not make a group search free");
+    assert_eq!(refusal.kind, RefusalKind::Fuel);
     assert_eq!(dag.classes.len(), 20);
     assert_eq!(dag.evict_to_bound(work).expect("evict_to_bound"), 4);
     assert_eq!(dag.classes.len(), MAX_ACTIVE_CLASSES);
@@ -881,7 +890,7 @@ fn control_2f_dag_orphan_alt_non_promotion_and_strict_sort_edges() {
     e1_diff.origin = Some(OriginSpan { start: 0, end: 2, live: true, closed: None });
     assert!(cls.insert_edge(&machine, &e1_diff, 0, None, work).expect("e1").0);
     cls.sort_edges();
-    let order: Vec<(u16, u8)> = cls.edges().map(|e| (e.pack_group, e.pack_pos)).collect();
+    let order: Vec<_> = cls.edges().map(|e| (e.pack_group, e.pack_pos)).collect();
     assert_eq!(order, vec![(1, 0), (0, 0), (0, 1)]);
     assert_ne!(EDGE_PAUSED, 0);
 }

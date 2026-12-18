@@ -12,7 +12,7 @@ use crate::table::StateId;
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SavedErrorListId(pub(crate) u32);
+pub(crate) struct SavedErrorListId(pub(crate) usize);
 
 /// Compact owner-set mask tracking `joined_seeds` across deduplicated merges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,9 +80,9 @@ pub(crate) struct RepairEdge {
     pub(crate) owner: u16,
     pub(crate) nodes: u32,
     pub(crate) birth: u32,
-    pub(crate) payload_idx: u32,
-    pub(crate) pack_group: u16,
-    pub(crate) pack_pos: u8,
+    pub(crate) payload_idx: usize,
+    pub(crate) pack_group: usize,
+    pub(crate) pack_pos: usize,
     pub(crate) saved_errors_head: Option<SavedErrorListId>,
     pub(crate) joined_seeds: JoinedSeedMask,
     pub(crate) flags: u16,
