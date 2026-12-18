@@ -40,6 +40,15 @@ struct Entry {
 }
 
 impl Entry {
+    fn has_error(self, builder: &Builder) -> bool {
+        if self.node == NONE {
+            return false;
+        }
+        let node = builder.node(self.node);
+        node.symbol == crate::language::ERROR
+            || node.flags & (crate::tree::FLAG_HAS_ERROR | crate::tree::FLAG_MISSING) != 0
+    }
+
     fn base(language: &Language, state: StateId) -> Self {
         Self {
             state,
@@ -407,6 +416,13 @@ pub(super) fn parse_source_uncontrolled<'l>(
     parse_source_with(language, source, ranges, old, None)
 }
 
+fn effective_ranges(ranges: &[Range]) -> &[Range] {
+    match ranges {
+        [Range::FULL] => &[],
+        _ => ranges,
+    }
+}
+
 fn project_ranges(
     source: &SourceMap,
     ranges: &[Range],
@@ -431,14 +447,8 @@ fn project_ranges(
         } else {
             None
         };
-        let start = source
-            .text_byte(range.start_byte)
-            .map(|b| source.lexical_byte(b));
-        let end = source
-            .text_byte(range.end_byte)
-            .map(|b| source.lexical_byte(b));
-        let Some((start_byte, end_byte)) = start
-            .zip(end)
+        let Some((start_byte, end_byte)) = source
+            .range_bytes(*range)
             .filter(|_| range.start_byte >= previous && range.end_byte >= range.start_byte)
         else {
             let point = point.unwrap_or_else(|| source.original_point(range.start_byte));
@@ -465,7 +475,7 @@ fn project_ranges(
         // 1 2 5 6 5 7 4 6 7 0 7 2` over `[1, 22]` reports 5:6 -> 7:2, not the
         // joined bytes' own 0:1 -> 0:6. A decoded window is still described in
         // the decoded point space until publication remaps it.
-        let (start_point, end_point) = if canonical {
+        let (start_point, end_point) = if canonical || *range == Range::FULL {
             (range.start_point, range.end_point)
         } else {
             (
@@ -491,6 +501,7 @@ fn parse_source_with<'l>(
     old: Option<&Tree<'_>>,
     control: Option<&Invocation<'_>>,
 ) -> Result<(Tree<'l>, reuse::ReuseTrace), Refusal> {
+    let ranges = effective_ranges(ranges);
     let projected = project_ranges(&source, ranges, control)?;
     let plan = if ranges.is_empty()
         && source.invalid.is_empty()
@@ -534,7 +545,10 @@ fn parse_source_with<'l>(
         return Ok((tree, trace));
     };
     let end = u32::try_from(source.lexical().len()).unwrap_or(u32::MAX);
-    ensure(tree.attach_source(source, control).is_some(), control)?;
+    ensure(
+        tree.attach_source(source, ranges, control).is_some(),
+        control,
+    )?;
     if old.is_some() {
         ensure(
             control.checkpoint(Phase::Reconcile, tree.root().start_byte()),
@@ -592,6 +606,7 @@ pub fn parse_with_ranges<'l>(
     source: &[u8],
     ranges: &[crate::tree::Range],
 ) -> Result<Tree<'l>, crate::tree::IncludedRangesError> {
+    let ranges = effective_ranges(ranges);
     crate::tree::validate_ranges(ranges)?;
     let (Some(tree), _) = parse_reusing(language, source, ranges, None, None) else {
         unreachable!("uncontrolled ranged parse");
@@ -665,6 +680,7 @@ struct ParseDriver<'a, 's, 'l, 'c> {
     stack: &'a mut Vec<Entry>,
     frames: &'a mut Vec<usize>,
     callers: &'a mut Vec<StateId>,
+    units: &'a mut actions::UnitRows,
     control: Option<&'c dyn Control>,
 }
 
@@ -678,7 +694,11 @@ impl ParseDriver<'_, '_, '_, '_> {
         state: StateId,
     ) -> StepLoopOutcome {
         let origin = *lookahead.origin.get_or_insert(
-            self.stack.last().map_or(self.language.public_states.origin(state), |e| e.public_state),
+            self.stack
+                .last()
+                .map_or(self.language.public_states.origin(state), |e| {
+                    e.public_state
+                }),
         );
     if lookahead.token.is_none() {
             match self.try_eager_reduction(*pos, origin) {
@@ -709,9 +729,19 @@ impl ParseDriver<'_, '_, '_, '_> {
             SelectedAction::Chosen(action, contextual_end) => (action, contextual_end),
             SelectedAction::Refused => return StepLoopOutcome::Refused,
             SelectedAction::None => {
+                let base = self.frames.last().copied().unwrap_or(0);
+                let mut entries = self.stack[base..]
+                    .iter()
+                    .rev()
+                    .map(|entry| (!entry.extra).then_some((entry.state, entry.public_state)));
+                let live = input::KeywordStack {
+                    origin,
+                    pos: *pos,
+                    entries: &mut entries,
+                };
                 if let Some(word) = self
                     .input
-                    .keyword_as_word(lexed_in, state, token, Some(origin))
+                    .keyword_as_word(lexed_in, state, token, Some(live))
                 {
                     lookahead.token = Some((word, lexed_in));
                     return StepLoopOutcome::Continue;
@@ -1128,6 +1158,24 @@ impl ParseDriver<'_, '_, '_, '_> {
                 contextual_end = Some((self.input.recovery_start(pos), next, symbol));
             }
         }
+        if let Some(follow) = chosen.and_then(|action| {
+            actions::ReductionFollow::of(self.language, state, action, token)
+        }) && let Some((first, end)) =
+            reduction_span(self.stack, self.frames, follow.count, &|n| {
+                permit(self.control, Phase::Recognize, pos, n)
+            })
+            && follow.loses_nested_receiver(
+                self.input,
+                self.stack[first - 1].state,
+                self.stack[first..end]
+                    .iter()
+                    .filter(|e| !e.extra)
+                    .map(|e| (e.state, self.builder.node(e.node).symbol)),
+                Phase::Recognize,
+            )
+        {
+            return SelectedAction::None;
+        }
         let chosen = self.filter_unit_or_error_unit(state, base, pos, token, chosen);
         if self.input.refused() {
             return SelectedAction::Refused;
@@ -1135,10 +1183,11 @@ impl ParseDriver<'_, '_, '_, '_> {
         match chosen {
             None => SelectedAction::None,
             Some(Action::Deferred { decision }) => {
-                match self.resolve_deferred_action(decision, pos, token.end) {
-                    Ok(Some(action)) => {
-                        SelectedAction::Chosen(action, contextual_end.filter(|_| chosen == Some(action)))
-                    }
+                match self.resolve_deferred_action(decision, pos, token) {
+                    Ok(Some(action)) => SelectedAction::Chosen(
+                        action,
+                        contextual_end.filter(|_| chosen == Some(action)),
+                    ),
                     Ok(None) => SelectedAction::None,
                     Err(()) => SelectedAction::Refused,
                 }
@@ -1157,24 +1206,22 @@ impl ParseDriver<'_, '_, '_, '_> {
         token: crate::lexer::Token,
         mut chosen: Option<Action>,
     ) -> Option<Action> {
+        let mut prefix = self.stack[base..]
+            .iter()
+            .rev()
+            .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
+            .filter(|entry| !entry.extra);
         if let Some(action @ Action::Reduce { child_count: 1, .. }) = chosen
-            && let Some(below) = self.stack[base..]
-                .iter()
-                .rev()
-                .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .filter(|entry| !entry.extra)
-                .nth(1)
-            && let Some(subject) = self.stack[base..]
-                .iter()
-                .rev()
-                .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .find(|entry| !entry.extra && entry.node != NONE)
+            && let Some(subject) = prefix
+                .next()
+                .filter(|entry| entry.node != NONE)
                 .map(|entry| self.builder.node(entry.node))
-            && !actions::unit_continues(
+            && let Some(below) = prefix.next()
+            && !self.units.caller_unit_continues(
                 self.language,
                 self.input,
                 state,
-                below.state,
+                (below.state, below.public_state),
                 action,
                 crate::lexer::Token {
                     symbol: subject.symbol,
@@ -1182,8 +1229,7 @@ impl ParseDriver<'_, '_, '_, '_> {
                     end: subject.end,
                 },
                 token,
-                self.control,
-                Phase::Recognize,
+                prefix.map(|entry| (entry.state, entry.public_state)),
             )
         {
             chosen = None;
@@ -1191,68 +1237,84 @@ impl ParseDriver<'_, '_, '_, '_> {
         if self.input.refused() {
             return None;
         }
-        chosen.or_else(|| {
-            let subject = self.stack[base..]
+        chosen.or_else(|| self.owned_error_unit(state, base, pos, token))
+    }
+
+    #[inline(never)]
+    fn owned_error_unit(
+        &mut self,
+        state: StateId,
+        base: usize,
+        pos: u32,
+        token: crate::lexer::Token,
+    ) -> Option<Action> {
+        let subject = self.stack[base..]
+            .iter()
+            .rev()
+            .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
+            .find(|entry| !entry.extra && entry.node != NONE)?;
+        let subject = self.builder.node(subject.node);
+        actions::owned_error_unit(
+            self.language,
+            self.input,
+            state,
+            crate::lexer::Token {
+                symbol: subject.symbol,
+                start: subject.start,
+                end: subject.end,
+            },
+            token,
+            self.stack[base..]
                 .iter()
                 .rev()
                 .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                .find(|entry| !entry.extra && entry.node != NONE)?;
-            let subject = self.builder.node(subject.node);
-            actions::owned_error_unit(
-                self.language,
-                self.input,
-                state,
-                crate::lexer::Token {
-                    symbol: subject.symbol,
-                    start: subject.start,
-                    end: subject.end,
-                },
-                token,
-                self.stack[base..]
-                    .iter()
-                    .rev()
-                    .take_while(|_| permit(self.control, Phase::Recognize, pos, 1))
-                    .filter(|entry| !entry.extra)
-                    .map(|entry| {
-                        (
-                            entry.state,
-                            if entry.node == NONE {
-                                END
-                            } else {
-                                self.builder.node(entry.node).symbol
-                            },
-                        )
-                    }),
-                self.control,
-                Phase::Recognize,
-            )
-        })
+                .filter(|entry| !entry.extra)
+                .map(|entry| {
+                    (
+                        entry.state,
+                        if entry.node == NONE {
+                            END
+                        } else {
+                            self.builder.node(entry.node).symbol
+                        },
+                    )
+                }),
+            self.control,
+            Phase::Recognize,
+        )
     }
 
     fn resolve_deferred_action(
         &mut self,
         decision: u32,
         pos: u32,
-        token_end: u32,
+        token: crate::lexer::Token,
     ) -> Result<Option<Action>, ()> {
+        let token_end = token.end;
         let base = self.frames.last().copied().unwrap_or(0);
         if !permit(self.control, Phase::Recognize, pos, self.stack.len() - base) {
             return Err(());
         }
+        let mechanism = self
+            .language
+            .deferred
+            .summary(decision)
+            .map(|s| s.mechanism);
+        let final_tie = token.symbol == END && mechanism == Some(deferred::Mechanism::RuleOrder);
+        let mut repaired_end = false;
         self.callers.clear();
-        self.callers.extend(
-            self.stack[base..]
-                .iter()
-                .filter(|entry| !entry.extra)
-                .map(|entry| entry.state),
-        );
+        for entry in &self.stack[base..] {
+            if final_tie && entry.has_error(self.builder) {
+                repaired_end = true;
+            }
+            if !entry.extra {
+                self.callers.push(entry.state);
+            }
+        }
         let geometry = if self.frames.is_empty()
             && (self.input.normal_path.pending()
-                || self
-                    .language
-                    .deferred
-                    .summary(decision)
-                    .is_some_and(|summary| summary.mechanism == deferred::Mechanism::Recognizers))
+                || mechanism == Some(deferred::Mechanism::Recognizers)
+                || repaired_end)
         {
             facts::summarize(
                 self.language,
@@ -1273,8 +1335,7 @@ impl ParseDriver<'_, '_, '_, '_> {
             if self.input.refused()
                 || !self.frames.is_empty()
                 || geometry.is_some()
-                || self.language.deferred.summary(decision)?.mechanism
-                    == deferred::Mechanism::Recognizers
+                || mechanism? == deferred::Mechanism::Recognizers
             {
                 return None;
             }
@@ -1379,6 +1440,7 @@ fn parse_core<'l>(
     let mut stack = vec![Entry::base(language, language.table.start)];
     let mut frames = Vec::new();
     let mut callers: Vec<StateId> = Vec::new();
+    let mut units = actions::UnitRows::default();
     let mut pos = input.start_byte();
     let mut lookahead = provenance::PendingLookahead::default();
     let budget = step_budget(language, source.len());
@@ -1399,6 +1461,7 @@ fn parse_core<'l>(
             stack: &mut stack,
             frames: &mut frames,
             callers: &mut callers,
+            units: &mut units,
             control,
         };
         if driver.try_reuse(plan.as_mut(), pos, state, &mut lookahead, &mut pos, trace)? {

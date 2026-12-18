@@ -121,14 +121,12 @@ fn decode_order(
         r.check((2..=256).contains(&width), "invalid ordered lookahead width")?;
         let offset = u32::try_from(r.offset()).unwrap_or(u32::MAX);
         let stamp = u32::try_from(row_idx + 1).unwrap_or(u32::MAX);
-        let mut natural = true;
-        for (position, &index) in r.take(width)?.iter().enumerate() {
-            let index = usize::from(index);
-            r.check(index < width && seen[index] != stamp, "invalid lookahead permutation")?;
-            seen[index] = stamp;
-            natural &= position == index;
-        }
-        r.check(!natural, "redundant lookahead permutation")?;
+        let ordinals = r.take(width)?;
+        r.check(permutes(ordinals, &mut seen, stamp), "invalid lookahead permutation")?;
+        r.check(
+            ordinals.iter().enumerate().any(|(position, &index)| usize::from(index) != position),
+            "redundant lookahead permutation",
+        )?;
         offsets[state] = offset;
         previous = Some(state);
     }
@@ -136,6 +134,28 @@ fn decode_order(
     Ok(LookaheadOrder {
         bytes: storage.clone(),
         offsets,
+    })
+}
+
+/// Whether `ordinals` holds each of `0..ordinals.len()` exactly once. Rows of
+/// at most 64 (every shipped row) fold into one register bitset: all values
+/// below the width and as many distinct values as entries is exactly a
+/// permutation. Wider rows mark `seen` with this row's unique `stamp`.
+fn permutes(ordinals: &[u8], seen: &mut [u32; 256], stamp: u32) -> bool {
+    let width = ordinals.len();
+    if width <= 64 {
+        let (bits, max) = ordinals
+            .iter()
+            .fold((0_u64, 0_u8), |(bits, max), &index| {
+                (bits | 1 << (index & 63), max.max(index))
+            });
+        return usize::from(max) < width && bits.count_ones() as usize == width;
+    }
+    ordinals.iter().all(|&index| {
+        let index = usize::from(index);
+        let fresh = index < width && seen[index] != stamp;
+        seen[index] = stamp;
+        fresh
     })
 }
 
@@ -163,3 +183,7 @@ pub(super) fn feed_identity(states: &PublicStates, h: &mut super::IdentityHasher
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/langfile/permutes.rs"]
+mod permutes_tests;

@@ -55,3 +55,19 @@ pack-lua-adjacent-repeat-rootless-three-siblings-limit1	lua	new	limit,1	function
 pack-lua-adjacent-repeat-rootless-three-siblings-limit2	lua	new	limit,2	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
 pack-lua-adjacent-repeat-rootless-three-siblings-limit3	lua	new	limit,3	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
 pack-lua-adjacent-repeat-rootless-three-siblings-limit4	lua	new	limit,4	function keep() return 1 end\nfunction edit() return 2 end\nfunction tail() return 3 end\n	(chunk (function_declaration)+ @f)\n
+pack-yaml_v0_5_0-highlights-schema-tags	yaml_v0_5_0	old	all	@/corpora/engine-yaml_v0_5_0-v1/schema_tags.yaml	@/grammars/yaml/v0.5.0/queries/highlights.scm
+pack-yaml_v0_5_0-highlights-comments-nulls	yaml_v0_5_0	old	all	@/corpora/engine-yaml_v0_5_0-v1/comments_nulls.yaml	@/grammars/yaml/v0.5.0/queries/highlights.scm
+pack-hcl-highlights-expressions	hcl	new	all	@/corpora/engine-hcl-v1/expressions.hcl	@/grammars/hcl/queries/highlights.scm
+pack-hcl-highlights-heredoc-quotes	hcl	new	all	@/corpora/engine-hcl-v1/heredoc_quotes.hcl	@/grammars/hcl/queries/highlights.scm
+pack-hcl-highlights-focus-labels	hcl	new	all	@/corpora/engine-tags-v1/focus/hcl/labels.hcl	@/grammars/hcl/queries/highlights.scm
+pack-kotlin-highlights-control-flow	kotlin	new	all	@/corpora/engine-kotlin-v1/control_flow.kt	@/grammars/kotlin/queries/highlights.scm
+pack-kotlin-highlights-annotations	kotlin	new	all	@/corpora/engine-kotlin-v1/annotations.kt	@/grammars/kotlin/queries/highlights.scm
+pack-perl-highlights-pod-doc	perl	new	all	@/corpora/engine-perl-v1/pod_doc.pm	@/grammars/perl/queries/highlights.scm
+pack-perl-highlights-cli-script	perl	new	all	@/corpora/engine-perl-v1/cli_script.pl	@/grammars/perl/queries/highlights.scm
+pack-hcl-highlights-focus-operations	hcl	new	all	@/corpora/engine-tags-v1/focus/hcl/operations.hcl	@/grammars/hcl/queries/highlights.scm
+pack-kotlin-highlights-focus-vocabulary	kotlin	new	all	@file:Experimental\n@file:JvmName("Focus")\npackage focus\n\nexpect class A<in T, out R>(@field:F val a: T?, @param:P val b: Int) {\n  @property:Q @setparam:S var c: Int = 0\n  @delegate:D val d by lazy { 1 }\n}\n\nfun @receiver:Ann String.f(x: dynamic): Int {\n  var n = 1\n  n *= 2; n -= 1; n /= 1; n %= 3\n  while (n <= 4 || n === 5 && n !== 6) { if (n > 1) break else continue }\n  return n\n}\n	@/grammars/kotlin/queries/highlights.scm
+pack-perl-highlights-focus-vocabulary	perl	new	all	use v5.36;\nuse feature 'say';\nno subs qw(x);\nrequire Foo::Bar;\nFoo->import(qw(a));\nBEGIN { $x = 0x1F + 017 + 1.5e3 }\nsub proto($$) { return $$r }\nmy $y = true if $a and not $b or $c xor $d;\n$y = $a ne $b && $a lt $b && $a ge $b && $a isa Foo && !$a != $b;\n$y .= <STDIN>; $y //= 1; $y **= 2; $y |= ~$z ^ $w >> 1;\nforeach \\my %h (@list) { goto LOOP } continue { last }\n	@/grammars/perl/queries/highlights.scm
+pack-kotlin-highlights-focus-class-parameter	kotlin	new	all	class P(val x: Int = d)\n	@/grammars/kotlin/queries/highlights.scm
+pack-kotlin-highlights-focus-literals	kotlin	new	all	#!/usr/bin/env kotlin\n// line\n/* block */\ntypealias Name = String\nenum class E { A, B }\nfun g() { val c = 'x'; val s = "a\\n"; val f = 1.5; this.h(); super.h(); listOf(1).map { x -> x } }\n	@/grammars/kotlin/queries/highlights.scm
+pack-perl-highlights-focus-methods	perl	new	all	my %h = (sub => 1, state => 2, for => 3);\nuse parent -norequire, q(Foo);\nuse constant PI => 3;\nsub f { $s->SUPER::new(); $s->go(1); Foo::Bar->new() }\nLOOP: for my $i (1) { next LOOP }\n	@/grammars/perl/queries/highlights.scm
+pack-hcl-highlights-focus-bools	hcl	new	all	a = true\nb = false\n	@/grammars/hcl/queries/highlights.scm

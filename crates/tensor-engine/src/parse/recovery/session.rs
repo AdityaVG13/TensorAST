@@ -5,7 +5,8 @@
 //!
 //! Acyclic submodule DAG inside `session/`:
 //! - `context`, `plans` (Layer 0 leaves)
-//! - `advance`, `observation`, `padding` (Layer 1 -> `context`)
+//! - `pressure`, `observation`, `padding` (Layer 1 -> `context`)
+//! - `advance` (Layer 2 -> `context`, `pressure`)
 //! - `returns` (Layer 2 -> `context`, `observation`, `padding`)
 //! - `error_step` (Layer 3 -> `context`, `returns`)
 //! - `paused` (Layer 4 -> `context`, `error_step`, `plans`)
@@ -20,6 +21,7 @@ mod observation;
 mod padding;
 mod paused;
 mod plans;
+mod pressure;
 mod returns;
 mod seeds;
 

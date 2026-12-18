@@ -1,0 +1,293 @@
+TA-QUERY/1
+N	0	comment
+N	1	keyword.directive
+N	2	string
+N	3	character
+N	4	string.escape
+N	5	punctuation.special
+N	6	number
+N	7	number.float
+N	8	boolean
+N	9	constant.builtin
+N	10	keyword.repeat
+N	11	variable.builtin
+N	12	type.builtin
+N	13	attribute
+N	14	keyword.import
+N	15	keyword.function
+N	16	keyword.type
+N	17	keyword
+N	18	keyword.conditional
+N	19	keyword.return
+N	20	keyword.exception
+N	21	keyword.modifier
+N	22	keyword.operator
+N	23	label
+N	24	module
+N	25	function
+N	26	function.call
+N	27	function.method.call
+N	28	type
+N	29	type.definition
+N	30	constant
+N	31	variable.member
+N	32	variable.parameter
+N	33	variable
+N	34	operator
+N	35	punctuation.bracket
+N	36	punctuation.delimiter
+P	0	62	111
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	111	141
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	141	202
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	202	234
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	234	268
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	268	339
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	339	365
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	7	365	396
+Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	8	396	458
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	9	458	526
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	10	526	606
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	11	606	689
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	12	689	714
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	13	714	856
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	14	856	913
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	15	913	957
+Q	15	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	16	957	982
+Q	16	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	17	982	1050
+Q	17	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	18	1050	1152
+Q	18	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	19	1152	1203
+Q	19	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	20	1203	1249
+Q	20	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	21	1249	1293
+Q	21	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	22	1293	1357
+Q	22	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	23	1357	1594
+Q	23	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	24	1594	1660
+Q	24	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	25	1660	1728
+Q	25	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	26	1728	1759
+Q	26	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	27	1759	1815
+Q	27	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	28	1815	1902
+Q	28	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	29	1902	1963
+Q	29	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	30	1963	2055
+Q	30	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	31	2055	2071
+Q	31	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	32	2071	2122
+Q	32	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	33	2122	2165
+Q	33	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	34	2165	2220
+Q	34	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	35	2220	2273
+Q	35	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	36	2273	2367
+Q	36	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	37	2367	2415
+Q	37	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	38	2415	2464
+Q	38	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	39	2464	2516
+Q	39	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	40	2516	2555
+Q	40	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	41	2555	2594
+Q	41	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	42	2594	2628
+Q	42	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	43	2628	2689
+Q	43	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	44	2689	2737
+Q	44	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	45	2737	2801
+Q	45	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	46	2801	2884
+Q	46	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	47	2884	2933
+Q	47	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	48	2933	2957
+Q	48	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	49	2957	3195
+Q	49	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	50	3195	3257
+Q	50	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	51	3257	3308
+Q	51	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+M	0	1	1	keyword.directive	shebang	0	21
+M	1	0	0	comment	line_comment	22	29
+M	2	0	0	comment	block_comment	30	41
+M	3	17	16	keyword.type	typealias	42	51
+M	4	39	29	type.definition	identifier	52	56
+M	5	48	33	variable	identifier	52	56
+M	6	49	34	operator	=	57	58
+M	7	42	28	type	identifier	59	65
+M	8	48	33	variable	identifier	59	65
+M	9	23	21	keyword.modifier	class_modifier	66	70
+M	10	17	16	keyword.type	class	71	76
+M	11	37	28	type	identifier	77	78
+M	12	48	33	variable	identifier	77	78
+M	13	50	35	punctuation.bracket	{	79	80
+M	14	40	30	constant	identifier	81	82
+M	15	48	33	variable	identifier	81	82
+M	16	51	36	punctuation.delimiter	,	82	83
+M	17	40	30	constant	identifier	84	85
+M	18	48	33	variable	identifier	84	85
+M	19	50	35	punctuation.bracket	}	86	87
+M	20	16	15	keyword.function	fun	88	91
+M	21	34	25	function	identifier	92	93
+M	22	48	33	variable	identifier	92	93
+M	23	50	35	punctuation.bracket	(	93	94
+M	24	50	35	punctuation.bracket	)	94	95
+M	25	50	35	punctuation.bracket	{	96	97
+M	26	18	17	keyword	val	98	101
+M	27	47	33	variable	identifier	102	103
+M	28	48	33	variable	identifier	102	103
+M	29	49	34	operator	=	104	105
+M	30	3	3	character	character_literal	106	109
+M	31	18	17	keyword	val	111	114
+M	32	47	33	variable	identifier	115	116
+M	33	48	33	variable	identifier	115	116
+M	34	49	34	operator	=	117	118
+M	35	2	2	string	string_literal	119	124
+M	36	4	4	string.escape	escape_sequence	121	123
+M	37	18	17	keyword	val	126	129
+M	38	47	33	variable	identifier	130	131
+M	39	48	33	variable	identifier	130	131
+M	40	49	34	operator	=	132	133
+M	41	7	7	number.float	float_literal	134	137
+M	42	11	11	variable.builtin	this_expression	139	143
+M	43	11	11	variable.builtin	this	139	143
+M	44	51	36	punctuation.delimiter	.	143	144
+M	45	36	27	function.method.call	identifier	144	145
+M	46	43	31	variable.member	identifier	144	145
+M	47	48	33	variable	identifier	144	145
+M	48	50	35	punctuation.bracket	(	145	146
+M	49	50	35	punctuation.bracket	)	146	147
+M	50	11	11	variable.builtin	super_expression	149	154
+M	51	11	11	variable.builtin	super	149	154
+M	52	51	36	punctuation.delimiter	.	154	155
+M	53	36	27	function.method.call	identifier	155	156
+M	54	43	31	variable.member	identifier	155	156
+M	55	48	33	variable	identifier	155	156
+M	56	50	35	punctuation.bracket	(	156	157
+M	57	50	35	punctuation.bracket	)	157	158
+M	58	35	26	function.call	identifier	160	166
+M	59	48	33	variable	identifier	160	166
+M	60	50	35	punctuation.bracket	(	166	167
+M	61	6	6	number	number_literal	167	168
+M	62	50	35	punctuation.bracket	)	168	169
+M	63	51	36	punctuation.delimiter	.	169	170
+M	64	36	27	function.method.call	identifier	170	173
+M	65	43	31	variable.member	identifier	170	173
+M	66	48	33	variable	identifier	170	173
+M	67	50	35	punctuation.bracket	{	174	175
+M	68	46	32	variable.parameter	identifier	176	177
+M	69	47	33	variable	identifier	176	177
+M	70	48	33	variable	identifier	176	177
+M	71	49	34	operator	->	178	180
+M	72	48	33	variable	identifier	181	182
+M	73	50	35	punctuation.bracket	}	183	184
+M	74	50	35	punctuation.bracket	}	185	186
+C	0	1	1	keyword.directive	shebang	0	21
+C	1	0	0	comment	line_comment	22	29
+C	2	0	0	comment	block_comment	30	41
+C	3	17	16	keyword.type	typealias	42	51
+C	4	39	29	type.definition	identifier	52	56
+C	5	48	33	variable	identifier	52	56
+C	6	49	34	operator	=	57	58
+C	7	42	28	type	identifier	59	65
+C	8	48	33	variable	identifier	59	65
+C	9	23	21	keyword.modifier	class_modifier	66	70
+C	10	17	16	keyword.type	class	71	76
+C	11	37	28	type	identifier	77	78
+C	12	48	33	variable	identifier	77	78
+C	13	50	35	punctuation.bracket	{	79	80
+C	14	40	30	constant	identifier	81	82
+C	15	48	33	variable	identifier	81	82
+C	16	51	36	punctuation.delimiter	,	82	83
+C	17	40	30	constant	identifier	84	85
+C	18	48	33	variable	identifier	84	85
+C	19	50	35	punctuation.bracket	}	86	87
+C	20	16	15	keyword.function	fun	88	91
+C	21	34	25	function	identifier	92	93
+C	22	48	33	variable	identifier	92	93
+C	23	50	35	punctuation.bracket	(	93	94
+C	24	50	35	punctuation.bracket	)	94	95
+C	25	50	35	punctuation.bracket	{	96	97
+C	26	18	17	keyword	val	98	101
+C	27	47	33	variable	identifier	102	103
+C	28	48	33	variable	identifier	102	103
+C	29	49	34	operator	=	104	105
+C	30	3	3	character	character_literal	106	109
+C	31	18	17	keyword	val	111	114
+C	32	47	33	variable	identifier	115	116
+C	33	48	33	variable	identifier	115	116
+C	34	49	34	operator	=	117	118
+C	35	2	2	string	string_literal	119	124
+C	36	4	4	string.escape	escape_sequence	121	123
+C	37	18	17	keyword	val	126	129
+C	38	47	33	variable	identifier	130	131
+C	39	48	33	variable	identifier	130	131
+C	40	49	34	operator	=	132	133
+C	41	7	7	number.float	float_literal	134	137
+C	42	11	11	variable.builtin	this_expression	139	143
+C	43	11	11	variable.builtin	this	139	143
+C	44	51	36	punctuation.delimiter	.	143	144
+C	45	36	27	function.method.call	identifier	144	145
+C	46	43	31	variable.member	identifier	144	145
+C	47	48	33	variable	identifier	144	145
+C	48	50	35	punctuation.bracket	(	145	146
+C	49	50	35	punctuation.bracket	)	146	147
+C	50	11	11	variable.builtin	super_expression	149	154
+C	51	11	11	variable.builtin	super	149	154
+C	52	51	36	punctuation.delimiter	.	154	155
+C	53	36	27	function.method.call	identifier	155	156
+C	54	43	31	variable.member	identifier	155	156
+C	55	48	33	variable	identifier	155	156
+C	56	50	35	punctuation.bracket	(	156	157
+C	57	50	35	punctuation.bracket	)	157	158
+C	58	35	26	function.call	identifier	160	166
+C	59	48	33	variable	identifier	160	166
+C	60	50	35	punctuation.bracket	(	166	167
+C	61	6	6	number	number_literal	167	168
+C	62	50	35	punctuation.bracket	)	168	169
+C	63	51	36	punctuation.delimiter	.	169	170
+C	64	36	27	function.method.call	identifier	170	173
+C	65	43	31	variable.member	identifier	170	173
+C	66	48	33	variable	identifier	170	173
+C	67	50	35	punctuation.bracket	{	174	175
+C	68	46	32	variable.parameter	identifier	176	177
+C	69	47	33	variable	identifier	176	177
+C	70	48	33	variable	identifier	176	177
+C	71	49	34	operator	->	178	180
+C	72	48	33	variable	identifier	181	182
+C	73	50	35	punctuation.bracket	}	183	184
+C	74	50	35	punctuation.bracket	}	185	186
+L	false	false

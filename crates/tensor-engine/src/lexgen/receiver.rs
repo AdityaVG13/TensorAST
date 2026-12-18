@@ -2,6 +2,7 @@
 
 use super::dfa::{Dfa, Visit};
 use super::facts::{TokenFacts, identifier_start};
+use super::pattern_loans::PatternEffect;
 use super::{Follow, PrefixCompatibility, SeparatorCloseContext, TokenSet, donors, recovery};
 use crate::compile::{CompileError, control::Budget};
 use crate::grammar::{PreparedGrammar, Rule, Sym, SymKind};
@@ -583,8 +584,9 @@ impl Spellings {
                     continue;
                 };
                 let token = u16::try_from(token).map_err(|_| super::error("token exceeds u16"))?;
-                let keep = superset
-                    .map_or(owner.shared_reduction, |dv| dv.binary_search(&token).is_ok());
+                let keep = superset.map_or(owner.shared_reduction, |dv| {
+                    dv.binary_search(&token).is_ok()
+                });
                 if keep
                     && recognized.binary_search(&owner.pattern).is_ok()
                     && occupied
@@ -723,7 +725,7 @@ impl ModeProvenance {
                 literals[usize::from(sym.index)] = false;
             }
         }
-        let closers = paired_closers(grammar, &literals, facts, budget)?;
+        let closers = donors::paired_closing_literals(grammar, &literals, facts, budget)?;
         let separator_closes = donors::separator_closes(&ctx, &closers, budget)?;
         budget.work("lexgen", sets.len())?;
         let mut closer_donors = Vec::new();
@@ -885,58 +887,6 @@ fn is_prefix_of_valid(grammar: &PreparedGrammar, valid: &[u16], tok: u16) -> boo
     })
 }
 
-fn paired_closers(
-    grammar: &PreparedGrammar,
-    literals: &[bool],
-    facts: &TokenFacts,
-    budget: &Budget,
-) -> Result<Vec<bool>, CompileError> {
-    budget.alloc("lexgen", literals.len(), size_of::<bool>())?;
-    let mut closers = vec![false; literals.len()];
-    let pair = |open: Sym, close: Sym| {
-        if open.kind != SymKind::Terminal || close.kind != SymKind::Terminal || open == close {
-            return None;
-        }
-        let (open, close) = (usize::from(open.index), usize::from(close.index));
-        (literals[open]
-            && literals[close]
-            && !facts.word_like[open]
-            && !facts.word_like[close])
-            .then_some((open, close))
-    };
-    for variable in &grammar.variables {
-        let mut pairs = BTreeSet::new();
-        for production in &variable.productions {
-            budget.work(
-                "lexgen",
-                1 + pairs.len().checked_ilog2().unwrap_or(0) as usize,
-            )?;
-            if let [open, close] = production.steps.as_slice()
-                && let Some(p) = pair(open.symbol, close.symbol)
-            {
-                budget.alloc("lexgen", 1, 64)?;
-                pairs.insert(p);
-            }
-        }
-        if pairs.is_empty() {
-            continue;
-        }
-        for production in &variable.productions {
-            budget.work(
-                "lexgen",
-                1 + pairs.len().checked_ilog2().unwrap_or(0) as usize,
-            )?;
-            if let [open, _, .., close] = production.steps.as_slice()
-                && let Some(p) = pair(open.symbol, close.symbol)
-                && pairs.contains(&p)
-            {
-                closers[p.1] = true;
-            }
-        }
-    }
-    Ok(closers)
-}
-
 pub(super) struct ModeInputs<'a> {
     pub(super) grammar: &'a PreparedGrammar,
     pub(super) facts: &'a mut TokenFacts,
@@ -950,7 +900,7 @@ pub(super) struct ModeInputs<'a> {
     pub(super) spellings: &'a Spellings,
     pub(super) punctuation: &'a [Punctuation],
     pub(super) guarded: &'a [u16],
-    pub(super) error_tokens: &'a [u16],
+    pub(super) alphabet: &'a recovery::Alphabet,
     pub(super) portable: &'a [u16],
     pub(super) caller_bound: &'a [u16],
     pub(super) literal_twins: &'a donors::LiteralTwins,
@@ -1030,8 +980,13 @@ pub(super) fn build_ordinary_mode(
     budget.alloc("lexgen", ctx.portable.len(), size_of::<u16>())?;
     budget.work("lexgen", ctx.portable.len())?;
     let mut available = ctx.portable.to_vec();
-    ctx.donors
-        .filter(index, externals, &mut available, ctx.cohorts.get(index), budget)?;
+    let keyword_peers = ctx.donors.filter(
+        index,
+        externals,
+        &mut available,
+        ctx.cohorts.get(index),
+        budget,
+    )?;
     budget.work("lexgen", ctx.caller_bound.len())?;
     let mode_id = u16::try_from(index).unwrap_or(u16::MAX);
     for &compound in ctx.caller_bound {
@@ -1046,18 +1001,12 @@ pub(super) fn build_ordinary_mode(
             ctx.grammar,
             ctx.facts,
             ctx.compatible,
-            (valid, ctx.error_tokens, ctx.word_conflicts),
+            (valid, &ctx.alphabet.recovery, ctx.word_conflicts),
             &mut available,
             budget,
         )?;
     }
     let keywords = if literal { plain } else { &ctx.facts.keywords };
-    // Scanner observations after separators can cover the same extent.
-    let prefix_extras = if externals.is_empty() && !ctx.unconditional_scanning {
-        ctx.follow.extras.as_slice()
-    } else {
-        &[]
-    };
     let shared_doubles = shared_doubles(
         ctx.punctuation[index],
         (ctx.facts, ctx.separator_tokens, &ctx.follow.extras),
@@ -1074,26 +1023,11 @@ pub(super) fn build_ordinary_mode(
         }
         super::canonicalize(&mut available, budget)?;
     }
-    let mut recognized = super::recognized(
-        ctx.grammar,
-        &ctx.facts.dfa,
-        &ctx.facts.starts,
-        ctx.separator_start,
-        valid,
-        &available,
-        ctx.facts.word,
-        ctx.compatible,
-        ctx.adjacent,
-        &ctx.follow.shifted,
-        mode_id,
-        &shared_doubles,
-        ctx.cohorts.get(index),
-        prefix_extras,
-        budget,
-    )?;
+    let mut recognized = super::recognized(ctx, mode_id, &available, &shared_doubles, budget)?;
     ctx.literal_twins.retain(
         ctx.cohorts.get(index),
-        ctx.error_tokens,
+        keyword_peers,
+        &ctx.alphabet.recovery,
         valid,
         &mut recognized,
         budget,
@@ -1116,16 +1050,19 @@ pub(super) fn build_ordinary_mode(
         &mut recognized,
         budget,
     )?;
-    let pattern_widened = ctx.pattern_loans.apply(index, &mut recognized, budget)?;
-    finalize_ordinary_mode(
+    let pattern = ctx.pattern_loans.apply(index, &mut recognized, budget)?;
+    let widened = borrowed.widened || pattern != PatternEffect::Unchanged;
+    let (mut mode, key, spec) = finalize_ordinary_mode(
         index,
         admits_end,
         &mut recognized,
-        (&borrowed.continuations, &shared_doubles, borrowed.widened || pattern_widened),
-        (plain, literal),
+        (&borrowed.continuations, &shared_doubles, widened),
+        (plain, literal || pattern == PatternEffect::Literal),
         ctx,
         budget,
-    )
+    )?;
+    mode.recheck_rejected |= pattern == PatternEffect::Recheck;
+    Ok((mode, key, spec))
 }
 
 fn finalize_ordinary_mode(

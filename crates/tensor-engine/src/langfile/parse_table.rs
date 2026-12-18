@@ -2,43 +2,23 @@
 #[cfg(feature = "compiler")]
 pub(crate) use super::packed_table::encode;
 pub(crate) use super::packed_table::{decode_packed, PackedTable};
+use super::packed_table::{canonical_rows, mode_fields};
 use crate::table::ParseTable;
 
+/// Rows feed in their canonical wire form, so compiled rows and the language
+/// file `Language::to_bytes` writes for them bind one identity. The stream is
+/// the one loaded tables always fed; the version 2 tag in
+/// `langfile::prepared_identity` still moves every identity.
 pub(crate) fn feed_identity(table: &ParseTable, h: &mut crate::langfile::IdentityHasher) {
+    let state_count = table.state_count();
+    let rows = canonical_rows(table);
     h.u32le(table.start);
-    h.usizele(table.state_count());
-    // A language file table's modes come from its records (raw, as loaded).
-    if let Some(p) = table.packed_rows() {
-        for state in 0..p.state_count() {
-            let (lex, external) = p.record_modes(state);
-            h.u16le(lex);
-            h.u16le(external);
-        }
+    h.usizele(state_count);
+    for modes in mode_fields(&rows, state_count) {
+        h.bytes(modes);
     }
-    for s in &table.states {
-        h.u16le(s.lex_mode);
-        h.u16le(s.external_mode);
-        h.usizele(s.actions.len());
-        for (symbol, cell) in &s.actions {
-            h.u16le(*symbol);
-            h.usizele(cell.len());
-            for &action in cell {
-                crate::langfile::feed_action(h, action);
-            }
-        }
-        h.usizele(s.gotos.len());
-        for (symbol, target) in &s.gotos {
-            h.u16le(*symbol);
-            h.u32le(*target);
-        }
-    }
-    match table.packed_rows() {
-        Some(p) => {
-            h.byte(1);
-            h.blob(p.base_wire_slice());
-        }
-        None => h.byte(0),
-    }
+    h.byte(1);
+    h.blob(&rows);
 
     h.usizele(table.external_valid.len());
     for row in &table.external_valid {

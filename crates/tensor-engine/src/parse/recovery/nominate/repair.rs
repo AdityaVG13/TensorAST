@@ -521,16 +521,7 @@ pub(in crate::parse::recovery) fn emit_missing_frontier(
     alloc_birth: &mut impl FnMut() -> u32,
 ) -> Result<(), Refusal> {
     let mut missing_head = missing_head;
-    if at_end && let Some(lk) = paused.head.look {
-        crate::parse::recovery::eof::retain_physical_end(
-            machine,
-            input,
-            paused.head.cursor,
-            lk,
-            &mut missing_head,
-            work,
-        )?;
-    }
+    crate::parse::recovery::eof::retain_physical_end(machine, input, paused, live, &mut missing_head)?;
     let mut missing_frontier = returned_frontier(
         missing_head,
         m_tag,
@@ -648,7 +639,6 @@ pub(in crate::parse::recovery) fn emit_missing_frontier(
                                 ))))
                 {
                     fin_head.look = None;
-                    seen_owners.push(jtag.owner);
                     let peer_frontier = Frontier {
                         island_origin: paused.head.cursor,
                         ..returned_frontier(
@@ -662,7 +652,13 @@ pub(in crate::parse::recovery) fn emit_missing_frontier(
                             alloc_birth(),
                         )
                     };
-                    push_nominee(machine, live, first_new, peer_frontier, separate_owners, work)?;
+                    let placement =
+                        push_nominee(machine, live, first_new, peer_frontier, separate_owners, work)?;
+                    #[cfg(all(test, feature = "compiler"))]
+                    super::super::experiment::record_admission(jtag.owner, placement);
+                    if placement != super::super::frontier::NomineePlacement::AtCapacity {
+                        seen_owners.push(jtag.owner);
+                    }
                 }
             }
         }
@@ -1601,7 +1597,7 @@ fn reduce_completed_literal_steps(
 
 /// Complete a suffix ending on a repeated literal when the error scanner observes an empty
 /// opener at the same frontier (`recover_versions_look::keep_completed_literal`).
-pub(in crate::parse::recovery) fn keep_completed_literal(
+pub(super) fn keep_completed_literal(
     machine: &mut Machine<'_>,
     input: &Input<'_, '_, '_>,
     head: &mut Head,
@@ -1751,7 +1747,7 @@ pub(in crate::parse::recovery) fn retry_missing_after_empty_answer(
 
 /// Complete a rejected repeated operator prefix on `head` before nomination
 /// (`recover_versions_entry.rs:258-273`).
-pub(in crate::parse::recovery) fn complete_rejected_repetition_head(
+pub(super) fn complete_rejected_repetition_head(
     machine: &Machine<'_>,
     input: &mut Input<'_, '_, '_>,
     head: &mut Head,

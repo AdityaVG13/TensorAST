@@ -368,7 +368,10 @@ its own: every metadata query (`name`, `abi_version`, `metadata`,
 `node_kind_for_id`, `field_name_for_id`, `next_state`, supertypes, prepared and
 artifact identity) reads its shipped language file, decoded once per process
 alongside cached `PACKS` and `TAG_CONFIGS`, so a dormant handle answers what an
-activated one does.
+activated one does. `LanguageBundle::builtins()` entries reuse that same decode,
+so they compare equal to the activated roster handle. Any other bytes, even an
+equal copy or a prefix of the shipped file, are decoded and validated as
+supplied data and compare unequal.
 
 ## Error model
 
@@ -436,11 +439,24 @@ Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mma
 
 ## Feature flags
 
+Cargo unifies features across the dependency graph, so one crate that enables
+`embed-compressed` compresses every language file embedded in that build. Only
+final binaries and host packages enable it; a library leaves it off and never
+turns it on by default. The workspace end products forward it as their own
+opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
+`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
+`identity-reopen` never activates a language, so it links no language file
+and has no such feature. The cost is memory: each activated language's
+inflated file stays on the heap until the process exits (all 40 together are
+about 121 MiB, see [wire format](../../docs/architecture/wire-format.md)),
+where a raw build reads it from the binary's read-only data.
+
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
-  predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
-  and ocaml highlight packs need them).
+  predicates outside the bounded subset can use Unicode classes and richer syntax.
 - `--no-default-features`: compiler-free runtime. Language loading, prepared
-  query packs and the bounded-regex subset still work.
+  query packs and the bounded-regex subset still work. The subset includes
+  grouped alternatives, optional groups and scalar dots with repetition.
+  All shipped query sources compile in this mode; this is not full regex parity.
 - `lang-<name>` per row and `all-languages` embed languages (none by default);
   `embed-compressed` embeds enabled `lang-<name>` payloads gzip-compressed for
   smaller binaries with lazy one-time inflation on first use; `add`
@@ -476,6 +492,9 @@ sh scripts/regenerate-language-files.sh rust json  # named rows only
 
 The gzip *bytes* are reproducible only on the same gzip implementation; across
 hosts move the raw `target/langfile/<name>.tlang` files instead.
+`sh scripts/check_language_files.sh` rebuilds every row under
+`target/langfile/staged` (`regenerate-language-files.sh --stage-images`) and
+fails if any shipped image's decompressed SHA-256 differs from the fresh build.
 
 One row by hand, same steps:
 
@@ -527,7 +546,7 @@ qualification is open, and first use (activation, cold tables) is charged to the
 Parity is measured by `tests/roster.rs`, not asserted by this document. Known
 divergences at this alpha are recorded row by row, with evidence paths, in
 `docs/KNOWN_ISSUES.md` and `docs/known-issues/api-packaging-and-stack.md`: public parser
-state graphs and lookahead order, `subtypes_for_supertype`, query error text,
+state graphs and lookahead order, query error text,
 directive patterns under byte/point windows, several recovery shapes, changed
 ranges, progress-cadence differences and the perf-corpus rows.
 

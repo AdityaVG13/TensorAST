@@ -11,7 +11,7 @@ use super::super::eof::{
     bind_completed_pasts, complete_word_before_eof_literal, count_eof_missing_copies,
     insertion_versions, journal_reduce_actions,
 };
-use super::super::facts::{RECOVERY_COST, STEPS, VERSION_INDEX_CAP, state_has_any_extra};
+use super::super::facts::{RECOVERY_COST, STEPS, VERSION_INDEX_CAP};
 use super::super::frontier::{
     Frontier, FrontierSeed, InsertedPeer, IslandCrossings, PastTag, SessionConfig,
     prefer_unfinished_eof_twin, prefers_twin_over_primary,
@@ -21,9 +21,9 @@ use super::super::machine::{
     Step, complete_before_list_separator,
 };
 use super::super::nominate::{
-    MissingCandidate, complete_rejected_repetition_head, emit_missing_frontier,
-    expand_potential_pasts, keep_completed_literal, nominate_missing,
-    retain_completed_group_return, retry_missing_after_empty_answer, try_twin_missing,
+    MissingCandidate, emit_missing_frontier, expand_potential_pasts, nominate_missing,
+    prepare_boundary, retain_completed_group_return, retry_missing_after_empty_answer,
+    try_twin_missing,
 };
 use super::context::{
     ErrorEntryConfig, MAX_CONSECUTIVE_MISSING, MAX_UNIT_CHAIN, RoundState, SessionEnv,
@@ -32,10 +32,16 @@ use super::context::{
 use super::error_step::step_error;
 use super::plans::PreparedPlan;
 use crate::control::{Refusal, Work};
-use crate::language::{Language, SymbolId};
+use crate::language::{Language, SymbolId, SymbolRole};
 use crate::parse::deferred::version_law::MAX_VERSIONS;
 use crate::parse::input::Input;
 use crate::table::{Action, StateId};
+
+#[derive(Clone, Copy, Default)]
+struct RetiredPauses {
+    count: usize,
+    layout_prefix: Option<StackId>,
+}
 
 struct CollectedPausedPasts {
     pasts: Vec<Head>,
@@ -53,7 +59,7 @@ struct MidstreamPrep {
 /// Snapshot of the paused frontier being expanded into `ErrorMode` and optional `MISSING` peer.
 struct PausedEntry {
     index: usize,
-    retired_paused: usize,
+    retired_paused: RetiredPauses,
     paused: Frontier,
     primary_root: Head,
     saved_twin: Option<Box<Frontier>>,
@@ -107,6 +113,7 @@ pub(super) fn expand_first_paused(
         }
         // Repair may resume either inside a nonterminal extra frame or in its caller
         // (`recover_versions_entry.rs:235-245`): fork a dissolved outside copy and expand it first.
+        let mut outside_forked = false;
         if state.live[i].head.in_extra()
             && let RecoveryOutcome::Continue(mut dissolved) =
                 env.machine
@@ -121,11 +128,12 @@ pub(super) fn expand_first_paused(
             outside.birth = env.alloc_birth();
             let out_idx = state.live.len();
             state.live.push(outside);
-            if expand_single_paused(env, state, out_idx, retired_paused)? {
+            if expand_single_paused(env, state, out_idx, retired_paused, false)? {
                 return Ok(true);
             }
+            outside_forked = true;
         }
-        return expand_single_paused(env, state, i, retired_paused);
+        return expand_single_paused(env, state, i, retired_paused, outside_forked);
     }
     Ok(false)
 }
@@ -134,7 +142,8 @@ fn expand_single_paused(
     env: &mut SessionEnv<'_, '_, '_, '_, '_, '_>,
     state: &mut RoundState,
     i: usize,
-    retired_paused: usize,
+    retired_paused: RetiredPauses,
+    outside_forked: bool,
 ) -> Result<bool, Refusal> {
     let mut paused = state.live[i].clone();
     let mut joined_seeds = std::mem::take(&mut state.live[i].joined_seeds);
@@ -147,10 +156,7 @@ fn expand_single_paused(
         env.config,
         &mut joined_seeds,
     );
-    // Complete a rejected repeated operator prefix (e.g. `>>` + `>` -> `>>`) or repeated
-    // literal before an empty scanner open (e.g. `a {} }`) before nomination.
-    keep_completed_literal(env.machine, env.input, &mut paused.head, env.work)?;
-    complete_rejected_repetition_head(env.machine, env.input, &mut paused.head, env.work)?;
+    prepare_boundary(env.machine, env.input, &mut paused.head, env.work)?;
     state.live[i].head = paused.head;
 
     // 1. Expand bounded potential-reduction pasts once on error entry. Mid-stream
@@ -216,7 +222,8 @@ fn expand_single_paused(
             permits_pop,
             eof_owners: missing_eof_owners.as_ref(),
             inserted_peer,
-            admission: (entry.retired_paused, inserted_count),
+            admission: (entry.retired_paused.count, inserted_count),
+            outside_forked,
         },
     )?;
     Ok(false)
@@ -269,11 +276,10 @@ fn prepare_midstream_insertions(
     stored_now: usize,
     work: Work<'_>,
 ) -> Result<MidstreamPrep, Refusal> {
-    let ins_versions = insertion_versions(machine, primary_root, stored_now, false, work)?;
+    let mut ins_versions = insertion_versions(machine, primary_root, stored_now, false, work)?;
     let root_st = machine.arena.stack(primary_root.stack).value.state;
-    let shiftless_fork = !machine.state_has_shift(root_st)?
-        && !state_has_any_extra(machine.language(), root_st)
-        && machine.potential_reductions(root_st)?.len() > 1;
+    let shiftless_fork =
+        !machine.summary(root_st)?.can_shift() && machine.potential_reductions(root_st)?.len() > 1;
     let prefixes = if shiftless_fork {
         ins_versions.iter().map(|(_, chain)| chain.clone()).collect()
     } else {
@@ -286,7 +292,62 @@ fn prepare_midstream_insertions(
             distinct_heads.push(st);
         }
     }
-    let ins_heads = if stored_now.saturating_add(distinct_heads.len()) <= VERSION_INDEX_CAP {
+    let mut slots = stored_now.saturating_add(distinct_heads.len());
+    if slots > VERSION_INDEX_CAP && distinct_heads.len() == ins_versions.len() && !shiftless_fork {
+        let language = machine.language();
+        let mut folded = 0;
+        let mut repeat = None;
+        let mut projected = 0;
+        for ((head, prefix), (_, next)) in ins_versions.iter().zip(ins_versions.iter().skip(1)) {
+            work.require(
+                primary_root.cursor.pos as usize,
+                prefix.len().saturating_add(1),
+            )?;
+            let state = machine.arena.stack(head.stack).value.state;
+            let reductions = machine.potential_reductions(state)?;
+            if reductions.len() != 1 || next.strip_prefix(prefix.as_slice()) != Some(reductions) {
+                folded = 0;
+                break;
+            }
+            let summary = machine.summary(state)?;
+            let only_extra = summary.has_extra && summary.single_reduction == Some(reductions[0]);
+            if only_extra && crate::parse::actions::transparent_unit(language, reductions[0]) {
+                folded += 1;
+            }
+            if prefix.len() == projected
+                && let Action::Reduce {
+                    production,
+                    child_count,
+                } = reductions[0]
+            {
+                let rule = &language.productions[production as usize];
+                let forms_item = prefix.is_empty()
+                    && summary.has_shift
+                    && child_count == 1
+                    && language
+                        .symbol(rule.lhs)
+                        .is_some_and(|s| s.role == SymbolRole::Auxiliary);
+                let joins_items = only_extra
+                    && repeat == Some(rule.lhs)
+                    && child_count == 2
+                    && rule.rhs.as_ref() == [rule.lhs, rule.lhs];
+                if rule.dynamic_precedence == 0 && (forms_item || joins_items) {
+                    repeat = Some(rule.lhs);
+                    projected += 1;
+                }
+            }
+        }
+        slots -= folded;
+        let room = VERSION_INDEX_CAP.saturating_sub(stored_now) + projected;
+        ins_versions.truncate(room);
+        if ins_versions.len() == room
+            && let Some((last, _)) = ins_versions.last()
+            && !machine.state_reaches_end(machine.arena.stack(last.stack).value.state)
+        {
+            ins_versions.pop();
+        }
+    }
+    let ins_heads = if slots <= VERSION_INDEX_CAP {
         ins_versions.into_iter().map(|(h, _)| h).collect()
     } else {
         Vec::new()
@@ -661,11 +722,18 @@ fn transition_paused_to_error_mode(
     missing_choice: Option<(MissingCandidate, bool)>,
 ) -> Result<(bool, Option<EofOwners>, Option<InsertedPeer>, usize), Refusal> {
     let i = entry.index;
-    let island = env
-        .machine
-        .arena
-        .push_island(None, entry.paused.head.cursor.pos)?;
     let mut pasts = collected.pasts;
+    let prefix = if missing_choice.is_none()
+        && let [past] = pasts.as_mut_slice()
+    {
+        restore_layout_prefix(env.machine, past, entry.retired_paused.layout_prefix)
+    } else {
+        None
+    };
+    let island =
+        env.machine
+            .arena
+            .push_island_with_prefix(None, entry.paused.head.cursor.pos, prefix)?;
     let mut past_tags = collected.past_tags;
     if entry.at_end && missing_choice.is_none() {
         prefer_unfinished_eof_twin(
@@ -737,7 +805,79 @@ fn transition_paused_to_error_mode(
         };
 
     let inserted_count = state.live.len().saturating_sub(pre_insert_live);
-    Ok((permits_pop, missing_eof_owners, inserted_peer, inserted_count))
+    Ok((
+        permits_pop,
+        missing_eof_owners,
+        inserted_peer,
+        inserted_count,
+    ))
+}
+
+fn split_layout_prefix(machine: &Machine<'_>, primary: Head, peer: Head) -> Option<StackId> {
+    let look = primary.look?;
+    if look.token.start != look.token.end || !machine.is_layout_boundary(look.token.symbol) {
+        return None;
+    }
+    let top = machine.arena.stack(primary.stack);
+    let other = machine.arena.stack(peer.stack);
+    if top.value.state != other.value.state
+        || top.value.symbol != other.value.symbol
+        || top.value.span != other.value.span
+        || top.value.span.0 != top.value.span.1
+    {
+        return None;
+    }
+    let unit = machine.arena.stack(top.parent?);
+    let wide = machine.arena.stack(other.parent?);
+    let id = unit.parent?;
+    let prefix = machine.arena.stack(id);
+    (prefix.parent == wide.parent
+        && prefix.value.err_cost > 0
+        && prefix.value.err_cost == wide.value.err_cost
+        && unit.value.err_cost == 0
+        && unit.value.symbol == wide.value.symbol
+        && prefix.value.span.0 == wide.value.span.0
+        && prefix.value.span.1 <= unit.value.span.0
+        && unit.value.span.0 < unit.value.span.1
+        && unit.value.span.1 == wide.value.span.1)
+        .then_some(id)
+}
+
+fn restore_layout_prefix(
+    machine: &Machine<'_>,
+    past: &mut Head,
+    prefix: Option<StackId>,
+) -> Option<StackId> {
+    let caller = prefix?;
+    let fold = machine.arena.journal(past.journal?);
+    let Step::Reduce {
+        before,
+        provisional: true,
+        action: Action::Reduce { child_count: 2, .. },
+        ..
+    } = fold.step
+    else {
+        return None;
+    };
+    let unit = machine.arena.stack(before);
+    let prior = machine.arena.stack(caller);
+    let combined = machine.arena.stack(past.stack);
+    if unit.parent != Some(caller)
+        || unit.value.err_cost != 0
+        || unit.value.symbol != prior.value.symbol
+        || combined.value.symbol != prior.value.symbol
+        || combined.parent != prior.parent
+        || combined.value.state != prior.value.state
+        || !machine
+            .language()
+            .symbol(prior.value.symbol)
+            .is_some_and(|s| s.role == SymbolRole::Auxiliary)
+    {
+        return None;
+    }
+    past.stack = before;
+    past.journal = fold.parent;
+    Some(caller)
 }
 
 fn retire_trailing_paused(
@@ -745,8 +885,8 @@ fn retire_trailing_paused(
     live: &mut Vec<Frontier>,
     after_idx: usize,
     has_eof_sub: bool,
-) -> Result<usize, Refusal> {
-    let mut retired_paused = 0usize;
+) -> Result<RetiredPauses, Refusal> {
+    let mut retired_paused = RetiredPauses::default();
     let mut k = after_idx + 1;
     while k < live.len() {
         if matches!(live[k].head.phase, HeadPhase::PausedAtError)
@@ -756,6 +896,7 @@ fn retire_trailing_paused(
                 && prefers_twin_over_primary(env.machine, &live[after_idx], &live[k], env.work)?
             {
                 live.swap(after_idx, k);
+                retired_paused.layout_prefix = None;
             }
             let peer = live.remove(k);
             let primary = &mut live[after_idx];
@@ -773,10 +914,9 @@ fn retire_trailing_paused(
             let paired = env.config.separate_owners
                 && (has_same_owner_twin(primary) || has_same_owner_twin(&peer));
             let returned = env.config.separate_owners
-                && primary
-                    .head
-                    .look
-                    .is_some_and(|lk| lk.token.end > lk.token.start && primary_state != lk.receiver)
+                && primary.head.look.is_some_and(|lk| {
+                    lk.token.end > lk.token.start && primary_state != lk.receiver
+                })
                 && primary.head.journal.is_some_and(|jid| {
                     matches!(env.machine.arena.journal(jid).step, Step::Reduce { .. })
                 });
@@ -786,6 +926,18 @@ fn retire_trailing_paused(
                 .look
                 .zip(primary.head.look)
                 .is_some_and(|(a, b)| a.token == b.token && a.after == b.after);
+            if !env.config.separate_owners
+                && same_look
+                && !primary.head.in_extra()
+                && primary.owner == peer.owner
+                && primary.cost == peer.cost
+                && primary.head.dynamic == peer.head.dynamic
+                && primary.head.frame == peer.head.frame
+                && primary.head.cursor == peer.head.cursor
+                && let Some(prefix) = split_layout_prefix(env.machine, primary.head, peer.head)
+            {
+                retired_paused.layout_prefix = Some(prefix);
+            }
             if env.config.separate_owners
                 && joined_pause
                 && same_look
@@ -869,7 +1021,7 @@ fn retire_trailing_paused(
             {
                 primary.alt = Some(Box::new(peer));
             }
-            retired_paused = retired_paused.saturating_add(1);
+            retired_paused.count = retired_paused.count.saturating_add(1);
             env.stats.paused_retired += 1;
         } else {
             k += 1;
@@ -1066,12 +1218,18 @@ fn captured_error_leaf(
     let head = machine.arena.stack(raw.stack).value.state;
     let language = machine.language();
     let table = &language.table;
+    let direct = table.actions(head, look.token.symbol);
+    let cell = if direct.is_empty() {
+        table.actions(head, crate::language::END)
+    } else {
+        direct
+    };
     let &[
         action @ Action::Reduce {
             production,
             child_count: 1,
         },
-    ] = table.actions(head, look.token.symbol)
+    ] = cell
     else {
         return Ok(None);
     };
@@ -1102,6 +1260,67 @@ fn captured_error_leaf(
         return Ok(None);
     };
     let caller = machine.arena.stack(caller_id).value.state;
+    if direct.is_empty() {
+        let previous = machine.arena.stack(parent_id).value;
+        if leaf_id != raw.stack
+            || head != look.receiver
+            || !machine.is_word_symbol(subject.symbol)
+            || previous.symbol != crate::language::ERROR
+            || previous.state != caller
+            || language
+                .public_states
+                .transition(look.origin, look.token.symbol)
+                != crate::states::PublicState::INVALID
+            || table.actions(caller, subject.symbol)
+                != [Action::Shift {
+                    state: head,
+                    extra: false,
+                }]
+        {
+            return Ok(None);
+        }
+        let mut extension = None;
+        for (symbol, actions) in table.action_cells(head) {
+            work.require(pos as usize, actions.len() + 1)?;
+            match *actions {
+                [Action::Shift { extra: true, .. }] => {}
+                [step] if step == action => {}
+                [
+                    Action::Shift {
+                        state,
+                        extra: false,
+                    },
+                ] if extension.is_none() => {
+                    extension = Some((symbol, state));
+                }
+                _ => return Ok(None),
+            }
+        }
+        let Some((suffix, target)) = extension else {
+            return Ok(None);
+        };
+        let &[
+            long @ Action::Reduce {
+                production,
+                child_count: 2,
+            },
+        ] = table.actions(target, look.token.symbol)
+        else {
+            return Ok(None);
+        };
+        let extended = &language.productions[production as usize];
+        if extended.lhs != rule.lhs
+            || extended.rhs.as_ref() != [subject.symbol, suffix]
+            || extended.dynamic_precedence != 0
+            || !extended.plain_step(0)
+            || !extended.plain_step(1)
+            || table.modes(head).map(|m| m.1) != table.modes(target).map(|m| m.1)
+            || table.actions(target, crate::language::END) != [long]
+            || machine.summary(target)?.single_reduction != Some(long)
+        {
+            return Ok(None);
+        }
+    }
     if subject.symbol == look.token.symbol
         && matches!(
             table.actions(caller, subject.symbol),

@@ -724,26 +724,28 @@ fn demote_keywords(
     Ok(word_conflicts)
 }
 
-/// Widen recognition without taking bytes from an admitted token or separator.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+/// Extend the mode's vocabulary without changing which tokens it can shift.
+#[allow(clippy::too_many_lines)]
 fn recognized(
-    grammar: &PreparedGrammar,
-    dfa: &Dfa,
-    starts: &[u32],
-    separator_start: u32,
-    valid: &[u16],
-    portable: &[u16],
-    word: Option<usize>,
-    compatible: &HashMap<(u16, u16), PrefixCompatibility>,
-    adjacent: &HashSet<(u16, u16)>,
-    shifted: &HashSet<(u16, u16)>,
+    ctx: &receiver::ModeInputs<'_>,
     mode: u16,
+    portable: &[u16],
     shared_doubles: &[u16],
-    cohort: Option<&donors::Cohort>,
-    extras: &[usize],
     budget: &Budget,
 ) -> Result<Vec<u16>, CompileError> {
-    let mut recognized = valid.to_vec();
+    let index = usize::from(mode);
+    let (valid, _, externals) = &ctx.sets[index];
+    let grammar = ctx.grammar;
+    let (dfa, starts, word) = (&ctx.facts.dfa, &ctx.facts.starts, ctx.facts.word);
+    let separator_start = ctx.separator_start;
+    let (compatible, adjacent, shifted) = (ctx.compatible, ctx.adjacent, &ctx.follow.shifted);
+    let cohort = ctx.cohorts.get(index);
+    let extras = if externals.is_empty() && !ctx.unconditional_scanning {
+        ctx.follow.extras.as_slice()
+    } else {
+        &[]
+    };
+    let mut recognized = valid.clone();
     budget.work("lexgen", valid.len())?;
     let word_allowed = word.is_some_and(|w| u16::try_from(w).is_ok_and(|w| valid.contains(&w)));
 
@@ -877,13 +879,13 @@ fn recognized(
             recognized.push(token);
         }
     }
-    budget.work(
-        "lexgen",
-        recognized
-            .len()
-            .saturating_mul(recognized.len().checked_ilog2().unwrap_or(0) as usize + 1),
-    )?;
-    recognized.sort_unstable();
+    if !valid.is_empty()
+        && ctx.follow.observing[index]
+        && let Some(cohort) = cohort
+    {
+        cohort.include_prefixes(&ctx.alphabet.prefixes, &mut recognized, budget)?;
+    }
+    canonicalize(&mut recognized, budget)?;
     Ok(recognized)
 }
 
@@ -982,7 +984,6 @@ fn compact(
     budget: &Budget,
 ) -> Result<LexTables, CompileError> {
     dfa.finish()?;
-    dfa.prefer_empty()?;
     dfa.prune_priorities()?;
     budget.alloc(
         "lexgen",
@@ -1154,7 +1155,7 @@ fn collect_recovery_symbols(
 type PrefixMap = HashMap<(u16, u16), PrefixCompatibility>;
 type TokenFlags<'a> = (
     &'a [u16],
-    &'a [u16],
+    &'a recovery::Alphabet,
     &'a [u16],
     &'a [u16],
     &'a [bool],
@@ -1180,13 +1181,12 @@ fn assemble_lex_modes(
         &receiver::Spellings,
         &[receiver::Punctuation],
     ),
-    (guarded, error_tokens, portable, caller_bound, separator_tokens, word_conflicts): TokenFlags<
-        '_,
-    >,
+    (guarded, alphabet, portable, caller_bound, separator_tokens, word_conflicts): TokenFlags<'_>,
     (separator_start, root_tokens, unconditional_scanning): (u32, &[u16], bool),
     budget: &Budget,
 ) -> Result<(Vec<Mode>, Option<u16>, Vec<unified_dfa::ModeTokenSpec>), CompileError> {
     let (grammar, automaton) = (ctx.grammar, ctx.automaton);
+    let error_tokens = &alphabet.recovery;
     budget.alloc("lexgen", sets.len(), size_of::<(Vec<u16>, bool, bool)>())?;
     let mut boundary_keys = Vec::with_capacity(sets.len());
     let mode_count = sets.len() + 1 + usize::from(facts.word.is_some());
@@ -1194,48 +1194,57 @@ fn assemble_lex_modes(
     let mut modes = Vec::with_capacity(mode_count);
     let mut mode_specs = Vec::with_capacity(mode_count);
     let plain = vec![false; grammar.tokens.len()];
-    let literal_twins = donors::LiteralTwins::build(grammar, budget)?;
-    budget.work("lexgen", grammar.tokens.len())?;
-    let has_nul = grammar.tokens.iter().any(crate::grammar::TokenRule::literal_nul);
-    let portable_literals =
-        literal_twins.portable_literals(grammar, facts, error_tokens, &follow.extras, budget)?;
-    budget.work("lexgen", compatible.len())?;
-    let borrowed_prefixes = facts.word.is_some()
-        && compatible
-            .values()
-            .any(|pair| *pair == PrefixCompatibility::Shared);
-    let cohorts = literal_twins.cohorts(
-        sets,
-        &automaton.lexical_blockers,
-        &follow.observing,
-        has_nul.then_some(admits_end),
-        borrowed_prefixes,
-        &portable_literals,
-        error_tokens,
-        facts.word,
-        budget,
-    )?;
-    let donors = donors::Restricted::build(
-        ctx,
-        sets,
-        &follow.observing,
-        portable,
-        error_tokens,
-        facts,
-        budget,
-    )?;
-    let pattern_loans = pattern_loans::PatternLoans::build(
-        ctx, facts, sets, follow, error_tokens, separator_start, budget,
-    )?;
-    let provenance = receiver::ModeProvenance::build(
-        ctx,
-        facts,
-        sets,
-        &follow.observing,
-        portable,
-        budget,
-    )?;
     {
+        let literal_twins = donors::LiteralTwins::build(grammar, budget)?;
+        budget.work("lexgen", grammar.tokens.len())?;
+        let has_nul = grammar
+            .tokens
+            .iter()
+            .any(crate::grammar::TokenRule::literal_nul);
+        let portable_literals = literal_twins.portable_literals(
+            grammar,
+            facts,
+            error_tokens,
+            &follow.extras,
+            budget,
+        )?;
+        budget.work("lexgen", compatible.len() + grammar.tokens.len())?;
+        let borrowed_prefixes = facts.word.is_some()
+            && grammar.tokens.iter().any(|t| t.immediate && t.from_string)
+            && compatible
+                .values()
+                .any(|pair| *pair == PrefixCompatibility::Shared);
+        let cohorts = literal_twins.cohorts(
+            sets,
+            (automaton, state_modes),
+            &follow.observing,
+            has_nul.then_some(admits_end),
+            borrowed_prefixes,
+            &portable_literals,
+            alphabet,
+            facts.word,
+            budget,
+        )?;
+        let donors = donors::Restricted::build(
+            ctx,
+            sets,
+            &follow.observing,
+            portable,
+            error_tokens,
+            facts,
+            budget,
+        )?;
+        let pattern_loans = pattern_loans::PatternLoans::build(
+            ctx,
+            facts,
+            (sets, state_modes),
+            follow,
+            (error_tokens, word_conflicts),
+            separator_start,
+            budget,
+        )?;
+        let provenance =
+            receiver::ModeProvenance::build(ctx, facts, sets, &follow.observing, portable, budget)?;
         let mut mode_ctx = receiver::ModeInputs {
             grammar,
             facts,
@@ -1249,7 +1258,7 @@ fn assemble_lex_modes(
             spellings,
             punctuation,
             guarded,
-            error_tokens,
+            alphabet,
             portable,
             caller_bound,
             literal_twins: &literal_twins,
@@ -1446,9 +1455,11 @@ fn build_with_unified_limits(
         sets.len(),
         budget,
     )?;
-    let mut error_tokens = recovery::error_tokens(
+    let mut alphabet = recovery::error_tokens(
         &mut facts.dfa,
         &recovery::Inputs {
+            tokens: &grammar.tokens,
+            separator_tokens: &separator_tokens,
             starts: &facts.starts,
             separator_seeds: &facts.separator_seeds,
             keywords: &facts.keywords,
@@ -1459,7 +1470,11 @@ fn build_with_unified_limits(
         },
         budget,
     )?;
-    recovery::restrict_guarded_literals(&mut error_tokens, &guarded, &[], budget)?;
+    if !automaton.lexical_rivals_bounded {
+        alphabet.prefixes.clear();
+    }
+    recovery::restrict_guarded_literals(&mut alphabet.recovery, &guarded, &[], budget)?;
+    let error_tokens = &alphabet.recovery;
     let error_mode =
         u16::try_from(sets.len()).map_err(|_| error("more than 65536 lexical modes"))?;
     budget.alloc("lexgen", error_tokens.len(), size_of::<u16>())?;
@@ -1475,7 +1490,7 @@ fn build_with_unified_limits(
         (&compatible, &adjacent, &spellings, &punctuation),
         (
             &guarded,
-            &error_tokens,
+            &alphabet,
             &portable,
             &caller_bound,
             &separator_tokens,
@@ -1500,13 +1515,8 @@ fn build_with_unified_limits(
         unified_limits,
         budget,
     )?;
-    let recovery_symbols = collect_recovery_symbols(
-        end,
-        &error_tokens,
-        &facts.symbols,
-        &external_ids,
-        budget,
-    )?;
+    let recovery_symbols =
+        collect_recovery_symbols(end, error_tokens, &facts.symbols, &external_ids, budget)?;
     let word = facts.word.map(|i| facts.symbols[i]);
     let mut tables = compact(
         facts.dfa,

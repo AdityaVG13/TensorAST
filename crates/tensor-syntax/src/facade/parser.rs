@@ -490,7 +490,8 @@ impl Parser {
     /// timeout, progress and work check, so a refused parse writes nothing.
     /// Once writing starts it cannot be revoked. A write error refuses the
     /// parse but may leave partial output. Parsers sharing a destination must
-    /// take turns if each graph has to stay contiguous.
+    /// take turns: concurrent graphs interleave, and writers holding separately
+    /// opened descriptors without append mode can overwrite each other.
     #[cfg(unix)]
     pub fn print_dot_graphs(&mut self, file: &impl std::os::fd::AsFd) {
         self.dot_graph = std::os::fd::AsFd::as_fd(file)
@@ -507,7 +508,8 @@ impl Parser {
     /// timeout, progress and work check, so a refused parse writes nothing.
     /// Once writing starts it cannot be revoked. A write error refuses the
     /// parse but may leave partial output. Parsers sharing a destination must
-    /// take turns if each graph has to stay contiguous.
+    /// take turns: concurrent graphs interleave, and writers holding separately
+    /// opened handles without append mode can overwrite each other.
     #[cfg(windows)]
     pub fn print_dot_graphs(&mut self, file: &impl std::os::windows::io::AsHandle) {
         self.dot_graph = std::os::windows::io::AsHandle::as_handle(file)

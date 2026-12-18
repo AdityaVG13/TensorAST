@@ -6,7 +6,6 @@ mod attach;
 
 pub(in crate::parse) use attach::{attach, hold_repeated_entry, tail};
 
-use attach::{apply_abort_reductions, tick_recovery};
 use super::eof::{ExhaustedOutcome, resolve_exhausted_layout};
 use super::facts::{State, Unit, error_leaf_symbol, summarize};
 use super::machine::{
@@ -24,6 +23,7 @@ use crate::parse::provenance::{self, ObservedToken, Reduction};
 use crate::parse::{Building, Entry, Stepped, build_reduction};
 use crate::table::{Action, StateId};
 use crate::tree::{FLAG_EXTRA, FLAG_HAS_ERROR, FLAG_MISSING};
+use attach::{apply_abort_reductions, tick_recovery};
 
 enum IslandItem {
     Unit(Unit),
@@ -153,15 +153,11 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
             return Ok(false);
         }
         if let Some((_, items)) = islands.pending.take() {
-            if !self.wrap_island_items(self.stack.len(), &items) {
+            let Some(attached) = self.wrap_island(self.stack.len(), &items, None) else {
                 return Ok(false);
-            }
+            };
             if eof_halt == Some(true) {
-                self.builder.open_error = self
-                    .stack
-                    .last()
-                    .filter(|entry| self.builder.node(entry.node).symbol == ERROR)
-                    .map(|entry| entry.node);
+                self.builder.open_error = attached.error;
             }
         }
         self.input.recovery_commit(final_cursor);
@@ -189,13 +185,23 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
     }
 
     fn wrap_island_items(&mut self, keep: usize, items: &[IslandItem]) -> bool {
-        let Some(top) = keep.checked_sub(1).and_then(|index| self.stack.get(index)) else {
-            return false;
-        };
+        self.wrap_island(keep, items, None).is_some()
+    }
+
+    fn wrap_island(
+        &mut self,
+        keep: usize,
+        items: &[IslandItem],
+        return_span: Option<(u32, u32)>,
+    ) -> Option<attach::AttachedIsland> {
+        let top = self.stack.get(keep.checked_sub(1)?)?;
         let state = top.state;
         let height = self.stack.len();
-        if !self.input.charge(Phase::Recover, *self.pos, height.saturating_sub(keep)) {
-            return false;
+        if !self
+            .input
+            .charge(Phase::Recover, *self.pos, height.saturating_sub(keep))
+        {
+            return None;
         }
         enum Resolved {
             Leaf(SymbolId, Unit),
@@ -206,11 +212,11 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
             match *item {
                 IslandItem::Unit(unit) => {
                     if !self.input.charge(Phase::Recover, unit.token.start, 1) {
-                        return false;
+                        return None;
                     }
                     let symbol = error_leaf_symbol(self.language, self.input, state, &unit);
                     if self.input.refused() {
-                        return false;
+                        return None;
                     }
                     resolved.push(Resolved::Leaf(symbol, unit));
                 }
@@ -219,7 +225,7 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
         }
         let control = self.input.control();
         if !discard_trailing_prefix(self.language, self.builder, self.stack, keep, control) {
-            return false;
+            return None;
         }
         let mut nodes: Vec<_> = self.stack.drain(keep..).map(|e| (e.node, e.extra)).collect();
         for item in resolved {
@@ -230,15 +236,15 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
                 Resolved::Node(entry) => nodes.push((entry.node, entry.extra)),
             }
         }
-        attach(
+        attach::attach_island(
             self.language,
             self.builder,
             self.stack,
             state,
             nodes,
             self.input,
+            return_span,
         )
-        .is_some()
     }
 
     fn apply_skip_step(
@@ -418,14 +424,16 @@ impl<'l, 'c> Publication<'_, '_, 'l, '_, 'c> {
                 island,
                 extra,
             } => return self.apply_skip_step(look, island, extra, islands, work),
-            Step::Return { popped, .. } => {
+            Step::Return { popped, span, .. } => {
                 let items = islands
                     .and_then(|i| i.pending.take())
                     .map_or_else(Vec::new, |(_, u)| u);
                 let Some(keep) = self.stack.len().checked_sub(popped) else {
                     return Ok(false);
                 };
-                let applied = self.wrap_island_items(keep, &items)
+                let applied = self
+                    .wrap_island(keep, &items, items.is_empty().then_some(span))
+                    .is_some()
                     && tick_recovery(self.input.control(), *self.pos);
                 work.require_checkpoint(*self.pos as usize)?;
                 return Ok(applied);

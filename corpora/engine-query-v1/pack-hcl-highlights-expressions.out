@@ -1,0 +1,304 @@
+TA-QUERY/1
+N	0	comment
+N	1	string
+N	2	punctuation.delimiter
+N	3	number
+N	4	boolean
+N	5	constant.builtin
+N	6	punctuation.special
+N	7	keyword.repeat
+N	8	keyword.conditional
+N	9	function.call
+N	10	type
+N	11	property
+N	12	variable.member
+N	13	variable
+N	14	operator
+N	15	punctuation.bracket
+P	0	62	82
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	82	166
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	166	235
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	235	281
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	281	302
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	302	332
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	332	495
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	7	495	542
+Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	8	542	594
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	9	594	641
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	10	641	675
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	11	675	713
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	12	713	797
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	13	797	841
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	14	841	879
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	15	879	921
+Q	15	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	16	921	1045
+Q	16	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	17	1045	1187
+Q	17	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+P	18	1187	1233
+Q	18	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	19	1233	1286
+Q	19	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+M	0	10	10	type	identifier	0	6
+M	1	17	15	punctuation.bracket	block_start	7	8
+M	2	11	11	property	identifier	11	14
+M	3	16	14	operator	=	19	20
+M	4	3	3	number	numeric_lit	21	22
+M	5	16	14	operator	+	23	24
+M	6	3	3	number	numeric_lit	25	26
+M	7	16	14	operator	*	27	28
+M	8	3	3	number	numeric_lit	29	30
+M	9	11	11	property	identifier	33	38
+M	10	16	14	operator	=	41	42
+M	11	15	13	variable	identifier	43	46
+M	12	18	2	punctuation.delimiter	.	46	47
+M	13	13	12	variable.member	identifier	47	48
+M	14	16	14	operator	&&	49	51
+M	15	16	14	operator	!	52	53
+M	16	15	13	variable	identifier	53	56
+M	17	18	2	punctuation.delimiter	.	56	57
+M	18	13	12	variable.member	identifier	57	58
+M	19	16	14	operator	||	59	61
+M	20	15	13	variable	identifier	62	65
+M	21	18	2	punctuation.delimiter	.	65	66
+M	22	13	12	variable.member	identifier	66	67
+M	23	11	11	property	identifier	70	77
+M	24	16	14	operator	=	78	79
+M	25	15	13	variable	identifier	80	83
+M	26	18	2	punctuation.delimiter	.	83	84
+M	27	13	12	variable.member	identifier	84	85
+M	28	16	14	operator	==	86	88
+M	29	3	3	number	numeric_lit	89	90
+M	30	16	14	operator	?	91	92
+M	31	1	1	string	quoted_template_start	93	94
+M	32	1	1	string	template_literal	94	97
+M	33	1	1	string	quoted_template_end	97	98
+M	34	18	2	punctuation.delimiter	:	99	100
+M	35	1	1	string	quoted_template_start	101	102
+M	36	1	1	string	template_literal	102	107
+M	37	1	1	string	quoted_template_end	107	108
+M	38	11	11	property	identifier	111	115
+M	39	16	14	operator	=	119	120
+M	40	17	15	punctuation.bracket	tuple_start	121	122
+M	41	17	15	punctuation.bracket	[	121	122
+M	42	7	7	keyword.repeat	for	122	125
+M	43	14	13	variable	identifier	126	127
+M	44	7	7	keyword.repeat	in	128	130
+M	45	15	13	variable	identifier	131	134
+M	46	18	2	punctuation.delimiter	.	134	135
+M	47	13	12	variable.member	identifier	135	140
+M	48	18	2	punctuation.delimiter	:	141	142
+M	49	9	9	function.call	identifier	143	148
+M	50	17	15	punctuation.bracket	(	148	149
+M	51	15	13	variable	identifier	149	150
+M	52	17	15	punctuation.bracket	)	150	151
+M	53	8	8	keyword.conditional	if	152	154
+M	54	15	13	variable	identifier	155	156
+M	55	16	14	operator	!=	157	159
+M	56	1	1	string	quoted_template_start	160	161
+M	57	1	1	string	quoted_template_end	161	162
+M	58	17	15	punctuation.bracket	tuple_end	162	163
+M	59	17	15	punctuation.bracket	]	162	163
+M	60	11	11	property	identifier	166	172
+M	61	16	14	operator	=	174	175
+M	62	17	15	punctuation.bracket	object_start	176	177
+M	63	7	7	keyword.repeat	for	178	181
+M	64	14	13	variable	identifier	182	183
+M	65	18	2	punctuation.delimiter	,	183	184
+M	66	14	13	variable	identifier	185	186
+M	67	7	7	keyword.repeat	in	187	189
+M	68	15	13	variable	identifier	190	193
+M	69	18	2	punctuation.delimiter	.	193	194
+M	70	13	12	variable.member	identifier	194	197
+M	71	18	2	punctuation.delimiter	:	198	199
+M	72	15	13	variable	identifier	200	201
+M	73	16	14	operator	=>	202	204
+M	74	15	13	variable	identifier	205	206
+M	75	8	8	keyword.conditional	if	207	209
+M	76	15	13	variable	identifier	210	211
+M	77	16	14	operator	!=	212	214
+M	78	5	5	constant.builtin	null_lit	215	219
+M	79	17	15	punctuation.bracket	object_end	220	221
+M	80	11	11	property	identifier	224	229
+M	81	16	14	operator	=	232	233
+M	82	15	13	variable	identifier	234	246
+M	83	18	2	punctuation.delimiter	.	246	247
+M	84	13	12	variable.member	identifier	247	250
+M	85	19	6	punctuation.special	[*]	250	253
+M	86	18	2	punctuation.delimiter	.	253	254
+M	87	13	12	variable.member	identifier	254	256
+M	88	11	11	property	identifier	259	263
+M	89	16	14	operator	=	267	268
+M	90	9	9	function.call	identifier	269	274
+M	91	17	15	punctuation.bracket	(	274	275
+M	92	15	13	variable	identifier	275	280
+M	93	18	2	punctuation.delimiter	.	280	281
+M	94	13	12	variable.member	identifier	281	285
+M	95	18	2	punctuation.delimiter	,	285	286
+M	96	17	15	punctuation.bracket	object_start	287	288
+M	97	12	11	property	identifier	289	293
+M	98	15	13	variable	identifier	289	293
+M	99	16	14	operator	=	294	295
+M	100	1	1	string	quoted_template_start	296	297
+M	101	1	1	string	template_literal	297	300
+M	102	1	1	string	quoted_template_end	300	301
+M	103	17	15	punctuation.bracket	object_end	302	303
+M	104	17	15	punctuation.bracket	)	303	304
+M	105	11	11	property	identifier	307	312
+M	106	16	14	operator	=	315	316
+M	107	15	13	variable	identifier	317	320
+M	108	18	2	punctuation.delimiter	.	320	321
+M	109	13	12	variable.member	identifier	321	325
+M	110	17	15	punctuation.bracket	[	325	326
+M	111	3	3	number	numeric_lit	326	327
+M	112	17	15	punctuation.bracket	]	327	328
+M	113	11	11	property	identifier	331	335
+M	114	16	14	operator	=	339	340
+M	115	15	13	variable	identifier	341	345
+M	116	18	2	punctuation.delimiter	.	345	346
+M	117	13	12	variable.member	identifier	346	353
+M	118	18	2	punctuation.delimiter	.	353	354
+M	119	13	12	variable.member	identifier	354	360
+M	120	18	2	punctuation.delimiter	.	360	361
+M	121	13	12	variable.member	identifier	361	369
+M	122	17	15	punctuation.bracket	block_end	370	371
+C	0	10	10	type	identifier	0	6
+C	1	17	15	punctuation.bracket	block_start	7	8
+C	2	11	11	property	identifier	11	14
+C	3	16	14	operator	=	19	20
+C	4	3	3	number	numeric_lit	21	22
+C	5	16	14	operator	+	23	24
+C	6	3	3	number	numeric_lit	25	26
+C	7	16	14	operator	*	27	28
+C	8	3	3	number	numeric_lit	29	30
+C	9	11	11	property	identifier	33	38
+C	10	16	14	operator	=	41	42
+C	11	15	13	variable	identifier	43	46
+C	12	18	2	punctuation.delimiter	.	46	47
+C	13	13	12	variable.member	identifier	47	48
+C	14	16	14	operator	&&	49	51
+C	15	16	14	operator	!	52	53
+C	16	15	13	variable	identifier	53	56
+C	17	18	2	punctuation.delimiter	.	56	57
+C	18	13	12	variable.member	identifier	57	58
+C	19	16	14	operator	||	59	61
+C	20	15	13	variable	identifier	62	65
+C	21	18	2	punctuation.delimiter	.	65	66
+C	22	13	12	variable.member	identifier	66	67
+C	23	11	11	property	identifier	70	77
+C	24	16	14	operator	=	78	79
+C	25	15	13	variable	identifier	80	83
+C	26	18	2	punctuation.delimiter	.	83	84
+C	27	13	12	variable.member	identifier	84	85
+C	28	16	14	operator	==	86	88
+C	29	3	3	number	numeric_lit	89	90
+C	30	16	14	operator	?	91	92
+C	31	1	1	string	quoted_template_start	93	94
+C	32	1	1	string	template_literal	94	97
+C	33	1	1	string	quoted_template_end	97	98
+C	34	18	2	punctuation.delimiter	:	99	100
+C	35	1	1	string	quoted_template_start	101	102
+C	36	1	1	string	template_literal	102	107
+C	37	1	1	string	quoted_template_end	107	108
+C	38	11	11	property	identifier	111	115
+C	39	16	14	operator	=	119	120
+C	40	17	15	punctuation.bracket	tuple_start	121	122
+C	41	17	15	punctuation.bracket	[	121	122
+C	42	7	7	keyword.repeat	for	122	125
+C	43	14	13	variable	identifier	126	127
+C	44	7	7	keyword.repeat	in	128	130
+C	45	15	13	variable	identifier	131	134
+C	46	18	2	punctuation.delimiter	.	134	135
+C	47	13	12	variable.member	identifier	135	140
+C	48	18	2	punctuation.delimiter	:	141	142
+C	49	9	9	function.call	identifier	143	148
+C	50	17	15	punctuation.bracket	(	148	149
+C	51	15	13	variable	identifier	149	150
+C	52	17	15	punctuation.bracket	)	150	151
+C	53	8	8	keyword.conditional	if	152	154
+C	54	15	13	variable	identifier	155	156
+C	55	16	14	operator	!=	157	159
+C	56	1	1	string	quoted_template_start	160	161
+C	57	1	1	string	quoted_template_end	161	162
+C	58	17	15	punctuation.bracket	tuple_end	162	163
+C	59	17	15	punctuation.bracket	]	162	163
+C	60	11	11	property	identifier	166	172
+C	61	16	14	operator	=	174	175
+C	62	17	15	punctuation.bracket	object_start	176	177
+C	63	7	7	keyword.repeat	for	178	181
+C	64	14	13	variable	identifier	182	183
+C	65	18	2	punctuation.delimiter	,	183	184
+C	66	14	13	variable	identifier	185	186
+C	67	7	7	keyword.repeat	in	187	189
+C	68	15	13	variable	identifier	190	193
+C	69	18	2	punctuation.delimiter	.	193	194
+C	70	13	12	variable.member	identifier	194	197
+C	71	18	2	punctuation.delimiter	:	198	199
+C	72	15	13	variable	identifier	200	201
+C	73	16	14	operator	=>	202	204
+C	74	15	13	variable	identifier	205	206
+C	75	8	8	keyword.conditional	if	207	209
+C	76	15	13	variable	identifier	210	211
+C	77	16	14	operator	!=	212	214
+C	78	5	5	constant.builtin	null_lit	215	219
+C	79	17	15	punctuation.bracket	object_end	220	221
+C	80	11	11	property	identifier	224	229
+C	81	16	14	operator	=	232	233
+C	82	15	13	variable	identifier	234	246
+C	83	18	2	punctuation.delimiter	.	246	247
+C	84	13	12	variable.member	identifier	247	250
+C	85	19	6	punctuation.special	[*]	250	253
+C	86	18	2	punctuation.delimiter	.	253	254
+C	87	13	12	variable.member	identifier	254	256
+C	88	11	11	property	identifier	259	263
+C	89	16	14	operator	=	267	268
+C	90	9	9	function.call	identifier	269	274
+C	91	17	15	punctuation.bracket	(	274	275
+C	92	15	13	variable	identifier	275	280
+C	93	18	2	punctuation.delimiter	.	280	281
+C	94	13	12	variable.member	identifier	281	285
+C	95	18	2	punctuation.delimiter	,	285	286
+C	96	17	15	punctuation.bracket	object_start	287	288
+C	97	12	11	property	identifier	289	293
+C	98	15	13	variable	identifier	289	293
+C	99	16	14	operator	=	294	295
+C	100	1	1	string	quoted_template_start	296	297
+C	101	1	1	string	template_literal	297	300
+C	102	1	1	string	quoted_template_end	300	301
+C	103	17	15	punctuation.bracket	object_end	302	303
+C	104	17	15	punctuation.bracket	)	303	304
+C	105	11	11	property	identifier	307	312
+C	106	16	14	operator	=	315	316
+C	107	15	13	variable	identifier	317	320
+C	108	18	2	punctuation.delimiter	.	320	321
+C	109	13	12	variable.member	identifier	321	325
+C	110	17	15	punctuation.bracket	[	325	326
+C	111	3	3	number	numeric_lit	326	327
+C	112	17	15	punctuation.bracket	]	327	328
+C	113	11	11	property	identifier	331	335
+C	114	16	14	operator	=	339	340
+C	115	15	13	variable	identifier	341	345
+C	116	18	2	punctuation.delimiter	.	345	346
+C	117	13	12	variable.member	identifier	346	353
+C	118	18	2	punctuation.delimiter	.	353	354
+C	119	13	12	variable.member	identifier	354	360
+C	120	18	2	punctuation.delimiter	.	360	361
+C	121	13	12	variable.member	identifier	361	369
+C	122	17	15	punctuation.bracket	block_end	370	371
+L	false	false

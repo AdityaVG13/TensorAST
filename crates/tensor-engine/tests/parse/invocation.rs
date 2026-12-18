@@ -34,6 +34,41 @@ fn invocation_refusal_is_private_sticky_and_retry_preserves_syntax_recovery() {
 }
 
 #[test]
+fn cold_recovery_cancellation_preserves_the_split_comment_and_missing_closer_on_retry() {
+    let language = cached_language(Grammar::Moonbit).clone();
+    let source = format!("{}f( //β", " ".repeat(250));
+    let run = |control: &Invocation<'_>| {
+        parse_with_control(&language, source.as_bytes(), &[], None, control)
+    };
+    let flag = AtomicUsize::new(0);
+    let mut cancel = |event: &Progress| {
+        if event.phase == Phase::Recover {
+            flag.store(1, Ordering::Relaxed);
+        }
+        true
+    };
+    let denied = Invocation::unlimited()
+        .with_cancellation(&flag)
+        .with_progress(&mut cancel);
+    let err = run(&denied).unwrap_err();
+    assert_eq!(
+        (err.kind, err.phase),
+        (RefusalKind::Cancelled, Phase::Recover)
+    );
+    assert_eq!(err.point, (0, err.byte));
+    flag.store(0, Ordering::Relaxed);
+    assert_eq!(run(&denied).unwrap_err(), err);
+    assert_eq!(flag.load(Ordering::Relaxed), 0);
+    let retry = run(&Invocation::unlimited()).unwrap();
+    assert_eq!(retry.source_len(), source.len());
+    assert_eq!(retry.canonical_source(), Some(source.as_str()));
+    assert_eq!(
+        crate::parse::sha256_hex(&dump2(&retry)),
+        "58f684b6679893b6989de1695c4c82cced5a36ff29db3ddddd63373149949716"
+    );
+}
+
+#[test]
 fn bounded_phase_callbacks_cannot_publish_even_after_recognition_succeeds() {
     let language = cached_language(Grammar::Json);
     let source = format!("[\"{}\",{}true]", "μ🙂".repeat(1024), "0,".repeat(1024));

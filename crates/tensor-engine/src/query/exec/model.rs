@@ -308,9 +308,10 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
     pub(super) fn accepts_node(&self, index: usize, selector: &Selector, negated: &[FieldId]) -> bool {
         self.selector(selector, self.nodes[index].node)
             && !self.any(index, negated, |field| {
-                self.any(index, &self.nodes[index].children, |&child| {
-                    self.nodes[child].node.field_id() == *field
-                })
+                !matches!(
+                    self.nodes[index].node.lookup_field_with(*field, || self.charge(index, 1)),
+                    std::ops::ControlFlow::Continue(None)
+                )
             })
     }
 
