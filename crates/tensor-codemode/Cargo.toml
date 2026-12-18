@@ -31,5 +31,9 @@ tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
 [dev-dependencies]
 tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
 
+[features]
+# Embed the language files gzip-compressed (`tensor-syntax/embed-compressed`).
+embed-compressed = ["tensor-syntax/embed-compressed"]
+
 [lints]
 workspace = true

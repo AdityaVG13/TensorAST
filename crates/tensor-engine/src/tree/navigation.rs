@@ -109,7 +109,12 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     }
     /// Index of this node in its parent's public children.
     fn child_index(&self) -> Option<u32> {
-        self.parent()?
+        let parent = self.parent()?;
+        let ord = self.tree.body.geometry[self.index as usize].child_ordinal;
+        if parent.child(ord).is_some_and(|c| c.index == self.index) {
+            return Some(ord);
+        }
+        parent
             .children()
             .position(|n| n.index == self.index)
             .and_then(|i| u32::try_from(i).ok())
@@ -329,11 +334,29 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// its children (reference: every ERROR across 14 grammars' corpora).
     #[must_use]
     pub fn child_by_field_id(&self, field: FieldId) -> Option<Self> {
+        self.lookup_field_with(field, || true).continue_value().flatten()
+    }
+
+    pub(crate) fn lookup_field_with(
+        &self,
+        field: FieldId,
+        mut permit: impl FnMut() -> bool,
+    ) -> std::ops::ControlFlow<(), Option<Self>> {
+        use std::ops::ControlFlow::{Break, Continue};
         if field == 0 || self.is_error() {
-            return None;
+            return Continue(None);
         }
-        let mut work: Vec<_> = self.children().rev().map(|child| (child, true)).collect();
-        while let Some((child, hidden_fields)) = work.pop() {
+        let mut work = vec![(*self, 0, true)];
+        while let Some((parent, position, hidden_fields)) = work.pop() {
+            let Some(child) = parent.child(position) else { continue };
+
+            if !permit() {
+                return Break(());
+            }
+            work.push((parent, position + 1, hidden_fields));
+            if child.extra_scoped() {
+                continue;
+            }
             // Test direct results at their position in the public child order,
             // retaining earlier inherited lookups through alias-visible nodes.
             if let Ok(at) = self
@@ -343,7 +366,7 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 .binary_search_by_key(&(child.node().parent, field), |entry| (entry.0, entry.1))
                 && self.tree.body.lookup_fields[at].2 == child.index
             {
-                return Some(child);
+                return Continue(Some(child));
             }
             let inherited = self
                 .tree
@@ -352,10 +375,10 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 .binary_search(&(child.index, field))
                 .is_ok();
             if child.field_id() == field && !inherited {
-                return Some(child);
+                return Continue(Some(child));
             }
             if inherited {
-                work.extend(child.children().rev().map(|child| (child, true)));
+                work.push((child, 0, true));
             } else if hidden_fields
                 && child.node().flags & FLAG_NESTED == 0
                 && !self.tree.language.grammar_is_visible(child.grammar_id())
@@ -363,10 +386,10 @@ impl<'t, 'l> NodeRef<'t, 'l> {
                 // Consult this hidden rule's own field edges, not fields owned
                 // by its separately aliased children. Inherited entries above
                 // explicitly delegate when a deeper owner must be consulted.
-                work.extend(child.children().rev().map(|child| (child, false)));
+                work.push((child, 0, false));
             }
         }
-        None
+        Continue(None)
     }
     /// First child carrying a field name.
     #[must_use]
@@ -389,28 +412,41 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// An out-of-bounds range falls back to the receiver (oracle json byte 9).
     #[must_use]
     pub fn descendant_for_byte_range(&self, start: u32, end: u32) -> Option<Self> {
-        self.descendant(start, end, false, |r| (r.start_byte, r.end_byte))
+        self.descendant(start, end, false, true, |r| (r.start_byte, r.end_byte))
     }
     /// Smallest named descendant containing the byte range.
     #[must_use]
     pub fn named_descendant_for_byte_range(&self, start: u32, end: u32) -> Option<Self> {
-        self.descendant(start, end, true, |r| (r.start_byte, r.end_byte))
+        self.descendant(start, end, true, true, |r| (r.start_byte, r.end_byte))
     }
     /// Smallest descendant containing the point range.
     #[must_use]
     pub fn descendant_for_point_range(&self, start: Point, end: Point) -> Option<Self> {
-        self.descendant(start, end, false, |r| (r.start_point, r.end_point))
+        self.descendant(
+            start,
+            end,
+            false,
+            !self.has_declared_range_origins(),
+            |r| (r.start_point, r.end_point),
+        )
     }
     /// Smallest named descendant containing the point range.
     #[must_use]
     pub fn named_descendant_for_point_range(&self, start: Point, end: Point) -> Option<Self> {
-        self.descendant(start, end, true, |r| (r.start_point, r.end_point))
+        self.descendant(
+            start,
+            end,
+            true,
+            !self.has_declared_range_origins(),
+            |r| (r.start_point, r.end_point),
+        )
     }
     fn descendant<T: Copy + Ord>(
         &self,
         start: T,
         end: T,
         named: bool,
+        monotonic: bool,
         span: impl Fn(Range) -> (T, T),
     ) -> Option<Self> {
         if start > end {
@@ -423,28 +459,49 @@ impl<'t, 'l> NodeRef<'t, 'l> {
             s <= start && end <= e && (start < e || s == e)
         };
         loop {
-            let child = node
-                .children()
-                .enumerate()
-                .find(|&(_, child)| {
-                    let range = child.range();
-                    if !contains(range) {
-                        return false;
+            let count = node.child_count();
+            let lo = if monotonic {
+                let mut lo = 0_u32;
+                let mut hi = count;
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2;
+                    let Some(c) = node.child(mid) else { break };
+                    if span(c.range()).1 < start {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
                     }
-                    // A collapsed child can contain its endpoint while the
-                    // half-open hidden group that exposes it does not.
-                    let (s, e) = span(range);
-                    s != e || child.query_parent_range().is_none_or(contains)
-                });
-            let Some((offset, child)) = child else { break };
+                }
+                lo
+            } else {
+                0
+            };
+            let mut found = None;
+            for offset in lo..count {
+                let Some(child) = node.child(offset) else {
+                    break;
+                };
+                let range = child.range();
+                let (s, e) = span(range);
+                if monotonic && s > end {
+                    break;
+                }
+                if !contains(range) {
+                    continue;
+                }
+                // A collapsed child can contain its endpoint while the
+                // half-open hidden group that exposes it does not.
+                if s != e || child.query_parent_range().is_none_or(contains) {
+                    found = Some((offset, child));
+                    break;
+                }
+            }
+            let Some((offset, child)) = found else { break };
             let fences = &node.tree.body.search_fences;
             let first = fences.partition_point(|fence| fence.parent < node.index);
             if fences[first..]
                 .iter()
-                .take_while(|fence| {
-                    fence.parent == node.index
-                        && fence.before_child <= u32::try_from(offset).unwrap_or(u32::MAX)
-                })
+                .take_while(|fence| fence.parent == node.index && fence.before_child <= offset)
                 .any(|fence| contains(node.project_range(fence.range)))
             {
                 break;
@@ -459,23 +516,43 @@ impl<'t, 'l> NodeRef<'t, 'l> {
     /// First child extending beyond the byte, even when it starts after the byte.
     #[must_use]
     pub fn first_child_for_byte(&self, byte: u32) -> Option<Self> {
-        self.children().find(|n| n.end_byte() > byte)
+        let count = self.child_count();
+        let mut lo = 0_u32;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let c = self.child(mid)?;
+            if c.end_byte() <= byte {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        self.child(lo)
     }
     /// First named child extending beyond the byte.
     #[must_use]
     pub fn first_named_child_for_byte(&self, byte: u32) -> Option<Self> {
-        self.named_children().find(|n| n.end_byte() > byte)
+        let count = self.child_count();
+        let mut lo = 0_u32;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let c = self.child(mid)?;
+            if c.end_byte() <= byte {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo..count)
+            .filter_map(|i| self.child(i))
+            .find(Self::is_named)
     }
     /// Number of public descendants, including this node.
     #[must_use]
     pub fn descendant_count(&self) -> u32 {
-        let mut count = 0_u32;
-        let mut stack = vec![*self];
-        while let Some(node) = stack.pop() {
-            count = count.saturating_add(1);
-            stack.extend(node.children());
-        }
-        count
+        self.tree.body.geometry[self.index as usize].descendant_count
     }
     /// Start a cursor rooted at this node; it cannot move above this node.
     #[must_use]

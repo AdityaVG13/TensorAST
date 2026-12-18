@@ -199,15 +199,16 @@ impl Expr {
 /// A predicate call's standard text meaning, classified once by the compiler.
 #[derive(Clone, Debug)]
 pub(in crate::query) enum TextPredicate {
-    /// No capture to read, or a binding-observed `any-*` operator.
+    /// No capture to read, or an any-equality or any-match with a string RHS.
     Vacuous,
     /// A caller-owned call on a capture: its text is read but never filters.
     Opaque { capture: u32 },
-    /// `eq?` / `not-eq?`.
+    /// `eq?` / `not-eq?` and their capture-pair `any-` forms.
     Eq {
         capture: u32,
         rhs: Operand,
         negate: bool,
+        any: bool,
     },
     /// `match?` / `not-match?`; the program is the pattern's regex at the same index.
     Match { capture: u32, negate: bool },
@@ -420,6 +421,33 @@ impl QueryCursor {
             node.start_point(),
             node.end_point(),
         )
+    }
+    pub(in crate::query) fn intersects_bytes(&self, start: u32, end: u32) -> bool {
+        (end > self.bytes.start || end == start && end == self.bytes.start)
+            && start < self.bytes.end
+    }
+    pub(in crate::query) fn intersects_for_descent(&self, node: NodeRef<'_, '_>) -> bool {
+        if node.has_declared_range_origins() {
+            self.intersects_bytes(node.start_byte(), node.end_byte())
+        } else {
+            self.intersects(node)
+        }
+    }
+    pub(in crate::query) fn intersects_span_for_descent(
+        &self,
+        range: crate::tree::Range,
+        non_monotonic_points: bool,
+    ) -> bool {
+        if non_monotonic_points {
+            self.intersects_bytes(range.start_byte, range.end_byte)
+        } else {
+            self.intersects_span(
+                range.start_byte,
+                range.end_byte,
+                range.start_point,
+                range.end_point,
+            )
+        }
     }
     pub(in crate::query) fn intersects_span(
         &self,

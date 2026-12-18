@@ -13,9 +13,10 @@ use crate::parse::recovery::facts::{MISSING, RECOVERY_COST, SUMMARY_DEPTH};
 use crate::parse::recovery::frontier::PastTag;
 use crate::parse::recovery::machine::{
     EofOwners, Head, HeadPhase, Machine, Observation, Operator, PreShiftInsert, RecoveryOutcome,
-    ReturnTarget, StackId, StackValue, try_insert_with_pre_shift,
+    ReturnTarget, StackId, StackValue, Step, try_insert_with_pre_shift,
 };
 use crate::parse::recovery::trace::{self, RecoveryEvent};
+use crate::states::PublicState;
 use crate::table::{Action, StateId};
 use crate::tree::FLAG_EXTRA;
 
@@ -167,6 +168,7 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
             .language()
             .table
             .action_cells(top.state)
+            .take_while(|_| self.work.allowed(pos as usize))
             .filter_map(|(sym, cell)| match cell {
                 [Action::Shift { state, extra: false }]
                     if *state != top.state
@@ -229,13 +231,8 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
             return Ok(None);
         };
         self.machine.mark_leaf_body_closer(&mut inserted)?;
-        let cand = self.finish_eof_closer_candidate(
-            past,
-            past_idx,
-            closer,
-            inserted,
-            Some(past.stack),
-        )?;
+        let cand =
+            self.finish_eof_closer_candidate(past, past_idx, closer, inserted, Some(past.stack))?;
         Ok(Some(cand))
     }
 
@@ -249,9 +246,9 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
         let mut inserted = psi.inserted;
         let mut scanner_changed = inserted.cursor != psi.pre_shift.cursor;
         if !state.at_end {
-            let ok = if scanner_changed {
-                if (is_midstream_quote_closer(self.machine, self.input, &psi, symbol)
-                    && !midstream_quote_closer_allowed(
+            let viable = if scanner_changed {
+                (!is_midstream_quote_closer(self.machine, self.input, &psi, symbol)
+                    || midstream_quote_closer_allowed(
                         self.machine,
                         self.input,
                         self.work,
@@ -259,7 +256,7 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                         &psi,
                         symbol,
                     )?)
-                    || !passes_hidden_unit_gate(
+                    && passes_hidden_unit_gate(
                         self.machine,
                         self.input,
                         self.work,
@@ -267,18 +264,18 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                         inserted,
                         symbol,
                     )?
-                {
-                    false
-                } else {
-                    let mut probe = inserted;
-                    probe.phase = HeadPhase::Normal;
-                    probe.look = None;
-                    run_midstream_trial(self.machine, self.input, self.work, probe, false, true, 192)?
-                }
             } else {
-                missing_reaches_shift_or_accept(self.machine, self.input, self.work, inserted)?
+                passes_held_gate(self.machine, self.work, inserted)?
             };
-            if !ok {
+            if !viable
+                || !run_midstream_trial(
+                    self.machine,
+                    self.input,
+                    self.work,
+                    psi.pre_shift,
+                    inserted,
+                )?
+            {
                 return Ok(MissingViability::Skip);
             }
             return Ok(MissingViability::Viable(Box::new(ViableMissing {
@@ -472,7 +469,9 @@ impl MissingSearchCtx<'_, '_, '_, '_, '_> {
                     past_state,
                     at_end,
                     self.forced_symbol,
-                ),
+                    past.cursor.pos,
+                    self.work,
+                )?,
                 sym_i: 0,
             };
             while state.sym_i < state.symbols.len() {
@@ -589,25 +588,27 @@ fn eligible_missing_symbols(
     past_state: StateId,
     at_end: bool,
     forced_symbol: Option<SymbolId>,
-) -> Vec<SymbolId> {
-    machine
-        .language()
-        .table
-        .action_cells(past_state)
-        .filter_map(|(sym, actions)| {
-            if sym == END || sym == ERROR || forced_symbol.is_some_and(|wanted| wanted != sym) {
-                return None;
-            }
-            let eligible = actions.iter().any(|a| {
-                matches!(
-                    a,
-                    Action::Shift { state: t, extra: false } if *t != past_state
-                ) || matches!(a, Action::Deferred { .. })
-                    || (at_end && matches!(a, Action::Reduce { .. }))
-            });
-            eligible.then_some(sym)
-        })
-        .collect()
+    pos: u32,
+    work: Work<'_>,
+) -> Result<Vec<SymbolId>, Refusal> {
+    let mut symbols = Vec::new();
+    for (sym, actions) in machine.language().table.action_cells(past_state) {
+        work.require(pos as usize, 1)?;
+        if sym == END || sym == ERROR || forced_symbol.is_some_and(|wanted| wanted != sym) {
+            continue;
+        }
+        work.require(pos as usize, actions.len())?;
+        if actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::Shift { state: t, extra: false } if *t != past_state
+            ) || matches!(a, Action::Deferred { .. })
+                || (at_end && matches!(a, Action::Reduce { .. }))
+        }) {
+            symbols.push(sym);
+        }
+    }
+    Ok(symbols)
 }
 
 fn passes_hidden_unit_gate(
@@ -695,7 +696,7 @@ impl EofOwnerTracker {
     fn observe(
         &mut self,
         machine: &Machine<'_>,
-        top_state: StateId,
+        top: &StackValue,
         action: Action,
         reduced_stack: StackId,
         completes_root: bool,
@@ -703,7 +704,7 @@ impl EofOwnerTracker {
         if !self.eligible {
             return;
         }
-        if machine.language().table.actions(top_state, END) != [action] {
+        if machine.language().table.actions(top.state, END) != [action] {
             self.eligible = false;
             return;
         }
@@ -729,10 +730,20 @@ impl EofOwnerTracker {
             }
         } else if matches!(
             action,
-            Action::Reduce { production, child_count: 2.. }
-                if machine.language().productions.get(production as usize)
-                    .is_some_and(|r| machine.language().grammar_is_visible(r.lhs))
+            Action::Reduce {
+                child_count: 2..,
+                ..
+            }
         ) {
+            let joins_list = top.symbol == red_val.symbol
+                && top.span.0 > red_val.span.0
+                && machine
+                    .language()
+                    .symbol(top.symbol)
+                    .is_some_and(|s| s.role == SymbolRole::Auxiliary);
+            if !joins_list && !machine.language().grammar_is_visible(red_val.symbol) {
+                return;
+            }
             let shares_prefix = red_node
                 .parent
                 .is_some_and(|rp| self.shares_prefix(machine, rp));
@@ -821,6 +832,25 @@ pub(super) fn finish_missing_head(
     let mut reductions = 0u32;
     let mut visible = u32::from(machine.is_visible_symbol(spec.symbol));
     let mut first_was_unit = false;
+    if spec.at_end && machine.is_word_symbol(spec.symbol) {
+        let mut journal = inserted.journal;
+        while let Some(id) = journal {
+            let entry = machine.arena.journal(id);
+            let Step::Reduce {
+                action,
+                provisional: true,
+                ..
+            } = entry.step
+            else {
+                break;
+            };
+            work.require(inserted.cursor.pos as usize, 1)?;
+            first_was_unit = matches!(action, Action::Reduce { child_count: 1, .. });
+            reductions = reductions.saturating_add(1);
+            visible = visible.saturating_add(machine.visible_nodes_for(action));
+            journal = entry.parent;
+        }
+    }
     let mut tracker = EofOwnerTracker::new(spec.eof_owner_origin);
     if spec.scanner_changed {
         head.look = None;
@@ -854,7 +884,7 @@ pub(super) fn finish_missing_head(
                 break;
             };
             let completes_root = completes_accepting_document(machine, reduced.stack)?;
-            tracker.observe(machine, top_val.state, action, reduced.stack, completes_root);
+            tracker.observe(machine, &top_val, action, reduced.stack, completes_root);
             if completes_root {
                 break;
             }
@@ -966,37 +996,47 @@ impl ReturnTargetCollector<'_, '_> {
 
 fn dedup_return_targets(
     machine: &Machine<'_>,
-    targets: Vec<ReturnTarget>,
+    mut targets: Vec<ReturnTarget>,
     past_tags: &[PastTag],
     default_owner: usize,
     separate_owners: bool,
     public_leaf: Option<(usize, usize)>,
 ) -> Vec<ReturnTarget> {
-    let mut deduped: Vec<ReturnTarget> = Vec::with_capacity(targets.len());
-    let mut seen_keys: Vec<(usize, StateId, usize)> = Vec::with_capacity(targets.len());
-    for target in targets {
-        let owner = if separate_owners {
-            past_tags.get(target.past_idx).map_or(default_owner, |t| t.owner)
+    let owner = |t: &ReturnTarget| {
+        if separate_owners {
+            past_tags
+                .get(t.past_idx)
+                .map_or(default_owner, |tag| tag.owner)
         } else {
             0
-        };
-        let key = (target.depth, target.state, owner);
-        if let Some(existing_idx) = seen_keys.iter().position(|k| *k == key) {
-            if deduped[existing_idx].past_idx == 0
-                && deduped[existing_idx].depth == target.depth
-                && public_leaf.is_some_and(|(leaf_d, p_idx)| {
-                    target.past_idx == p_idx
-                        && machine.arena.stack(target.caller).depth_non_extra < leaf_d
+        }
+    };
+    let mut begin = 0;
+    let mut kept = 0;
+    for index in 0..targets.len() {
+        let target = targets[index];
+        if kept > begin && targets[begin].depth != target.depth {
+            begin = kept;
+        }
+        let prior = targets[begin..kept]
+            .iter_mut()
+            .find(|seen| seen.state == target.state && owner(seen) == owner(&target));
+        if let Some(seen) = prior {
+            if seen.past_idx == 0
+                && public_leaf.is_some_and(|(depth, past)| {
+                    target.past_idx == past
+                        && machine.arena.stack(target.caller).depth_non_extra < depth
                 })
             {
-                deduped[existing_idx] = target;
+                *seen = target;
             }
         } else {
-            seen_keys.push(key);
-            deduped.push(target);
+            targets[kept] = target;
+            kept += 1;
         }
     }
-    deduped
+    targets.truncate(kept);
+    targets
 }
 
 /// Build shallow-first non-extra return summary across all pasts of an error frontier
@@ -1095,35 +1135,72 @@ fn passes_hidden_unit_owner(
     if !walked_unit {
         return Ok(true);
     }
-    let owner = machine.arena.stack(owner_probe.stack).value.state;
-    Ok(matches!(
-        machine.actions(owner, owner_probe.look),
-        [Action::Reduce { .. }]
-    ))
+    let owner = machine.arena.stack(owner_probe.stack).value;
+    let cell = machine.actions(owner.state, owner_probe.look);
+    if matches!(cell, [Action::Reduce { .. }]) {
+        return Ok(true);
+    }
+    let (
+        Some(look),
+        [
+            Action::Shift {
+                state: target,
+                extra: false,
+            },
+        ],
+    ) = (probe.look, cell)
+    else {
+        return Ok(false);
+    };
+    let frame = machine.arena.stack(probe.stack);
+    let Some(caller) = frame.parent else {
+        return Ok(false);
+    };
+    let before = machine.arena.stack(caller).value;
+    let inserted = frame.value;
+    if look.token.start >= look.token.end || !machine.actions(before.state, probe.look).is_empty() {
+        return Ok(false);
+    }
+    let [
+        Action::Reduce {
+            production,
+            child_count: 1,
+        },
+    ] = machine.actions(inserted.state, probe.look)
+    else {
+        return Ok(false);
+    };
+    let lang = machine.language();
+    let unit = &lang.productions[*production as usize];
+    let public = &lang.public_states;
+    let next = public.transition(owner.public, look.token.symbol);
+    Ok(unit.lhs == owner.symbol
+        && unit.rhs.as_ref() == [inserted.symbol]
+        && unit.dynamic_precedence == 0
+        && lang
+            .symbol(owner.symbol)
+            .is_some_and(|s| s.role == SymbolRole::Auxiliary)
+        && public.origin(before.state) == before.public
+        && public.transition(before.public, look.token.symbol) == PublicState::INVALID
+        && public.origin(inserted.state) == inserted.public
+        && public.origin(owner.state) == owner.public
+        && public.transition(inserted.public, look.token.symbol) == PublicState::ERROR
+        && !matches!(next, PublicState::ERROR | PublicState::INVALID)
+        && public.origin(*target) == next)
 }
 
-/// Tree-free check that a mid-stream missing-token candidate performs AT LEAST ONE real
-/// non-empty reduction (past any transparent hidden 1-child unit states, matching
-/// `recover_insertion.rs:1192-1213`) before reaching a shift or accept on the real lookahead.
-fn missing_reaches_shift_or_accept(
+fn passes_held_gate(
     machine: &mut Machine<'_>,
-    input: &mut Input<'_, '_, '_>,
     work: Work<'_>,
     probe: Head,
 ) -> Result<bool, Refusal> {
-    // Match `recover_insertion.rs:1112-1146`: the raw post-shift state must immediately reduce
-    // on the real lookahead (or have a `Deferred` conflict with a 1-step `Reduce -> Shift` arm)
-    // before checking transparent hidden-unit owners and bounded continuation.
     let target_st = machine.arena.stack(probe.stack).value.state;
     let observed_ok = match machine.actions(target_st, probe.look) {
         [Action::Reduce { .. }] => true,
         [Action::Deferred { .. }] => deferred_reduces_to_shift(machine, probe, target_st, false)?,
         _ => false,
     };
-    if !observed_ok || !passes_hidden_unit_owner(machine, probe, work)? {
-        return Ok(false);
-    }
-    run_midstream_trial(machine, input, work, probe, false, false, 24)
+    Ok(observed_ok && passes_hidden_unit_owner(machine, probe, work)?)
 }
 
 fn is_midstream_quote_closer(

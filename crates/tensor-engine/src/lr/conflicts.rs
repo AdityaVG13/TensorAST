@@ -631,8 +631,8 @@ pub(super) fn lower<'grammar>(
     collect_kernel_shifts(model, state, shifts)?;
     collect_state_items(model, state, shifts, fallback, cells)?;
     let gotos = collect_transitions_and_gotos(model, state, shifts, fallback, cells)?;
-    add_terminal_extras(model, id, cells)?;
     add_nonterminal_extras(model, id, entries, cells)?;
+    add_terminal_extras(model, id, cells)?;
     let (actions, repetition_shifts, suppressed_reductions, suppressed_shifts) =
         resolve_occupied_actions(model, precedence, state, id, cells)?;
     shifts.clear(budget)?;
@@ -773,8 +773,9 @@ fn add_terminal_extras<'grammar>(
     let budget = &model.budget;
     let state_id = u32::try_from(id)
         .map_err(|_| CompileError::new("lr", "state id space exhausted"))?;
-    // Named terminal extras do not displace an ordinary shift/reduce. Literal
-    // whitespace extras are lexer separators and need no parse-table action.
+    // Named terminal extras only fill vacancies: ordinary actions and
+    // nonterminal extra entries take precedence, regardless of extras order.
+    // Literal whitespace extras are lexer separators, without a table action.
     for &extra in &model.grammar.extra_symbols {
         budget.work("lr", 1)?;
         if extra.kind == SymKind::NonTerminal {
@@ -783,7 +784,7 @@ fn add_terminal_extras<'grammar>(
         for extra in model.equivalents(extra).into_iter().flatten() {
             budget.work("lr", 1)?;
             if let Some(terminal) = model.terminal(extra)
-                && !has_ordinary(&cells.rows[terminal])
+                && cells.rows[terminal].is_empty()
             {
                 cells.push(
                     terminal,

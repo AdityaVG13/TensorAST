@@ -7,6 +7,9 @@ The 02k/10k/40k tier names are **nominal**; actual byte counts are authoritative
 comments, encoding and final newlines. No repetition, concatenation, trimming,
 rewriting, newline normalization or minification was performed.
 
+The checksums cover checkout bytes. `.gitattributes` restores CRLF for the
+three C inputs and `bash/perf_10k.sh`; the Git blobs use LF.
+
 | Pin | 02k bytes | 10k bytes | 40k bytes | Oracle classes |
 |---|---:|---:|---:|---|
 | json | 1986 | 9898 | 39907 | clean |

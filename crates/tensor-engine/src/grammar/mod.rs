@@ -119,8 +119,8 @@ impl Rule {
     }
 }
 
-/// Which generator era wrote a grammar description, read from `$schema` and
-/// `reserved` presence.
+/// Generator conventions for a build. Inferred from `$schema` and `reserved`
+/// unless the caller selects a target with [`Generator::compile`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Generator {
     /// No `$schema`: a pre-`$schema` generator promotes a hidden rule that is
