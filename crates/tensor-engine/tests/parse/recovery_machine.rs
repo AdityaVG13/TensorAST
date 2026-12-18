@@ -406,3 +406,77 @@ fn completed_return_charges_children() {
     assert!(score(&Invocation::unlimited()).unwrap().is_some());
     assert!(score(&Invocation::new(8)).is_err());
 }
+
+#[test]
+fn stateless_missing_closers_keep_the_scanner_state_that_scanned_closers_pop() {
+    let spec = r#"{
+        "name":"fence",
+        "externals":[{"type":"SYMBOL","name":"open"},{"type":"SYMBOL","name":"close"}],
+        "rules":{"document":{"type":"SEQ","members":[
+            {"type":"SYMBOL","name":"open"},{"type":"STRING","value":"a"},{"type":"SYMBOL","name":"close"}
+        ]}}
+    }"#;
+    let mut previous_identity = None;
+    for stateless in [false, true] {
+        let scanner = serde_json::json!({"version":1,"missing_stateless":stateless,"tokens":[
+            {"external":"open","primitive":"literal","text":"<","stack":"push"},
+            {"external":"close","primitive":"literal","text":">","stack":"pop"}
+        ]});
+        let compiled = compile_fixture(spec, Some(&scanner.to_string()));
+        let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
+        let identities = [compiled.prepared_identity(), loaded.prepared_identity()];
+        if let Some(previous) = previous_identity.replace(identities) {
+            for (before, after) in previous.into_iter().zip(identities) {
+                assert_ne!(
+                    before, after,
+                    "scanner recovery policy needs its own prepared identity"
+                );
+            }
+        }
+        for language in [&compiled, &loaded] {
+            for src in [&b"<a>"[..], b"<a"] {
+                let mut input = Input::with_ranges_and_control(language, src, &[], None).unwrap();
+                let (mut machine, mut head) =
+                    Machine::start(language, None, input.recovery_start(0)).unwrap();
+                for op in [
+                    Operator::Observe,
+                    Operator::Shift,
+                    Operator::Observe,
+                    Operator::Shift,
+                    Operator::Observe,
+                ] {
+                    let RecoveryOutcome::Continue(next) =
+                        machine.apply(&mut input, head, op).unwrap()
+                    else {
+                        panic!("expected progress during {op:?}");
+                    };
+                    head = next;
+                }
+                let look = head.look.unwrap();
+                if src.len() == 3 {
+                    assert_eq!(language.symbol_name(look.token.symbol), "close");
+                    assert_ne!(look.after.snapshot, head.cursor.snapshot);
+                    continue;
+                }
+                let close = find_missing_close(&machine, head, language);
+                let RecoveryOutcome::Continue(inserted) = machine
+                    .apply(&mut input, head, Operator::InsertMissing(close))
+                    .unwrap()
+                else {
+                    panic!("the missing closer must continue");
+                };
+                assert_eq!(inserted.cursor.snapshot == head.cursor.snapshot, stateless);
+                let flag = std::sync::atomic::AtomicUsize::new(1);
+                let cancelled = crate::control::Invocation::unlimited().with_cancellation(&flag);
+                let mut state = crate::scan::ScanState::default();
+                assert!(!crate::scan::missing(
+                    &language.scanner,
+                    &mut state,
+                    close,
+                    Some(&cancelled)
+                ));
+                assert!(cancelled.failure().is_some());
+            }
+        }
+    }
+}

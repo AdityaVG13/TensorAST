@@ -52,6 +52,8 @@ pub(super) struct RoundState {
     pub(super) session_closed: Option<ClosedPrefix>,
     pub(super) eof_reach: Option<u32>,
     pub(super) cohort: Vec<super::super::nominate::CohortPast>,
+    /// Halted EOF forests (keyed by stack and journal) published through an equal-cost unit reduction.
+    pub(super) eof_display: Vec<((StackId, Option<JournalId>), Head)>,
 }
 
 /// Entry parameters for stepping an `ErrorMode` frontier (either directly from the round
@@ -62,6 +64,7 @@ pub(super) struct ErrorEntryConfig<'a> {
     pub(super) eof_owners: Option<&'a EofOwners>,
     pub(super) inserted_peer: Option<super::super::frontier::InsertedPeer>,
     pub(super) admission: (usize, usize),
+    pub(super) outside_forked: bool,
 }
 
 pub(super) fn is_settled_phase(phase: HeadPhase) -> bool {

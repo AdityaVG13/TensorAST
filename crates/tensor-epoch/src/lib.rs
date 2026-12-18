@@ -12,16 +12,24 @@
 //! replaces `CURRENT`; [`EpochStore::commit`] runs all three. `publish` takes
 //! an exclusive advisory file lock on `LEASE` (the OS releases it on process
 //! exit, so there is no TTL and no stale-steal window), re-checks the expected
-//! parent, then replaces the pointer with one atomic rename. A crash between
-//! any two steps leaves `CURRENT` at the prior root.
+//! parent, then replaces the pointer with one atomic rename. A process crash
+//! before that rename leaves the prior pointer. Directory sync is best effort,
+//! so a power loss can undo an acknowledged rename.
 //!
 //! `JOURNAL` is an append-only list of published root ids written after the
-//! pointer rename on a best-effort basis. It is not authoritative: a failed
-//! journal append does not undo a published pointer, and [`EpochStore::audit`]
-//! reports the degraded journal through `current_journaled`. [`EpochStore::recover`]
-//! reads the current root and falls back to the root a corrupt pointer still
-//! names or to the newest readable journal entry, and [`EpochStore::repair`]
-//! rewrites the pointer under the lease.
+//! pointer rename on a best-effort basis; appends happen under the lease, so
+//! line order is publication order. A failed journal append does not undo a
+//! published pointer, and [`EpochStore::audit`] reports the degraded journal
+//! through `current_journaled`. `CURRENT` records the journal length at its
+//! publication (where its own line begins), so every journal line from there
+//! on, apart from that own line, was published later. A power loss can undo
+//! the rename while the synced journal line survives; [`EpochStore::recover`]
+//! then returns the newest readable root published after `CURRENT`, else
+//! `CURRENT`, else the root a corrupt pointer still names or the newest
+//! readable journal entry. A root published again later is ordered by its new
+//! line, never by its first one. A journal whose length cannot be read refuses
+//! publication. [`EpochStore::repair`] republishes the recovered root under the
+//! lease.
 //!
 //! No daemon, watcher or background thread is involved.
 
@@ -29,7 +37,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tensor_digest::{hex, sha256};
@@ -51,6 +59,9 @@ const FIRST_ROOT_LEN: usize = 8 + 1 + 32 * 4 + 32;
 const MANIFEST_LENGTHS: [usize; 2] = [FIRST_ROOT_LEN, FIRST_ROOT_LEN + 32];
 /// Append-only record of published root ids, written after the pointer rename.
 pub const JOURNAL_FILE: &str = "JOURNAL";
+/// Hex digits of the pointer check: the leading bytes of the SHA-256 of the
+/// pointer's id and journal position.
+const CHECK_DIGITS: usize = 8;
 /// Lease marker file inside the epoch directory. Publication holds an
 /// exclusive advisory lock on it; the OS releases the lock on process exit.
 pub const LEASE_FILE: &str = "LEASE";
@@ -330,7 +341,9 @@ pub enum RootError {
     MissingMember(BlobId),
     /// A catalog repeats a member.
     DuplicateMember(BlobId),
-    /// The caller's expected parent does not match the pointer.
+    /// The caller's expected parent does not match the pointer, or, from
+    /// [`EpochStore::repair`], `CURRENT` or the recovered root changed before
+    /// the repair took the lease.
     Conflict,
     /// Another publisher holds the epoch lease.
     Busy,
@@ -343,7 +356,7 @@ impl fmt::Display for RootError {
             Self::Decode(reason) => write!(f, "epoch root is corrupt: {reason}"),
             Self::MissingMember(id) => write!(f, "epoch member {id} is missing"),
             Self::DuplicateMember(id) => write!(f, "epoch catalog repeats member {id}"),
-            Self::Conflict => f.write_str("epoch parent does not match the current pointer"),
+            Self::Conflict => f.write_str("epoch parent mismatch or recovery state changed"),
             Self::Busy => f.write_str("another publisher holds the epoch lease"),
         }
     }
@@ -378,7 +391,8 @@ pub struct Recovery {
     pub root: EpochRoot,
     /// Whether `CURRENT` already names [`Self::id`].
     pub current: bool,
-    /// Pointer value that was missing or unreadable, when a fallback happened.
+    /// Pointer value that was unreadable, named a damaged root, or was older
+    /// than a journaled publication, when a fallback happened.
     pub superseded: Option<EpochId>,
 }
 
@@ -399,27 +413,33 @@ pub struct Audit {
     pub forks: Vec<(EpochId, Vec<EpochId>)>,
     /// Roots whose parent is not in the recorded set.
     pub dangling: Vec<EpochId>,
+    /// Roots whose parent differs from their predecessor in first-seen order.
+    pub discontinuities: Vec<EpochId>,
     /// Pointer value, when one exists.
     pub current: Option<EpochId>,
-    /// Whether `CURRENT` appears in the recorded set.
+    /// Whether the journal holds `CURRENT`'s own publication line.
     pub current_journaled: bool,
+    /// Roots journaled after `CURRENT`'s own line, in journal order: later
+    /// publications the pointer does not reflect.
+    pub later: Vec<EpochId>,
 }
 
 impl Audit {
     /// Whether the recorded roots form one unbroken chain ending at `CURRENT`.
     ///
-    /// The proof requires that `CURRENT` appears in the journal and is the last
-    /// distinct journaled root; a linear journal tail past the pointer is as
-    /// much a divergence as a fork.
+    /// The proof requires that `CURRENT`'s own publication is journaled with
+    /// nothing after it, and that it is the last distinct journaled root; a
+    /// journal tail past the pointer is as much a divergence as a fork.
     #[must_use]
     pub fn is_chain(&self) -> bool {
         self.unreadable.is_empty()
             && self.forks.is_empty()
             && self.dangling.is_empty()
+            && self.discontinuities.is_empty()
             && self.current_journaled
-            && self
-                .current
-                .is_some_and(|current| self.roots.last() == Some(&current))
+            && self.later.is_empty()
+            && self.current.is_some()
+            && self.roots.last() == self.current.as_ref()
     }
 }
 
@@ -455,9 +475,14 @@ impl EpochStore {
     ///
     /// Returns [`RootError`] if `CURRENT` cannot be read or contains invalid hex.
     pub fn current(&self) -> Result<Option<EpochId>, RootError> {
+        self.pointer().map(|pointer| pointer.map(|(id, _)| id))
+    }
+
+    /// `CURRENT`'s root and the journal position it was published at.
+    fn pointer(&self) -> Result<Option<(EpochId, u64)>, RootError> {
         match self.read_pointer() {
             ReadPointer::Missing => Ok(None),
-            ReadPointer::Valid(id) => Ok(Some(id)),
+            ReadPointer::Valid(id, position) => Ok(Some((id, position))),
             ReadPointer::Corrupt { error, .. } => Err(error),
             ReadPointer::IoError(error) => Err(error.into()),
         }
@@ -487,10 +512,8 @@ impl EpochStore {
         ))
     }
 
-    /// Verify a root's catalogs and confirm its members are present.
-    ///
-    /// Member bytes are checked by the vault when read; this method establishes
-    /// that the catalogs are intact and nothing they name is missing.
+    /// Verify the root's catalogs and the content addresses of every member,
+    /// including the vault and receipt roots.
     ///
     /// # Errors
     ///
@@ -557,7 +580,27 @@ impl EpochStore {
         if self.current()? != expected || root.parent != expected {
             return Err(RootError::Conflict);
         }
-        self.write_pointer(id)?;
+        self.advance(id)
+    }
+
+    /// Point `CURRENT` at `id` together with the journal length, then journal
+    /// it. The caller holds the lease, so no other line can land in between
+    /// and every later line belongs to a later publication. A journal whose
+    /// length cannot be read refuses the publication: the pointer could not be
+    /// ordered against lines appended later.
+    fn advance(&self, id: EpochId) -> Result<(), RootError> {
+        let position = match fs::metadata(self.directory.join(JOURNAL_FILE)) {
+            Ok(metadata) if metadata.is_file() => metadata.len(),
+            Ok(_) => {
+                return Err(RootError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "JOURNAL is not a regular file",
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+            Err(error) => return Err(error.into()),
+        };
+        self.write_pointer(id, position)?;
         let _ = self.append_journal(id);
         Ok(())
     }
@@ -607,26 +650,44 @@ impl EpochStore {
             ReadPointer::Missing => Ok(self
                 .recover_from_journal(&self.journal()?, None)?
                 .map(|recovery| (recovery, PointerSnapshot::Missing))),
-            ReadPointer::Valid(current) => {
-                let recovery = match self.load(current) {
-                    Ok(root) => Recovery {
-                        id: current,
-                        root,
-                        current: true,
-                        superseded: None,
+            ReadPointer::Valid(current, position) => {
+                let journal = self.journal()?;
+                let later = from_position(&journal, position);
+                let recovery = match self.newest_readable(later, Some(current))? {
+                    Some(newer) if newer.id != current => newer,
+                    _ => match self.load(current) {
+                        Ok(root) => Recovery {
+                            id: current,
+                            root,
+                            current: true,
+                            superseded: None,
+                        },
+                        Err(error) if !error.is_damage() => return Err(error),
+                        Err(error) => self
+                            .recover_from_journal(&journal, Some(current))?
+                            .ok_or(error)?,
                     },
-                    Err(error) if !error.is_damage() => return Err(error),
-                    Err(error) => self
-                        .recover_from_journal(&self.journal()?, Some(current))?
-                        .ok_or(error)?,
                 };
-                Ok(Some((recovery, PointerSnapshot::Valid(current))))
+                Ok(Some((recovery, PointerSnapshot::Valid(current, position))))
             }
             ReadPointer::Corrupt { bytes, error } => {
                 let journal = self.journal()?;
-                let recovery = match self.root_named_by_corrupt_pointer(&bytes, &journal)? {
-                    Some(recovery) => recovery,
-                    None => self.recover_from_journal(&journal, None)?.ok_or(error)?,
+                let ids: Vec<EpochId> = journal.iter().map(|entry| entry.id).collect();
+                let fallback = self.recover_from_journal(&journal, None)?;
+                let recovery = match self.root_named_by_corrupt_pointer(&bytes, &ids)? {
+                    Some(named)
+                        if ids.contains(&named.id)
+                            && fallback.as_ref().is_some_and(|newest| newest.id != named.id) =>
+                    {
+                        // The named root was journaled before the newest line: the
+                        // pointer may predate that publication or republish it,
+                        // and its order is lost, so neither is chosen.
+                        return Err(RootError::Decode(
+                            "corrupt pointer names a root older than the journal's newest",
+                        ));
+                    }
+                    Some(named) => named,
+                    None => fallback.ok_or(error)?,
                 };
                 Ok(Some((recovery, PointerSnapshot::Corrupt(bytes))))
             }
@@ -725,16 +786,16 @@ impl EpochStore {
     /// Newest journal entry other than `superseded` that still loads.
     fn recover_from_journal(
         &self,
-        journal: &[EpochId],
+        journal: &[JournalEntry],
         superseded: Option<EpochId>,
     ) -> Result<Option<Recovery>, RootError> {
-        for &id in journal.iter().rev() {
-            if Some(id) == superseded {
+        for entry in journal.iter().rev() {
+            if Some(entry.id) == superseded {
                 continue;
             }
-            if let Some(root) = unless_damaged(self.load(id))? {
+            if let Some(root) = unless_damaged(self.load(entry.id))? {
                 return Ok(Some(Recovery {
-                    id,
+                    id: entry.id,
                     root,
                     current: false,
                     superseded,
@@ -744,16 +805,38 @@ impl EpochStore {
         Ok(None)
     }
 
-    /// Rewrite `CURRENT` to the root [`Self::recover`] chose when it is
-    /// missing, corrupt, or names a damaged manifest.
+    /// The last of `entries` that still loads, in journal order.
+    fn newest_readable(
+        &self,
+        entries: &[JournalEntry],
+        superseded: Option<EpochId>,
+    ) -> Result<Option<Recovery>, RootError> {
+        for entry in entries.iter().rev() {
+            if let Some(root) = unless_damaged(self.load(entry.id))? {
+                return Ok(Some(Recovery {
+                    id: entry.id,
+                    root,
+                    current: false,
+                    superseded,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Republish the root [`Self::recover`] chose when `CURRENT` is missing,
+    /// corrupt, names a damaged manifest, or predates a journaled publication.
     ///
-    /// The repair is guarded by the lease and by the observed pointer state,
-    /// so a concurrent successful publish yields [`RootError::Conflict`].
+    /// The repair is guarded by the lease and by recovering again under it:
+    /// when `CURRENT` or the recovered root changed since the first look, as
+    /// when a concurrent publish renamed or journaled a root, it yields
+    /// [`RootError::Conflict`].
     ///
     /// # Errors
     ///
     /// Returns [`RootError`] if [`Self::recover`] fails, the lease is busy, a
-    /// concurrent publish changed `CURRENT`, or rewriting the pointer fails.
+    /// concurrent publish changed `CURRENT` or the recovered root, or
+    /// rewriting the pointer fails.
     pub fn repair(&self) -> Result<Option<Recovery>, RootError> {
         let Some((mut recovery, observed)) = self.recover_observed()? else {
             return Ok(None);
@@ -762,11 +845,11 @@ impl EpochStore {
             return Ok(Some(recovery));
         }
         let _lease = Lease::acquire(&self.directory)?;
-        if self.read_pointer().try_into_snapshot()? != observed {
+        let again = self.recover_observed()?.map(|(fresh, now)| (fresh.id, now));
+        if again != Some((recovery.id, observed)) {
             return Err(RootError::Conflict);
         }
-        self.write_pointer(recovery.id)?;
-        let _ = self.append_journal(recovery.id);
+        self.advance(recovery.id)?;
         recovery.current = true;
         recovery.superseded = None;
         Ok(Some(recovery))
@@ -778,23 +861,36 @@ impl EpochStore {
     ///
     /// Returns [`RootError`] if reading `CURRENT` fails.
     pub fn audit(&self) -> Result<Audit, RootError> {
+        let pointer = self.pointer()?;
         let mut audit = Audit {
-            current: self.current()?,
+            current: pointer.map(|(id, _)| id),
             ..Audit::default()
         };
         // An unreadable journal proves no root; the audit reports that through
         // `current_journaled` instead of failing.
-        for id in self.journal().unwrap_or_default() {
-            if !audit.roots.contains(&id) {
-                audit.roots.push(id);
+        let journal = self.journal().unwrap_or_default();
+        if let Some((current, position)) = pointer {
+            let from = from_position(&journal, position);
+            let own = from.first().is_some_and(|own| own.id == current);
+            audit.current_journaled = own;
+            audit.later = from[usize::from(own)..].iter().map(|entry| entry.id).collect();
+        }
+        for entry in &journal {
+            if !audit.roots.contains(&entry.id) {
+                audit.roots.push(entry.id);
             }
         }
         let mut children: Vec<(EpochId, Vec<EpochId>)> = Vec::new();
+        let mut previous = None;
         for id in &audit.roots {
+            let expected = previous.replace(*id);
             let Ok(root) = self.load(*id) else {
                 audit.unreadable.push(*id);
                 continue;
             };
+            if root.parent != expected {
+                audit.discontinuities.push(*id);
+            }
             let Some(parent) = root.parent else {
                 continue;
             };
@@ -810,18 +906,11 @@ impl EpochStore {
             .into_iter()
             .filter(|(_, ids)| ids.len() > 1)
             .collect();
-        audit.current_journaled = audit
-            .current
-            .is_some_and(|current| audit.roots.contains(&current));
         Ok(audit)
     }
 
     fn member(&self, id: BlobId) -> Result<(), RootError> {
-        if self.vault.contains(id) {
-            Ok(())
-        } else {
-            Err(RootError::MissingMember(id))
-        }
+        self.read_blob(id).map(drop)
     }
 
     fn read_blob(&self, id: BlobId) -> Result<Vec<u8>, RootError> {
@@ -847,13 +936,17 @@ impl EpochStore {
                 error: RootError::Decode("pointer is not valid UTF-8"),
             };
         };
-        match parse_hex(text.trim()) {
-            Ok(id) => ReadPointer::Valid(EpochId(id)),
+        match parse_pointer(text) {
+            Ok((id, position)) => ReadPointer::Valid(id, position),
             Err(error) => ReadPointer::Corrupt { bytes, error },
         }
     }
 
-    fn write_pointer(&self, id: EpochId) -> Result<(), RootError> {
+    fn write_pointer(&self, id: EpochId, position: u64) -> Result<(), RootError> {
+        // A concurrent put may have renamed a blob that we reused before
+        // syncing its name. Sync the directory containing those names first.
+        #[cfg(unix)]
+        fs::File::open(self.vault.root())?.sync_all()?;
         let temporary = self.directory.join(format!(
             ".tmp-{}-{}",
             std::process::id(),
@@ -861,8 +954,7 @@ impl EpochStore {
         ));
         {
             let mut file = fs::File::create(&temporary)?;
-            file.write_all(id.hex().as_bytes())?;
-            file.write_all(b"\n")?;
+            file.write_all(pointer_line(id, position).as_bytes())?;
             file.sync_all()?;
         }
         fs::rename(&temporary, self.directory.join(CURRENT))?;
@@ -870,30 +962,116 @@ impl EpochStore {
         Ok(())
     }
 
+    /// Submit one line to `write_all`, which may retry short writes. End an
+    /// unterminated line first: a complete id remains readable and a partial
+    /// id cannot hide this one.
     fn append_journal(&self, id: EpochId) -> Result<(), RootError> {
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.directory.join(JOURNAL_FILE))?;
-        file.write_all(id.hex().as_bytes())?;
-        file.write_all(b"\n")?;
+        let path = self.directory.join(JOURNAL_FILE);
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        let (mut file, readable) = match options.read(true).open(&path) {
+            Ok(file) => (file, true),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                // An append-only publisher cannot inspect the last byte. A
+                // spare blank line is ignored by journal(), a joined id is not.
+                (options.read(false).open(&path)?, false)
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let mut line = Vec::with_capacity(ID_DIGITS + 2);
+        if file.metadata()?.len() > 0 {
+            let mut last = [0_u8];
+            if readable {
+                file.seek(io::SeekFrom::End(-1))?;
+                file.read_exact(&mut last)?;
+            }
+            if !readable || last != *b"\n" {
+                line.push(b'\n');
+            }
+        }
+        line.extend_from_slice(id.hex().as_bytes());
+        line.push(b'\n');
+        file.write_all(&line)?;
         file.sync_all()?;
         Ok(())
     }
 
-    /// Root ids in `JOURNAL`, oldest first. A missing journal is empty, and a
-    /// line that does not parse, such as a torn append, is skipped.
-    fn journal(&self) -> io::Result<Vec<EpochId>> {
+    /// Entries in `JOURNAL`, oldest first, with the byte offset each line
+    /// starts at. A missing journal is empty, and a line that does not parse,
+    /// such as a torn append, is skipped.
+    fn journal(&self) -> io::Result<Vec<JournalEntry>> {
         let bytes = match fs::read(self.directory.join(JOURNAL_FILE)) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
-        Ok(String::from_utf8_lossy(&bytes)
-            .lines()
-            .filter_map(|line| parse_hex(line.trim()).ok().map(EpochId))
-            .collect())
+        let mut offset = 0_u64;
+        let mut entries = Vec::new();
+        for line in bytes.split(|&byte| byte == b'\n') {
+            let id = std::str::from_utf8(line)
+                .ok()
+                .and_then(|line| parse_hex(line.trim()).ok());
+            if let Some(id) = id {
+                entries.push(JournalEntry {
+                    offset,
+                    id: EpochId(id),
+                });
+            }
+            offset += line.len() as u64 + 1;
+        }
+        Ok(entries)
     }
+}
+
+/// One readable `JOURNAL` line and the byte offset it starts at.
+struct JournalEntry {
+    offset: u64,
+    id: EpochId,
+}
+
+/// Lines from a pointer's journal `position` on: its own line, when the
+/// append succeeded, and every later publication.
+fn from_position(journal: &[JournalEntry], position: u64) -> &[JournalEntry] {
+    &journal[journal.partition_point(|entry| entry.offset < position)..]
+}
+
+/// `CURRENT`'s text: `<id> <position> <check>` and a newline. The position is
+/// the journal length at publication. The check is the leading bytes of the
+/// SHA-256 of `<id> <position>`, so a damaged id or position cannot pass for
+/// another one. The id comes first so a damaged pointer still begins with its
+/// evidence.
+fn pointer_line(id: EpochId, position: u64) -> String {
+    let body = format!("{} {position}", id.hex());
+    let check = pointer_check(&body);
+    format!("{body} {check}\n")
+}
+
+fn pointer_check(body: &str) -> String {
+    hex(&sha256(body.as_bytes()))[..CHECK_DIGITS].to_owned()
+}
+
+/// The check, not the newline, proves the pointer whole, so a pointer that
+/// lost only its newline still orders against the journal.
+fn parse_pointer(text: &str) -> Result<(EpochId, u64), RootError> {
+    let line = text.strip_suffix('\n').unwrap_or(text);
+    let mut fields = line.split(' ');
+    let (Some(id), Some(position), Some(check), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(RootError::Decode("pointer is not `<id> <position> <check>`"));
+    };
+    let id = EpochId(parse_hex(id)?);
+    if position.is_empty() || !position.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(RootError::Decode("pointer position is not a number"));
+    }
+    let position = position
+        .parse()
+        .map_err(|_| RootError::Decode("pointer position overflows"))?;
+    let body = &line[..line.len() - check.len() - 1];
+    if !check.eq_ignore_ascii_case(&pointer_check(&body.to_ascii_lowercase())) {
+        return Err(RootError::Decode("pointer check does not match"));
+    }
+    Ok((id, position))
 }
 
 /// Hex digits at the start of a corrupt `CURRENT`, lowercased: what remains of
@@ -921,26 +1099,15 @@ fn unless_damaged<T>(result: Result<T, RootError>) -> Result<Option<T>, RootErro
 #[derive(PartialEq, Eq)]
 enum PointerSnapshot {
     Missing,
-    Valid(EpochId),
+    Valid(EpochId, u64),
     Corrupt(Vec<u8>),
 }
 
 enum ReadPointer {
     Missing,
-    Valid(EpochId),
+    Valid(EpochId, u64),
     Corrupt { bytes: Vec<u8>, error: RootError },
     IoError(io::Error),
-}
-
-impl ReadPointer {
-    fn try_into_snapshot(self) -> Result<PointerSnapshot, RootError> {
-        match self {
-            Self::Missing => Ok(PointerSnapshot::Missing),
-            Self::Valid(id) => Ok(PointerSnapshot::Valid(id)),
-            Self::Corrupt { bytes, .. } => Ok(PointerSnapshot::Corrupt(bytes)),
-            Self::IoError(error) => Err(error.into()),
-        }
-    }
 }
 
 /// An exclusive publication lease: an OS advisory lock on `LEASE`.
