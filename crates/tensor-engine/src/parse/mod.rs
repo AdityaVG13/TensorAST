@@ -407,6 +407,13 @@ pub(super) fn parse_source_uncontrolled<'l>(
     parse_source_with(language, source, ranges, old, None)
 }
 
+fn effective_ranges(ranges: &[Range]) -> &[Range] {
+    match ranges {
+        [Range::FULL] => &[],
+        _ => ranges,
+    }
+}
+
 fn project_ranges(
     source: &SourceMap,
     ranges: &[Range],
@@ -485,6 +492,7 @@ fn parse_source_with<'l>(
     old: Option<&Tree<'_>>,
     control: Option<&Invocation<'_>>,
 ) -> Result<(Tree<'l>, reuse::ReuseTrace), Refusal> {
+    let ranges = effective_ranges(ranges);
     let projected = project_ranges(&source, ranges, control)?;
     let plan = if ranges.is_empty()
         && source.invalid.is_empty()
@@ -589,6 +597,7 @@ pub fn parse_with_ranges<'l>(
     source: &[u8],
     ranges: &[crate::tree::Range],
 ) -> Result<Tree<'l>, crate::tree::IncludedRangesError> {
+    let ranges = effective_ranges(ranges);
     crate::tree::validate_ranges(ranges)?;
     let (Some(tree), _) = parse_reusing(language, source, ranges, None, None) else {
         unreachable!("uncontrolled ranged parse");

@@ -97,8 +97,9 @@ pub fn compile_grammar_json_with_limits(
 }
 
 impl Generator {
-    /// Regenerate the original JSON for this target instead of inferring it from
-    /// the description. The source digest still identifies the unmodified bytes.
+    /// Compile with this target's generator conventions instead of the ones
+    /// inferred from `$schema` and `reserved`. The source digest still
+    /// identifies the unmodified bytes.
     ///
     /// # Errors
     /// A semantic or resource refusal, as for [`compile_grammar_json_with_limits`].
