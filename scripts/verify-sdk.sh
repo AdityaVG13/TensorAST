@@ -113,10 +113,22 @@ check_recipe_file() {
             next
         }
         $1 == "file" {
-            tok = ($2 == "query") ? $4 : $3
-            if (tok ~ /^@/) { next }
+            want = ($2 == "query") ? 5 : 4
+            if (NF != want) {
+                printf "recipe %s:%d carries malformed file line: %s\n", FILENAME, NR, $0 > "/dev/stderr"
+                bad = 1; exit 1
+            }
+            tok = (want == 5) ? $4 : $3
+            if (tok ~ /^@/) {
+                bundled = substr(tok, 2)
+                if (bundled == "" || bundled ~ /^\./ || bundled ~ /[\/\\?#%[:cntrl:]]/) {
+                    printf "recipe %s:%d carries unsafe bundled file name: %s\n", FILENAME, NR, tok > "/dev/stderr"
+                    bad = 1; exit 1
+                }
+                next
+            }
             need_source = 1
-            if (tok ~ /^\// || tok ~ /[\\?#%[:cntrl:]]/ || tok ~ /(^|\/)\.\.?(\/|$)/ || tok ~ /\/\// || tok ~ /\/$/) {
+            if (tok == "" || tok ~ /^\// || tok ~ /[\\?#%[:cntrl:]]/ || tok ~ /(^|\/)\.\.?(\/|$)/ || tok ~ /\/\// || tok ~ /\/$/) {
                 printf "recipe %s:%d carries unsafe upstream path: %s\n", FILENAME, NR, tok > "/dev/stderr"
                 bad = 1; exit 1
             }

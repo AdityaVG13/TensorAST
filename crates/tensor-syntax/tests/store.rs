@@ -146,6 +146,26 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
             "must be owner/name",
         ),
         (
+            format!("{base}source git ../r {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/.. {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git ./r {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/. {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
             format!("{base}file query tags src/tags.scm?x=1 {digest}\n"),
             4,
             "upstream path",
@@ -154,6 +174,26 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
             format!("{base}file query tags src/tags.scm#frag {digest}\n"),
             4,
             "upstream path",
+        ),
+        (
+            format!("{base}file scanner @scanner.json?x=1 {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @scanner.json#frag {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @scanner.json%20 {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @.hidden {digest}\n"),
+            4,
+            "plain file name",
         ),
         (
             format!("{base}frobnicate 1\n"),

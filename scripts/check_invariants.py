@@ -295,6 +295,7 @@ def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
                         )
 
     corpus_dir = root / "corpora" / "engine-recovery-v1"
+    all_seen_pkgs: set[str] = set()
     for pin_name, src_name, expected_cols, expected_header, pkg_idx, dig_idx in (
         (
             "external-10.tsv",
@@ -316,6 +317,7 @@ def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
         tsv = corpus_dir / src_name
         pin_tsv = corpus_dir / pin_name
         rel = tsv.relative_to(root).as_posix()
+        pin_rel = pin_tsv.relative_to(root).as_posix()
         if not tsv.is_file():
             violations.append(
                 Violation(
@@ -324,13 +326,29 @@ def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
             )
             continue
         pinned: dict[str, str] = {}
-        if pin_tsv.is_file():
-            for raw in pin_tsv.read_text(encoding="utf-8", errors="replace").splitlines()[1:]:
+        if not pin_tsv.is_file():
+            violations.append(
+                Violation(
+                    "external-pins-missing", pin_rel, f"missing required pin table {pin_name}"
+                )
+            )
+        else:
+            for pin_lineno, raw in enumerate(
+                pin_tsv.read_text(encoding="utf-8", errors="replace").splitlines()[1:], 2
+            ):
                 if not raw.strip():
                     continue
                 parts = raw.split("\t")
                 if len(parts) >= 2:
-                    pinned[parts[0]] = parts[1]
+                    pkg, dig = parts[0], parts[1]
+                    if pinned.setdefault(pkg, dig) != dig:
+                        violations.append(
+                            Violation(
+                                "external-pins-conflict",
+                                f"{pin_rel}:{pin_lineno}",
+                                f"{pkg}: conflicting hashes {dig} vs {pinned[pkg]}",
+                            )
+                        )
         seen_pkgs: set[str] = set()
         lines = tsv.read_text(encoding="utf-8", errors="replace").splitlines()
         if not lines or lines[0].split("\t") != expected_header:
@@ -367,11 +385,12 @@ def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
                 violations.append(
                     Violation("external-sources-url", f"{rel}:{lineno}", url[:120])
                 )
-            if pkg in seen_pkgs:
+            if pkg in seen_pkgs or pkg in all_seen_pkgs:
                 violations.append(
                     Violation("external-sources-duplicate", f"{rel}:{lineno}", pkg)
                 )
             seen_pkgs.add(pkg)
+            all_seen_pkgs.add(pkg)
             if pinned:
                 if pkg not in pinned:
                     violations.append(

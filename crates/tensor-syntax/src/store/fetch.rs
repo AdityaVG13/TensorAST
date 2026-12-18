@@ -95,7 +95,7 @@ pub(super) struct Fetcher<'a> {
     network: bool,
     prefetched: HashMap<[u8; 32], Vec<u8>>,
     failed_urls: HashMap<String, String>,
-    failed_mirrors: HashMap<(String, String), Option<String>>,
+    failed_mirrors: HashMap<(String, String, [u8; 32]), Option<String>>,
     curl_missing: Option<String>,
     tried: Vec<String>,
 }
@@ -136,7 +136,7 @@ impl<'a> Fetcher<'a> {
             .collect();
         for location in self.from {
             for name in &names {
-                let key = (location.clone(), name.clone());
+                let key = (location.clone(), name.clone(), *digest);
                 if let Some(prev) = self.failed_mirrors.get(&key) {
                     if let Some(reason) = prev {
                         self.tried.push(format!("{location}/{name}: {reason}"));
@@ -236,9 +236,7 @@ impl<'a> Fetcher<'a> {
                 .collect();
             let args = build_batch_args(temp_dir.path(), &items);
             if let Err(error) = Command::new("curl").args(&args).output() {
-                let message = format!("curl could not run ({error}): install curl");
-                self.curl_missing = Some(message.clone());
-                self.tried.push(message);
+                self.curl_missing = Some(format!("curl could not run ({error}): install curl"));
                 return;
             }
             for (idx, (file, url)) in remaining.iter().enumerate() {
@@ -274,36 +272,37 @@ impl<'a> Fetcher<'a> {
             self.prefetched.insert(file.sha256, bytes.clone());
             return Ok(bytes);
         }
+        if self.curl_missing.is_none() {
+            for source in &recipe.sources {
+                if !self.network {
+                    continue;
+                }
+                let url = raw_url(source, &file.path);
+                if let Some(reason) = self.failed_urls.get(&url) {
+                    self.tried.push(format!("{url}: {reason}"));
+                    continue;
+                }
+                match self.download(&url) {
+                    Some(bytes) if sha256(&bytes) == file.sha256 => {
+                        self.prefetched.insert(file.sha256, bytes.clone());
+                        return Ok(bytes);
+                    }
+                    Some(_) => {
+                        self.failed_urls.insert(url.clone(), "other bytes".to_owned());
+                        self.tried.push(format!("{url}: other bytes"));
+                    }
+                    None => {
+                        if self.curl_missing.is_some() {
+                            break;
+                        }
+                        self.failed_urls.insert(url.clone(), "unavailable".to_owned());
+                        self.tried.push(format!("{url}: unavailable"));
+                    }
+                }
+            }
+        }
         if let Some(message) = &self.curl_missing {
             self.tried.push(message.clone());
-            return Err(self.failure(&recipe.name, &file.path, &file.sha256));
-        }
-        for source in &recipe.sources {
-            if !self.network {
-                continue;
-            }
-            let url = raw_url(source, &file.path);
-            if let Some(reason) = self.failed_urls.get(&url) {
-                self.tried.push(format!("{url}: {reason}"));
-                continue;
-            }
-            match self.download(&url) {
-                Some(bytes) if sha256(&bytes) == file.sha256 => {
-                    self.prefetched.insert(file.sha256, bytes.clone());
-                    return Ok(bytes);
-                }
-                Some(_) => {
-                    self.failed_urls.insert(url.clone(), "other bytes".to_owned());
-                    self.tried.push(format!("{url}: other bytes"));
-                }
-                None => {
-                    if self.curl_missing.is_some() {
-                        break;
-                    }
-                    self.failed_urls.insert(url.clone(), "unavailable".to_owned());
-                    self.tried.push(format!("{url}: unavailable"));
-                }
-            }
         }
         Err(self.failure(&recipe.name, &file.path, &file.sha256))
     }
@@ -367,9 +366,7 @@ impl<'a> Fetcher<'a> {
             Ok(output) if output.status.success() => Some(output.stdout),
             Ok(_) => None,
             Err(error) => {
-                let message = format!("curl could not run ({error}): install curl");
-                self.curl_missing = Some(message.clone());
-                self.tried.push(message);
+                self.curl_missing = Some(format!("curl could not run ({error}): install curl"));
                 None
             }
         }
@@ -566,5 +563,23 @@ mod tests {
         fetcher.prefetch(&recipe, &[&file_a, &file_b]);
         assert!(fetcher.prefetched.is_empty());
         assert!(fetcher.failed_urls.is_empty());
+    }
+
+    #[test]
+    fn fetch_reports_curl_missing_once_without_spawning() {
+        let bytes = b"{\"name\":\"demo\"}".to_vec();
+        let digest = sha256(&bytes);
+        let file = File {
+            role: Role::Grammar,
+            path: "src/grammar.json".to_owned(),
+            bundled: false,
+            sha256: digest,
+        };
+        let recipe = sample_recipe(file.clone());
+        let mut fetcher = Fetcher::new(&[], true);
+        fetcher.curl_missing = Some("curl could not run (missing): install curl".to_owned());
+        let error = fetcher.fetch(&recipe, &file, &[]).expect_err("curl missing");
+        assert_eq!(error.kind, StoreErrorKind::Fetch);
+        assert_eq!(error.detail.matches("curl could not run").count(), 1, "{error}");
     }
 }
