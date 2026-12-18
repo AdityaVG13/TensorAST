@@ -320,10 +320,6 @@ fn eof_unit_display(
     upto: u32,
     work: Work<'_>,
 ) -> Result<Option<Head>, Refusal> {
-    let pos = frontier.head.cursor.pos;
-    let Some((_, _, leaf)) = top_non_extra(machine, raw.stack, pos, work)? else {
-        return Ok(None);
-    };
     let state = machine.arena.stack(raw.stack).value.state;
     let mut non_empty = machine
         .potential_reductions(state)?
@@ -347,7 +343,6 @@ fn eof_unit_display(
         .productions
         .get(production as usize)
         .is_some_and(|rule| language.is_visible(rule.lhs))
-        || crate::parse::actions::aliases_visible_leaf(language, unit, leaf.symbol)
     {
         return Ok(None);
     }
