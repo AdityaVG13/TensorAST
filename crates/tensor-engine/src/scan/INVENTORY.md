@@ -9,8 +9,10 @@ Oracle references are pinned externally (`$TA_ORACLE_DIR/README.md`).
 Each successful primitive returns a span and one bounded state effect; selection
 commits only the winning effect. `selection=first` or `longest` is data; ties
 retain token-array order. Error sentinels disable scanning rather than emit.
-Runtime scanning allocates nothing; snapshot stacks are fixed at depth 64
-(`DEPTH`) and refuse overflow rather than truncating. Snapshots contain source
+Snapshot stacks hold their first frames inline and allow `DEPTH` (1024) frames
+each, refusing overflow rather than truncating. The reference keeps an external
+scanner's whole state in a 1024-byte serialization buffer and every frame costs
+at least one byte there, so no reference scanner nests deeper. Snapshots contain source
 spans: relocating captures/tags across edits belongs to incremental reuse.
 
 A `never` row can still serve as a valid-set marker. If the grammar also has an
@@ -36,14 +38,17 @@ stack (quoted template, interpolation, directive, heredoc) that only scanned
 tokens push and pop, and a popped stack would let an inserted directive closer
 relex `;}` as template text.
 
-HCL quotes, `${` and `%{` all push the same punctuation frame. Closing quotes
-and both kinds of `}` pop one frame. This tracks depth, not context type. At
-`DEPTH` (64 punctuation frames) the next such opener cannot match. For example,
-32 nested quoted interpolations around `"a"` need 65 frames and exceed that
-limit even though the reference accepts them. Heredoc identifiers use a
-separate pending queue, not this limit. The scanner does not preserve their
-order relative to punctuation or set `neutral_checkpoint` for an empty stack.
-Recovery admits the quote opener but not all six punctuation rows.
+Quote and interpolation openers that share a punctuation row push one frame
+each and their closers pop one, so the stack tracks depth, not context type.
+Heredoc labels live in a separate FIFO pending queue, so the scanner does not
+keep their order relative to punctuation frames. A heredoc opened inside an
+interpolation inside another heredoc's body therefore cannot be read the way a
+reference scanner with one ordered context stack reads it. Reference scanners
+also differ on such a heredoc: some read it before the enclosing body ends,
+others queue it after. Closing this gap needs one ordered context stack and a
+data flag for nest-or-queue, not a per-grammar rule. Recovery rows stay per-row
+data: a grammar may admit a quote opener in error mode without its other
+punctuation rows.
 
 Any entry may set `recovery: true`: the row answers in the error lexing mode.
 The reference lexes ERROR with every external valid, so the answer is the

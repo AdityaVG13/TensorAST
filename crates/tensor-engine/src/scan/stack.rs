@@ -13,7 +13,7 @@ use std::ops::{Index, IndexMut};
 
 #[derive(Clone)]
 pub(super) struct Stack<T: Copy + Default, const N: usize> {
-    len: u8,
+    len: u16,
     inline: [T; N],
     /// Every frame when `len > N`; empty otherwise.
     heap: Vec<T>,

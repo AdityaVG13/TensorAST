@@ -610,8 +610,9 @@ impl Matched {
     }
 }
 
-/// Allocation-free, value-comparable scanner snapshot. Stacks are bounded at 64
-/// nested external regions; overflow refuses a token, never truncates state.
+/// Value-comparable scanner snapshot. Each stack holds its first frames inline
+/// and is bounded at `DEPTH` frames; overflow refuses a token, never truncates
+/// state.
 /// Names/delimiters are source spans, not copied strings. A snapshot is valid for
 /// its source revision; incremental callers must relocate spans after edits.
 #[derive(Clone, Debug, PartialEq, Eq)]

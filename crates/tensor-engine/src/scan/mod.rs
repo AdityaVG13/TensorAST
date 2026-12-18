@@ -39,7 +39,11 @@ use model::{
 };
 pub use model::{PositionOrigin, ScanState, ScannerConfig};
 
-const DEPTH: usize = 64;
+/// Frames per scanner stack. The reference keeps an external scanner's whole
+/// state in a 1024-byte serialization buffer and every frame costs at least one
+/// byte there, so no reference scanner nests deeper; a fixed smaller bound
+/// would refuse input the reference accepts.
+const DEPTH: usize = 1024;
 
 impl ScannerConfig {
     pub(crate) fn substituted_eof(&self, row: u32, symbol: SymbolId) -> bool {
