@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Barrier};
-use tensor_syntax::store::{self, recipe::hex, AddOptions, Recipe, Role, StoreErrorKind};
+use tensor_syntax::store::{self, AddOptions, Recipe, Role, StoreErrorKind, recipe::hex};
 use tensor_syntax::Language;
 
 fn sha(bytes: &[u8]) -> [u8; 32] {

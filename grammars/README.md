@@ -445,6 +445,8 @@ Absence here means absent at that pinned source, not unneeded by consumers.
 `ta-rc81.9` remains open on these three gaps plus owner ceiling approval and
 engine admission, settled separately. No provenance appendix is duplicated here.
 
+Superseded on 2026-12-16 for the three packs: see "Closing the gap" below.
+
 ## Issue #8 query-pack audit (2026-12-15)
 
 Issue #8 listed ten missing packs: `tags.scm` for css, hcl, html, json and
@@ -472,8 +474,9 @@ to the `typescript/v0.20.3/queries/` copies. MIT notice: the existing
 | `tsx/v0.20.3/queries/highlights.scm` | `c758b516b9345f1ee7f98507bf38d4515b541bce` | `e0c35adb819127bfd4f853fac5419e7d8ba44760246201d04a4a5ce0228a10c5` | 35 |
 | `tsx/v0.20.3/queries/tags.scm` | `ccae934e715937a053ec317b133a1e57237de5ae` | `b391288bcc71b513a5df7c9bb232d8bc7418d7e274b125aa0aa4bdd6121a0338` | 23 |
 
-The other eight packs are `class=absent` at their pins. No `.scm` file was
-invented, substituted, or borrowed from another version.
+The other eight packs are `class=absent` at their pins. The audit invented,
+substituted, or borrowed no `.scm` file; the owner-approved fill that followed
+is recorded below.
 
 | Row | Missing | Pinned commit (repository) | `*.scm` at the pin (Git tree; tarballs) |
 |---|---|---|---|

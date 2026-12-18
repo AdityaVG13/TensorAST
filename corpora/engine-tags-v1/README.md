@@ -41,7 +41,7 @@ equal to the shipped pins), binary
 `05b7c94161c809213f3a62a0485e10e7cf80f553499105b262b53bbba9df307f`. Before
 freezing, `freeze.sh typescript_v0_20_3 tsx typescript` with the rebuilt
 observers (a `target-new` over the 0.23.2 crate) rewrote all 64 existing
-transcripts of those specs (266 tag rows, focus included) and their
+transcripts of those specs (202 tag rows, focus included) and their
 `MANIFEST.tsv` rows byte-identically.
 
 2026-12-16: `css` (old pin) and `hcl` (new pin) added with their
