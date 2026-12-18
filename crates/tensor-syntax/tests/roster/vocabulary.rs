@@ -112,6 +112,16 @@ fn shipped_public_metadata_and_kind_lookups_match_frozen_reference() {
             )
             .unwrap();
         }
+        for id in (0..language.node_kind_count())
+            .map(|index| u16::try_from(index).unwrap())
+            .chain([u16::MAX])
+        {
+            if !language.supertypes().contains(&id)
+                && !language.subtypes_for_supertype(id).is_empty()
+            {
+                failures.push(format!("{}: unlisted kind {id} has subtypes", spec.name));
+            }
+        }
         relations.insert(spec.name, rows);
         let mut observed = String::new();
         writeln!(

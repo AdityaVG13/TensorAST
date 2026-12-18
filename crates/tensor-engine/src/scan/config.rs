@@ -288,6 +288,7 @@ fn parse_root_config(root: &Object) -> Result<ScannerConfig> {
             "version",
             "selection",
             "neutral_checkpoint",
+            "missing_stateless",
             "tokens",
             "delimiters",
             "regions",
@@ -313,6 +314,7 @@ fn parse_root_config(root: &Object) -> Result<ScannerConfig> {
     let config = ScannerConfig {
         longest,
         neutral_checkpoint: boolean(root, "neutral_checkpoint", false, "scanner.json")?,
+        missing_stateless: boolean(root, "missing_stateless", false, "scanner.json")?,
         tab: integer(root, "tab", 8, "scanner.json")?,
         layout_comment: bytes(root, "layout_comment", "", "scanner.json")?,
         layout_continuation: byte(root, "layout_continuation", "scanner.json")?.unwrap_or(0),

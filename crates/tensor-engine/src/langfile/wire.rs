@@ -35,16 +35,15 @@ pub(crate) fn u64_at(bytes: &[u8], offset: usize) -> u64 {
     u64::from_le_bytes(le_bytes(bytes, offset))
 }
 
-#[cfg(feature = "compiler")]
 pub(crate) struct Writer {
     bytes: Vec<u8>,
 }
 
-#[cfg(feature = "compiler")]
 impl Writer {
     pub(crate) fn new() -> Self {
         Self { bytes: Vec::new() }
     }
+    #[cfg(feature = "compiler")]
     pub(crate) fn with_capacity(n: usize) -> Self {
         Self {
             bytes: Vec::with_capacity(n),
@@ -80,6 +79,7 @@ impl Writer {
         self.align();
         self.u64(n as u64);
     }
+    #[cfg(feature = "compiler")]
     pub(crate) fn bytes(&mut self, bytes: &[u8]) {
         self.count(bytes.len());
         self.raw(bytes);
