@@ -8,7 +8,8 @@ authors.workspace = true
 repository.workspace = true
 description = "N-API embedding for the compiler-free TensorAST syntax core"
 include = [
-    "CONTRACT.md","Cargo.toml", "build.rs", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+    "CONTRACT.md","Cargo.toml", "build.rs", "src/**", "tests/**", "!tests/package_surface.js",
+    "!tests/types/**", "!**/._*", "!**/.DS_Store"]
 
 [lib]
 crate-type = ["cdylib"]
@@ -22,6 +23,10 @@ tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-feature
 
 [build-dependencies]
 napi-build = "2.6"
+
+[features]
+# Embed the language files gzip-compressed (`tensor-syntax/embed-compressed`).
+embed-compressed = ["tensor-syntax/embed-compressed"]
 
 [lints.rust]
 # napi-derive expands to the Node ABI glue; the hand-written surface is safe.
