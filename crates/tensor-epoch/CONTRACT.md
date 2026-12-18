@@ -39,7 +39,7 @@ Identity and values:
 - `Catalog`: ordered, duplicate-free `BlobId` list (`new` refusing duplicates, `members`, `len`, `is_empty`, `encode`, `decode`, `digest`).
 - `EpochRoot`: `new(parent, vault_root, segment_catalog, pack_catalog, receipts)`, accessors `parent`, `vault_root`, `segment_catalog`, `pack_catalog`, `receipts`, plus `encode`, `decode`, `digest`.
 - `Recovery { id, root, current, superseded }`: the newest readable root and whether `CURRENT` already names it.
-- `Audit { roots, unreadable, forks, dangling, discontinuities, current, current_journaled }`: includes `is_chain()`, the single-root chain proof over the journal.
+- `Audit { roots, unreadable, forks, dangling, discontinuities, current, current_journaled, later }`: includes `is_chain()`, the single-root chain proof over the journal.
 
 Publisher:
 
@@ -54,7 +54,9 @@ Publisher:
 - `stage(&root)` writes the manifest to the vault without moving `CURRENT`.
 - `publish(id, expected)` takes the lease, re-checks the parent, atomically
   replaces `CURRENT` with the root and the journal length (where the root's
-  own journal line will begin), then appends to `JOURNAL` best-effort.
+  own journal line will begin), then appends to `JOURNAL` best-effort. When
+  the journal length cannot be read, or `JOURNAL` is not a regular file, it
+  refuses before the rename: such a pointer could not be ordered.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
 - `recover()` returns the newest readable root journaled at or after
   `CURRENT`'s journal position (a power loss can undo a rename while its synced
@@ -75,8 +77,8 @@ Publisher:
   recovered root changed since the first look, so a root a concurrent publisher
   journaled in between is never rolled back.
 - `audit()` reports distinct journaled roots in order, unreadable entries,
-  forks, dangling parents, the newest journal line's root and whether
-  `CURRENT`'s own publication is journaled.
+  forks, dangling parents, whether `CURRENT`'s own publication is journaled,
+  and the roots journaled after it (`later`).
 
 Constants: `JOURNAL_FILE` (`"JOURNAL"`), `LEASE_FILE` (`"LEASE"`).
 
@@ -112,8 +114,10 @@ produce the same bytes, so the digest is a stable name.
   effort, so an older intact pointer can survive while the synced journal
   records a newer publication. The pointer's journal position orders the two,
   and recovery returns the newer one. A publication whose rename and journal
-  line are both lost is not recoverable, and a pointer published while the
-  journal length could not be read (`-`) is ordered after every journal line.
+  line are both lost is not recoverable. Two double faults stay open: journal
+  lines lost after a failed sync shift later offsets below a surviving
+  pointer's position, and a damaged pointer that names an older unjournaled
+  root is still taken for the newest publish the journal missed.
 - `stage` verifies before it writes, so an unverifiable manifest is never
   stored as a candidate.
 - `load` is all-or-nothing: bad catalogs, missing members and tampered bytes
@@ -128,15 +132,15 @@ produce the same bytes, so the digest is a stable name.
   needs the journal.
 - `Audit::is_chain` requires: no unreadable entry, no fork, no dangling parent,
   one parentless first root, each later distinct root naming its predecessor,
-  `CURRENT`'s own line in the journal, and `CURRENT` equal to both the last
-  journal line and the last distinct journaled root.
+  `CURRENT`'s own line in the journal with no line after it, and `CURRENT`
+  equal to the last distinct journaled root.
 - Root ids are the SHA-256 of the encoded manifest; a root never aliases another
   root's id.
 - `CURRENT` is written as 64 lowercase hex digits, a space, the decimal journal
-  length (or `-` when it could not be read), a space, 8 hex digits of the
-  SHA-256 of the text before them, and a newline, or is absent. Readers accept
-  either hex case; anything else, including a missing newline or a check that
-  does not match, is a decode error and takes the corrupt-pointer path.
+  length, a space, 8 hex digits of the SHA-256 of the text before them, and a
+  newline, or is absent. Readers accept either hex case and a missing final
+  newline (the check proves the rest whole); anything else, including a check
+  that does not match, is a decode error and takes the corrupt-pointer path.
 - Journal appends happen under the lease after the rename, so journal line
   order is publication order and every line at or after a pointer's position
   belongs to that publication or a later one.

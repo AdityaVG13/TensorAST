@@ -27,8 +27,9 @@
 //! then returns the newest readable root published after `CURRENT`, else
 //! `CURRENT`, else the root a corrupt pointer still names or the newest
 //! readable journal entry. A root published again later is ordered by its new
-//! line, never by its first one. [`EpochStore::repair`] republishes the
-//! recovered root under the lease.
+//! line, never by its first one. A journal whose length cannot be read refuses
+//! publication. [`EpochStore::repair`] republishes the recovered root under the
+//! lease.
 //!
 //! No daemon, watcher or background thread is involved.
 
@@ -418,17 +419,17 @@ pub struct Audit {
     pub current: Option<EpochId>,
     /// Whether the journal holds `CURRENT`'s own publication line.
     pub current_journaled: bool,
-    /// Root of the last journal line: the newest journaled publication.
-    pub newest: Option<EpochId>,
+    /// Roots journaled after `CURRENT`'s own line, in journal order: later
+    /// publications the pointer does not reflect.
+    pub later: Vec<EpochId>,
 }
 
 impl Audit {
     /// Whether the recorded roots form one unbroken chain ending at `CURRENT`.
     ///
-    /// The proof requires that `CURRENT`'s own publication is journaled, that
-    /// it is the last journal line, and that it is the last distinct journaled
-    /// root; a linear journal tail past the pointer is as much a divergence as
-    /// a fork.
+    /// The proof requires that `CURRENT`'s own publication is journaled with
+    /// nothing after it, and that it is the last distinct journaled root; a
+    /// journal tail past the pointer is as much a divergence as a fork.
     #[must_use]
     pub fn is_chain(&self) -> bool {
         self.unreadable.is_empty()
@@ -436,8 +437,8 @@ impl Audit {
             && self.dangling.is_empty()
             && self.discontinuities.is_empty()
             && self.current_journaled
+            && self.later.is_empty()
             && self.current.is_some()
-            && self.newest == self.current
             && self.roots.last() == self.current.as_ref()
     }
 }
@@ -478,7 +479,7 @@ impl EpochStore {
     }
 
     /// `CURRENT`'s root and the journal position it was published at.
-    fn pointer(&self) -> Result<Option<(EpochId, Option<u64>)>, RootError> {
+    fn pointer(&self) -> Result<Option<(EpochId, u64)>, RootError> {
         match self.read_pointer() {
             ReadPointer::Missing => Ok(None),
             ReadPointer::Valid(id, position) => Ok(Some((id, position))),
@@ -584,14 +585,20 @@ impl EpochStore {
 
     /// Point `CURRENT` at `id` together with the journal length, then journal
     /// it. The caller holds the lease, so no other line can land in between
-    /// and every later line belongs to a later publication. When the journal
-    /// length cannot be read, the pointer records none and is ordered after
-    /// every journal line, as before journal positions existed.
+    /// and every later line belongs to a later publication. A journal whose
+    /// length cannot be read refuses the publication: the pointer could not be
+    /// ordered against lines appended later.
     fn advance(&self, id: EpochId) -> Result<(), RootError> {
         let position = match fs::metadata(self.directory.join(JOURNAL_FILE)) {
-            Ok(metadata) if metadata.is_file() => Some(metadata.len()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Some(0),
-            Ok(_) | Err(_) => None,
+            Ok(metadata) if metadata.is_file() => metadata.len(),
+            Ok(_) => {
+                return Err(RootError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "JOURNAL is not a regular file",
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+            Err(error) => return Err(error.into()),
         };
         self.write_pointer(id, position)?;
         let _ = self.append_journal(id);
@@ -645,7 +652,7 @@ impl EpochStore {
                 .map(|recovery| (recovery, PointerSnapshot::Missing))),
             ReadPointer::Valid(current, position) => {
                 let journal = self.journal()?;
-                let later = position.map_or(&[][..], |position| from_position(&journal, position));
+                let later = from_position(&journal, position);
                 let recovery = match self.newest_readable(later, Some(current))? {
                     Some(newer) if newer.id != current => newer,
                     _ => match self.load(current) {
@@ -862,13 +869,12 @@ impl EpochStore {
         // An unreadable journal proves no root; the audit reports that through
         // `current_journaled` instead of failing.
         let journal = self.journal().unwrap_or_default();
-        audit.newest = journal.last().map(|entry| entry.id);
-        audit.current_journaled = pointer.is_some_and(|(current, position)| match position {
-            Some(position) => from_position(&journal, position)
-                .first()
-                .is_some_and(|own| own.id == current),
-            None => journal.iter().any(|entry| entry.id == current),
-        });
+        if let Some((current, position)) = pointer {
+            let from = from_position(&journal, position);
+            let own = from.first().is_some_and(|own| own.id == current);
+            audit.current_journaled = own;
+            audit.later = from[usize::from(own)..].iter().map(|entry| entry.id).collect();
+        }
         for entry in &journal {
             if !audit.roots.contains(&entry.id) {
                 audit.roots.push(entry.id);
@@ -936,7 +942,7 @@ impl EpochStore {
         }
     }
 
-    fn write_pointer(&self, id: EpochId, position: Option<u64>) -> Result<(), RootError> {
+    fn write_pointer(&self, id: EpochId, position: u64) -> Result<(), RootError> {
         // A concurrent put may have renamed a blob that we reused before
         // syncing its name. Sync the directory containing those names first.
         #[cfg(unix)]
@@ -1030,15 +1036,12 @@ fn from_position(journal: &[JournalEntry], position: u64) -> &[JournalEntry] {
 }
 
 /// `CURRENT`'s text: `<id> <position> <check>` and a newline. The position is
-/// the journal length at publication, or `-` when it could not be read. The
-/// check is the leading bytes of the SHA-256 of `<id> <position>`, so a
-/// damaged position cannot pass for another one. The id comes first so a
-/// damaged pointer still begins with its evidence.
-fn pointer_line(id: EpochId, position: Option<u64>) -> String {
-    let body = match position {
-        Some(position) => format!("{} {position}", id.hex()),
-        None => format!("{} -", id.hex()),
-    };
+/// the journal length at publication. The check is the leading bytes of the
+/// SHA-256 of `<id> <position>`, so a damaged id or position cannot pass for
+/// another one. The id comes first so a damaged pointer still begins with its
+/// evidence.
+fn pointer_line(id: EpochId, position: u64) -> String {
+    let body = format!("{} {position}", id.hex());
     let check = pointer_check(&body);
     format!("{body} {check}\n")
 }
@@ -1047,10 +1050,10 @@ fn pointer_check(body: &str) -> String {
     hex(&sha256(body.as_bytes()))[..CHECK_DIGITS].to_owned()
 }
 
-fn parse_pointer(text: &str) -> Result<(EpochId, Option<u64>), RootError> {
-    let line = text
-        .strip_suffix('\n')
-        .ok_or(RootError::Decode("pointer is not a complete line"))?;
+/// The check, not the newline, proves the pointer whole, so a pointer that
+/// lost only its newline still orders against the journal.
+fn parse_pointer(text: &str) -> Result<(EpochId, u64), RootError> {
+    let line = text.strip_suffix('\n').unwrap_or(text);
     let mut fields = line.split(' ');
     let (Some(id), Some(position), Some(check), None) =
         (fields.next(), fields.next(), fields.next(), fields.next())
@@ -1058,15 +1061,12 @@ fn parse_pointer(text: &str) -> Result<(EpochId, Option<u64>), RootError> {
         return Err(RootError::Decode("pointer is not `<id> <position> <check>`"));
     };
     let id = EpochId(parse_hex(id)?);
-    let position = match position {
-        "-" => None,
-        digits if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) => Some(
-            digits
-                .parse()
-                .map_err(|_| RootError::Decode("pointer position overflows"))?,
-        ),
-        _ => return Err(RootError::Decode("pointer position is not a number")),
-    };
+    if position.is_empty() || !position.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(RootError::Decode("pointer position is not a number"));
+    }
+    let position = position
+        .parse()
+        .map_err(|_| RootError::Decode("pointer position overflows"))?;
     let body = &line[..line.len() - check.len() - 1];
     if !check.eq_ignore_ascii_case(&pointer_check(&body.to_ascii_lowercase())) {
         return Err(RootError::Decode("pointer check does not match"));
@@ -1099,13 +1099,13 @@ fn unless_damaged<T>(result: Result<T, RootError>) -> Result<Option<T>, RootErro
 #[derive(PartialEq, Eq)]
 enum PointerSnapshot {
     Missing,
-    Valid(EpochId, Option<u64>),
+    Valid(EpochId, u64),
     Corrupt(Vec<u8>),
 }
 
 enum ReadPointer {
     Missing,
-    Valid(EpochId, Option<u64>),
+    Valid(EpochId, u64),
     Corrupt { bytes: Vec<u8>, error: RootError },
     IoError(io::Error),
 }

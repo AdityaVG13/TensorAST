@@ -46,19 +46,23 @@ fn publish_unjournaled(
     expected: Option<EpochId>,
 ) -> EpochId {
     let journal = directory.join(JOURNAL_FILE);
-    let saved = fs::read(&journal).ok();
-    if saved.is_some() {
-        fs::remove_file(&journal).expect("remove journal");
-    }
-    fs::create_dir(&journal).expect("block journal writes");
-    let id = store
-        .commit(root, expected)
-        .expect("the published pointer is authoritative");
-    fs::remove_dir(&journal).expect("unblock journal");
-    if let Some(bytes) = saved {
-        fs::write(&journal, bytes).expect("restore journal");
-    }
-    id
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&journal)
+        .expect("journal");
+    let mut permissions = fs::metadata(&journal).expect("journal").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&journal, permissions.clone()).expect("deny journal writes");
+    assert!(
+        fs::OpenOptions::new().append(true).open(&journal).is_err(),
+        "journal appends cannot be denied; run as a user without write override"
+    );
+    let id = store.commit(root, expected);
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&journal, permissions).expect("allow journal writes");
+    id.expect("the published pointer is authoritative")
 }
 
 /// Restores a file's mode when a test that made it unreadable ends.
@@ -915,17 +919,19 @@ fn recovery_restores_the_newest_publication_after_a_lost_rename() {
     );
     assert!(!store.audit().expect("audit").is_chain());
 
-    // Damage that hides the old pointer's position must not make it current.
+    // The check, not the newline, proves the pointer whole. A pointer whose
+    // position no longer verifies names a journaled root that may predate the
+    // newest line, so it is refused rather than made current.
     let cut = &first_pointer[..first_pointer.len() - 1];
+    fs::write(&pointer, cut).expect("newline lost");
+    assert_eq!(store.recover().expect("recover").expect("root").id, second_id);
     let text = String::from_utf8(first_pointer.clone()).expect("pointer text");
     let moved = text.replacen(" 0 ", " 999999 ", 1);
     assert_ne!(moved, text, "the first publish starts at journal offset 0");
-    for damaged in [cut, moved.as_bytes()] {
-        fs::write(&pointer, damaged).expect("damaged pointer");
-        assert!(matches!(store.recover(), Err(RootError::Decode(_))));
-        assert!(matches!(store.repair(), Err(RootError::Decode(_))));
-        assert_eq!(fs::read(&pointer).expect("pointer kept"), damaged);
-    }
+    fs::write(&pointer, &moved).expect("damaged pointer");
+    assert!(matches!(store.recover(), Err(RootError::Decode(_))));
+    assert!(matches!(store.repair(), Err(RootError::Decode(_))));
+    assert_eq!(fs::read_to_string(&pointer).expect("pointer kept"), moved);
 
     fs::write(&pointer, &first_pointer).expect("old pointer again");
     assert_eq!(store.repair().expect("repair").expect("root").id, second_id);
@@ -944,6 +950,13 @@ fn recovery_restores_the_newest_publication_after_a_lost_rename() {
         assert_eq!(store.recover().expect("recover").expect("root").id, first_id);
         assert!(!store.audit().expect("audit").is_chain());
     }
+
+    // An unjournaled publish outranks every line before its position.
+    let third = root_with(&store, Some(first_id), b"third segment");
+    fs::write(&pointer, &first_pointer).expect("first root current again");
+    let third_id = publish_unjournaled(&root, &store, &third, Some(first_id));
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!((recovery.id, recovery.current), (third_id, true));
 }
 
 #[test]
@@ -1015,14 +1028,11 @@ fn journal_failure_does_not_fail_a_published_pointer() {
     let first = root_with(&store, None, b"first segment");
     let first_id = store.commit(&first, None).expect("first commit");
 
-    fs::remove_file(root.join(JOURNAL_FILE)).expect("remove journal");
-    fs::create_dir(root.join(JOURNAL_FILE)).expect("block journal writes");
-
     let second = root_with(&store, Some(first_id), b"second segment");
-    let second_id = store
-        .commit(&second, Some(first_id))
-        .expect("the published pointer is authoritative");
+    let second_id = publish_unjournaled(&root, &store, &second, Some(first_id));
     assert_eq!(store.current().expect("current"), Some(second_id));
+    let recovery = store.recover().expect("recover").expect("root");
+    assert_eq!((recovery.id, recovery.current), (second_id, true));
 
     let audit = store.audit().expect("audit");
     assert_eq!(audit.current, Some(second_id));
