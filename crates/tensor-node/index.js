@@ -9,7 +9,11 @@ const targets = new Map([
 ]);
 
 function load() {
-  const host = `${process.platform}-${process.arch}`;
+  let host = `${process.platform}-${process.arch}`;
+  // The Linux binaries link glibc; a musl host gets the host refusal, not a failed dlopen.
+  if (process.platform === "linux" && targets.has(host) && !process.report.getReport().header.glibcVersionRuntime) {
+    host += "-musl";
+  }
   const target = targets.get(host);
   if (target === undefined) {
     throw new Error(

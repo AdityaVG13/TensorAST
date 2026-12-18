@@ -79,6 +79,19 @@ async function main() {
     );
   }
 
+  const getReport = process.report.getReport;
+  process.report.getReport = () => ({ header: {} });
+  try {
+    delete require.cache[loader];
+    const error = withHost("linux", "x64", () => refusal(() => require(loader)));
+    assert.equal(
+      error.message,
+      "tensor-node has no native binary for linux-x64-musl; supported: darwin-arm64, linux-x64-gnu",
+    );
+  } finally {
+    process.report.getReport = getReport;
+  }
+
   const bare = fs.mkdtempSync(path.join(os.tmpdir(), "tensor-node-loader-"));
   try {
     fs.copyFileSync(loader, path.join(bare, "index.js"));
@@ -97,6 +110,9 @@ if (process.argv[2] === "--pack-list") {
   for (const notice of ["LICENSE", "NOTICE.md", "THIRD-PARTY-GRAMMARS.md"]) {
     assert(files.has(`licenses/${notice}`), `packed artifact lacks ${notice}`);
   }
+  const binaries = fs.readdirSync(root).filter((name) => name.endsWith(".node"));
+  assert.notEqual(binaries.length, 0, "no native binary in the package directory to pack");
+  for (const binary of binaries) assert(files.has(binary), `packed artifact lacks ${binary}`);
 } else {
   main().catch((error) => {
     console.error(error);
