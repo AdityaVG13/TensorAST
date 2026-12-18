@@ -19,6 +19,8 @@
 
 use tensor_syntax::{Language, Parser, Point};
 
+#[path = "../src/facade/gzip.rs"]
+mod gzip;
 #[path = "support/lanes.rs"]
 mod lanes;
 #[path = "support/parser.rs"]

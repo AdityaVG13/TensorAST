@@ -102,18 +102,11 @@ fn public_names_route_to_shipped_language_files() {
 #[test]
 fn embedded_gzip_artifact_digest_matches_raw_and_owned_loads() {
     let shipped = shipped_file_bytes("json", None);
-    let (gz, raw) = if shipped.starts_with(&[0x1f, 0x8b]) {
-        let raw = miniz_oxide::inflate::decompress_to_vec(&shipped[10..shipped.len() - 8])
-            .expect("inflate shipped json.tlang.gz");
+    let (gz, raw) = if crate::gzip::is_gzip(&shipped) {
+        let raw = crate::gzip::inflate_gzip(&shipped).expect("inflate shipped json.tlang.gz");
         (shipped, raw)
     } else {
-        let deflated = miniz_oxide::deflate::compress_to_vec(&shipped, 6);
-        let mut gz = Vec::with_capacity(10 + deflated.len() + 8);
-        gz.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0x03]);
-        gz.extend_from_slice(&deflated);
-        gz.extend_from_slice(&[0u8; 4]);
-        gz.extend_from_slice(&u32::try_from(shipped.len()).unwrap().to_le_bytes());
-        (gz, shipped)
+        (crate::gzip::compress_gzip(&shipped), shipped)
     };
     let expected_digest = Some(tensor_engine::sha256::sha256(&raw));
     assert_eq!(Language::JSON.artifact_digest(), expected_digest);

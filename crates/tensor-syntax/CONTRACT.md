@@ -279,8 +279,14 @@ wire-format change is refused at load time, and `tests/roster.rs` names it, the
 loader's reason and the regeneration command. `Language::from_bytes` loads a
 caller's file (gzip or raw) and hashes it on the first `artifact_digest` call,
 as does a caller-supplied `LanguageArtifact::Embedded` or `Owned` entry. A
-gzip file inflates into exactly its trailer-declared size; one whose stream
-disagrees with that trailer is refused as malformed.
+gzip file inflates into exactly its trailer-declared size. It is refused as
+malformed when its stream disagrees with the `CRC32` or `ISIZE` trailer, when
+bytes sit between the final DEFLATE block and the trailer, when a reserved
+header flag is set or the header CRC is wrong, or when a Huffman code is
+over-full or incomplete (a lone one-bit code, or no distance codes, is allowed).
+A language file whose trailer declares more than the engine's 256 MiB
+materialization limit is refused before any buffer is allocated, and the
+buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
 
 ## Distribution: recipes, store and features
 
@@ -483,9 +489,9 @@ where a raw build reads it from the binary's read-only data.
   smaller binaries with lazy one-time inflation on first use; `add`
   (`store::add`), `cli` (the `tensorast` binary), `mmap` (mapped loads).
 
-Dependencies: `miniz_oxide` (inflate gzip and tarballs), `tensor-digest`
-(artifact digests), `tensor-engine` (the only syntax authority), optional
-`memmap2` (`mmap`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
+Dependencies: `tensor-digest` (artifact digests), `tensor-engine` (the only
+syntax authority), optional `memmap2` (`mmap`); gzip language files and
+tarballs inflate natively (`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
 type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
 Windows they take `&impl std::os::windows::io::AsHandle` where the reference
@@ -552,6 +558,11 @@ worked example of the whole advertised surface.
   notices, json compiled from a mirror to a validated store artifact parsing
   like the embedded file, tampered inputs/outputs/store files refused, no
   rewrite, and eight concurrent installers leaving one complete file.
+- `tests/gzip.rs` (no features): the native gzip module on its own:
+  deterministic compressor round trips, every shipped image inflating and
+  round-tripping, and refusal of truncated input, wrong `CRC32`/`ISIZE`
+  trailers, bad header flags and header CRC, bad stored, fixed and dynamic
+  blocks, and bytes between the final block and the trailer.
 - `build.rs` itself: catalog rows, recipes, features and bundled files must
   correspond; every embedded file must carry a valid `.tlang` header and
   `grammar_digest` matching its `GrammarJson` input.

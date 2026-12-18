@@ -3,6 +3,9 @@
 //! `--from` path), the install invariants, and loading installed files.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+#[path = "../src/facade/gzip.rs"]
+mod gzip;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Barrier};
 use tensor_syntax::store::{self, AddOptions, Recipe, Role, StoreErrorKind, recipe::hex};
@@ -55,7 +58,7 @@ fn decompressed_language(name: &str) -> Vec<u8> {
     let packed = read(repo().join(format!(
         "crates/tensor-syntax/src/languages/{name}.tlang.gz"
     )));
-    miniz_oxide::inflate::decompress_to_vec(&packed[10..packed.len() - 8]).unwrap()
+    gzip::inflate_gzip(&packed).unwrap()
 }
 
 fn offline(store: &Path, from: &[&Path]) -> AddOptions {

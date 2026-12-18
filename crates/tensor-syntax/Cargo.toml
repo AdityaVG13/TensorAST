@@ -116,7 +116,6 @@ lang-tsx_v0_20_3 = []
 lang-python_v0_20_4 = []
 
 [dependencies]
-miniz_oxide = "0.8"
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-engine = { version = "=0.1.0", path = "../tensor-engine", default-features = false }
 memmap2 = { version = "=0.9.12", optional = true }
@@ -131,7 +130,6 @@ name = "store"
 required-features = ["add", "all-languages"]
 
 [build-dependencies]
-miniz_oxide = "0.8"
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 
 # Match workspace lints with the owner-approved logger and query-name leaves.
