@@ -26,7 +26,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Recovery
 
 - [ ] Use the error state to classify extras (open PR #32). Preserve hidden extra children in the tree (open PR #47).
-- [ ] Resolve missing tokens and return choices at EOF. Preserve final leaf reductions (open PR #46) and charge missing tokens inside unfinished extras (open PR #48).
 - [ ] Simplify [recovery returns](../crates/tensor-engine/src/parse/recovery/session/returns.rs) toward cost-monotone convergence ordering and close remaining [external-grammar edit differences](architecture/recovery-plan.md#one-hundred-external-specifications).
 - [ ] Improve [blind parity](known-issues/recovery-and-parity.md#blind-holdout-aggregate) on a fresh, isolated sample through general fixes developed on synthetic and non-holdout inputs only.
 
@@ -35,12 +34,11 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 - [ ] Admit nonconflicting separator-led tokens in error mode (open PR #34).
 - [ ] Fix [committed shifts](known-issues/recovery-and-parity.md#committed-shift-lr-table-splits) that diverge before recovery starts.
 - [ ] Match public state IDs, error-state admission and lookahead order against the [reference observations](../corpora/engine-public-states-v1/README.md).
-- [ ] Make `prepared_identity` independent of the storage layout so compiled and loaded languages can share incremental work (open PR #31).
 
 ## Languages and recipes
 
 - [ ] Grow the [catalog](../crates/tensor-syntax/src/facade/catalog.rs) toward every published tree-sitter grammar (about 500). A new language is a recipe and its compiled image, never engine code (first new one: open PR #53). Use the [language form](../.github/ISSUE_TEMPLATE/add-language.yml) for requests.
-- [ ] Keep upstream revisions current. Grow the declarative scanner model until every upstream external scanner can be expressed as data, with no per-language code. Keep every scanner frame (quotes, interpolations, heredoc labels) on one ordered stack bounded only by fuel (open PR #49).
+- [ ] Keep upstream revisions current. Grow the declarative scanner model until every upstream external scanner can be expressed as data, with no per-language code.
 - [ ] Reject stale embedded images when scanner or query inputs change (open PR #38).
 - [ ] Fill the [missing query packs](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) where the language supports them (open PR #28).
 
