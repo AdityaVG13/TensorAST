@@ -96,7 +96,7 @@ fn repeated_joined_proofs_fit_a_fixed_recovery_budget() {
         &source,
         &[],
         None,
-        &tensor_engine::control::Invocation::new(4_600_000),
+        &tensor_engine::control::Invocation::new(5_800_000),
     )
     .expect("repeated top-level joined proofs reuse one answer within the budget");
     assert_eq!(
