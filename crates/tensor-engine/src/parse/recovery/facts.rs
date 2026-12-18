@@ -135,9 +135,19 @@ impl BitSet {
     }
 }
 
+/// The reference error row's extra action for a token: a terminal extra
+/// shifts in place and a nonterminal extra's first token enters its frame,
+/// whatever ordinary action the stacked state has for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ErrorExtra {
+    Token,
+    Entry(StateId),
+}
+
 #[derive(Debug)]
 pub(crate) struct RecoveryIndex {
     rows: Box<[OnceLock<Row>]>,
+    error_extras: Derived<Box<[OnceLock<Option<ErrorExtra>>]>>,
     slots: Box<[SlotRole]>,
     word_can_end: OnceLock<bool>,
     by_lhs: Derived<Box<[Box<[u32]>]>>,
@@ -169,6 +179,7 @@ impl RecoveryIndex {
         work.require_checkpoint(position)?;
         Ok(Self {
             rows: rows.into_boxed_slice(),
+            error_extras: Derived::default(),
             slots,
             word_can_end: OnceLock::new(),
             by_lhs: Derived::default(),
@@ -236,6 +247,60 @@ impl RecoveryIndex {
         work.require(pos as usize, ids.len())?;
         Ok(ids.iter()
             .filter_map(|&id| language.productions.get(id as usize)))
+    }
+
+    /// The reference error row's extra action for `symbol`, derived per
+    /// symbol on first use. LR lowering gives every state without an ordinary
+    /// action on an extra's token that extra's action (`lr::conflicts`
+    /// `add_terminal_extras`, `add_nonterminal_extras`), so the first state
+    /// with an extra action names it and the first empty cell proves none.
+    pub(crate) fn error_extra(
+        &self,
+        language: &Language,
+        symbol: SymbolId,
+        work: Work<'_>,
+        pos: u32,
+    ) -> Result<Option<ErrorExtra>, Refusal> {
+        let slots = self.error_extras.get_or_try_init(|| {
+            work.require(pos as usize, language.symbols.len().div_ceil(64))?;
+            let mut slots = Vec::with_capacity(language.symbols.len());
+            slots.resize_with(language.symbols.len(), OnceLock::new);
+            Ok::<_, Refusal>(slots.into_boxed_slice())
+        })?;
+        let Some(slot) = slots.get(usize::from(symbol)) else {
+            return Ok(None);
+        };
+        if let Some(&extra) = slot.get() {
+            return Ok(extra);
+        }
+        let table = &language.table;
+        let mut extra = None;
+        for state_idx in 0..table.state_count() {
+            let Ok(state) = StateId::try_from(state_idx) else {
+                break;
+            };
+            let actions = table.actions(state, symbol);
+            work.require(pos as usize, actions.len() + 1)?;
+            match actions {
+                [] => break,
+                [
+                    Action::Shift {
+                        extra: true,
+                        state: target,
+                    },
+                ] => {
+                    extra = Some(if *target == state {
+                        ErrorExtra::Token
+                    } else {
+                        ErrorExtra::Entry(*target)
+                    });
+                    break;
+                }
+                _ => {}
+            }
+        }
+        work.require_checkpoint(pos as usize)?;
+        Ok(*slot.get_or_init(|| extra))
     }
 
     pub(super) fn end_states(

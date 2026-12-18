@@ -231,14 +231,16 @@ impl Input<'_, '_, '_> {
         let slots = key.states.iter().fold(1_usize, |total, (states, _)| {
             total.saturating_add(states.len()).saturating_add(1)
         });
-        let memoize = outer.is_some() && slots <= ProofMemo::<JoinedKey, RepairFailure>::SLOTS;
+        let memoize = (outer.is_some() || !replay)
+            && slots <= ProofMemo::<JoinedKey, RepairOutcome<usize>>::SLOTS;
         if memoize {
             if !self.charge(Phase::Recover, from.pos, slots) {
                 return None;
             }
-            if let Some(&failure) = self.repair_memo.joined.get(&key) {
-                failure.propagate(self);
-                return None;
+            if let Some(&answer) = self.repair_memo.joined.get(&key)
+                && (!replay || matches!(answer, RepairOutcome::Failed(_)))
+            {
+                return answer.resolve(self);
             }
         }
         let result = self.prove_repair(context, |input| {
@@ -261,13 +263,20 @@ impl Input<'_, '_, '_> {
             Ok(prepared) => prepared,
             Err(failure) => {
                 if memoize {
-                    self.repair_memo.joined.remember(key, failure, slots);
+                    self.repair_memo
+                        .joined
+                        .remember(key, RepairOutcome::Failed(failure), slots);
                 }
                 failure.propagate(self);
                 return None;
             }
         };
         let owner = prepared.owner();
+        if memoize && !replay {
+            self.repair_memo
+                .joined
+                .remember(key, RepairOutcome::Proved(owner), slots);
+        }
         if replay && !full {
             let control = self.control;
             if let Some(prior) = self
@@ -547,7 +556,7 @@ impl<T> RepairOutcome<T> {
 #[derive(Default)]
 pub(super) struct RepairMemo {
     private: ProofMemo<RepairKey, RepairOutcome<deferred::RepairWitness>>,
-    joined: ProofMemo<JoinedKey, RepairFailure>,
+    joined: ProofMemo<JoinedKey, RepairOutcome<usize>>,
 }
 
 impl RepairMemo {

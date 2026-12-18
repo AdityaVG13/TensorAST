@@ -12,7 +12,7 @@ use super::super::eof::{
     EofCompletion, best_halted_past, closer_padding_cursor, eof_completion, record_finished,
     retain_physical_end, return_before_optional_body, top_non_extra,
 };
-use super::super::facts::{RECOVERY_COST, TREE};
+use super::super::facts::{ErrorExtra, RECOVERY_COST, TREE};
 use super::super::frontier::{Frontier, returned_frontier, save_error_frame};
 use super::super::machine::{
     Extra, Finish, Head, HeadPhase, ObsOrigin, Observation, Operator, RecoveryOutcome, Step,
@@ -241,16 +241,20 @@ fn try_error_preempt(
         return Ok(None);
     }
 
+    let error_extra = if look.at_end() {
+        None
+    } else {
+        env.machine
+            .error_extra(current_state, look.token.symbol, look.token.start)?
+    };
+
     // 0b. Save outer ErrorMode when entering a nonterminal extra frame inside ErrorMode.
-    if !look.at_end()
-        && env
-            .machine
-            .is_nonterminal_extra_start(current_state, look.token.symbol)
-    {
-        if let RecoveryOutcome::Continue(entered) =
-            env.machine
-                .apply(env.input, current_head, Operator::Extra(Extra::Enter))?
-        {
+    if let Some(ErrorExtra::Entry(entry)) = error_extra {
+        if let RecoveryOutcome::Continue(entered) = env.machine.apply(
+            env.input,
+            current_head,
+            Operator::Extra(Extra::EnterAt(entry)),
+        )? {
             env.machine
                 .set_frame_nodes(entered.frame, state.live[index].nodes);
             state.live[index].head = entered;
@@ -263,7 +267,7 @@ fn try_error_preempt(
 
     // 0c. Single-token extras in error mode are shifted/absorbed with 0 tree cost and never trigger ReturnToCaller
     //     (`recover_versions_error.rs:265-277`).
-    if !look.at_end() && env.machine.is_extra_token(current_state, look.token.symbol) {
+    if error_extra == Some(ErrorExtra::Token) {
         apply_error_skip_mode(
             env,
             &mut state.live[index],

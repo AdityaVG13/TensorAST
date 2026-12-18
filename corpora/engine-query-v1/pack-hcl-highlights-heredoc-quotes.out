@@ -1,0 +1,108 @@
+TA-QUERY/1
+N	0	comment
+N	1	string
+N	2	punctuation.delimiter
+N	3	number
+N	4	boolean
+N	5	constant.builtin
+N	6	punctuation.special
+N	7	keyword.repeat
+N	8	keyword.conditional
+N	9	function.call
+N	10	type
+N	11	property
+N	12	variable.member
+N	13	variable
+N	14	operator
+N	15	punctuation.bracket
+P	0	62	82
+Q	0	[One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	1	82	166
+Q	1	[Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	2	166	235
+Q	2	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	3	235	281
+Q	3	[Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	4	281	302
+Q	4	[Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	5	302	332
+Q	5	[Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	6	332	495
+Q	6	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	7	495	542
+Q	7	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	8	542	594
+Q	8	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	9	594	641
+Q	9	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero]
+P	10	641	675
+Q	10	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero]
+P	11	675	713
+Q	11	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	12	713	797
+Q	12	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero]
+P	13	797	841
+Q	13	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero]
+P	14	841	879
+Q	14	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	15	879	921
+Q	15	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero]
+P	16	921	1045
+Q	16	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One, Zero]
+P	17	1045	1187
+Q	17	[Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, One]
+P	18	1187	1233
+Q	18	[Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+P	19	1233	1286
+Q	19	[Zero, Zero, Zero, Zero, Zero, Zero, One, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero]
+M	0	11	11	property	identifier	0	1
+M	1	16	14	operator	=	2	3
+M	2	2	2	punctuation.delimiter	heredoc_start	4	7
+M	3	2	2	punctuation.delimiter	heredoc_identifier	7	10
+M	4	6	6	punctuation.special	template_directive_start	15	17
+M	5	6	6	punctuation.special	strip_marker	17	18
+M	6	8	8	keyword.conditional	if	18	20
+M	7	15	13	variable	identifier	21	22
+M	8	6	6	punctuation.special	strip_marker	22	23
+M	9	6	6	punctuation.special	template_directive_end	23	24
+M	10	1	1	string	template_literal	31	36
+M	11	6	6	punctuation.special	template_directive_start	41	43
+M	12	6	6	punctuation.special	strip_marker	43	44
+M	13	8	8	keyword.conditional	endif	44	49
+M	14	6	6	punctuation.special	strip_marker	49	50
+M	15	6	6	punctuation.special	template_directive_end	50	51
+M	16	2	2	punctuation.delimiter	heredoc_identifier	53	56
+M	17	11	11	property	identifier	57	58
+M	18	16	14	operator	=	59	60
+M	19	1	1	string	quoted_template_start	61	62
+M	20	1	1	string	template_literal	62	63
+M	21	6	6	punctuation.special	template_interpolation_start	63	65
+M	22	15	13	variable	identifier	65	66
+M	23	6	6	punctuation.special	template_interpolation_end	66	67
+M	24	1	1	string	quoted_template_end	67	68
+C	0	11	11	property	identifier	0	1
+C	1	16	14	operator	=	2	3
+C	2	2	2	punctuation.delimiter	heredoc_start	4	7
+C	3	2	2	punctuation.delimiter	heredoc_identifier	7	10
+C	4	6	6	punctuation.special	template_directive_start	15	17
+C	5	6	6	punctuation.special	strip_marker	17	18
+C	6	8	8	keyword.conditional	if	18	20
+C	7	15	13	variable	identifier	21	22
+C	8	6	6	punctuation.special	strip_marker	22	23
+C	9	6	6	punctuation.special	template_directive_end	23	24
+C	10	1	1	string	template_literal	31	36
+C	11	6	6	punctuation.special	template_directive_start	41	43
+C	12	6	6	punctuation.special	strip_marker	43	44
+C	13	8	8	keyword.conditional	endif	44	49
+C	14	6	6	punctuation.special	strip_marker	49	50
+C	15	6	6	punctuation.special	template_directive_end	50	51
+C	16	2	2	punctuation.delimiter	heredoc_identifier	53	56
+C	17	11	11	property	identifier	57	58
+C	18	16	14	operator	=	59	60
+C	19	1	1	string	quoted_template_start	61	62
+C	20	1	1	string	template_literal	62	63
+C	21	6	6	punctuation.special	template_interpolation_start	63	65
+C	22	15	13	variable	identifier	65	66
+C	23	6	6	punctuation.special	template_interpolation_end	66	67
+C	24	1	1	string	quoted_template_end	67	68
+L	false	false

@@ -9,7 +9,7 @@ use crate::scan::{self, ScanState};
 use crate::states::PublicState;
 use crate::table::{Action, StateId};
 use crate::tree::Range;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 pub(super) mod coordinates;
 mod decisions;
@@ -321,6 +321,7 @@ pub(super) struct Input<'s, 'l, 'c> {
     caching: bool,
     buffers: Buffers,
     direct_lex_memo: DirectLexMemo,
+    reach_memo: Cell<lexer::ReachMemo<'static>>,
     control: Option<&'c dyn Control>,
     repairing: Option<(ProbeCursor, usize)>,
     repair_memo: decisions::RepairMemo,
@@ -378,6 +379,7 @@ impl<'s, 'l, 'c> Input<'s, 'l, 'c> {
             caching: false,
             buffers,
             direct_lex_memo: DirectLexMemo::default(),
+            reach_memo: Cell::default(),
             control,
             repairing: None,
             repair_memo: decisions::RepairMemo::default(),

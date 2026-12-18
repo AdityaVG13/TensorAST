@@ -6,5 +6,6 @@ source crate tree-sitter-yaml 0.0.1 324767d0ad6bc588467aa4b98f6f5cd6eda64ece1eae
 source git ikatyang/tree-sitter-yaml v0.5.0
 file grammar src/grammar.json 6746b39a47439ebb0411c1e70da326a608fe34e9d11d783cf6a404cd75c5e651
 file scanner @scanner.json e840c4429247dd275150233de3ef1eaca7f95319ac86768b1494d4c4f3c54e77
-file license LICENSE b727eee929bee836e8102cecf749a795b199f291b58c885bcd81cae727ac5a46
+file license @LICENSE ff216334f31d1de66cb2e59fd02e6605ab757dd73d7c36b79780944f30f7126b
+file query highlights @highlights.scm 2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0
 file query tags @tags.scm 19898b01e5cc1f92aa8c1e3444816e0132e44d636e6ba974734e02dab7cc9b43

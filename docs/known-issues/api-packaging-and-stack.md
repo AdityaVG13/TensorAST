@@ -21,11 +21,11 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 
 ## Public syntax, query, and edit API gaps
 
-- [ ] Match the reference walk for [`Tree::changed_ranges`](../../crates/tensor-engine/src/tree/edit.rs) when edits cross hidden nodes or extras (open PR #43).
 - [ ] Match reference state numbering, error-state admission and [lookahead order](../../crates/tensor-engine/src/compile/assemble/states/layout.rs). The [engine contract](../../crates/tensor-engine/CONTRACT.md) does not guarantee these.
-- [ ] Match the reference capture stream for matches that release captures before they finish. On a node `a "b" a`, the trailing-anchor pattern `(p (a) @c "b" .)` streams both `a` in the reference but only the second in the engine. Under an enclosing node step, `(q (p (a) @c "b"))` streams the second `a`, which never completes, in the reference but not in the engine. Open PR #28 fixes a step anchored to the previous sibling.
+- [ ] Match the reference capture stream for matches that release captures before they finish. On a node `a "b" a`, the trailing-anchor pattern `(p (a) @c "b" .)` streams both `a` in the reference but only the second in the engine. Under an enclosing node step, `(q (p (a) @c "b"))` streams the second `a`, which never completes, in the reference but not in the engine.
 - [ ] Account for the Unix DOT API difference. The [syntax facade](../../crates/tensor-syntax/CONTRACT.md) requires `AsFd`, so callers cannot pass a bare `RawFd`.
 - [ ] Evaluate capture pairs for `#any-eq?` and `#any-not-eq?` instead of accepting them unconditionally. Keep invalid UTF-8 bytes distinct from replacement characters in `#match?`.
+- [ ] Match the reference `Node::field_name_for_child` below a hidden non-terminal extra ([`tree.rs`](../../crates/tensor-engine/src/tree.rs)). When the 0.25.10 runtime descends into a hidden extra it reads the field of the previous structural sibling (`structural_child_index - 1` in `ts_node_field_name_for_child`), so a child of the extra without a field of its own reports that sibling's field: `#` in `a #b = 1` gets `k` for the rule `item: seq(field('k', word), '=', field('v', num))` with extra `_blk: seq('#', field('name', word))`. TensorAST returns the cursor field (`None`), which the cursor, TSDUMP/2 and `child_by_field_id` share with the reference. The `tensor-syntax` `Node::field_name_for_named_child` has the same gap, because `ts_node_field_name_for_named_child` descends the same way. Matching it needs a per-node side table carried through publish, edits and reuse. No shipped language has a hidden non-terminal extra (only `ini`, `vala` and `vhdl` among 180 cached grammars), so the gap stays open.
 
 ## Drop-in platform and registry readiness
 
@@ -39,7 +39,6 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 
 - [ ] Verify live [build-time installation](../../crates/tensor-syntax/build.rs) when a requested image is missing. Running `tensorast add` directly does not exercise that path.
 - [ ] Reject stale embedded images after scanner or query changes. The build checks the embedded grammar digest, not the full set of inputs used to build that image (open PR #38).
-- [ ] Ship a highlights pack and a tags pack with every recipe whose upstream defines them (open PR #28 fills the current gaps). Packs are data; the query engine stays language-free.
 
 ## Storage, semantic, and host stack (L0 and L7-L13)
 

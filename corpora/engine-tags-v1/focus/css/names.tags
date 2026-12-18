@@ -1,0 +1,8 @@
+TAGS/2
+T	def	namespace	2	11	14	0	47	0	47	0	11	0	14	11	14	-
+T	def	variable	0	59	65	49	132	49	67	2	10	2	16	10	16	-
+T	def	keyframes	1	153	158	134	206	134	160	8	19	8	24	19	24	-
+T	ref	namespace	2	208	211	208	218	208	220	13	0	13	3	0	3	-
+T	ref	keyframes	1	242	247	223	260	223	260	14	21	14	26	21	26	-
+T	ref	variable	0	285	291	281	292	263	294	15	24	15	30	24	30	-
+H	false

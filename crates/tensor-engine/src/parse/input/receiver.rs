@@ -797,6 +797,7 @@ impl Input<'_, '_, '_> {
             steps: RefCell::default(),
             refused: Cell::default(),
         });
+        let mut reach = self.reach_memo.take();
         let widened = lexer::unified_direct_is_widened_portable(
             &self.language.lexer,
             key.mode,
@@ -804,7 +805,9 @@ impl Input<'_, '_, '_> {
             key.pos,
             key.expected,
             recorder.as_ref().map(|record| record as &dyn Control),
+            &mut reach,
         );
+        self.reach_memo.set(reach);
         let (steps, refused) = recorder.map_or_else(
             || (Vec::new(), false),
             |record| (record.steps.into_inner(), record.refused.get()),

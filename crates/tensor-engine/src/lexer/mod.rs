@@ -1101,9 +1101,11 @@ struct PrefixCursor {
 
 type ReachUnions = std::collections::HashMap<(usize, u32, u8), Box<[u64]>>;
 
+/// Whether a unified state can still reach an admitted accept. Answers depend
+/// only on the tables, so one memo may serve every lex of a parse.
 #[derive(Default)]
-struct ReachMemo<'a> {
-    cache: Option<std::collections::HashMap<(usize, u32, u8, u32), bool>>,
+pub(crate) struct ReachMemo<'a> {
+    cache: Option<crate::fasthash::FastMap<(usize, u32, u8, u32), bool>>,
     /// Union of the qualifying accepts' mode bitsets over every state reachable
     /// from a fully searched start state, keyed by (partition, state, context
     /// flag); a mask meets it exactly when the search would find an accept.
@@ -1133,6 +1135,16 @@ fn union_answer(
 }
 
 impl ReachMemo<'_> {
+    const MAX_ENTRIES: usize = 1 << 16;
+
+    fn entries(&mut self) -> &mut crate::fasthash::FastMap<(usize, u32, u8, u32), bool> {
+        let map = self.cache.get_or_insert_with(Default::default);
+        if map.len() >= Self::MAX_ENTRIES {
+            map.clear();
+        }
+        map
+    }
+
     fn reaches_accept(
         &mut self,
         tables: &LexTables,
@@ -1205,12 +1217,11 @@ impl ReachMemo<'_> {
                 }
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
                 {
-                    if !pay(2, 128) {
+                    if !pay(1, 64) {
                         return false;
                     }
-                    let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
-                    map.insert((pi, st, ctx_flag, mask), true);
-                    map.insert((pi, nxt, ctx_flag, mask), true);
+                    // The accepting state itself bypasses the cache on every lookup.
+                    self.entries().insert((pi, st, ctx_flag, mask), true);
                     return true;
                 }
                 if let Some(union) = &mut union {
@@ -1219,23 +1230,27 @@ impl ReachMemo<'_> {
                 visited_list.push(nxt);
             }
         }
-        if !pay(visited_list.len(), visited_list.len().saturating_mul(64)) {
+        let stored = visited_list.len().min(Self::MAX_ENTRIES);
+        if !pay(stored, stored.saturating_mul(64)) {
             return false;
         }
-        let map = self.cache.get_or_insert_with(std::collections::HashMap::new);
-        for v in visited_list {
-            map.insert((pi, v, ctx_flag, mask), false);
-        }
-        if let Some(union) = union {
-            if !pay(
+        if let Some(union) = &union
+            && !pay(
                 union.len().saturating_add(1),
                 union.len().saturating_mul(8).saturating_add(64),
-            ) {
-                return false;
-            }
-            if let Some(unions) = &mut self.unions {
-                unions.insert((pi, st, ctx_flag), union.into_boxed_slice());
-            }
+            )
+        {
+            return false;
+        }
+        let map = self.entries();
+        // One failed search can visit a whole partition. Cache the queried
+        // state first and stop at the cap, not at the next cache miss.
+        let room = Self::MAX_ENTRIES - map.len();
+        for v in visited_list.into_iter().take(room) {
+            map.insert((pi, v, ctx_flag, mask), false);
+        }
+        if let (Some(union), Some(unions)) = (union, &mut self.unions) {
+            unions.insert((pi, st, ctx_flag), union.into_boxed_slice());
         }
         false
     }
@@ -1654,17 +1669,10 @@ pub(crate) fn unified_direct_is_widened_portable(
     pos: u32,
     expected: Token,
     control: Option<&dyn Control>,
+    reach: &mut ReachMemo,
 ) -> bool {
-    next_token_unified_direct_detail(
-        tables,
-        mode_id,
-        src,
-        pos,
-        control,
-        None,
-        &mut ReachMemo::default(),
-    )
-    .is_some_and(|(token, _, widened)| widened && token == expected)
+    next_token_unified_direct_detail(tables, mode_id, src, pos, control, None, reach)
+        .is_some_and(|(token, _, widened)| widened && token == expected)
 }
 
 fn direct_window<'s>(
@@ -2613,3 +2621,7 @@ pub(crate) fn next_token_with_word_boundary(
         accept.from_string,
     ))
 }
+
+#[cfg(all(test, feature = "compiler"))]
+#[path = "../../tests/lexer/reach_memo.rs"]
+mod reach_memo_tests;

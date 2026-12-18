@@ -31,6 +31,45 @@ the tree corpora do not. `swift` and `csharp` ship packs the reference refuses
 (`@local.definition.import`, `@module`), so their transcripts are that one `E`
 row — the reference produces no tags for them at all.
 
+2026-12-15: `tsx_v0_20_3` added (its grammar now ships the upstream v0.20.3
+`tags.scm`, no locals). The original observer builds were not on the freezing
+host, so `target-old` was rebuilt to the same description: tree-sitter 0.27.1 +
+tree-sitter-tags 0.27.1 from crates.io, TypeScript and TSX parsers compiled from
+the tree-sitter-typescript v0.20.3 sources the old oracle library is built from
+(`ts-oracles/sources/grammars.tar.gz`, `typescript/`; `grammar.json` SHA-256
+equal to the shipped pins), binary
+`05b7c94161c809213f3a62a0485e10e7cf80f553499105b262b53bbba9df307f`. Before
+freezing, `freeze.sh typescript_v0_20_3 tsx typescript` with the rebuilt
+observers (a `target-new` over the 0.23.2 crate) rewrote all 64 existing
+transcripts of those specs (202 tag rows, focus included) and their
+`MANIFEST.tsv` rows byte-identically.
+
+2026-12-16: `css` (old pin) and `hcl` (new pin) added with their
+TensorAST-authored packs, plus `focus/hcl/labels.hcl` for bare identifier
+labels and comments, which the hcl tree corpus lacks. The observer was rebuilt
+once more with the css 0.20.0 and hcl 1.1.0 sources linked in; it first
+rewrote the 64 `typescript_v0_20_3`, `tsx` and `typescript` transcripts and
+their `MANIFEST.tsv` rows byte-identically.
+
+Later on 2026-12-16 both packs were extended from their grammars and every
+`css` and `hcl` transcript was re-frozen. `focus/hcl/operations.hcl` holds
+operands whose traversal the grammar attaches outside their operation;
+`focus/css/names.css` holds `@namespace`, `@property` and a vendor-prefixed
+`animation`. The tree corpora gained 3 `@namespace` definitions
+(`css/v1/up_statements_002`) and 7 operand references (hcl).
+
+The CSS longhand/shorthand split adds `focus/css/animation_names.css`.
+A CSS-only `ta-tags-observer` rebuild (tree-sitter and tree-sitter-tags
+0.27.1, parser and scanner from the pinned tree-sitter-css 0.20.0 crate)
+first reproduced all 45 existing CSS transcripts byte-for-byte. Re-freezing
+with the split pack leaves those transcripts unchanged. The new fixture
+requires `linear` and `reverse` references in the longhand only.
+
+2026-12-18: the shorthand list also excludes `default`, which the longhand
+list already excluded. `animation_names.css` gained `animation: 1s default`
+and `animation-name: default`; neither gives a reference. Re-freezing with the
+rebuilt observer leaves the 45 tree-corpus CSS transcripts unchanged.
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input
