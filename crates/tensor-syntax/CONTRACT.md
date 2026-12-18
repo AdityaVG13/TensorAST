@@ -368,7 +368,10 @@ its own: every metadata query (`name`, `abi_version`, `metadata`,
 `node_kind_for_id`, `field_name_for_id`, `next_state`, supertypes, prepared and
 artifact identity) reads its shipped language file, decoded once per process
 alongside cached `PACKS` and `TAG_CONFIGS`, so a dormant handle answers what an
-activated one does.
+activated one does. `LanguageBundle::builtins()` entries reuse that same decode,
+so they compare equal to the activated roster handle. Any other bytes, even an
+equal copy or a prefix of the shipped file, are decoded and validated as
+supplied data and compare unequal.
 
 ## Error model
 
@@ -431,6 +434,18 @@ outside the facade module:
 Move/clone/thread tests and Miri cover the first two; `tests/store.rs` with `mmap` the third.
 
 ## Feature flags
+
+Cargo unifies features across the dependency graph, so one crate that enables
+`embed-compressed` compresses every language file embedded in that build. Only
+final binaries and host packages enable it; a library leaves it off and never
+turns it on by default. The workspace end products forward it as their own
+opt-in `embed-compressed` feature: `tensor-node` (the N-API cdylib),
+`tensor-codemode` (the `tensor-codemode` binary) and `tensor-measure`.
+`identity-reopen` never activates a language, so it links no language file
+and has no such feature. The cost is memory: each activated language's
+inflated file stays on the heap until the process exits (all 40 together are
+about 121 MiB, see [wire format](../../docs/architecture/wire-format.md)),
+where a raw build reads it from the binary's read-only data.
 
 - `default = ["engine-compiler"]`: full query regex compiler, so `#match?`
   predicates outside the compiler-free ASCII subset work (ruby, swift, moonbit
