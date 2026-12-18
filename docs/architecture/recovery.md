@@ -112,6 +112,11 @@ A leading comment is not a parent rule. For a document that can finish now or af
 When a nonterminal extra returns, its stack entries are rebound to the caller.
 The existing repair cost survives this rebind, so EOF comparisons include
 damage inside the extra.
+When end of input pauses inside an unfinished extra, the
+[paused step](../../crates/tensor-engine/src/parse/recovery/session/paused.rs)
+forks one copy that has already left the extra. The copy still inside does not
+leave it again (`ErrorEntryConfig::outside_forked`), so the halt is recorded
+once and an equal-cost backtrack keeps the tie, as in the reference.
 
 - **EOF display:** When a raw terminal wins among the completed pasts and completes its handle, `eof_unit_display` can publish a visible wrapper. There must be one nonempty reduction, taking one child. A visible wrapper may itself alias that child. Its state must still shift without another nonempty reduction, the cost must be equal, and dynamic precedence must not fall. Arbitration sees the raw head. The driver selects the display by stack and journal only if that halt wins.
 
