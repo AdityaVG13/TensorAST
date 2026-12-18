@@ -22,7 +22,7 @@ Cargo dependencies: `serde_json` (configuration and protocol), `tensor-identity`
 
 | File | Responsibility |
 |---|---|
-| `src/lib.rs` | `#![forbid(unsafe_code)]`, `LspProvider`, `ReadyNotification`, `AdapterLimits`, `LspAdapter`, `EvidenceBatch`, `EvidenceReport`, `AdapterError`, collection & ingestion pipeline |
+| `src/lib.rs` | `#![forbid(unsafe_code)]`, `LspProvider`, `ReadyNotification`, `AdapterLimits`, `LspAdapter`, `LspSession`, `EvidenceBatch`, `EvidenceReport`, `AdapterError`, one-shot and reusable session collection/ingestion pipeline |
 | `src/client.rs` | bounded JSON-RPC 2.0 child-process LSP transport (`Client`) with shared timeout, bounded message size, and `Drop` process termination |
 | `src/protocol.rs` | `Content-Length` wire framing, `file://` URI conversion, `PositionEncoding` (`utf-8`/`utf-16`/`utf-32`), `LineIndex`, `Location`/`LocationLink` and hover decoding |
 
@@ -42,7 +42,16 @@ From [`src/lib.rs`](src/lib.rs):
 - `AdapterLimits { timeout, max_message_bytes }`: defaults to `30 s` and
   `1 MiB`.
 - `LspAdapter`: `new(provider)`, `with_limits`, `provider`, `collect`,
-  `ingest`.
+  `ingest`, `session(project) -> Result<LspSession, AdapterError>`.
+- `LspSession`: caller-owned reusable server session (`provider`, `project`,
+  `open_document_count`, `document_version`, `sync`, `collect`, `ingest`,
+  `shutdown`). Keeps one child process alive across workspace edits, sends
+  incremental `textDocument/didOpen`, `textDocument/didChange` (full text with
+  monotonically incremented version), and `textDocument/didClose` without
+  rereading unchanged files from disk, resets the per-call timeout on each
+  operation, rejects path traversal/symlink escapes before sending protocol
+  messages, and poisons itself on any protocol/transport failure so subsequent
+  calls fail closed.
 - `EvidenceBatch { provider, frontier, source, bindings, fields, omitted }`:
   paired with `EvidenceBatch::apply(workspace) -> Result<EvidenceReport,
   AdapterError>`.
@@ -134,12 +143,13 @@ position encoding defaults to UTF-16 when the server does not name one.
 
 ## Fuel, cancellation and call boundary
 
-`collect`, `ingest` and `apply` are synchronous caller-owned calls. One child
-is spawned per collection, one bounded reader thread forwards messages, and
-both belong to that call. `Drop` kills and waits for the child; no
-`shutdown`/`exit` handshake is sent, so the server is terminated rather than
-asked to stop. No persistent daemon, watcher, server registry or connection
-pool exists.
+`collect`, `ingest`, `apply`, and `LspSession` methods are synchronous
+caller-owned calls. One-shot `LspAdapter::collect` spawns one child per
+collection; `LspAdapter::session` spawns one child for the lifetime of the
+returned `LspSession` and resets the timeout deadline per call. `Drop` kills
+and waits for the child; `LspSession::shutdown` optionally performs an explicit
+LSP `shutdown`/`exit` handshake first. No background daemon, watcher, global
+server registry or connection pool exists.
 
 The deadline covers protocol waits, not process spawn or filesystem work. Host
 supervision is still required for an absolute hard kill. External semantic
@@ -166,6 +176,10 @@ subprocess:
 - `ambiguous_definition_answers_are_not_multiple_bindings`
 - `server_request_with_client_id_is_not_accepted_as_a_response`
 - `response_limits_fail_closed_instead_of_allocating_an_unbounded_message`
+- `reusable_session_sends_did_change_without_restarting_or_rereading_disk`
+  (single `initialize` across edits, in-memory `didOpen`/`didChange`/`didClose`
+  with stale disk files, no-op on unchanged workspace, clean `shutdown`/`exit`)
+- `session_rejects_path_traversal_without_poisoning_and_poisons_on_protocol_error`
 
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:
@@ -179,10 +193,10 @@ host and fixture.
 - Only `textDocument/definition` and `textDocument/hover` are used. No
   references, diagnostics, symbols, completion, rename, type hierarchy or code
   actions are requested.
-- One call collects evidence for one workspace source file. There is no batch
-  mode, incremental sync (`didChange`), or server reuse across calls.
-- Disk verification reads every workspace file on each non-empty collection;
-  it is a correctness guard with a real IO cost.
+- One-shot `LspAdapter::collect` verifies workspace files against disk on each
+  non-empty collection; use `LspAdapter::session` (`LspSession`) to keep the
+  server alive across edits and stream in-memory `didChange` updates without
+  rereading disk.
 - Signature text is stored verbatim; it is not parsed into a type, effect or
   proof.
 - Unsafe-free, no embedded program or language-specific crate; the caller

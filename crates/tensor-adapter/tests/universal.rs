@@ -362,3 +362,191 @@ fn typescript_uses_the_same_lsp_evidence_engine() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+const SESSION_SERVER: &str = r#"
+import json, sys
+source = sys.stdin.buffer
+output = sys.stdout.buffer
+docs = {}
+events = []
+
+def send(value):
+    body = json.dumps(value, separators=(",", ":")).encode()
+    output.write(("Content-Length: %d\r\n\r\n" % len(body)).encode() + body)
+    output.flush()
+
+def find_def(name):
+    for uri, text in docs.items():
+        needle = "def " + name + "("
+        for lineno, line in enumerate(text.splitlines()):
+            col = line.find(needle)
+            if col >= 0:
+                start = col + 4
+                return uri, lineno, start, start + len(name)
+    return None
+
+while True:
+    length = None
+    while True:
+        line = source.readline()
+        if not line:
+            raise SystemExit(0)
+        if line in (b"\r\n", b"\n"):
+            break
+        if line.lower().startswith(b"content-length:"):
+            length = int(line.split(b":", 1)[1])
+    request = json.loads(source.read(length))
+    method = request.get("method")
+    if method == "initialize":
+        events.append("initialize")
+        send({"jsonrpc":"2.0", "id":request["id"], "result":{
+            "capabilities":{"positionEncoding":"utf-16", "textDocumentSync":1,
+                            "definitionProvider":True, "hoverProvider":True}}})
+    elif method == "textDocument/didOpen":
+        td = request["params"]["textDocument"]
+        docs[td["uri"]] = td["text"]
+        events.append("open:" + td["uri"].rsplit("/", 1)[-1] + ":v" + str(td["version"]))
+    elif method == "textDocument/didChange":
+        td = request["params"]["textDocument"]
+        docs[td["uri"]] = request["params"]["contentChanges"][-1]["text"]
+        events.append("change:" + td["uri"].rsplit("/", 1)[-1] + ":v" + str(td["version"]))
+    elif method == "textDocument/didClose":
+        uri = request["params"]["textDocument"]["uri"]
+        docs.pop(uri, None)
+        events.append("close:" + uri.rsplit("/", 1)[-1])
+    elif method == "textDocument/definition":
+        uri = request["params"]["textDocument"]["uri"]
+        pos = request["params"]["position"]
+        lines = docs.get(uri, "").splitlines()
+        line = lines[pos["line"]] if pos["line"] < len(lines) else ""
+        word = ""
+        for ch in line[pos["character"]:]:
+            if ch.isalnum() or ch == "_":
+                word += ch
+            else:
+                break
+        hit = find_def(word)
+        if hit:
+            t_uri, t_line, t_start, t_end = hit
+            send({"jsonrpc":"2.0", "id":request["id"], "result":[{
+                "targetUri": t_uri,
+                "targetRange": {"start":{"line":t_line,"character":0},"end":{"line":t_line,"character":t_end}},
+                "targetSelectionRange": {"start":{"line":t_line,"character":t_start},"end":{"line":t_line,"character":t_end}}
+            }]})
+        else:
+            send({"jsonrpc":"2.0", "id":request["id"], "result":[]})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":request["id"], "result":{"contents":"|".join(events)}})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":request["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+    elif "id" in request:
+        send({"jsonrpc":"2.0", "id":request["id"], "error":{"code":-32601,"message":"unsupported"}})
+"#;
+
+#[test]
+fn reusable_session_sends_did_change_without_restarting_or_rereading_disk() {
+    let (root, mut workspace) = python_project(
+        "session-reuse",
+        &[
+            ("lib.py", "def helper():\n    return 1\n"),
+            ("main.py", "def caller():\n    return helper()\n"),
+        ],
+    );
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+
+    let first = session.ingest(&mut workspace, "main.py").expect("first ingest");
+    assert_eq!(first.bindings.corroborated().len(), 1);
+    assert_eq!(session.open_document_count(), 2);
+    assert_eq!(session.document_version("lib.py"), Some(1));
+    assert_eq!(session.document_version("main.py"), Some(1));
+
+    // Edit both files in memory only; disk files are intentionally left stale.
+    workspace
+        .update("lib.py", python(), "# moved down\n\ndef helper():\n    return 2\n")
+        .expect("update lib");
+    workspace
+        .update("main.py", python(), "def caller():\n    x = 1\n    return helper()\n")
+        .expect("update main");
+
+    let second = session.collect(&workspace, "main.py").expect("second collect");
+    assert_eq!(second.bindings.len(), 1);
+    assert_eq!(second.bindings[0].target_file.as_ref(), "lib.py");
+    assert_eq!(second.bindings[0].target_span, 18..24);
+    assert_eq!(session.document_version("lib.py"), Some(2));
+    assert_eq!(session.document_version("main.py"), Some(2));
+    let log = second.fields[0].value.as_ref();
+    assert_eq!(log.matches("initialize").count(), 1, "server restarted: {log}");
+    assert!(log.contains("change:lib.py:v2"), "missing lib didChange: {log}");
+    assert!(log.contains("change:main.py:v2"), "missing main didChange: {log}");
+
+    // Unchanged workspace sends no extra didChange.
+    let third = session.collect(&workspace, "main.py").expect("third collect");
+    assert_eq!(session.document_version("lib.py"), Some(2));
+    assert_eq!(session.document_version("main.py"), Some(2));
+    assert_eq!(third.fields[0].value.matches("change:").count(), 2);
+
+    // Removing a file sends didClose and decrements open document count.
+    workspace.remove("lib.py").expect("remove lib");
+    session.sync(&workspace).expect("sync after remove");
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(session.document_version("lib.py"), None);
+
+    session.shutdown().expect("clean shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_path_traversal_without_poisoning_and_poisons_on_protocol_error() {
+    let (root, mut workspace) = python_project(
+        "session-guards",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+    session.sync(&workspace).expect("initial sync");
+
+    let mut bad = Workspace::new();
+    bad.ingest("../escape.py", python(), "def bad():\n    pass\n")
+        .expect("ingest bad path");
+    let err = session.sync(&bad).expect_err("must reject traversal");
+    assert!(err.to_string().contains("traversal"), "{err}");
+
+    // Session stays healthy after caller-side path validation error.
+    let ok_batch = session.collect(&workspace, "main.py").expect("still healthy");
+    assert_eq!(ok_batch.fields.len(), 1);
+
+    // A protocol/stream failure poisons the session so later calls fail closed.
+    let crash_adapter = python_adapter(
+        r"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+ b = json.dumps(v).encode()
+ out.write(('Content-Length: %d\r\n\r\n' % len(b)).encode() + b); out.flush()
+while True:
+ l = 0
+ while True:
+  line = src.readline()
+  if not line: raise SystemExit(0)
+  if line in (b'\r\n', b'\n'): break
+  if line.lower().startswith(b'content-length:'): l = int(line.split(b':',1)[1])
+ req = json.loads(src.read(l))
+ if req.get('method') == 'initialize':
+  send({'jsonrpc':'2.0','id':req['id'],'result':{'capabilities':{}}})
+ elif req.get('method') == 'textDocument/hover':
+  raise SystemExit(1)
+",
+        4096,
+    );
+    let mut crashed = crash_adapter.session(&root).expect("spawn crash server");
+    let first_err = crashed.collect(&workspace, "main.py").expect_err("stream closed");
+    assert!(first_err.to_string().contains("closed"), "{first_err}");
+    let second_err = crashed.collect(&workspace, "main.py").expect_err("poisoned");
+    assert!(second_err.to_string().contains("poisoned"), "{second_err}");
+
+    workspace.update("main.py", python(), "def caller():\n    return 1\n").expect("edit");
+    session.shutdown().expect("shutdown healthy session");
+    let _ = fs::remove_dir_all(&root);
+}

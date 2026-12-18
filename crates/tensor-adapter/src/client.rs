@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(crate) struct Client {
     child: Child,
@@ -133,6 +133,7 @@ impl Client {
         let mut capabilities = json!({
             "general": {"positionEncodings": ["utf-32", "utf-16", "utf-8"]},
             "textDocument": {
+                "synchronization": {},
                 "definition": {"linkSupport": true},
                 "hover": {"contentFormat": ["plaintext", "markdown"]}
             }
@@ -155,6 +156,10 @@ impl Client {
         Ok(encoding)
     }
 
+    pub(crate) fn reset_deadline(&mut self, timeout: Duration) {
+        self.deadline = Instant::now() + timeout;
+    }
+
     pub(crate) fn open(&mut self, uri: &str, source: &str) -> Result<(), AdapterError> {
         self.send(&json!({
             "jsonrpc": "2.0",
@@ -166,6 +171,35 @@ impl Client {
                 "text": source,
             }},
         }))
+    }
+
+    pub(crate) fn change(
+        &mut self,
+        uri: &str,
+        version: i32,
+        source: &str,
+    ) -> Result<(), AdapterError> {
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": uri, "version": version},
+                "contentChanges": [{"text": source}],
+            },
+        }))
+    }
+
+    pub(crate) fn close(&mut self, uri: &str) -> Result<(), AdapterError> {
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didClose",
+            "params": {"textDocument": {"uri": uri}},
+        }))
+    }
+
+    pub(crate) fn shutdown(&mut self) -> Result<(), AdapterError> {
+        let _ = self.request("shutdown", &Value::Null)?;
+        self.send(&json!({"jsonrpc": "2.0", "method": "exit", "params": Value::Null}))
     }
 
     pub(crate) fn definition(

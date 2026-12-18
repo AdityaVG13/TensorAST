@@ -14,13 +14,14 @@ mod protocol;
 use client::Client;
 use protocol::{
     LineIndex, PositionEncoding, bound, canonical, decode_position, file_uri, hover_text,
-    locations, ready_notification, required_text, source_text, uri_path, workspace_path,
+    locations, ready_notification, required_text, resolve_workspace_file, source_text, uri_path,
+    workspace_path,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tensor_identity::{ExternalField, FieldReport};
 use tensor_index::{ExternalWorkspaceBinding, IngestError, Workspace, WorkspaceBindingReport};
@@ -338,6 +339,326 @@ impl LspAdapter {
     ) -> Result<EvidenceReport, AdapterError> {
         self.collect(workspace, project, path)?.apply(workspace)
     }
+
+    /// Start one caller-owned reusable LSP session rooted at `project`.
+    ///
+    /// Unlike one-shot [`LspAdapter::collect`], an [`LspSession`] keeps the
+    /// language server process alive across edits, tracks opened document
+    /// versions, and sends incremental `textDocument/didOpen`,
+    /// `textDocument/didChange`, and `textDocument/didClose` notifications
+    /// without rereading every workspace file from disk on each edit.
+    ///
+    /// Dropping the returned session kills and waits for the server process.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid provider data or limits, project
+    /// canonicalization failure, process spawn failure, or `initialize`
+    /// protocol/timeout errors.
+    pub fn session(&self, project: &Path) -> Result<LspSession, AdapterError> {
+        self.provider.validate()?;
+        if self.limits.timeout.is_zero() || self.limits.max_message_bytes == 0 {
+            return Err(AdapterError::new("adapter limits must be nonzero"));
+        }
+        let project = canonical(project)?;
+        let mut client = Client::spawn(&self.provider, &project, self.limits)?;
+        let encoding = client.initialize(&project)?;
+        Ok(LspSession {
+            provider: self.provider.clone(),
+            limits: self.limits,
+            project,
+            client,
+            encoding,
+            documents: BTreeMap::new(),
+            ready: false,
+            poisoned: false,
+        })
+    }
+}
+
+struct OpenDocument {
+    uri: Box<str>,
+    version: i32,
+    source: Box<str>,
+}
+
+/// One caller-owned reusable LSP session that synchronizes workspace edits via
+/// `didOpen`, `didChange`, and `didClose` without restarting the server.
+pub struct LspSession {
+    provider: LspProvider,
+    limits: AdapterLimits,
+    project: PathBuf,
+    client: Client,
+    encoding: PositionEncoding,
+    documents: BTreeMap<Box<str>, OpenDocument>,
+    ready: bool,
+    poisoned: bool,
+}
+
+impl fmt::Debug for LspSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LspSession")
+            .field("provider", &self.provider.name)
+            .field("project", &self.project)
+            .field("open_documents", &self.documents.len())
+            .field("ready", &self.ready)
+            .field("poisoned", &self.poisoned)
+            .finish_non_exhaustive()
+    }
+}
+
+impl LspSession {
+    /// Provider configuration used by this session.
+    #[must_use]
+    pub const fn provider(&self) -> &LspProvider {
+        &self.provider
+    }
+
+    /// Canonical project root used by this session.
+    #[must_use]
+    pub fn project(&self) -> &Path {
+        &self.project
+    }
+
+    /// Number of workspace documents currently open on the server.
+    #[must_use]
+    pub fn open_document_count(&self) -> usize {
+        self.documents.len()
+    }
+
+    /// Last LSP document version sent for `path`, if currently open.
+    #[must_use]
+    pub fn document_version(&self, path: &str) -> Option<i32> {
+        self.documents.get(path).map(|doc| doc.version)
+    }
+
+    /// Synchronize the server's open documents with `workspace` in memory.
+    ///
+    /// Sends `textDocument/didClose` for removed files, `textDocument/didOpen`
+    /// for new files, and `textDocument/didChange` (full text, incremented
+    /// version) only for files whose in-memory source changed since the prior
+    /// sync. Unchanged files emit no notifications and disk is never reread.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the session is poisoned from an earlier protocol
+    /// failure, a workspace path escapes `project`, a document version
+    /// overflows, or the server fails/times out while syncing.
+    pub fn sync(&mut self, workspace: &Workspace) -> Result<(), AdapterError> {
+        self.ensure_healthy()?;
+        let plan = self.plan_sync(workspace)?;
+        self.client.reset_deadline(self.limits.timeout);
+        let result = self.execute_sync(plan);
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+
+    /// Synchronize `workspace` edits into the running server and collect
+    /// definitions and signatures for `path` without restarting the server or
+    /// rereading unchanged files from disk.
+    ///
+    /// With no reference or definition candidates in `path`, returns an empty
+    /// batch immediately without sending protocol requests.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the session is poisoned, `path` is absent from
+    /// `workspace`, a workspace path escapes `project`, or any protocol,
+    /// timeout, or message-size failure occurs.
+    pub fn collect(
+        &mut self,
+        workspace: &Workspace,
+        path: &str,
+    ) -> Result<EvidenceBatch, AdapterError> {
+        self.ensure_healthy()?;
+        let file = workspace
+            .file(path)
+            .ok_or_else(|| AdapterError::new(format!("workspace path is absent: {path}")))?;
+        let source = file.source();
+        let references: Vec<Range<usize>> = file
+            .index()
+            .references()
+            .iter()
+            .map(tensor_identity::Reference::name_span)
+            .collect();
+        let targets: Vec<Range<usize>> = file
+            .index()
+            .orbits()
+            .iter()
+            .map(tensor_identity::Orbit::name_span)
+            .collect();
+        let mut evidence = EvidenceBatch {
+            provider: self.provider.name.clone(),
+            frontier: workspace.fingerprint(),
+            source: path.into(),
+            bindings: Vec::new(),
+            fields: Vec::new(),
+            omitted: 0,
+        };
+        if references.is_empty() && targets.is_empty() {
+            return Ok(evidence);
+        }
+        let plan = self.plan_sync(workspace)?;
+        self.client.reset_deadline(self.limits.timeout);
+        let result = (|| {
+            self.execute_sync(plan)?;
+            let document_uri = self
+                .documents
+                .get(path)
+                .ok_or_else(|| AdapterError::new(format!("workspace path is absent: {path}")))?
+                .uri
+                .clone();
+            let ctx = CollectionContext {
+                workspace,
+                project: &self.project,
+                path,
+                source,
+                lines: LineIndex::new(source),
+                document_uri: &document_uri,
+                encoding: self.encoding,
+                provider_name: &self.provider.name,
+            };
+            collect_definitions(&mut self.client, &ctx, &references, &mut evidence)?;
+            collect_signatures(&mut self.client, &ctx, &targets, &mut evidence)?;
+            Ok(evidence)
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+
+    /// Synchronize `workspace`, collect evidence for `path`, and apply only
+    /// accepted records into `workspace`.
+    ///
+    /// # Errors
+    ///
+    /// Returns collection errors without modifying `workspace`, or an
+    /// ingestion error if applying fails.
+    pub fn ingest(
+        &mut self,
+        workspace: &mut Workspace,
+        path: &str,
+    ) -> Result<EvidenceReport, AdapterError> {
+        self.collect(workspace, path)?.apply(workspace)
+    }
+
+    /// Request graceful LSP `shutdown` followed by `exit` and terminate the
+    /// session. Dropping the session without calling `shutdown` still kills
+    /// and waits for the child process.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the session is already poisoned or the `shutdown`
+    /// handshake fails or times out.
+    pub fn shutdown(mut self) -> Result<(), AdapterError> {
+        self.ensure_healthy()?;
+        self.client.reset_deadline(self.limits.timeout);
+        self.poisoned = true;
+        self.client.shutdown()
+    }
+
+    fn ensure_healthy(&self) -> Result<(), AdapterError> {
+        if self.poisoned {
+            return Err(AdapterError::new(
+                "adapter session is closed or poisoned after a prior error",
+            ));
+        }
+        Ok(())
+    }
+
+    fn plan_sync(&self, workspace: &Workspace) -> Result<SyncPlan, AdapterError> {
+        let removed: Vec<Box<str>> = self
+            .documents
+            .keys()
+            .filter(|path| workspace.file(path).is_none())
+            .cloned()
+            .collect();
+        let mut opened = Vec::new();
+        let mut changed = Vec::new();
+        for (path, file) in workspace.files() {
+            let source = file.source();
+            if let Some(doc) = self.documents.get(path) {
+                if doc.source.as_ref() != source {
+                    let next_version = doc
+                        .version
+                        .checked_add(1)
+                        .ok_or_else(|| AdapterError::new("document version overflow"))?;
+                    changed.push(ChangePlan {
+                        path: path.into(),
+                        uri: doc.uri.clone(),
+                        version: next_version,
+                        source: source.into(),
+                    });
+                }
+            } else {
+                let resolved = resolve_workspace_file(&self.project, path)?;
+                let uri: Box<str> = file_uri(&resolved)?.into();
+                opened.push(OpenPlan {
+                    path: path.into(),
+                    uri,
+                    source: source.into(),
+                });
+            }
+        }
+        Ok(SyncPlan {
+            removed,
+            opened,
+            changed,
+        })
+    }
+
+    fn execute_sync(&mut self, plan: SyncPlan) -> Result<(), AdapterError> {
+        for path in plan.removed {
+            if let Some(doc) = self.documents.remove(&path) {
+                self.client.close(&doc.uri)?;
+            }
+        }
+        for item in plan.opened {
+            self.client.open(&item.uri, &item.source)?;
+            self.documents.insert(
+                item.path,
+                OpenDocument {
+                    uri: item.uri,
+                    version: 1,
+                    source: item.source,
+                },
+            );
+        }
+        for item in plan.changed {
+            self.client.change(&item.uri, item.version, &item.source)?;
+            if let Some(doc) = self.documents.get_mut(&item.path) {
+                doc.version = item.version;
+                doc.source = item.source;
+            }
+        }
+        if !self.ready && !self.documents.is_empty() {
+            self.client.wait_ready()?;
+            self.ready = true;
+        }
+        Ok(())
+    }
+}
+
+struct OpenPlan {
+    path: Box<str>,
+    uri: Box<str>,
+    source: Box<str>,
+}
+
+struct ChangePlan {
+    path: Box<str>,
+    uri: Box<str>,
+    version: i32,
+    source: Box<str>,
+}
+
+struct SyncPlan {
+    removed: Vec<Box<str>>,
+    opened: Vec<OpenPlan>,
+    changed: Vec<ChangePlan>,
 }
 
 fn verify_disk_sync(workspace: &Workspace, project: &Path) -> Result<(), AdapterError> {
