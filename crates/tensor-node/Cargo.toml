@@ -8,7 +8,8 @@ authors.workspace = true
 repository.workspace = true
 description = "N-API embedding for the compiler-free TensorAST syntax core"
 include = [
-    "CONTRACT.md","Cargo.toml", "build.rs", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
+    "CONTRACT.md","Cargo.toml", "build.rs", "src/**", "tests/**", "!tests/package_surface.js",
+    "!tests/types/**", "!**/._*", "!**/.DS_Store"]
 
 [lib]
 crate-type = ["cdylib"]

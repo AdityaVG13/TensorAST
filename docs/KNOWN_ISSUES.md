@@ -21,7 +21,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 ## Public API and distribution
 
 - [ ] Close [syntax and query gaps](known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) in state numbering, lookahead order, edits, input coordinates, predicates and cancellation. Changed ranges still differ on main (open PR #43).
-- [ ] Refresh Linux SDK checks, qualify Windows builds (open PR #40) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including Node packaging (open PR #39).
+- [ ] Refresh Linux SDK checks, qualify Windows builds (open PR #40) and finish [platform and registry work](known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness), including npm publication for Node (package layout and TypeScript types are in place; prebuilt binaries and npm publication remain).
 - [ ] Verify [automatic installation](known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification), reject stale scanner and query images (open PR #38) and fill applicable query pack gaps (open PR #28).
 
 ## Storage and workspace
