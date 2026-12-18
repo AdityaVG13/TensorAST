@@ -161,7 +161,7 @@
               <rect x="992" y="66" width="232" height="96" rx="8" class="boxrect"/>
               <text x="1108" y="96" class="bn" text-anchor="middle">.tlang Wire Artifact</text>
               <text x="1108" y="116" class="bs" text-anchor="middle">7 sections · PackedTable / Dfa</text>
-              <text x="1108" y="138" class="bm" text-anchor="middle">.tlang format · 40 images</text>
+              <text x="1108" y="138" class="bm" text-anchor="middle">.tlang format · 41 images</text>
             </g>
 
             <g class="comp cat-db">
@@ -279,9 +279,9 @@
 
             <g class="comp cat-bus">
               <rect x="1308" y="708" width="232" height="96" rx="8" class="boxrect"/>
-              <text x="1424" y="738" class="bn" text-anchor="middle">CodeMode &amp; Node (L13)</text>
-              <text x="1424" y="758" class="bs" text-anchor="middle">tensor-codemode · tensor-node</text>
-              <text x="1424" y="780" class="bm" text-anchor="middle">CoreSession · N-API cdylib</text>
+              <text x="1424" y="738" class="bn" text-anchor="middle">CodeMode, Node &amp; FFI (L13)</text>
+              <text x="1424" y="758" class="bs" text-anchor="middle">tensor-codemode · tensor-node · tensor-ffi</text>
+              <text x="1424" y="780" class="bm" text-anchor="middle">CoreSession · N-API · C99 / Go</text>
             </g>
   </g>
   <line x1="24" y1="888" x2="1624" y2="888" stroke="#232529" stroke-width="1"/>
@@ -309,5 +309,5 @@
   <text x="582.5" y="940" class="leg-text">Plane boundary</text>
   <rect x="695.5" y="930" width="22" height="11" rx="2.5" fill="none" stroke="#b0536b" stroke-width="1.5" stroke-dasharray="3 3"/>
   <text x="723.5" y="940" class="leg-text">Bounded invariant zone</text>
-  <text x="1614" y="940" text-anchor="end" class="cta">Open live interactive 262-file explorer -&gt;</text>
+  <text x="1614" y="940" text-anchor="end" class="cta">Open live interactive 277-file explorer -&gt;</text>
 </svg>

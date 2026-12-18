@@ -1,6 +1,6 @@
 # Bounded Symbolic Recovery & `END`-Borrow Isolation (`parse/recovery/`)
 
-Error recovery activates only when the deterministic fast path encounters a syntax mismatch (`ParseDriver::on_error`) or unrecoverable EOF. It explores compact **tree-free symbolic summaries** over an append-only arena (`Arena`), commits the winning repair sequence once into `Builder` (`publish.rs`), and resumes the single-stack driver.
+Error recovery runs only when normal parsing hits a syntax error (`ParseDriver::on_error`) or an unexpected end of file. Instead of cloning whole syntax trees to try alternatives, it tests candidate repairs on lightweight stack summaries inside a fixed work budget (`Arena`), commits the winning repair once into `Builder` (`publish.rs`), and resumes normal single-stack parsing.
 
 ## Acyclic Module Hierarchy
 

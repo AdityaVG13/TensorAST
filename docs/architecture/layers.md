@@ -2,6 +2,8 @@
 
 [`scripts/check_invariants.py`](../../scripts/check_invariants.py) mechanically verifies the workspace dependency DAG (`L0` primitives -> `L1` engine -> `L6` facade -> `L7..L13` semantic and host stack; `L99` dev-only harness), checks every Markdown link, forbids `tree-sitter` in `Cargo.toml` / `Cargo.lock`, and enforces zero per-language literals, zero `unsafe`, zero `.unwrap()`, zero stdout/stderr print macros, and zero thread/process spawns in non-test `tensor-engine` source.
 
+In plain terms, dependencies only point downward: `L0` stores content-addressed snapshots safely, `L1` compiles grammars and parses text into syntax trees, `L6` provides the public syntax API and offline language store, `L7..L12` track symbols across edits, connect files, record hash-checked proofs, and summarize code inside a token budget, `L13` exposes those features to JSON CLIs, Node.js, C, and Go, and `L99` is the dev-only benchmark harness.
+
 ## Workspace Crate Stack (`16` Members, `442` `.rs` Files)
 
 Counts reflect workspace source and test files across all 16 crates.

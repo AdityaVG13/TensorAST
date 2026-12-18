@@ -29,7 +29,7 @@ locals; `focus/<spec>/` adds inputs that reach `@doc`, `#strip!`,
 `#select-adjacent!`, `#is-not? local` and multi-byte `utf16_column_range`, which
 the tree corpora do not. `swift` and `csharp` ship packs the reference refuses
 (`@local.definition.import`, `@module`), so their transcripts are that one `E`
-row — the reference produces no tags for them at all.
+row: the reference produces no tags for them at all.
 
 2026-12-15: `tsx_v0_20_3` added (its grammar now ships the upstream v0.20.3
 `tags.scm`, no locals). The original observer builds were not on the freezing
@@ -69,6 +69,10 @@ requires `linear` and `reverse` references in the longhand only.
 list already excluded. `animation_names.css` gained `animation: 1s default`
 and `animation-name: default`; neither gives a reference. Re-freezing with the
 rebuilt observer leaves the 45 tree-corpus CSS transcripts unchanged.
+
+2026-12-18: `protobuf` added (`tree-sitter-proto` 0.6.1, `tree-sitter-tags`
+0.27.1, `TAGS/2`): 8 transcripts across `v1` and `malformed-v1` recorded in
+`MANIFEST.tsv` using `protobuf/tags.scm`.
 
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
@@ -132,8 +136,8 @@ transcript here by replaying them against the oracle's own query matches):
   (moonbit's `^\.` changes no name range). `#select-adjacent! @doc @anchor` keeps
   only captures whose end is at most one line above the anchor's start and never
   after it; `#set-adjacent!` (go's spelling) is inert, so go keeps detached docs.
-- `#is-not? local [@capture]` (ruby) drops a match whose name — or the named
-  capture's node — is a local variable: a node captured as `@local.definition`,
+- `#is-not? local [@capture]` (ruby) drops a match whose name (or the named
+  capture's node) is a local variable: a node captured as `@local.definition`,
   or a `@local.reference` whose text resolves to a definition in its own or any
   enclosing `@local.scope`. Ruby's `local.scope-inherits false` does not gate
   this: a block inside a method still resolves that method's parameters. Without

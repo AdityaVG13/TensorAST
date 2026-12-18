@@ -1,6 +1,6 @@
 # Universal Compiler Architecture (`feature = "compiler"`)
 
-The `tensor-engine` compiler lowers untrusted grammar and scanner JSON specifications into a deterministic, validated `Language` structure. Compilation is completely decoupled from the runtime (`default-features = false` drops every compiler module) and operates under a single non-renewable `compile::control::Budget`.
+The `tensor-engine` compiler converts untrusted `grammar.json` and optional `scanner.json` descriptions into a portable, validated `Language` table bundle (`.tlang`). Doing that heavy work ahead of time lets runtime applications disable the compiler (`default-features = false`) and load languages quickly with zero regex-compiler or JSON-parser dependencies, while a single non-renewable `compile::control::Budget` bounds every compilation step.
 
 ## Entry Points & Resource Budget (`compile.rs`, `compile/control.rs`)
 
@@ -81,7 +81,7 @@ Exhaustion records a sticky `CompileError { kind: CompileErrorKind::Resource, ..
 
 - `lexgen/regex.rs` and `lexgen/pattern.rs` compile Unicode HIR patterns (`regex-syntax`) into byte NFAs (`lexgen/nfa.rs`) and partition the byte alphabet into equivalence classes (`byte_classes: [u8; 256]`, `class_count <= 256`).
 - `lexgen/mod.rs` and `lexgen/dfa.rs` intern lexical modes from automaton terminal/reserved/external signatures, build per-mode fast-path DFAs (`LexTables::modes`) reusing generation-stamped `FinishScratch` buffers, `Rc<[Config]>` subset interning, memoized `pair_walks`, single-pass `build_reuse_rivals` (`lexgen/separators.rs`), and `cached_first_bytes` (`lexgen/receiver.rs`), compute `separator_start`, `word` / keyword extraction DFAs, and `error_mode` (`lexgen/recovery.rs`), and borrow `Eof::End` from an observing entry mode (`borrow_entry_eof_without_rivals`) when reserved sets, EOF-capable externals, keyword regimes, and bounded lexical rivals do not interfere.
-- Compiled resource metrics across all 40 catalog grammars are tracked in [BENCHMARKS.md](../BENCHMARKS.md).
+- Compiled resource metrics across all 41 catalog grammars are tracked in [BENCHMARKS.md](../BENCHMARKS.md) (Alpha checkpoint table covers the initial 40).
 - `lexgen/unified_dfa.rs` builds `UnifiedDfa` (single minimized global byte DFA with deterministic mode-cluster fallback partitioning under `PartitionLimits`), `UnifiedAccept` metadata, `direct_masks`, `recovery_mode_masks`, and `external_arb`, and runs `verify_fast_path_equivalence` across every mode's boundary probes. See [lexer.md](lexer.md).
 
 ### 7. Assembly & Minimization (`compile/assemble/`)

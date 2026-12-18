@@ -3,7 +3,7 @@
 First-party Go bindings (`package tensorast`) for TensorAST via the C99 FFI in
 [`crates/tensor-ffi`](../../crates/tensor-ffi).
 
-All 40 shipped languages are embedded as compressed `.tlang.gz` artifacts in
+All 41 shipped languages are embedded as compressed `.tlang.gz` artifacts in
 `libtensor_ffi` with lazy one-time inflation on first activation, requiring no
 grammar compilation toolchain or per-language C libraries at runtime.
 

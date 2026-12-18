@@ -1,6 +1,6 @@
 # Universal Runtime Architecture
 
-With `default-features = false`, `tensor-engine` contains zero compiler code, zero regex compiler dependencies, and zero language-specific branches. One shift/reduce driver (`parse/`) executes any validated `Language` from `.tlang` bytes (`v6..=v11`).
+With `default-features = false`, `tensor-engine` ships no compiler code, no regex compiler dependencies, and no language-specific branches. Valid code runs through one fast shift/reduce loop with a single stack, and syntax errors fall back to a bounded repair search that stops cleanly when its work budget runs out. Any validated `.tlang` file (`v6..=v11`) runs through this same driver.
 
 ## Call Boundary & `Invocation` (`control.rs`, `parse/parser.rs`)
 
@@ -53,7 +53,7 @@ Declared LR conflicts never fork the main parser stack:
 - `DecisionCache` (call-local open-addressed table, 16,384 slots) and `ProbeCursor { pos, snapshot }` memoize token/scanner observations across probe cursors without copying `ScanState`.
 - `parse/deferred/recognizer.rs` executes tree-free lookahead recognizers and ranks surviving alternatives with `parse/deferred/version_law.rs` (`MAX_VERSIONS = 6` - shared with the compile-time solver and isolated from `RecoveryDag`).
 - Call-local `TokenCache` (`TOKEN_SLOTS = 16,384`), `snapshot_slots` (`SNAPSHOT_SLOTS = 8,192`), and `DirectLexMemo` (`parse/input/receiver.rs`, up to `4,096` widened-portable recovery probe entries with exact `Control` step replay) live inside `Input` / `BUFFERS` and recycle safely across calls (`commit_cursor` advances `TokenCache` / snapshots).
-- `Input` shares a `ReachMemo` across widened-portable direct lexer checks within one parse. It holds at most 65,536 accept-reachability answers and clears before inserting into a full map. The error-recovery lexer still uses its own local memo.
+- `Input` shares a single `ReachMemo` within one parse across both widened-portable direct lexer checks (`cache`, which ignores skip transitions) and error-recovery lexer walks (`walk_cache`, which traverses all live transitions via `Input::with_reach_memo`). Keeping the two maps separate prevents skipped-transition semantics from mixing, bounds each map to at most 65,536 entries (clearing before inserting into a full map), and never caches budget-bailout results.
 
 ## Tree Publication & Public API (`parse/builder.rs`, `tree.rs`, `tree/`)
 

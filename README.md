@@ -24,11 +24,11 @@
 
 </div>
 
-Most code tools split into two heavy worlds: bundling per-language generated C parsers (native toolchains, GLR spikes, C FFI) or running heavyweight per-language daemons just to inspect structure.
+Most code tools split into two heavy worlds: bundling one generated C parser per language (native toolchains, slow backtracking on broken files, C FFI) or running a separate background daemon per language just to inspect code structure.
 
-TensorAST treats **languages as data**. Grammars, declarative scanner rules, and query packs compile ahead of time into portable `.tlang` files executed by one `std`-only Rust engine with `#![forbid(unsafe_code)]`, zero GLR, and deterministic fuel bounds.
+TensorAST treats **languages as data**. Grammars, declarative scanner rules, and query packs compile ahead of time into portable `.tlang` files executed by one `std`-only Rust engine with `#![forbid(unsafe_code)]`, zero GLR tree cloning, and explicit work limits on every parse.
 
-Because every language flows through the same substrate, incremental reparsing, S-expression queries, persistent symbol identity across edits, relation graphs, LSP corroboration, verifiable receipts, and token-budgeted views work uniformly across all 41 languages.
+Because every language runs through the same engine, incremental reparsing on edits, pattern queries, symbol tracking across renames and moves, optional language-server checks, hash-checked result proofs, and token-budgeted code summaries work the same way across all 41 languages.
 
 ## Architecture
 
@@ -42,21 +42,21 @@ Because every language flows through the same substrate, incremental reparsing, 
   </a>
 </div>
 
-<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (262 source files, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
+<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (277 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
 
 - **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.rs`](crates/tensor-syntax/src/facade/catalog.rs), never a `<lang>.rs` parser module.
 - **Explicit ownership, zero daemons:** No ambient threads, background watchers, or hidden caches; callers own every parse, fuel limit, cache, and epoch commit.
 - **Compiler-free runtime consumption:** Applications loading `.tlang` files (`default-features = false`) never pull grammar-compiler or regex-compilation dependencies.
-- **Zero `tree-sitter` code:** No `tree-sitter` crates, C sources, or vendored parsers anywhere in the workspace; differential tests run against an external black-box oracle.
+- **Zero `tree-sitter` code in the workspace:** No `tree-sitter` crates, C sources, or vendored parsers appear in workspace manifests or lockfiles; differential tests run against an external black-box oracle (removing remaining upstream package-archive URLs from `recipes/` is tracked in [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md)).
 
 ## What TensorAST Provides
 
 | Layer | Crates | What it gives you |
 |---|---|---|
-| **Universal syntax & queries** (`L1`, `L6`) | `tensor-engine`, `tensor-syntax` | Single-pass LR runtime with fuel-bounded symbolic recovery (`ERROR` / `MISSING`, zero GLR), offline `.tlang` loading (`Language::from_bytes`), opt-in gzip embedding (`embed-compressed`), `Parser`, `Tree`, `Node`, `TreeCursor`, `InputEdit`, `Query`, and `tags`. |
-| **Content-addressed storage & identity** (`L0`, `L7`) | `tensor-digest`, `tensor-vault`, `tensor-epoch`, `tensor-identity` | Immutable SHA-256 blobs and atomic journaled epoch snapshots with fork detection. Tracks persistent symbol `Orbit` and `Worldline` continuity (birth, rename, move, split, merge, retire) across edits. |
-| **Workspace graph & LSP bridge** (`L8`, `L9`) | `tensor-index`, `tensor-adapter`, `tensor-relation` | Multi-file workspaces with private branch mutations and change localization (`Foam`), unified binary relation graphs (`BIND`, `INVOKE`, field planes) with `E0..E5` evidence grades, and data-driven LSP corroboration (Rust library today). |
-| **Bounded lenses, receipts & hosts** (`L10..L13`) | `tensor-receipt`, `tensor-lens`, `tensor-cache`, `tensor-codemode`, `tensor-node` | Eight token-budgeted lenses (`Definitions`, `Calls`, `Dataflow`, `Architecture`, `Fields`, `Effect`, `Security`, `Polyglot`), offline-verifiable `Receipt` proofs, horizon-aware caching, stdio JSON CLI (`tensor-codemode`), and synchronous Node.js N-API addon (`tensor-node`). |
+| **Universal syntax & queries** (`L1`, `L6`) | `tensor-engine`, `tensor-syntax` | Single-stack LR parser with bounded error recovery (`ERROR` / `MISSING`, no tree cloning), offline `.tlang` loading (`Language::from_bytes`), opt-in gzip embedding (`embed-compressed`), `Parser`, `Tree`, `Node`, `TreeCursor`, `InputEdit`, `Query`, and `tags`. |
+| **Content-addressed storage & identity** (`L0`, `L7`) | `tensor-digest`, `tensor-vault`, `tensor-epoch`, `tensor-identity` | Immutable SHA-256 blob storage and atomic journaled snapshots (`EpochStore`) with fork detection. Tracks persistent symbol identity across edits, renames, moves, splits, merges, and deletions (`Orbit` and `Worldline`). |
+| **Workspace graph & LSP bridge** (`L8`, `L9`) | `tensor-index`, `tensor-adapter`, `tensor-relation` | Multi-file workspaces with private edit branches and narrow change tracking (`Foam`), unified call/binding relation graphs (`BIND`, `INVOKE`, field planes) with confidence grades (`E0..E5`) separating syntax guesses from language-server-verified facts, and a data-driven LSP bridge (Rust library today). |
+| **Bounded lenses, receipts & hosts** (`L10..L13`) | `tensor-receipt`, `tensor-lens`, `tensor-cache`, `tensor-codemode`, `tensor-node`, `tensor-ffi`, `bindings/go` | Eight token-budgeted code views (`Definitions`, `Calls`, `Dataflow`, `Architecture`, `Fields`, `Effect`, `Security`, `Polyglot`), offline-verifiable hash proofs (`Receipt`), invalidation-aware caching, stdio JSON CLI (`tensor-codemode`), Node.js N-API addon (`tensor-node`), C99 ABI (`tensor-ffi`), and Go bindings (`bindings/go`). |
 
 ## Quickstart
 
@@ -66,7 +66,9 @@ Requires Rust `1.95+` (Edition 2024; active workspace channel pinned in [`rust-t
 
 ```toml
 [dependencies]
-# Fast zero-copy static tables (default compiler-free runtime: default-features = false)
+# Note: tag `v0.1.1` is the Alpha source checkpoint. Newer features (`protobuf`,
+# native gzip, C99/Go bindings, stale-image receipts, Windows CI) live on `main`.
+# Fast zero-copy static tables (compiler-free runtime: default-features = false)
 tensor-syntax = { git = "https://github.com/AdityaVG13/TensorAST", tag = "v0.1.1", default-features = false, features = ["lang-rust"] }
 
 # Or shrink embedded language tables ~4x to 6.4x with opt-in gzip compression:
@@ -101,14 +103,24 @@ For stateful parsing, incremental `InputEdit` reparsing, UTF-16 and custom decod
 
 Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchronous Node.js N-API exports (`parseSexp`, `queryTexts`, `lensView`, `capsuleView`, `coreExecute`) are documented in [`crates/tensor-codemode/CONTRACT.md`](crates/tensor-codemode/CONTRACT.md) and [`crates/tensor-node/CONTRACT.md`](crates/tensor-node/CONTRACT.md).
 
+**Go (`bindings/go`) and C99 FFI (`tensor-ffi`)**
+
+```sh
+cargo build --profile release-ffi -p tensor-ffi
+cd bindings/go && go test -v -race ./...
+```
+
+Always build the FFI library with `--profile release-ffi` (which keeps `panic = "unwind"` so Rust panics convert cleanly into `TA_ERR_PANIC` / `ErrPanic`). Tested in Linux `x86_64` CI; see [`bindings/go/README.md`](bindings/go/README.md) and [`crates/tensor-ffi/CONTRACT.md`](crates/tensor-ffi/CONTRACT.md).
+
 ## Current State
 
-| Metric | Current Alpha state (`v0.1.1`) |
+| Metric | Current state on `main` (post-`v0.1.1`) |
 |---|---|
 | **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
-| **Differential parity** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
+| **Differential parity (Alpha checkpoint)** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
 | **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
-| **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; `all-languages` compresses from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
+| **Integrity & formal checks** | Build-time version-independent `receipts.tsv` checks all `41 / 41` shipped images (`284` rows); bounded TLC-checked TLA+ models in [`formal/`](formal/README.md) pass `12 / 12` checks for epoch safety and parser fuel |
+| **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; Alpha `all-languages` compressed from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows CI builds/tests/Node smoke verified (SDK/release artifacts tracked on [Roadmap](docs/ROADMAP.md)) |
 
 ## Drop-In Replacement Status (vs tree-sitter Crates)
@@ -187,5 +199,6 @@ The graphic above syncs directly from [`docs/ROADMAP.md`](docs/ROADMAP.md), [`do
 | [Known Issues](docs/KNOWN_ISSUES.md) | Open parity diffs, latency gaps, packaging tasks, and closed dead ends |
 | [Syntax Contract](crates/tensor-syntax/CONTRACT.md) · [Engine Contract](crates/tensor-engine/CONTRACT.md) | Public Rust API, offline store, feature flags, compilation, and determinism |
 | [CodeMode Contract](crates/tensor-codemode/CONTRACT.md) · [Node Contract](crates/tensor-node/CONTRACT.md) · [FFI Contract](crates/tensor-ffi/CONTRACT.md) | JSON agent runtime, `core.*` workspace transactions, synchronous N-API surface, and C99 FFI / [Go bindings](bindings/go/README.md) |
+| [Formal Models](formal/README.md) | Bounded TLA+ models and mutant checks for epoch publication and parser fuel accounting |
 | [Contributing](CONTRIBUTING.md) | Issue filing, adding languages, invariant checks, and PR standards |
 | [License](LICENSE) · [Notice](NOTICE.md) · [Third-Party Grammars](THIRD-PARTY-GRAMMARS.md) | MIT license and per-grammar upstream attribution |

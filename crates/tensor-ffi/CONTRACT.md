@@ -149,9 +149,10 @@ an inline `// SAFETY:` justification.
 ## Feature flags
 
 - `default = ["all-languages", "embed-compressed", "engine-compiler"]`: embeds
-  all 40 shipped languages gzip-compressed (lazy one-time inflation on first
-  activation) with `engine-compiler` enabled so `#match?` regex predicates in
-  shipped query packs compile out of the box.
+  all 41 shipped languages gzip-compressed (lazy one-time inflation on first
+  activation) with `engine-compiler` enabled so arbitrary user `#match?` regex
+  predicates outside the built-in bounded subset compile out of the box (shipped
+  query packs already run without `engine-compiler`).
 - `all-languages`: forwards `tensor-syntax/all-languages`.
 - `embed-compressed`: forwards `tensor-syntax/embed-compressed`.
 - `engine-compiler`: forwards `tensor-syntax/engine-compiler`.

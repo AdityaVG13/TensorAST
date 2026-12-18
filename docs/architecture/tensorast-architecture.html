@@ -138,7 +138,7 @@
         <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 16 Rust crates.</p>
         <p class="subtitle" style="margin-top:0.5rem;"><a href="https://github.com/AdityaVG13/TensorAST" style="color:#a8c8dc;text-decoration:none;">GitHub Repo</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/README.md" style="color:#a8c8dc;text-decoration:none;">README</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/docs/ROADMAP.md" style="color:#a8c8dc;text-decoration:none;">Roadmap</a> · <a href="https://github.com/AdityaVG13/TensorAST/issues" style="color:#a8c8dc;text-decoration:none;">Issues</a> · <a href="https://github.com/AdityaVG13/TensorAST/releases" style="color:#a8c8dc;text-decoration:none;">Releases</a></p>
       </div>
-      <span class="meta">16 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · v0.1.1 · 2026-12-11</span>
+      <span class="meta">16 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · main (post-v0.1.1) · 2026-12-18</span>
     </div>
 
     <div class="section">
@@ -273,7 +273,7 @@
               <rect x="992" y="66" width="232" height="96" rx="8" class="boxrect"/>
               <text x="1108" y="96" class="bn" text-anchor="middle">.tlang Wire Artifact</text>
               <text x="1108" y="116" class="bs" text-anchor="middle">7 sections · PackedTable / Dfa</text>
-              <text x="1108" y="138" class="bm" text-anchor="middle">.tlang format · 40 images</text>
+              <text x="1108" y="138" class="bm" text-anchor="middle">.tlang format · 41 images</text>
             </g>
 
             <g class="comp cat-db">
@@ -391,9 +391,9 @@
 
             <g class="comp cat-bus">
               <rect x="1308" y="708" width="232" height="96" rx="8" class="boxrect"/>
-              <text x="1424" y="738" class="bn" text-anchor="middle">CodeMode &amp; Node (L13)</text>
-              <text x="1424" y="758" class="bs" text-anchor="middle">tensor-codemode · tensor-node</text>
-              <text x="1424" y="780" class="bm" text-anchor="middle">CoreSession · N-API cdylib</text>
+              <text x="1424" y="738" class="bn" text-anchor="middle">CodeMode, Node &amp; FFI (L13)</text>
+              <text x="1424" y="758" class="bs" text-anchor="middle">tensor-codemode · tensor-node · tensor-ffi</text>
+              <text x="1424" y="780" class="bm" text-anchor="middle">CoreSession · N-API · C99 / Go</text>
             </g>
           </svg>
         </div>
@@ -418,7 +418,7 @@
             <h2>Compile &amp; Wire Boundary (L1, L0)</h2>
             <ul>
               <li>8 compiler stages share one non-renewable <code>Budget</code> (16 MiB input, 134.2M cells, 12 GiB alloc, 180 s cooperative).</li>
-              <li>40 shipped <code>v11</code> images occupy 121.28 MiB raw / 16.19 MiB gzipped; <code>to_bytes()</code> upgrades <code>v6..=v10</code> tables cleanly.</li>
+              <li>41 shipped <code>v11</code> images (Alpha 40-image total was 121.28 MiB raw / 16.19 MiB gzipped, plus <code>protobuf</code> and build-time <code>receipts.tsv</code> checks); <code>to_bytes()</code> upgrades <code>v6..=v10</code> tables cleanly.</li>
             </ul>
           </div>
           <div>
@@ -432,7 +432,7 @@
             <h2>Semantic &amp; Host Stack (L7-L13)</h2>
             <ul>
               <li>Structural orbits, E3 LSP corroborations, binary relations, offline receipts, 8 budgeted lenses, and causal caches build strictly over <code>L6</code>.</li>
-              <li><code>tensor-codemode</code> and synchronous N-API <code>tensor-node</code> expose bounded calls without daemons or watchers.</li>
+              <li><code>tensor-codemode</code>, synchronous N-API <code>tensor-node</code>, and C99 ABI <code>tensor-ffi</code> (Go bindings) expose bounded calls without daemons or watchers.</li>
             </ul>
           </div>
         </div>
@@ -486,14 +486,14 @@
 
     <div class="section">
       <div class="section-head">
-        <h2>Current checks (v0.1.1)</h2>
-        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS and Windows compile checks, Windows workspace tests). Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
+        <h2>Current checks (main)</h2>
+        <p>Automated CI runs on <code>main</code> and pull requests (4-way sharded engine tests, workspace tests, clippy, invariants, Rust 1.95 floor, macOS and Windows compile checks, Windows workspace tests, <code>Go Bindings (Linux)</code>, and <code>Transfer checks</code> rebuilding all 41 images plus 100 external grammars). Bounded TLA+ models in <a href="../../formal/README.md">formal/</a> pass 12/12 checks locally. Full benchmarks and Linux SDK runs are recorded in <a href="../BENCHMARKS.md">docs/BENCHMARKS.md</a>.</p>
       </div>
       <div class="band">
-        <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>
-        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>41 / 41</code> v11 images).</p>
-        <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
-        <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows support, and <code>tensor-node</code> npm packaging are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
+        <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, 4-way sharded engine tests, Windows checks, and Linux Go/C99 FFI race tests).</p>
+        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v11 images and <code>receipts.tsv</code>).</p>
+        <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity (Alpha checkpoint)</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
+        <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows SDK/bootstrap packaging, macOS/Windows Go qualification, and <code>tensor-node</code> npm publication are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
     </div>
 
@@ -2007,7 +2007,7 @@
         </ul>
       </details>
       <details class="group" id="fam-facade">
-        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 40-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">25 files</b></summary>
+        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">27 files</b></summary>
         <ul class="files">
           <li id="file-tensor-syntax-bin-tensorast">
             <div class="file-name"><small>crates/tensor-syntax/src/bin/</small><a href="../../crates/tensor-syntax/src/bin/tensorast.rs#L19">tensorast.rs</a><br><span class="kind">facade</span></div>
@@ -2481,9 +2481,9 @@
     <div class="section">
       <div class="section-head"><h2>Who uses the output</h2></div>
       <div class="band">
-        <p><strong>tensor-syntax (L6)</strong> - Only production caller of <code>tensor-engine</code> (<code>default-features = false</code>); manages the 40-recipe offline store and exposes the compatibility Rust syntax, tags, and query API.</p>
+        <p><strong>tensor-syntax (L6)</strong> - Only production caller of <code>tensor-engine</code> (<code>default-features = false</code>); manages the 41-recipe offline store and exposes the compatibility Rust syntax, tags, and query API.</p>
         <p><strong>Semantic stack (L7-L12)</strong> - <code>tensor-identity</code>, <code>tensor-index</code>, <code>tensor-adapter</code>, <code>tensor-relation</code>, <code>tensor-receipt</code>, <code>tensor-lens</code>, and <code>tensor-cache</code> consume trees, coordinates, and prepared identities strictly through <code>tensor-syntax</code>.</p>
-        <p><strong>Host &amp; harness surfaces (L13, L99)</strong> - <code>tensor-codemode</code> (JSON / stdio), <code>tensor-node</code> (Node N-API), and dev-only <code>tensor-measure</code> consume core workspaces, lenses, and engine entry points without adding parser code.</p>
+        <p><strong>Host &amp; harness surfaces (L13, L99)</strong> - <code>tensor-codemode</code> (JSON / stdio), <code>tensor-node</code> (Node N-API), <code>tensor-ffi</code> (C99 ABI / Go bindings), and dev-only <code>tensor-measure</code> consume core workspaces, lenses, and engine entry points without adding parser code.</p>
       </div>
     </div>
 

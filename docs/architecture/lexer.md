@@ -1,6 +1,6 @@
 # Byte Lexer & Unified Masked DFA (`lexgen/`, `lexer/`, `parse/input/receiver.rs`)
 
-`tensor-engine` compiles all Unicode regular expressions and literal tokens at build time (`lexgen/`) into dense, byte-classed finite automata. The runtime lexer (`lexer/mod.rs`) is allocation-free and contains zero regex or Unicode dependencies.
+Instead of interpreting regexes at parse time, `tensor-engine` compiles every Unicode regex and literal token ahead of time (`lexgen/`) into compact byte-level lookup tables. That keeps the runtime lexer (`lexer/mod.rs`) free of allocations and regex libraries, while the unified masked DFA lets error recovery inspect tokens across modes without leaking unrelated syntax into error spans.
 
 ## Compile-Time Lexical Pipeline (`lexgen/`)
 

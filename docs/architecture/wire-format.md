@@ -1,6 +1,6 @@
 # `.tlang` Language-File Wire Format (`langfile/`)
 
-`crates/tensor-engine/src/langfile/` defines the versioned, little-endian binary format that decouples compile time from runtime. `Language::from_bytes`, `from_owned_bytes`, `from_shared_bytes`, and `from_static_bytes` validate structural bounds and cross-table invariants before publishing a `Language`, without needing `feature = "compiler"`.
+A `.tlang` file is a self-contained binary table bundle for one language, so applications can load grammars directly from bytes without recompiling JSON rules. `crates/tensor-engine/src/langfile/` defines this versioned, little-endian format, and `Language::from_bytes`, `from_owned_bytes`, `from_shared_bytes`, and `from_static_bytes` check all bounds and cross-table links before publishing a `Language`, with no compiler code required (`feature = "compiler"` off).
 
 ## Header & Framing (`langfile/mod.rs`, `langfile/wire.rs`)
 

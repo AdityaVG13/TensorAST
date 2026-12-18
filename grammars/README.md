@@ -438,7 +438,7 @@ Absence here means absent at that pinned source, not unneeded by consumers.
 
 | Language | Pin identity | class | Search roots checked (zero `*.scm` in each) |
 |---|---|---|---|
-| kotlin | tree-sitter-kotlin-ng 1.1.0, crates.io checksum `e800ebbda938acfbf224f4d2c34947a31994b1295ee6e819b65226c7b51b4450` | absent | `grammars/kotlin/` (LICENSE, grammar.json, node-types.json only); `R/tree-sitter-kotlin-ng-1.1.0/` (crate root lists Cargo.lock, Cargo.toml, Cargo.toml.orig, README.md, bindings, grammar.js, src, tree-sitter.json — no `queries/` directory exists; recursive `find -name '*.scm'` returns 0) |
+| kotlin | tree-sitter-kotlin-ng 1.1.0, crates.io checksum `e800ebbda938acfbf224f4d2c34947a31994b1295ee6e819b65226c7b51b4450` | absent | `grammars/kotlin/` (LICENSE, grammar.json, node-types.json only); `R/tree-sitter-kotlin-ng-1.1.0/` (crate root lists Cargo.lock, Cargo.toml, Cargo.toml.orig, README.md, bindings, grammar.js, src, tree-sitter.json; no `queries/` directory exists; recursive `find -name '*.scm'` returns 0) |
 | perl | tree-sitter-perl 1.1.2, `D/tree-sitter-perl-1.1.2/` | absent | `grammars/perl/` (grammar.json, node-types.json only); `D/tree-sitter-perl-1.1.2/` full recursive `find -name '*.scm'` returns 0 |
 | yaml | v0.5.0 / `6129a83eeec7d6070b1c0567ec7ce3509ead607c`, `D/tree-sitter-yaml-6129a83eeec7d6070b1c0567ec7ce3509ead607c/` | absent | `grammars/yaml/` (LICENSE, grammar.json, node-types.json, scanner.json only); `D/tree-sitter-yaml-6129a83eeec7d6070b1c0567ec7ce3509ead607c/` full recursive `find -name '*.scm'` returns 0 |
 
@@ -626,7 +626,7 @@ last byte when nothing else lexes at the position and content still follows
 `2020-01-02T03:04:05Z`, `2001-12-14t21:59:43.10-05:00`, `2001-12-14 21:59:43.10 -5`
 and every other YAML 1.1 timestamp spelling observed through
 `ta-oracle-new --library libyaml072.dylib yaml --dump2` produce `string_scalar`
-inside `plain_scalar`, and `_err_rec` appears only in the external list — no rule
+inside `plain_scalar`, and `_err_rec` appears only in the external list: no rule
 references it. Configuring either as a matching primitive would emit a node the
 reference does not.
 
@@ -635,7 +635,7 @@ reference does not.
 HCL routes every template boundary through the external scanner, so
 `grammars/hcl/scanner.json` is data over the existing primitives only:
 
-* `_template_literal_chunk` is a `pattern` run of content bytes — no whitespace,
+* `_template_literal_chunk` is a `pattern` run of content bytes: no whitespace,
   no `"`, no `${`/`%{`; `$$` and `%%` are content pairs, `\x` is a content pair,
   and a lone `$` or `%` is its own one-byte chunk. Its `peek` datum keeps the
   zero-width tail of a body off the terminator's line start.
@@ -646,3 +646,11 @@ HCL routes every template boundary through the external scanner, so
   `template_directive_start`/`_end` are plain `literal` rows (`"`, `${`, `}`, `%{`,
   `}`). The parser's valid-symbol set separates a start from an end at the same
   byte, and `selection: longest` lets `${`/`%{` outrank the one-byte `$`/`%` chunk.
+
+## Protocol Buffers (`protobuf`, 2026-12-18)
+
+| Language file | Grammar data | Upstream pin | License | `grammar.json` SHA-256 |
+|---|---|---|---|---|
+| `protobuf` | `grammars/protobuf` | `coder3101/tree-sitter-proto` `0.6.1` (ABI `15`) | MIT (`grammars/protobuf/LICENSE`) | `9b9acf5f00ee231322c76d52f9f6a565e9f4c4b2f13527df2ad119efa7ce03b3` |
+
+Pure data-only addition (no engine code or `scanner.json`). Ships five query packs (`folds.scm`, `highlights.scm`, `indents.scm`, `injections.scm`, `tags.scm`), clean and malformed corpora (`corpora/engine-protobuf-v1`, `corpora/engine-protobuf-malformed-v1`), and tags transcripts (`corpora/engine-tags-v1/protobuf`). See `recipes/protobuf.recipe` and [`THIRD-PARTY-GRAMMARS.md`](../THIRD-PARTY-GRAMMARS.md).
