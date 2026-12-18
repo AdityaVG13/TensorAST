@@ -57,8 +57,10 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Formal verification (TLA+ and Lean)
 
-- [ ] Model epoch publication, crash recovery and fork detection in TLA+ (open PR #30). Extend the model to prove collection keeps every blob reachable from a committed or active epoch.
-- [ ] Model bounded parser fuel in TLA+ (open PR #30). Check recovery termination, cost ordering and rollback of scanner state.
+The first bounded TLC models are in [`formal/`](../formal/README.md): epoch publication, recovery and repair (modeling `c46390a4`), and the fuel charged by the parse and recovery loops. They do not cover `CURRENT` journal-position ordering, blob GC, livelocks, cost convergence or scanner rollback, so the items below stay open.
+
+- [ ] Model epoch publication, crash recovery and fork detection in TLA+. Extend the model to cover journal-position ordering in `CURRENT` and prove collection keeps every blob reachable from a committed or active epoch.
+- [ ] Model bounded parser fuel in TLA+. Extend the model to check recovery termination, cost ordering and rollback of scanner state.
 - [ ] Model workspace branch isolation, `Foam` invalidation, cache horizons and `Orbit` and `Worldline` transitions in TLA+.
 - [ ] Prove in Lean that accepted `.tlang` tables stay in bounds and incremental reuse agrees with a fresh parse under its lookahead and scanner conditions.
 - [ ] Prove relation contraction laws, evidence ordering and receipt digest binding in Lean. Show that incomplete coverage cannot prove absence.

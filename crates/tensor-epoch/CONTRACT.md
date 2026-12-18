@@ -230,6 +230,10 @@ cardinality with a host provenance line. Its output is a diagnostic, not an
 acceptance measurement. `crates/tensor-codemode/tests/core_session.rs` exercises
 commit and reopen of a real workspace through this crate.
 
+[`formal/epoch/EpochPublish.tla`](../../formal/README.md) is a bounded TLC model
+of `publish`, `recover` and `repair`, with mutants TLC must catch. It is not
+run in CI; a change to those functions should come with a change to the model.
+
 ## Status and limits
 
 Implemented and tested: single-root manifests, ordered catalogs, atomic
