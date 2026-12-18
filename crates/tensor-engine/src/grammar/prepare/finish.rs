@@ -21,7 +21,10 @@ impl Builder<'_> {
             self.budget.work("prepare", 1)?;
             let symbol = match extra {
                 Rule::Symbol(name) => Some(self.named(name, "extras")?),
-                _ => self.declarations.get(extra).copied(),
+                _ => self
+                    .declarations
+                    .get(&lexical::key(extra, self.budget)?)
+                    .copied(),
             };
             if let Some(symbol) = symbol {
                 // An extra spelled exactly like a grammar (or external) token
