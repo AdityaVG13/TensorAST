@@ -9,7 +9,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Recovery and parity
 
-- [ ] Simplify [recovery returns](known-issues/recovery-and-parity.md#open-work-by-mechanism), close remaining external-grammar edit differences and open mechanism PRs (#32, #34, #46, #47, #48), and recheck [Perl 663](known-issues/recovery-and-parity.md#perl-663-one-opener-read-three-times) when the Perl reference updates.
+- [ ] Simplify [recovery returns](known-issues/recovery-and-parity.md#open-work-by-mechanism), close remaining external-grammar edit differences and open mechanism PRs (#32, #34, #47), and recheck [Perl 663](known-issues/recovery-and-parity.md#perl-663-one-opener-read-three-times) when the Perl reference updates.
 - [ ] Close the remaining `65 / 663` aggregate holdout differences on a [fresh, isolated sample](known-issues/recovery-and-parity.md#blind-holdout-aggregate) and keep held-out probes out of routine tests.
 
 ## Performance and compiler headroom
