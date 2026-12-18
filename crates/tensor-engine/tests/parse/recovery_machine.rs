@@ -306,3 +306,50 @@ fn only_declared_scanner_restarts_can_change_nesting_during_a_skip() {
         }
     }
 }
+
+#[test]
+fn completed_return_charges_children() {
+    use crate::control::{Invocation, Phase, Work};
+    use crate::table::Action;
+    let members = vec![serde_json::json!({"type":"STRING","value":"a"}); 12];
+    let spec = serde_json::json!({"name":"wide","rules":{"doc":{"type":"SEQ","members":members}}});
+    let lang = compile_fixture(&spec.to_string(), None);
+    let production = lang.productions.iter().position(|p| p.children.len() == 12).unwrap() as u32;
+    let mut input = Input::with_ranges_and_control(&lang, b"aaaa", &[], None).unwrap();
+    let (mut m, seed) = Machine::start(&lang, None, input.recovery_start(0)).unwrap();
+    let RecoveryOutcome::Continue(h) = m.apply(&mut input, seed, Operator::Observe).unwrap() else { panic!() };
+    let mut look = h.look.unwrap();
+    let island = m.arena.push_island(None, 0).unwrap();
+    let mut resumed = seed;
+    let mut direct = seed;
+    for i in 0..4 {
+        look.token.start = i;
+        look.token.end = i + 1;
+        look.after.pos = i + 1;
+        let shift = Step::Shift { look, target: 0, extra: false };
+        direct.journal = Some(m.arena.push_journal(direct.journal, i, shift).unwrap());
+        if i == 3 {
+            let span = (0, 3);
+            let mut v = m.arena.stack(seed.stack).value;
+            v.span = span;
+            v.symbol = crate::language::ERROR;
+            v.flags = crate::tree::FLAG_EXTRA;
+            v.is_error_node = true;
+            let before = m.arena.push_stack(Some(seed.stack), v).unwrap();
+            let ret = Step::Return { popped: 0, keep: 1, span, weight: 1, caller_state: v.state };
+            let reduce = Step::Reduce { action: Action::Reduce { production, child_count: 12 }, at: i,
+                origin: v.public, before, provisional: false, contested: false };
+            for step in [ret, reduce, shift] {
+                resumed.journal = Some(m.arena.push_journal(resumed.journal, i, step).unwrap());
+            }
+        } else {
+            let skip = Step::Skip { look, island, extra: false };
+            resumed.journal = Some(m.arena.push_journal(resumed.journal, i, skip).unwrap());
+        }
+    }
+    resumed.cursor = look.after;
+    direct.cursor = look.after;
+    let score = |fuel: &Invocation<'_>| m.completed_return_progress(resumed, direct, 2, Work::new(Some(fuel), Phase::Recover));
+    assert!(score(&Invocation::unlimited()).unwrap().is_some());
+    assert!(score(&Invocation::new(8)).is_err());
+}

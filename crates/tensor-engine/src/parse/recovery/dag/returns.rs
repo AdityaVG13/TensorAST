@@ -208,9 +208,11 @@ fn closed_before_damage(
                     Action::Reduce { .. } => {
                         t.symbol == top.symbol && t.start == top.span.1 && t.end > t.start
                     }
+                    _ if machine.is_closer_symbol(t.symbol) => true,
                     _ => {
-                        machine.is_closer_symbol(t.symbol)
-                            || machine.language().scanner.layout_frame_boundary(t.symbol)
+                        let scanner = &machine.language().scanner;
+                        work.require(raw.cursor.pos as usize, scanner.entry_count())?;
+                        scanner.layout_frame_boundary(t.symbol)
                     }
                 };
             }
