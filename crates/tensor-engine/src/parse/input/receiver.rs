@@ -1489,6 +1489,7 @@ impl Input<'_, '_, '_> {
             || run.after.pos != held.end
             || run.after.snapshot != from.snapshot
             || table.goto(caller, unit) != Some(state)
+            || !self.charge(Phase::Recover, from.pos, self.language.scanner.entry_count())
             || !self.language.scanner.is_terminator(held.symbol)
         {
             return None;

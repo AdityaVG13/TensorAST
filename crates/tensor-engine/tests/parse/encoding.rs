@@ -1108,6 +1108,18 @@ fn whole_input_sentinel_does_not_bypass_malformed_reader_cancellation() {
         );
         assert_eq!((err.byte, err.point), (stop, (0, stop)));
         assert_eq!(control.failure(), Some(err));
+
+        flag.store(0, Ordering::Relaxed);
+        let retry = Invocation::unlimited().with_cancellation(&flag);
+        let tree = parser
+            .parse_with_reader_and_control(
+                |at, _| &b"\xff"[at as usize..],
+                None,
+                &retry,
+            )
+            .unwrap();
+        assert_eq!(tree.canonical_source(), Some("�"));
+        assert_eq!(tree.included_ranges(), [FULL_INPUT]);
     }
 }
 
@@ -1223,4 +1235,57 @@ fn utf8_decode_windows_keep_split_scalars_and_deep_malformation_coordinates() {
         "{}",
         tree.root().to_sexp()
     );
+}
+
+#[test]
+fn range_progress_stays_in_source() {
+    use tensor_engine::control::{Phase, Progress};
+    use tensor_engine::parse::Endian;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut parser = Parser::new(crate::parse::cached_language(crate::parse::Grammar::Json));
+    let windows: Vec<_> = (0..2048).step_by(2).map(|i| Range {
+        start_byte: i, end_byte: i+2, start_point: (0,i), end_point: (0,i+2),
+    }).collect();
+    parser.set_included_ranges(&windows).unwrap();
+    let mut units = vec![32_u16.to_le(); 1024];
+    units[1023] = 49_u16.to_le();
+    let flag = AtomicUsize::new(0);
+    let log = |p: &Progress| {
+        if p.phase == Phase::Ranges && p.byte > 2048 { flag.store(1, Ordering::Relaxed); }
+    };
+    let c = Invocation::unlimited().with_cancellation(&flag).with_logger(&log);
+    parser.parse_utf16_with_control(&units, Endian::Little, None, &c).unwrap();
+}
+
+#[test]
+fn whole_input_entry_equivalence() {
+    use tensor_engine::parse::{parse_with_control, parse_with_ranges};
+    let lang = crate::parse::cached_language(crate::parse::Grammar::Json);
+    let full = &[FULL_INPUT];
+    let raw = |ranges: &[Range]| parse_with_ranges(lang, b"\xff", ranges).unwrap();
+    assert_eq!(raw(full).canonical_source(), raw(&[]).canonical_source());
+    let probe = Invocation::unlimited();
+    let normal = parse_with_control(lang, b"1", &[], None, &probe).unwrap();
+    let exact = Invocation::new(probe.work());
+    let same = parse_with_control(lang, b"1", full, None, &exact).unwrap();
+    assert_eq!(dump2(&same), dump2(&normal));
+}
+
+#[test]
+fn touching_windows_keep_the_last_consumed_position() {
+    let mut parser = Parser::new(crate::parse::cached_language(crate::parse::Grammar::Json));
+    for (src, split) in [(&b"12"[..], 1), (&b"[ 1]"[..], 2), (&b" [1]"[..], 1)] {
+        let end = u32::try_from(src.len()).unwrap();
+        parser.set_included_ranges(&[
+            Range { start_byte: 0, end_byte: split, start_point: (5,0), end_point: (5,split) },
+            Range { start_byte: split, end_byte: end, start_point: (0,0), end_point: (0,end-split) },
+        ]).unwrap();
+        for tree in utf8_entries(&parser, src).map(Result::unwrap) {
+            let n = tree.root().named_child(0).unwrap();
+            assert_eq!(n.range(), n.with_offset(0,(0,0)).range());
+            if src == b"12" { assert_eq!(n.end_point(), (5,2)); }
+            else if split == 2 { assert_eq!(n.named_child(0).unwrap().start_point(), (5,1)); }
+            else { assert_eq!(n.start_point(), (0,0)); }
+        }
+    }
 }

@@ -1,9 +1,9 @@
 //! Rule bodies to the interned expression arena, with inline rules expanded
 //! at their references, then flattened into each variable's productions.
 
-use super::{error, flatten, Annotation, Builder, Context, Expr, ExprId, Result};
+use super::{Annotation, Builder, Context, Expr, ExprId, Result, error, flatten};
 use crate::compile::CompileError;
-use crate::grammar::{accounting, Alias, Rule, SymKind, Visibility};
+use crate::grammar::{Alias, Rule, SymKind, Visibility, accounting};
 
 impl Builder<'_> {
     /// Reachable bodies claim token/helper names first. Still validate dead

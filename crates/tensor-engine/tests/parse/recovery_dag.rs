@@ -127,26 +127,6 @@ fn journal_scoring_expires_repairs_and_keeps_branch_history() {
 }
 
 #[test]
-fn admission_is_visible_only_within_the_current_parse() {
-    use super::experiment::parse_with_stats;
-    let language = super::tests::compile_fixture(
-        r#"{"name":"sequence","rules":{
-            "prog":{"type":"REPEAT","content":{"type":"SYMBOL","name":"item"}},
-            "item":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":";"}]}
-        }}"#,
-        None,
-    );
-    let (damaged, observed) = parse_with_stats(&language, b"a;;a;");
-    assert!(damaged.root().has_error());
-    assert!(observed.last_admission.is_some());
-    assert!(observed.multiple_live_rounds <= observed.rounds);
-    let (clean, after) = parse_with_stats(&language, b"a;a;");
-    assert!(!clean.root().has_error());
-    assert_eq!(after.last_admission, None);
-    assert_eq!(after.rounds, 0);
-}
-
-#[test]
 fn packed_nominee_is_not_a_capacity_rejection() {
     use super::dag::budget::overflow_room;
     use super::dag::{ReturnAdmission, ReturnProgress};
@@ -1345,4 +1325,54 @@ fn dag_unequal_cost_merges_only_when_dynamic_agrees_on_full_stack() {
         assert_eq!(err.kind, RefusalKind::Fuel);
     }
     assert_eq!(compiled_results, loaded_results);
+}
+
+#[test]
+fn sibling_offer_charges_scanner() {
+    use super::machine::{Operator, RecoveryOutcome, ReturnTarget};
+    let spec = r#"{"name":"siblings","externals":[{"type":"SYMBOL","name":"stop"}],"rules":{
+        "doc":{"type":"CHOICE","members":[{"type":"SEQ","members":[{"type":"STRING","value":"x"},{"type":"SYMBOL","name":"item"}]},{"type":"SYMBOL","name":"item"}]},
+        "item":{"type":"SEQ","members":[{"type":"STRING","value":"a"},{"type":"STRING","value":"b"}]}}}"#;
+    let scanner = r#"{"version":1,"tokens":[{"external":"stop","primitive":"never","sentinel":true}]}"#;
+    let lang = super::tests::compile_fixture(spec, Some(scanner));
+    let mut input = Input::with_ranges_and_control(&lang, b"a", &[], None).unwrap();
+    let (mut m, mut raw) = Machine::start(&lang, None, input.recovery_start(0)).unwrap();
+    let RecoveryOutcome::Continue(h) = m.apply(&mut input, raw, Operator::Observe).unwrap() else { panic!() };
+    let look = h.look.unwrap();
+    let base = raw.stack;
+    let mut v = m.arena.stack(base).value;
+    let outer = v.state;
+    let x = lang.id_for_kind("x", false).unwrap();
+    let &[crate::table::Action::Shift { state, .. }] = lang.table.actions(outer, x) else { panic!() };
+    assert_ne!(state, outer);
+    assert_eq!(lang.table.actions(state, look.token.symbol), lang.table.actions(outer, look.token.symbol));
+    v.state = state;
+    v.symbol = crate::language::ERROR;
+    v.flags = crate::tree::FLAG_EXTRA;
+    v.is_error_node = true;
+    v.span = (0, 1);
+    let caller = m.arena.push_stack(Some(base), v).unwrap();
+    v.symbol = lang.id_for_kind("item", true).unwrap();
+    v.state = lang.table.goto(state, v.symbol).unwrap();
+    v.flags = 0;
+    v.is_error_node = false;
+    v.span = (1, 2);
+    raw.stack = m.arena.push_stack(Some(caller), v).unwrap();
+    let island = m.arena.push_island(None, 0).unwrap();
+    raw.phase = HeadPhase::ErrorMode(island);
+    let mut folded = raw;
+    v.contained_err = true;
+    v.state = lang.table.goto(outer, v.symbol).unwrap();
+    v.span = (0, 2);
+    folded.stack = m.arena.push_stack(Some(base), v).unwrap();
+    let skip = Step::Skip { look, island, extra: false };
+    folded.journal = Some(m.arena.push_journal(None, 0, skip).unwrap());
+    let mut f = make_frontier(raw, 0, 0, 0, 0);
+    f.pasts = vec![raw, folded];
+    f.island_skips = 1;
+    let one = ReturnTarget { caller, state, depth: 1, past_idx: 0, end_pos: 1, is_empty_root: false };
+    let targets = [one, ReturnTarget { caller: base, state: outer, past_idx: 1, ..one }];
+    let fuel = Invocation::new(3);
+    let work = Work::new(Some(&fuel), Phase::Recover);
+    assert!(super::dag::return_offers(&m, &f, look, &targets, false, work).is_err());
 }

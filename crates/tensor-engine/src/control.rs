@@ -407,7 +407,8 @@ impl<'a> Invocation<'a> {
     pub fn failure(&self) -> Option<Refusal> {
         self.failure.get()
     }
-    /// Poll after adapter-owned publication work, using the bound source's end.
+    /// Final publication poll at the bound source's end. Adapters write side
+    /// effects, such as DOT output, only after it passes.
     #[doc(hidden)]
     pub fn checkpoint_source_end(&self) -> bool {
         let end = self.location.borrow().as_ref().map_or(0, |loc| {
