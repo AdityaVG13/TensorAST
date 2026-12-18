@@ -135,10 +135,10 @@
     <div class="header">
       <div>
         <h1>TensorAST Workspace Architecture</h1>
-        <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 15 Rust crates.</p>
+        <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 16 Rust crates.</p>
         <p class="subtitle" style="margin-top:0.5rem;"><a href="https://github.com/AdityaVG13/TensorAST" style="color:#a8c8dc;text-decoration:none;">GitHub Repo</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/README.md" style="color:#a8c8dc;text-decoration:none;">README</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/docs/ROADMAP.md" style="color:#a8c8dc;text-decoration:none;">Roadmap</a> · <a href="https://github.com/AdityaVG13/TensorAST/issues" style="color:#a8c8dc;text-decoration:none;">Issues</a> · <a href="https://github.com/AdityaVG13/TensorAST/releases" style="color:#a8c8dc;text-decoration:none;">Releases</a></p>
       </div>
-      <span class="meta">15 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · v0.1.1 · 2026-12-11</span>
+      <span class="meta">16 Crates · L0-L13 + L99 · Wire v11 · Rust 1.95+ · v0.1.1 · 2026-12-11</span>
     </div>
 
     <div class="section">
@@ -491,7 +491,7 @@
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, and 4-way sharded engine tests).</p>
-        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 15 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>40 / 40</code> v11 images).</p>
+        <p><strong>PASS: Functional test suite &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/regenerate-language-files.sh">regenerate-language-files.sh</a> builds and validates <code>41 / 41</code> v11 images).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
         <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows support, and <code>tensor-node</code> npm packaging are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
@@ -523,7 +523,7 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>268</code> Rust source files across 15 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>275</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
@@ -2495,7 +2495,7 @@
       </div>
     </div>
 
-    <p class="footer">TensorAST · 15 Workspace Crates · Wire v11 · Rust 1.95+ · 267 source files · 14 families · v0.1.1</p>
+    <p class="footer">TensorAST · 16 Workspace Crates · Wire v11 · Rust 1.95+ · 275 source files · 14 families · v0.1.1</p>
   </div>
 </body>
 </html>

@@ -107,7 +107,7 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 |---|---|
 | **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
-| **Zero-dependency progress** | `10 / 15` crates link zero external libraries across all features (`11 / 15` including compiler-free `tensor-engine`) |
+| **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; `all-languages` compresses from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows tracked on [Roadmap](docs/ROADMAP.md) |
 
@@ -129,19 +129,19 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
 
 - **Safe Rust parsing, trees, edits, and queries:** Core `Language`, `Parser`, `Tree`, `Node`, `TreeCursor`, `InputEdit` / `Tree::reparse`, UTF-8 / UTF-16 / custom `Decode` inputs, `included_ranges`, fuel/timeout/cancellation controls, `Query` / `QueryCursor`, and `tags` (`TagsConfiguration`, `TagsContext`, `#strip!`) mirror the safe Rust surface across all `41` shipped recipes ([Syntax Contract](crates/tensor-syntax/CONTRACT.md)).
 - **Clean code and tag extraction:** Valid source across the entire differential corpus matches at `100%` with zero parse errors, and all `39` languages carrying `tags.scm` match reference `tags` output cleanly ([Benchmarks](docs/BENCHMARKS.md)).
-- **Zero C toolchain or C FFI needed:** Pure Rust crates with offline `.tlang` files, compiler-free runtime loading (`Language::from_bytes`), and optional gzip embedding (`embed-compressed`).
+- **Zero C toolchain needed for the Rust core:** Pure Rust crates with offline `.tlang` files, compiler-free runtime loading (`Language::from_bytes`), and optional gzip embedding (`embed-compressed`). For non-Rust hosts, [`crates/tensor-ffi`](crates/tensor-ffi/CONTRACT.md) provides an optional C99 ABI (`--profile release-ffi`) backing first-party [Go bindings](bindings/go/README.md).
 
 ### What you will miss if you drop it in right now
 
 | Missing or unfinished area | What happens today | Where it is tracked |
 |---|---|---|
 | **No `crates.io` or `npm` release yet** | Cargo projects pin Git tag `v0.1.1` or extract `TensorAST-sdk-alpha.tar.gz`; `crates/tensor-node` has its `package.json`, `.d.ts` types and loader but is not published to npm | [API & packaging](docs/known-issues/api-packaging-and-stack.md#drop-in-platform-and-registry-readiness) |
-| **Platform & language binding gaps** | Qualified on macOS `aarch64` (`node_core.js` + full SDK run) and Linux `x86_64` (`node_core.js` + workspace tests; SDK refresh pending). **Windows**, **WebAssembly (`wasm32`)**, **Python**, **Go**, and **C** bindings are not shipped yet | [Roadmap](docs/ROADMAP.md#bindings-and-platforms) |
+| **Platform & language binding gaps** | Qualified on macOS `aarch64` (`node_core.js` + full SDK run) and Linux `x86_64` (`node_core.js` + workspace tests + Go/C99 FFI CI; SDK refresh pending). **Go** and **C99 ABI** bindings are shipped in [`bindings/go`](bindings/go/README.md) and [`crates/tensor-ffi`](crates/tensor-ffi/CONTRACT.md) (macOS/Windows untested); **Windows**, **WebAssembly (`wasm32`)**, and **Python** bindings are not shipped yet | [Roadmap](docs/ROADMAP.md#bindings-and-platforms) |
 | **Safe-API behavioral differences** | Parser state numbering and lookahead order, `Node::field_name_for_child` under hidden non-terminal extras, and two capture-pair predicates still differ from the reference | [API gaps](docs/known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps) |
-| **No HTML highlighter crate** | Every recipe ships `highlights.scm` (`40 / 40`) and every language with definitions or references ships `tags.scm` (`38 / 38`; `html` and `json` have none in the tags sense, see [grammars/README.md](grammars/README.md#issue-8-query-pack-audit-2026-12-15)), but there is no separate `tree-sitter-highlight` HTML/theme renderer crate | [API & packaging](docs/known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) |
+| **No HTML highlighter crate** | Every recipe ships `highlights.scm` (`41 / 41`) and every language with definitions or references ships `tags.scm` (`39 / 39`; `html` and `json` have none in the tags sense, see [grammars/README.md](grammars/README.md#issue-8-query-pack-audit-2026-12-15)), but there is no separate `tree-sitter-highlight` HTML/theme renderer crate | [API & packaging](docs/known-issues/api-packaging-and-stack.md#packaging-and-platform-qualification) |
 | **Malformed-code error recovery tail** | The [shared repair replay](docs/architecture/recovery-plan.md#shared-repair-replay) leaves one of the post-pilot cases unresolved (`perl 663`). The historical score also counts a stale Go pin (`3804`) and three quarantined HCL rows. Some [external-grammar edits](docs/architecture/recovery-plan.md#one-hundred-external-specifications) still produce different trees. | [Recovery & parity](docs/known-issues/recovery-and-parity.md) |
 | **Cold load & large-file speed targets** | Multi-megabyte `.tlang` cold activation (`1.10 ms` to `1.25 ms`) and the slowest per-byte parses sit above the Post-Alpha `<1 ms` target (`17 / 31` 2 KB files meet `<1 ms` cold today) | [Performance & compiler](docs/known-issues/performance-and-compiler.md) |
-| **No raw C ABI (`TSParser*` / `c_lib`)** | Intentionally omitted: C extensions, `extern "C"` parser symbols, and runtime C FFI hooks are not mirrored or compiled | [Syntax Contract](crates/tensor-syntax/CONTRACT.md#status-and-limits) |
+| **No tree-sitter raw C ABI (`TSParser*` / `c_lib`)** | Intentionally omitted in `tensor-syntax`: tree-sitter's `TSParser*` / `c_lib` symbols are not mirrored (TensorAST ships its own C99 ABI in [`crates/tensor-ffi`](crates/tensor-ffi/CONTRACT.md)) | [Syntax Contract](crates/tensor-syntax/CONTRACT.md#status-and-limits) · [FFI Contract](crates/tensor-ffi/CONTRACT.md) |
 
 ## Languages and Offline Distribution
 
@@ -168,10 +168,10 @@ Use `tensorast add --all --from <mirror>` to pre-seed an offline store, and run 
 
 | Track | Active roadmap and open issues |
 |---|---|
-| **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `miniz_oxide`, `bumpalo`, `indexmap`, `streaming-iterator`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
+| **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `indexmap`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
 | **Recovery and lexer convergence** | Simplify return ordering and measure recovery on fresh, isolated inputs ([Recovery & parity](docs/known-issues/recovery-and-parity.md), [Dead ends](docs/known-issues/dead-ends.md)) |
 | **Sub-millisecond engine speed** | Bring cold `.tlang` activation and large-file parses under 1 ms, shrink compiler table-cell peaks, and fix workspace test latency ([Performance & compiler](docs/known-issues/performance-and-compiler.md)) |
-| **Expanding languages and bindings** | Grow beyond the initial 41-language catalog through data-only recipes and add Python, Go, C ABI, and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |
+| **Expanding languages and bindings** | Grow beyond the initial 41-language catalog through data-only recipes and expand beyond C99 FFI / Go / Node.js to Python and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |
 | **Agent and workspace efficiency** | Ultra-compact CLI projections, exact token accounting, incremental LSP `didChange` sessions, and causal caching for coding agents ([Known Issues](docs/KNOWN_ISSUES.md), [Roadmap](docs/ROADMAP.md)) |
 | **Formal verification (TLA+ & Lean)** | Model-check epoch crash-safety, fuel-bounded recovery termination, and cache invalidation in TLA+; prove `.tlang` validator soundness, incremental reuse equivalence, and semantic relation/receipt laws in Lean ([Roadmap](docs/ROADMAP.md#formal-verification-tla-and-lean)) |
 
@@ -186,6 +186,6 @@ The graphic above syncs directly from [`docs/ROADMAP.md`](docs/ROADMAP.md), [`do
 | [Roadmap](docs/ROADMAP.md) & [GitHub Issues](https://github.com/AdityaVG13/TensorAST/issues) | Parallel tracks and curated contributor issues across `area:*` labels |
 | [Known Issues](docs/KNOWN_ISSUES.md) | Open parity diffs, latency gaps, packaging tasks, and closed dead ends |
 | [Syntax Contract](crates/tensor-syntax/CONTRACT.md) · [Engine Contract](crates/tensor-engine/CONTRACT.md) | Public Rust API, offline store, feature flags, compilation, and determinism |
-| [CodeMode Contract](crates/tensor-codemode/CONTRACT.md) · [Node Contract](crates/tensor-node/CONTRACT.md) | JSON agent runtime, `core.*` workspace transactions, and synchronous N-API surface |
+| [CodeMode Contract](crates/tensor-codemode/CONTRACT.md) · [Node Contract](crates/tensor-node/CONTRACT.md) · [FFI Contract](crates/tensor-ffi/CONTRACT.md) | JSON agent runtime, `core.*` workspace transactions, synchronous N-API surface, and C99 FFI / [Go bindings](bindings/go/README.md) |
 | [Contributing](CONTRIBUTING.md) | Issue filing, adding languages, invariant checks, and PR standards |
 | [License](LICENSE) · [Notice](NOTICE.md) · [Third-Party Grammars](THIRD-PARTY-GRAMMARS.md) | MIT license and per-grammar upstream attribution |

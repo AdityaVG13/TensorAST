@@ -33,7 +33,7 @@ Two proposed exceptions are approved temporarily for now, and both must be repla
 - [ ] Qualify Windows `x86_64-pc-windows-msvc` builds and tests (open PR #40). Also verify store downloads, file URIs, SDK extraction and the [Node addon](../../crates/tensor-node/tests/node_core.js) on Windows.
 - [ ] Prepare the product crates for possible `crates.io` distribution. The SDK ships as an archive and `tensor-engine` disables publication.
 - [ ] Publish `tensor-node` to npm with prebuilt Linux `x86_64`, macOS `aarch64` and Windows binaries. The package layout (`package.json`, strict `index.d.ts`, and `index.js` loader for `linux-x64-gnu` and `darwin-arm64`) is in place; Windows support and npm publication remain open.
-- [ ] Provide Go and C bindings (open PR #52). Python and browser WebAssembly bindings are also missing.
+- [ ] Qualify [C99 ABI](../../crates/tensor-ffi/CONTRACT.md) and [Go bindings](../../bindings/go/README.md) on macOS and Windows (shipped on Linux `x86_64`), and add Python and browser WebAssembly bindings.
 
 ## Packaging and platform qualification
 

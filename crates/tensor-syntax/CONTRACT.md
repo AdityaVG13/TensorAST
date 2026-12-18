@@ -113,7 +113,8 @@ The crate root re-exports the types below and exposes three public modules:
   source could resume.
 
 The safe API is the compatibility target. This crate does not expose
-tree-sitter's raw C ABI, opaque parser pointers or generator interfaces.
+tree-sitter's raw C ABI (`TSParser*` / `c_lib`) or generator interfaces;
+the workspace's own C99 ABI lives in [`crates/tensor-ffi`](../tensor-ffi/CONTRACT.md).
 
 ## Quickstart
 
@@ -586,12 +587,13 @@ Distribution limits: tests cover only the mirror path of `add`, on Linux and
 Windows CI; downloads, the build-script bootstrap and the `write_once` rename
 fallback for file systems without hard links are untested.
 
-Not claimed: API presence is not complete drop-in qualification; no raw C ABI,
-WASM engine replacement, arbitrary application migration or language-standard
-compiler behavior; no preprocessing, type checking, macro execution or
-evaluation; no semantic-write authority beyond what evidence, ambiguity and the
-explicitly supported operations allow. `c_lib` is not mirrored: the raw C ABI is
-out of scope. For verified workspace parity, latency, and SDK runs, see
+Not claimed: API presence is not complete drop-in qualification; no tree-sitter
+raw C ABI (`c_lib` / `TSParser*`), WASM engine replacement, arbitrary
+application migration or language-standard compiler behavior; no preprocessing,
+type checking, macro execution or evaluation; no semantic-write authority beyond
+what evidence, ambiguity and the explicitly supported operations allow. `c_lib`
+is not mirrored: tree-sitter's raw C ABI is out of scope (the workspace's own C99
+ABI is provided by [`crates/tensor-ffi`](../tensor-ffi/CONTRACT.md)). For verified workspace parity, latency, and SDK runs, see
 [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md) and [`docs/architecture/stack.md`](../../docs/architecture/stack.md) in the repository root.
 See the repository root `NOTICE.md` and
 `THIRD-PARTY-GRAMMARS.md` for license status; publication is not authorized.
