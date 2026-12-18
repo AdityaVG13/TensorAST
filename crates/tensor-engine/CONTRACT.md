@@ -59,7 +59,9 @@ Source tree by layer; each row is a real directory or file.
   `from_static_bytes` validate a complete file before publishing (borrowed input
   is copied, owned input retained, static input keeps its lifetime).
   `Language::to_bytes` writes one. `Language::prepared_identity` hashes
-  behavior-bearing content; caches and package metadata are excluded.
+  behavior-bearing content, including effective kind lookups. Caches and
+  package metadata are excluded. Rebuild caches and identity indexes that
+  used version 1 prepared identities; artifact-digest indexes are unaffected.
   `MAX_IDS = 1 << 16`; `SymbolId`/`FieldId` are `u16`; `END = 0`,
   `ERROR = u16::MAX`. Lookup helpers: `symbol`, `symbol_name`, `id_for_kind`,
   `field_id`, `field_name`, `public_symbol`, `subtypes_for_supertype`,
