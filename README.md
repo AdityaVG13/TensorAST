@@ -123,7 +123,7 @@ Stateful `core.*` workspace transactions, scoped `Capsule` renames, and synchron
   </a>
 </div>
 
-<p align="center"><sub>Overall <strong>75.0%</strong> equal-weight readiness across clean parsing, error recovery, query packs, safe Rust API parity, and platform/registry availability. Syncs live from repository metrics and checklists via <a href="scripts/update_readme_graphics.py"><code>scripts/update_readme_graphics.py</code></a>.</sub></p>
+<p align="center"><sub>The meter gives equal weight to clean parsing, error recovery, query packs, safe Rust API parity, and platform/registry availability. It is generated from repository metrics and checklists by <a href="scripts/update_readme_graphics.py"><code>scripts/update_readme_graphics.py</code></a>.</sub></p>
 
 ### What works if you drop it in today
 

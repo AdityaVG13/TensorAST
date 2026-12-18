@@ -310,6 +310,15 @@ impl Tree<'_> {
             || !self.body.inherited_fields.is_empty()
             || !self.body.search_fences.is_empty()
             || !self.body.lookup_fields.is_empty()
+            || !self.body.extra_aliases.is_empty()
+    }
+
+    /// Public form of the alias a public extra borrows from its next
+    /// structural raw sibling.
+    fn borrowed_alias(&self, index: u32) -> Option<SymbolId> {
+        let aliases = &self.body.extra_aliases;
+        let at = aliases.binary_search_by_key(&index, |&(node, _)| node).ok()?;
+        aliases[at].1.map(|alias| self.language.public_symbol(alias))
     }
 
     /// Arena-indexed verdict: whether copying a node as a branch of direct,
@@ -322,13 +331,15 @@ impl Tree<'_> {
     /// A direct-edge copy yields no ancestry, no inherited field and no fence,
     /// and exactly one lookup entry per resolved child field (the first such
     /// child). So a node reproduces iff its children carry no supertype or
-    /// inherited entry, it parents no fence, and its lookup entries equal
-    /// that canonical set. This replaces the language-wide supertype and
+    /// inherited entry, it parents no fence, its lookup entries equal
+    /// that canonical set, and each extra child already borrows the alias of
+    /// its next non-extra child. This replaces the language-wide supertype and
     /// hidden-terminal reuse gates with a per-node fact. Evidence: json
     /// `{"a": 1}` publishes `_value` ancestry for the `number` under `pair`
     /// (query `(_value) @v` captures it), so `pair` does not reproduce while
     /// the key `"a"` does; the hidden-token fixture `aaq, bbq` fences `q`
     /// under `item`, so `item` does not reproduce while `word` does.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn reproducible_nodes(&self, control: Option<&dyn Control>) -> Option<Vec<bool>> {
         let body = &self.body;
         let at = self.root().start_byte();
@@ -358,6 +369,28 @@ impl Tree<'_> {
             }
             if let Some(slot) = ok.get_mut(fence.parent as usize) {
                 *slot = false;
+            }
+        }
+        // `reuse::forge_into` lends each extra the alias of the next non-extra
+        // public child; the raw order may have lent another one, or none.
+        for (parent, node) in body.nodes.iter().enumerate() {
+            let mut ahead = None;
+            for offset in (0..node.child_count).rev() {
+                if !permit(1) {
+                    return None;
+                }
+                let child = NodeRef {
+                    tree: self,
+                    index: body.children[(node.first_child + offset) as usize],
+                    projection: None,
+                };
+                if !child.is_extra() {
+                    ahead = (child.grammar_id() != child.symbol()).then(|| child.symbol());
+                } else if self.borrowed_alias(child.index) != ahead
+                    && let Some(slot) = ok.get_mut(parent)
+                {
+                    *slot = false;
+                }
             }
         }
         let mut copy: Vec<(u32, FieldId, u32)> = Vec::new();
@@ -567,19 +600,19 @@ impl<'a, 'l> RawOrder<'a, 'l> {
         }
     }
 
-    /// Public and grammar symbol of a visible slot, compared as the reference
-    /// compares alias and symbol.
-    fn identity(&self, slot: Slot) -> (SymbolId, SymbolId) {
+    /// Public and grammar symbol of a visible slot, plus the alias a public
+    /// extra borrows, compared as the reference compares alias and symbol.
+    fn identity(&self, slot: Slot) -> (SymbolId, SymbolId, Option<SymbolId>) {
         match slot {
             Slot::Node(index) => {
                 let node = self.node(index);
-                (node.kind_id(), node.grammar_id())
+                (node.kind_id(), node.grammar_id(), self.tree.borrowed_alias(index))
             }
             Slot::Fence(fence) => {
                 let fence = &self.tree.body.search_fences[fence];
-                (fence.alias.unwrap_or(fence.symbol), fence.symbol)
+                (fence.alias.unwrap_or(fence.symbol), fence.symbol, None)
             }
-            Slot::Eof => (0, 0),
+            Slot::Eof => (0, 0, None),
         }
     }
 }

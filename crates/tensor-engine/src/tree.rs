@@ -22,6 +22,7 @@ mod sexp;
 
 pub use cursor::TreeCursor;
 pub(crate) use edit::{EditFact, EditFacts};
+pub(crate) use ranges::Lines;
 pub use ranges::{IncludedRangesError, InputEdit, Point, Range, validate_ranges};
 
 impl Range {
@@ -117,7 +118,7 @@ struct Body {
     edit: EditFacts,
     children: Vec<u32>,
     root: u32,
-    lines: ranges::Lines,
+    lines: Arc<Lines>,
     // (node index, character) for each childless, error-free ERROR node,
     // ascending by index; every other node has none.
     unexpected: Vec<(u32, sexp::Unexpected)>,
@@ -132,6 +133,10 @@ struct Body {
     // Node::field, whose deeper edge wins the cursor projection.
     lookup_fields: Vec<(u32, FieldId, u32)>,
     search_fences: Vec<SearchFence>,
+    // (node index, borrowed alias) for each public extra, ascending by index:
+    // the alias of the next structural raw sibling, which the reference
+    // changed-range walk compares as the extra's alias, visible or not.
+    extra_aliases: Vec<(u32, Option<SymbolId>)>,
     // Nearest branching hidden parent spliced out of a public query walk.
     query_parents: Vec<(u32, Range)>,
     query_steps: Vec<(u32, u32)>,
@@ -250,7 +255,7 @@ impl<'l> Tree<'l> {
                 edit,
                 children,
                 root,
-                lines,
+                lines: Arc::new(lines),
                 unexpected,
                 included_ranges: vec![Range::FULL],
                 parsed_whole_input: true,
@@ -259,6 +264,7 @@ impl<'l> Tree<'l> {
                 inherited_fields: Vec::new(),
                 lookup_fields: Vec::new(),
                 search_fences: Vec::new(),
+                extra_aliases: Vec::new(),
                 query_parents: Vec::new(),
                 query_steps: Vec::new(),
                 source: None,
@@ -555,6 +561,11 @@ impl<'l> Tree<'l> {
         self.body
             .search_fences
             .sort_by_key(|fence| (fence.parent, fence.before_child));
+    }
+
+    /// Entries arrive in publish order, which is ascending node index.
+    pub(crate) fn set_extra_aliases(&mut self, entries: Vec<(u32, Option<SymbolId>)>) {
+        self.body.extra_aliases = entries;
     }
 }
 
@@ -907,8 +918,12 @@ impl<'t> NodeRef<'t, '_> {
         start as usize..end as usize
     }
     pub(crate) fn bind_control(&self, control: &dyn Control) {
-        if let Some(source) = &self.tree.body.source {
+        if let Some(source) = &self.tree.body.source
+            && !source.is_identity_utf8()
+        {
             crate::control::sealed::Sealed::bind_source(control, Arc::clone(source));
+        } else {
+            crate::control::sealed::Sealed::bind_lines(control, Arc::clone(&self.tree.body.lines));
         }
     }
 

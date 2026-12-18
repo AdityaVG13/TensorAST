@@ -92,6 +92,29 @@ fn extras() -> Value {
     })
 }
 
+fn visible_extras() -> Value {
+    json!({
+        "name": "i13_visible_extras",
+        "extras": [
+            {"type": "PATTERN", "value": "\\s"},
+            {"type": "SYMBOL", "name": "bang"}, {"type": "SYMBOL", "name": "tilde"}],
+        "rules": {
+            "source": {"type": "REPEAT", "content": {"type": "SYMBOL", "name": "block"}},
+            "block": {"type": "SEQ", "members": [
+                {"type": "STRING", "value": "{"},
+                {"type": "CHOICE", "members": [
+                    {"type": "ALIAS", "content": {"type": "SYMBOL", "name": "_items"},
+                        "named": true, "value": "content"},
+                    {"type": "BLANK"}]},
+                {"type": "STRING", "value": "}"}]},
+            "_items": {"type": "REPEAT1", "content": {"type": "SYMBOL", "name": "word"}},
+            "word": {"type": "PATTERN", "value": "[a-z]+"},
+            "bang": {"type": "PATTERN", "value": "!"},
+            "tilde": {"type": "PATTERN", "value": "~"}
+        }
+    })
+}
+
 fn assert_reference_ranges(grammar: &Value, cases: &[(&str, &str, u32, u32, &str, Expected)]) {
     let (compiled, loaded) = compile_pair(&grammar.to_string(), None);
     for language in [&compiled, &loaded] {
@@ -125,6 +148,21 @@ fn assert_reference_ranges(grammar: &Value, cases: &[(&str, &str, u32, u32, &str
                 }
             }
         }
+    }
+}
+
+#[test]
+fn changed_ranges_report_original_points() {
+    let (compiled, loaded) = compile_pair(&lists().to_string(), None);
+    for language in [&compiled, &loaded] {
+        let tree = parse(language, b"a\nb");
+        let mut stop = |p: &tensor_engine::control::Progress| p.byte != 3;
+        let permission = Invocation::unlimited().with_progress(&mut stop);
+        let failure = tree
+            .changed_ranges_with_control(&tree, &permission)
+            .err()
+            .expect("refused at EOF");
+        assert_eq!((failure.byte, failure.point), (3, (1, 1)));
     }
 }
 
@@ -225,6 +263,47 @@ fn changed_ranges_see_a_hidden_extra_before_an_aliased_child_like_the_reference(
                 3,
                 4,
                 "~",
+                &[],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn changed_ranges_see_a_visible_extra_before_an_aliased_child_like_the_reference() {
+    assert_reference_ranges(
+        &visible_extras(),
+        &[
+            (
+                "a visible extra losing its aliased sibling changes",
+                "{!ab}\n",
+                2,
+                4,
+                "",
+                &[(1, 2, (0, 1), (0, 2))],
+            ),
+            (
+                "a visible extra gaining an aliased sibling changes with it",
+                "{!}\n",
+                2,
+                2,
+                "ab",
+                &[(1, 4, (0, 1), (0, 4))],
+            ),
+            (
+                "a padded visible extra in a later block changes",
+                "{ab}\n{ !cd}\n",
+                8,
+                10,
+                "",
+                &[(7, 8, (1, 2), (1, 3))],
+            ),
+            (
+                "a visible extra keeping its aliased sibling does not change",
+                "{!ab}\n",
+                2,
+                4,
+                "cd",
                 &[],
             ),
         ],

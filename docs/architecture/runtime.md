@@ -62,6 +62,11 @@ Declared LR conflicts never fork the main parser stack:
 - **Coordinates & Edits (`tree/ranges.rs`, `tree/edit.rs`):** `NodeRef` exposes byte offsets, UTF-8 `(row, column)` `Point`s, `_utf16` variants, `to_sexp`, `TreeCursor` (`tree/cursor.rs`), `Tree::edit(&InputEdit)`, and `Tree::changed_ranges(&Tree)`.
   `Tree::changed_ranges_with_control` charges included-window boundaries and the
   tree comparison to the same `Reconcile` permission before publishing ranges.
+  The comparison ports the 0.25.10 `ts_subtree_get_changed_ranges` walk over
+  public children, one search fence per hidden leaf (an extra fence takes the
+  next structural child's alias) and the end-of-input token. Error cost,
+  fragile states, scanner state and hidden rules are approximated
+  ([details](../known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 
 ## Bounded Incremental Reuse (`parse/reuse.rs`)
 
