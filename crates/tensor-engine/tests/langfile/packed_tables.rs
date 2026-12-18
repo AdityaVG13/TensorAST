@@ -153,6 +153,15 @@ fn packed_v4_refuses_structure_at_load_and_never_serves_unproven_cells() {
     assert_lexer_poison(&langfile);
 }
 
+#[test]
+fn packed_exceptions_must_belong_to_the_row() {
+    let bytes = literal_langfile();
+    let bad = patch(&bytes, table_at(&bytes).goto_rows + 44, 0, 4);
+    let language = Language::from_bytes(&bad).expect("lazy row proof");
+    assert_eq!(language.table.goto(3, 2), None);
+    assert_eq!(language.table.goto_cells(3).next(), None);
+}
+
 fn assert_parse_poison(langfile: &[u8], base_table: &TableAt) {
     let table = section(langfile, 2);
     let (action_values, action_width) = base_table.action_values;

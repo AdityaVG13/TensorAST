@@ -13,10 +13,10 @@ grammar, its input with a final LF, and its complete oracle output.
 
 ## Single insertions
 
-The `single_insertions` section of [real-pins.json](real-pins.json) records one ASCII insertion at a zero-based byte offset in each original file. The [test](../../crates/tensor-engine/tests/parse/recovery_gates.rs) rejects duplicate grammar/input pairs, checks the full dump on compiled and reloaded grammars, verifies the exact and one-short work limits, then replays the edit and its undo.
+The `single_insertions` section of [real-pins.json](real-pins.json) records one ASCII insertion at a zero-based byte offset in each original file. The [test](../../crates/tensor-engine/tests/parse/recovery_gates.rs) rejects duplicate grammar/input pairs, checks the full dump on compiled and reloaded grammars, verifies the exact and one-short work limits, then replays the edit and its undo. The `reference` field names where each `dump_sha256` comes from:
 
 - `stock`: unmodified Go reference (`ta-oracle-new go --dump2`). A second copy of the same input has a stale expectation in the historical replay.
-- `nonempty opener control`: independent HCL 1.1.0 comparison, **not** the published reference. Build the original parser with the scanner declining the opening-name branch at `src/scanner.c:312` if its identifier loop would consume nothing. Use `ta-oracle-new --library LIB hcl --dump2`. The same dumps result from disabling opening names when both quote boundaries are valid. [Original results and control limits](../../docs/known-issues/recovery-and-parity.md#one-extra-brace).
+- `nonempty opener control`: independent HCL 1.1.0 comparison, **not** the published reference. Build the original parser with the scanner declining the opening-name branch at `src/scanner.c:312` if its identifier loop would consume nothing. Use `ta-oracle-new --library LIB hcl --dump2`. The same dumps result from disabling opening names when both quote boundaries are valid. These three inputs are the quarantined replay rows `hcl 184, 191, 202`. [Original results and control limits](../../docs/known-issues/recovery-and-parity.md#one-extra-brace).
 
 ## Return admission transfer panel
 
