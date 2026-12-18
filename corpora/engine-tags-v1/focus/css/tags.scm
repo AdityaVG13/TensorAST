@@ -43,7 +43,7 @@
   (plain_value) @name) @reference.keyframes
   (#match? @reference.keyframes "^(-[a-z]+-)?animation[ \t\r\n]*:")
   (#not-any-of? @name
-    "none" "initial" "inherit" "unset" "revert" "revert-layer"
+    "none" "initial" "inherit" "unset" "revert" "revert-layer" "default"
     "linear" "ease" "ease-in" "ease-out" "ease-in-out" "step-start" "step-end"
     "infinite" "normal" "reverse" "alternate" "alternate-reverse"
     "forwards" "backwards" "both" "running" "paused"))

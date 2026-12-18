@@ -65,6 +65,11 @@ first reproduced all 45 existing CSS transcripts byte-for-byte. Re-freezing
 with the split pack leaves those transcripts unchanged. The new fixture
 requires `linear` and `reverse` references in the longhand only.
 
+2026-12-18: the shorthand list also excludes `default`, which the longhand
+list already excluded. `animation_names.css` gained `animation: 1s default`
+and `animation-name: default`; neither gives a reference. Re-freezing with the
+rebuilt observer leaves the 45 tree-corpus CSS transcripts unchanged.
+
 Layout: `<spec>/tags.scm` and `<spec>/locals.scm` are the exact packs frozen (the
 ones `pack_dirs()` selects for the spec's grammar); `<spec>/<suffix>/<stem>.tags`
 is the transcript for `corpora/engine-<spec>-<suffix>/<stem>.<ext>` (every input

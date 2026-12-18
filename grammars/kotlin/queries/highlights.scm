@@ -209,7 +209,9 @@
   (identifier) @variable.parameter)
 
 (class_parameter
-  (identifier) @variable.parameter)
+  (identifier) @variable.parameter
+  .
+  ":")
 
 (lambda_parameters
   (variable_declaration

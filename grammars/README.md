@@ -541,9 +541,9 @@ are frozen from that reference (`corpora/engine-tags-v1`,
 | `yaml/v0.5.0/LICENSE` | `ff216334f31d1de66cb2e59fd02e6605ab757dd73d7c36b79780944f30f7126b` | 42 |
 | `hcl/queries/highlights.scm` | `518fe59b85bdabf2e3e14bf0968a9376886f68989b659fa382b62f396e8d5de2` | 112 |
 | `hcl/queries/tags.scm` | `42908eb1a30821cdbe34fe034f9c58456f0f9396297c5a5755f1f852a5209841` | 48 |
-| `kotlin/queries/highlights.scm` | `f157223134df20e078360e318e5aa2088371dcb1413d33d77ea8f68a3282ef4d` | 273 |
+| `kotlin/queries/highlights.scm` | `d470ba195bf9579fe80e3d1e75bd028f0bc88533df7fa6dd3e5f62240e5be7eb` | 275 |
 | `perl/queries/highlights.scm` | `fc68b99264835d116b661ff6e9b4b22ebe8e8bf9a2e58d8d88af649a99a9af89` | 272 |
-| `css/queries/tags.scm` | `fa134a451d2068c8f82b589c0eae956a1833d88b7cde84cb45303329a95a0249` | 58 |
+| `css/queries/tags.scm` | `6678dbb8a6c07026a3e0eecffbff48c0abae647b6a5c64e73dc62f492d4d1513` | 58 |
 
 ## MoonBit mbtp query data (ta-rc81.9)
 
