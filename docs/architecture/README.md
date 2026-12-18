@@ -6,7 +6,7 @@ TensorAST is one universal syntax and code-workspace stack written in Rust (acti
 
 1. **Zero-Per-Language Engine:** Adding a language changes data (`grammars/`, `recipes/`, one `catalog.tsv` row) only, never parser, lexer, recovery, or semantic code. Enforced mechanically by [`scripts/check_invariants.py`](../../scripts/check_invariants.py).
 2. **One Pass, Bounded Fuel, Zero GLR:** Normal parsing maintains one shift/reduce stack (`Vec<Entry>`) and builds one reduction rope before linear public-view projection. Declared LR conflicts use compiled `DecisionPlan`s; syntax errors explore tree-free symbolic summaries over `Work` fuel.
-3. **Zero `tree-sitter` Dependencies:** No C library, generated parser crate, or runtime symbol from `tree-sitter` exists in workspace manifests or lockfiles. External oracle binaries are strictly black-box differential test fixtures.
+3. **Zero `tree-sitter` Dependencies:** No C library, generated parser crate, or runtime symbol from `tree-sitter` exists in workspace manifests, lockfiles, recipes, store fetchers, or corpus fetch scripts. External oracle binaries are strictly black-box differential test fixtures.
 4. **Runtime Packaging Discipline:** Runtime parsing (`default-features = false`) contains zero compiler, `serde_json`, or `regex-syntax` payloads. External scanner behaviors use reusable primitives configured per language as data.
 5. **Sub-1ms Latency Law (Post-Alpha):** Sub-1ms universal end-to-end latency is the explicit Post-Alpha optimization phase once Alpha qualification and parity converge.
 
@@ -22,7 +22,7 @@ TensorAST is one universal syntax and code-workspace stack written in Rust (acti
 | [Bounded Symbolic Recovery](recovery.md) | `parse/recovery/`, `compile/assemble/end_cells.rs` | Acyclic recovery DAG (`facts -> publish`), `EndBorrowClass`, `RecoveryDag`, session/EOF arbitration |
 | [Recovery for 100 More Languages](recovery-plan.md) | Return admission and future recipe qualification | Damage estimates, pilot results, and rollout criteria |
 | [Language File Wire Format Specification](wire-format.md) | `langfile/`, `scan/langfile.rs` | 184B header, 7 aligned sections, `wire::Budget`, lazy proof bitsets, format upgrades, `prepared_identity()` |
-| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`277` `src/` files, `442` `.rs` files across `16` crates; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
+| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`276` `src/` files, `441` `.rs` files across `16` crates; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
 | [Formal Models](../../formal/README.md) | `formal/` (TLA+ + TLC) | Bounded models and mutant checks for epoch publication safety and parser fuel accounting |
 | [Benchmarks & Verification Ledger](../BENCHMARKS.md) | Parity, runtime latency, compile envelope, test audit | Grounded measurements and exact pass/fail status for the Alpha checkpoint |
 | [Known Issues & Open Work](../KNOWN_ISSUES.md) | Engine, compiler, API, packaging, L0 and L7-L13 | Contributor task checklists, remaining recovery diffs, and disproved approaches |

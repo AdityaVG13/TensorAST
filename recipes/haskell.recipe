@@ -1,8 +1,7 @@
 name haskell
 abi 15
 version 0.24.1
-source crate tree-sitter-haskell 0.24.1 781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814
-source git tree-sitter/tree-sitter-haskell v0.24.1
+source git tree-sitter/tree-sitter-haskell 97288e585b0bd44199720280d067fa35bacd81ff
 file grammar src/grammar.json 235f99308b0bdc7e639007ca8c154cd2226c4470f602a6738ed02268f1371ebe
 file scanner @scanner.json f0ab1e08a796947d3fd1aafa385c6849aaa595aa38fda9f2933fa6e649cc0720
 file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1

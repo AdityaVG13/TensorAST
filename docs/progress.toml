@@ -3,7 +3,7 @@
 # its line there and adds 1 to its group here, in the same commit.
 
 [roadmap]
-"Zero dependencies (pure native Rust)" = 3
+"Zero dependencies (pure native Rust)" = 4
 "Engine speed and memory" = 2
 "Recovery" = 3
 "Lexer and grammar compiler" = 2

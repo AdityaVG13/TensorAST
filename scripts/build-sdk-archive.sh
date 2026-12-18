@@ -387,6 +387,19 @@ if grep -rln 'tree-sitter' "$out/extracted" --include='Cargo.toml' \
     printf 'extraction depends on tree-sitter\n' >&2
     exit 1
 fi
+for rfile in "$out/extracted/packages/tensor-syntax-0.1.0/recipes"/*.recipe; do
+    [ -f "$rfile" ] || continue
+    if grep -qE '^[[:space:]]*source[[:space:]]+(crate|npm)[[:space:]]' "$rfile"; then
+        printf 'recipe %s carries forbidden crate/npm source\n' "$rfile" >&2
+        exit 1
+    fi
+    bad_src=$(grep -E '^[[:space:]]*source[[:space:]]' "$rfile" \
+        | grep -vE '^source git [^ /]+/[^ /]+ [0-9a-f]{40}$' || true)
+    if [ -n "$bad_src" ]; then
+        printf 'recipe %s carries non-pinned source line: %s\n' "$rfile" "$bad_src" >&2
+        exit 1
+    fi
+done
 # The bundled verifier is the install contract: it must be present with its
 # toolchain pin, and the extraction must not carry any other script.
 [ -f "$out/extracted/scripts/verify-sdk.sh" ] || {

@@ -1,8 +1,7 @@
 name lua
 abi 15
 version 0.5.0
-source crate tree-sitter-lua 0.5.0 8daaf5f4235188a58603c39760d5fa5d4b920d36a299c934adddae757f32a10c
-source git tree-sitter-grammars/tree-sitter-lua v0.5.0
+source git tree-sitter-grammars/tree-sitter-lua 10fe0054734eec83049514ea2e718b2a56acd0c9
 file grammar src/grammar.json 016172714e10e7b5a3b25433cfd2a9626c983c6ede228fcc8301537da516e462
 file scanner @scanner.json 1861cdfec00c19de8cdcdc0125e3e200050cdaac06f0923ec7e567312d2ccaf1
 file license LICENSE.md 9a32b02e4c917b1ce6b5e79d8ea81e25cefd7f27d89c7235f2afb262c06cf32e

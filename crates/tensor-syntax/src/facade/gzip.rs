@@ -15,7 +15,7 @@ const MAX_DEFLATE_RATIO: usize = 1032;
 /// allocation, no growth slack); `None` for anything malformed: a truncated
 /// or invalid DEFLATE stream, bytes between the stream and the trailer, or a
 /// stream that disagrees with its `CRC32` or `ISIZE` trailer.
-#[cfg_attr(not(feature = "add"), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) fn inflate_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
     Member::parse(bytes)?.inflate()
 }

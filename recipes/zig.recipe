@@ -1,8 +1,6 @@
 name zig
 abi 14
-source crate tree-sitter-zig 1.1.2 ab11fc124851b0db4dd5e55983bbd9631192e93238389dcd44521715e5d53e28
-source npm @tree-sitter-grammars/tree-sitter-zig 1.1.2 2512a88611e400dbafb9cb79b247c7f2671ed034e1714b33df29712ee93e534c
-source git tree-sitter-grammars/tree-sitter-zig v1.1.2
+source git tree-sitter-grammars/tree-sitter-zig b670c8df85a1568f498aa5c8cae42f51a90473c0
 file grammar src/grammar.json 83b0b4f6a58d5803aa4be2fdc4eeeecab8cbd5724543239e23ad06fc9abfafde
 file license LICENSE 0eea8dc45e89deeb03c7799bbbc7b4688f365fb274562f4540ecfebdea82e727
 file query folds queries/folds.scm e27dc66370e7f2dc344fff86e5e85b9a01694703bfbbdb663ad3e13afdf91c3f

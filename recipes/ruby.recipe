@@ -1,8 +1,6 @@
 name ruby
 abi 14
-source crate tree-sitter-ruby 0.23.1 be0484ea4ef6bb9c575b4fdabde7e31340a8d2dbc7d52b321ac83da703249f95
-source npm tree-sitter-ruby 0.23.1 1f0f0c100e31ddf650962ebb1f1fb8420bdbabccd49582f6e731ea7478db639d
-source git tree-sitter/tree-sitter-ruby v0.23.1
+source git tree-sitter/tree-sitter-ruby 71bd32fb7607035768799732addba884a37a6210
 file grammar src/grammar.json ff0a0ab48788daea51cb418d9cfc14086dfcad50ac10e4981776be8b4d9296ab
 file scanner @scanner.json 682df0d17ca97e3a1c2ffb95f1af0d8e43804480a661db784df022d233031cfa
 file license LICENSE ee006f02a3d856df282e409be2a86e24a65bb573a98b9c28343771141351bb6b

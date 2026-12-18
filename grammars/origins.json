@@ -5,7 +5,9 @@
       0,
       24,
       1
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-rust",
+    "rev": "77a3747266f4d621d0757825e6b11edcbf991ca5"
   },
   "python": {
     "abi": 15,
@@ -13,7 +15,9 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-python",
+    "rev": "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
   },
   "javascript": {
     "abi": 15,
@@ -21,13 +25,19 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-javascript",
+    "rev": "44c892e0be055ac465d5eeddae6d3e194424e7de"
   },
   "typescript": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-typescript",
+    "rev": "f975a621f4e7f532fe322e13c4f79495e0a7b2e7"
   },
   "tsx": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-typescript",
+    "rev": "f975a621f4e7f532fe322e13c4f79495e0a7b2e7"
   },
   "go": {
     "abi": 15,
@@ -35,10 +45,14 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-go",
+    "rev": "1547678a9da59885853f5f5cc8a99cc203fa2e2c"
   },
   "java": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-java",
+    "rev": "94703d5a6bed02b98e438d7cad1136c01a60ba2c"
   },
   "c": {
     "abi": 15,
@@ -46,10 +60,14 @@
       0,
       24,
       2
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-c",
+    "rev": "b780e47fc780ddc8da13afa35a3f4ed5c157823d"
   },
   "cpp": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-cpp",
+    "rev": "f41e1a044c8a84ea9fa8577fdd2eab92ec96de02"
   },
   "c_sharp": {
     "abi": 15,
@@ -57,13 +75,19 @@
       0,
       23,
       5
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-c-sharp",
+    "rev": "cac6d5fb595f5811a076336682d5d595ac1c9e85"
   },
   "kotlin": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter-grammars/tree-sitter-kotlin",
+    "rev": "77dd60ea0a9003ce062c9728a513ffe1aaff8c82"
   },
   "ruby": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-ruby",
+    "rev": "71bd32fb7607035768799732addba884a37a6210"
   },
   "php": {
     "abi": 15,
@@ -71,7 +95,9 @@
       0,
       25,
       1
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-php",
+    "rev": "58d5643086ae60e93a3746cca648363ee97c8761"
   },
   "swift": {
     "abi": 15,
@@ -79,7 +105,9 @@
       0,
       7,
       4
-    ]
+    ],
+    "repo": "alex-pinkus/tree-sitter-swift",
+    "rev": "171fa3bc343233fe07f5e17205aaada33d778825"
   },
   "dart": {
     "abi": 15,
@@ -87,7 +115,9 @@
       0,
       2,
       0
-    ]
+    ],
+    "repo": "nielsenko/tree-sitter-dart",
+    "rev": "b57d734c84f510bbd524097902cab671e4dbfca9"
   },
   "moonbit": {
     "abi": 15,
@@ -95,7 +125,9 @@
       0,
       1,
       0
-    ]
+    ],
+    "repo": "moonbitlang/tree-sitter-moonbit",
+    "rev": "b63ce9169bcd831157f3b79ef8ff9219d305f9d0"
   },
   "lua": {
     "abi": 15,
@@ -103,7 +135,9 @@
       0,
       5,
       0
-    ]
+    ],
+    "repo": "tree-sitter-grammars/tree-sitter-lua",
+    "rev": "10fe0054734eec83049514ea2e718b2a56acd0c9"
   },
   "bash": {
     "abi": 15,
@@ -111,10 +145,14 @@
       0,
       25,
       1
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-bash",
+    "rev": "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
   },
   "zig": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter-grammars/tree-sitter-zig",
+    "rev": "b670c8df85a1568f498aa5c8cae42f51a90473c0"
   },
   "scala": {
     "abi": 15,
@@ -122,7 +160,9 @@
       0,
       26,
       2
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-scala",
+    "rev": "851032fc97297bbe299dabe5bd826f778794d03c"
   },
   "haskell": {
     "abi": 15,
@@ -130,13 +170,19 @@
       0,
       24,
       1
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-haskell",
+    "rev": "97288e585b0bd44199720280d067fa35bacd81ff"
   },
   "elixir": {
-    "abi": 14
+    "abi": 14,
+    "repo": "elixir-lang/tree-sitter-elixir",
+    "rev": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49"
   },
   "julia": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-julia",
+    "rev": "a8e1262997d5a45520a06cbe1b86c0737d507054"
   },
   "perl": {
     "abi": 15,
@@ -144,10 +190,14 @@
       1,
       1,
       2
-    ]
+    ],
+    "repo": "ganezdragon/tree-sitter-perl",
+    "rev": "883ab51150f32583e4f6877a6bf16e9f83b8935f"
   },
   "r": {
-    "abi": 14
+    "abi": 14,
+    "repo": "r-lib/tree-sitter-r",
+    "rev": "346d3707b8c9301f1051e8f6e32666e67529f7d2"
   },
   "hcl": {
     "abi": 15,
@@ -155,7 +205,9 @@
       1,
       1,
       0
-    ]
+    ],
+    "repo": "tree-sitter-grammars/tree-sitter-hcl",
+    "rev": "91ab40725d6c2b1e932f721cd5e127cd1ae66058"
   },
   "ocaml/ocaml": {
     "abi": 15,
@@ -163,7 +215,9 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-ocaml",
+    "rev": "e3c9cf368f68bffd2f81188229aefa7b434eda65"
   },
   "ocaml/ocaml-interface": {
     "abi": 15,
@@ -171,7 +225,9 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-ocaml",
+    "rev": "e3c9cf368f68bffd2f81188229aefa7b434eda65"
   },
   "ocaml/ocaml_type": {
     "abi": 15,
@@ -179,16 +235,24 @@
       0,
       25,
       0
-    ]
+    ],
+    "repo": "tree-sitter/tree-sitter-ocaml",
+    "rev": "e3c9cf368f68bffd2f81188229aefa7b434eda65"
   },
   "json": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-json",
+    "rev": "c5a9a9af069de3fe0ef5fa2fa001b6a2e44d75b2"
   },
   "html": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-html",
+    "rev": "74cab04e10b71811a32dfdde10fd0162d55c54cc"
   },
   "css": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-css",
+    "rev": "98c7b3dceb24f1ee17f1322f3947e55638251c37"
   },
   "yaml": {
     "abi": 14,
@@ -196,7 +260,9 @@
       0,
       7,
       2
-    ]
+    ],
+    "repo": "tree-sitter-grammars/tree-sitter-yaml",
+    "rev": "7708026449bed86239b1cd5bce6e3c34dbca6415"
   },
   "yaml/v0.5.0": {
     "abi": 13,
@@ -204,10 +270,14 @@
       0,
       5,
       0
-    ]
+    ],
+    "repo": "ikatyang/tree-sitter-yaml",
+    "rev": "6129a83eeec7d6070b1c0567ec7ce3509ead607c"
   },
   "toml": {
-    "abi": 13
+    "abi": 13,
+    "repo": "ikatyang/tree-sitter-toml",
+    "rev": "474fbbec27e27d76b45aeaf9191e8acb13a699e2"
   },
   "protobuf": {
     "abi": 15,
@@ -215,21 +285,33 @@
       0,
       6,
       1
-    ]
+    ],
+    "repo": "coder3101/tree-sitter-proto",
+    "rev": "68a898a1715f1b0fce0d21ae6d1f4e24c60fcb2c"
   },
   "go/v0.20.0": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-go",
+    "rev": "bbaa67a180cfe0c943e50c55130918be8efb20bd"
   },
   "javascript/v0.20.1": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-javascript",
+    "rev": "f1e5a09b8d02f8209a68249c93f0ad647b228e6e"
   },
   "typescript/v0.20.3": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-typescript",
+    "rev": "c604297f8197b468026f2ea32119935887e01c67"
   },
   "tsx/v0.20.3": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-typescript",
+    "rev": "c604297f8197b468026f2ea32119935887e01c67"
   },
   "python/v0.20.4": {
-    "abi": 14
+    "abi": 14,
+    "repo": "tree-sitter/tree-sitter-python",
+    "rev": "c01fb4e38587e959b9058b8cd34b9e6a3068c827"
   }
 }

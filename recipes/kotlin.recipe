@@ -1,8 +1,6 @@
 name kotlin
 abi 14
-source crate tree-sitter-kotlin-ng 1.1.0 e800ebbda938acfbf224f4d2c34947a31994b1295ee6e819b65226c7b51b4450
-source npm @tree-sitter-grammars/tree-sitter-kotlin 1.1.0 28916be3fdb0487dbd4fd0ea62281f969f15cab2bf13132ceb18d2fb167aa697
-source git tree-sitter-grammars/tree-sitter-kotlin v1.1.0
+source git tree-sitter-grammars/tree-sitter-kotlin 77dd60ea0a9003ce062c9728a513ffe1aaff8c82
 file grammar src/grammar.json c795af096c42fef46ca242a7d1eee1830e2d95fe462ccacefe04cda91885822a
 file scanner @scanner.json fab18a5422032a43e51737386829c2d47bcbd73f18bf7d1af7d6cfb0e49ff35a
 file license LICENSE 0eea8dc45e89deeb03c7799bbbc7b4688f365fb274562f4540ecfebdea82e727

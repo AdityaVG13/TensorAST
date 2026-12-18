@@ -149,6 +149,130 @@ def check_cargo_tree_sitter_and_layers(root: Path, violations: list[Violation]) 
                 violations.append(Violation("no-tree-sitter", "Cargo.lock", line.strip()))
 
 
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _is_safe_repo(repo: str) -> bool:
+    parts = repo.split("/")
+    return len(parts) == 2 and all(part and part not in (".", "..") and "\\" not in part for part in parts)
+
+
+def _has_forbidden_registry_host(line: str) -> bool:
+    low = line.lower()
+    return "static.crates.io" in low or "registry.npmjs.org" in low
+
+
+def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
+    recipes_dir = root / "recipes"
+    if recipes_dir.is_dir():
+        recipe_files = sorted(recipes_dir.glob("*.recipe"))
+        if not recipe_files:
+            violations.append(
+                Violation(
+                    "no-tree-sitter-recipe-source",
+                    "recipes",
+                    "recipes/ contains no .recipe files",
+                )
+            )
+        for rpath in recipe_files:
+            rel = rpath.relative_to(root).as_posix()
+            for lineno, raw in enumerate(
+                rpath.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if _has_forbidden_registry_host(line):
+                    violations.append(
+                        Violation("no-package-registry-url", f"{rel}:{lineno}", line[:100])
+                    )
+                words = line.split()
+                if words[0] == "source":
+                    if (
+                        len(words) != 4
+                        or words[1] != "git"
+                        or not _is_safe_repo(words[2])
+                        or not _COMMIT_SHA_RE.match(words[3])
+                    ):
+                        violations.append(
+                            Violation("pinned-git-sha-recipe-source", f"{rel}:{lineno}", line)
+                        )
+
+    for rel_script in ("scripts/generate-recipes.py", "scripts/fetch_external_grammars.py"):
+        script = root / rel_script
+        if script.is_file():
+            for lineno, raw in enumerate(
+                script.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if _has_forbidden_registry_host(line):
+                    violations.append(
+                        Violation("no-package-registry-url", f"{rel_script}:{lineno}", line[:100])
+                    )
+
+    store_src = root / "crates" / "tensor-syntax" / "src" / "store"
+    if store_src.is_dir():
+        for rs in sorted(store_src.rglob("*.rs")):
+            rel = rs.relative_to(root).as_posix()
+            for lineno, line in iter_non_test_rust_lines(rs):
+                if _has_forbidden_registry_host(line):
+                    violations.append(
+                        Violation("no-package-registry-url", f"{rel}:{lineno}", line[:100])
+                    )
+
+    catalog = root / "crates" / "tensor-syntax" / "catalog.tsv"
+    origins_path = root / "grammars" / "origins.json"
+    if catalog.is_file() and origins_path.is_file():
+        import json
+
+        origins = json.loads(origins_path.read_text(encoding="utf-8"))
+        if not isinstance(origins, dict):
+            violations.append(
+                Violation("origins-format", "grammars/origins.json", "expected a JSON object")
+            )
+            return
+        for lineno, raw in enumerate(
+            catalog.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        ):
+            line = raw.rstrip("\r")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) != 7:
+                continue
+            grammar_dir = parts[2]
+            entry = origins.get(grammar_dir)
+            if not isinstance(entry, dict):
+                violations.append(
+                    Violation(
+                        "origins-missing",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"missing entry for catalog row at line {lineno}",
+                    )
+                )
+                continue
+            repo = entry.get("repo")
+            rev = entry.get("rev")
+            if not isinstance(repo, str) or not _is_safe_repo(repo):
+                violations.append(
+                    Violation(
+                        "origins-repo",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"repo {repo!r} must be owner/repo",
+                    )
+                )
+            if not isinstance(rev, str) or not _COMMIT_SHA_RE.match(rev):
+                violations.append(
+                    Violation(
+                        "origins-rev",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"rev {rev!r} must be a 40-char lowercase hex commit SHA",
+                    )
+                )
+
+
 def load_forbidden_lang_literals(root: Path, violations: list[Violation]) -> frozenset[str]:
     catalog = root / "crates" / "tensor-syntax" / "catalog.tsv"
     if not catalog.is_file():
@@ -588,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
 
     violations: list[Violation] = []
     check_cargo_tree_sitter_and_layers(root, violations)
+    check_recipe_sources(root, violations)
     check_engine_source(root, violations)
     check_file_hygiene(root, violations)
     check_docs(root, violations)

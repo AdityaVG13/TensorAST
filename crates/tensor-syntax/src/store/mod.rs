@@ -17,8 +17,6 @@ mod add;
 mod fetch;
 #[cfg(feature = "mmap")]
 mod map;
-#[cfg(feature = "add")]
-mod tar;
 
 #[cfg(feature = "add")]
 pub use add::{AddOptions, add, add_with};

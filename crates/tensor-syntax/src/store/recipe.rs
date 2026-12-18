@@ -7,9 +7,7 @@
 //! name rust
 //! abi 15
 //! version 0.24.2
-//! source crate tree-sitter-rust 0.24.2 <sha256 of the .crate tarball>
-//! source npm tree-sitter-rust 0.24.2 <sha256 of the .tgz tarball>
-//! source git tree-sitter/tree-sitter-rust v0.24.2
+//! source git tree-sitter/tree-sitter-rust 77a3747266f4d621d0757825e6b11edcbf991ca5
 //! file grammar src/grammar.json <sha256>
 //! file license LICENSE <sha256>
 //! file query highlights queries/highlights.scm <sha256>
@@ -41,29 +39,12 @@ pub struct Recipe {
 /// recipe's input digests.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// A crates.io `.crate` tarball.
-    Crate {
-        /// Crate name.
-        name: String,
-        /// Crate version.
-        version: String,
-        /// SHA-256 of the tarball.
-        sha256: [u8; 32],
-    },
-    /// An npm registry `.tgz` tarball.
-    Npm {
-        /// Package name, possibly scoped (`@scope/name`).
-        package: String,
-        /// Package version.
-        version: String,
-        /// SHA-256 of the tarball.
-        sha256: [u8; 32],
-    },
-    /// Raw files of a GitHub repository at a ref.
+    /// Raw files of a GitHub repository at a pinned 40-character lowercase
+    /// hexadecimal commit SHA.
     Git {
         /// `owner/repository`.
         repo: String,
-        /// Tag or commit.
+        /// 40-character lowercase hexadecimal commit SHA.
         reference: String,
     },
 }
@@ -233,23 +214,14 @@ impl Recipe {
                         fail(format!("version {value:?} must be MAJOR.MINOR.PATCH, each 0-255"))
                     })?);
                 }
-                ["source", "crate", crate_name, crate_version, digest] => {
-                    sources.push(Source::Crate {
-                        name: (*crate_name).to_owned(),
-                        version: (*crate_version).to_owned(),
-                        sha256: digest_of(digest).map_err(fail)?,
-                    });
-                }
-                ["source", "npm", package, package_version, digest] => {
-                    sources.push(Source::Npm {
-                        package: (*package).to_owned(),
-                        version: (*package_version).to_owned(),
-                        sha256: digest_of(digest).map_err(fail)?,
-                    });
-                }
                 ["source", "git", repo, reference] => {
                     if repo.split('/').count() != 2 || !safe_segments(repo) {
                         return Err(fail(format!("git repository {repo:?} must be owner/name")));
+                    }
+                    if !is_commit_sha(reference) {
+                        return Err(fail(format!(
+                            "git reference {reference:?} must be a 40-character lowercase hexadecimal commit SHA"
+                        )));
                     }
                     sources.push(Source::Git {
                         repo: (*repo).to_owned(),
@@ -258,8 +230,7 @@ impl Recipe {
                 }
                 ["source", kind, ..] => {
                     return Err(fail(format!(
-                        "unknown source {kind:?}: use `crate NAME VERSION SHA256`, \
-                         `npm PACKAGE VERSION SHA256` or `git OWNER/REPO REF`"
+                        "unknown source {kind:?}: use `git OWNER/REPO COMMIT_SHA`"
                     )));
                 }
                 ["file", "query", pack, path, digest] => {
@@ -329,19 +300,8 @@ impl fmt::Display for Recipe {
             writeln!(f, "version {major}.{minor}.{patch}")?;
         }
         for source in &self.sources {
-            match source {
-                Source::Crate {
-                    name,
-                    version,
-                    sha256,
-                } => writeln!(f, "source crate {name} {version} {}", hex(sha256))?,
-                Source::Npm {
-                    package,
-                    version,
-                    sha256,
-                } => writeln!(f, "source npm {package} {version} {}", hex(sha256))?,
-                Source::Git { repo, reference } => writeln!(f, "source git {repo} {reference}")?,
-            }
+            let Source::Git { repo, reference } = source;
+            writeln!(f, "source git {repo} {reference}")?;
         }
         for file in &self.files {
             writeln!(f, "file {} {file} {}", file.role, hex(&file.sha256))?;
@@ -405,6 +365,13 @@ fn put_str(buf: &mut Vec<u8>, text: &str) {
     let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
     buf.extend_from_slice(&len.to_le_bytes());
     buf.extend_from_slice(text.as_bytes());
+}
+
+fn is_commit_sha(reference: &str) -> bool {
+    reference.len() == 40
+        && reference
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
 fn safe_segments(path: &str) -> bool {

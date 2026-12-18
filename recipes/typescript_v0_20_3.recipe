@@ -1,8 +1,6 @@
 name typescript_v0_20_3
 abi 14
-source crate tree-sitter-typescript 0.20.3 a75049f0aafabb2aac205d7bb24da162b53dcd0cfb326785f25a2f32efa8071a
-source npm tree-sitter-typescript 0.20.3 15d02d3df1c7dbbd7244359bec643e352f16d867a73ad16c51443f337bdb9624
-source git tree-sitter/tree-sitter-typescript v0.20.3
+source git tree-sitter/tree-sitter-typescript c604297f8197b468026f2ea32119935887e01c67
 file grammar typescript/src/grammar.json a4818025e7a617b239f4dc0a756f6a4144c6f402bac80f863dcf514a2ef97171
 file scanner @scanner.json 6337536cba9660e8671a04178131bdf1a908293b80392dc772aa73cd31ee6a14
 file license LICENSE c873307dab492c1ea6e6d26bf43d0ef9aaac09447d25ff017b20e590f9c6ebe2

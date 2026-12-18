@@ -1,8 +1,7 @@
 name scala
 abi 15
 version 0.26.2
-source crate tree-sitter-scala 0.26.3 c554730d29306d9c7cdd26912638d2401378c26961e12d161a071df43f49b81b
-source git tree-sitter/tree-sitter-scala v0.26.3
+source git tree-sitter/tree-sitter-scala 851032fc97297bbe299dabe5bd826f778794d03c
 file grammar src/grammar.json 9bad70143466fe4f25028c382832650c0f5ba68c10ce5a12a2d65364b47a9665
 file scanner @scanner.json c038f98c5db9cfbc5da7bc7687ff71b4990c5eba6b583016112ffcd58ff5491e
 file license LICENSE 1f95ed26e1f4074074c9c7083e61c0a9e4c3b9f435745044995f3beb4ed28575
