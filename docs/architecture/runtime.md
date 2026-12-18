@@ -61,6 +61,13 @@ Declared LR conflicts never fork the main parser stack:
 - **Linear public-view pass:** `Builder::finish` splices hidden nodes, propagates `FLAG_NESTED`, resolves `ChildInfo` aliases and fields (including inherited field paths and `SearchFence` positions for unexposed raw leaves), reshapes `ERROR` spans, and emits a flat `Tree` whose stored `Node` children are directly the public view. Only an extra's own node carries `FLAG_EXTRA`. The visible children of a hidden extra keep the fields of the extra's own rules and get `FLAG_EXTRA_SCOPE`, so `child_by_field_id` and query field negation on the parent skip them, as the reference lookup skips extra children.
 - **`Node` & `NodeRef` (`tree.rs`):** Every `Node` stores `symbol`, `grammar_symbol`, `parse_state`, `next_parse_state`, `public_states: states::NodeStates` (`entry`, `exit`, `completion` `PublicState` provenance, never executed), `field`, `flags` (`FLAG_EXTRA`, `FLAG_MISSING`, `FLAG_HAS_ERROR`, `FLAG_HAS_CHANGES`, `FLAG_NESTED`, `FLAG_EXTRA_SCOPE`), `start`/`end`, `first_child`/`child_count`, and `parent`.
 - **Coordinates & Edits (`tree/ranges.rs`, `tree/edit.rs`):** `NodeRef` exposes byte offsets, UTF-8 `(row, column)` `Point`s, `_utf16` variants, `to_sexp`, `TreeCursor` (`tree/cursor.rs`), `Tree::edit(&InputEdit)`, and `Tree::changed_ranges(&Tree)`.
+  `Tree::changed_ranges_with_control` charges included-window boundaries and the
+  tree comparison to the same `Reconcile` permission before publishing ranges.
+  The comparison ports the 0.25.10 `ts_subtree_get_changed_ranges` walk over
+  public children, one search fence per hidden leaf (an extra fence takes the
+  next structural child's alias) and the end-of-input token. Error cost,
+  fragile states, scanner state and hidden rules are approximated
+  ([details](../known-issues/api-packaging-and-stack.md#public-syntax-query-and-edit-api-gaps)).
 
 ## Bounded Incremental Reuse (`parse/reuse.rs`)
 

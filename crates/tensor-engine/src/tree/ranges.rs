@@ -74,12 +74,12 @@ pub fn validate_ranges(ranges: &[Range]) -> Result<(), IncludedRangesError> {
 /// Line and UTF-16 index of the bytes a tree was assembled from: the one
 /// place that maps such a byte to its point and to its UTF-16 point.
 #[derive(Clone, Debug)]
-pub(super) struct Lines {
+pub(crate) struct Lines {
     starts: Vec<u32>,
     // (byte, UTF-16 point) at each scalar start, then the end. Empty for
     // ASCII input, whose UTF-16 point is its byte point clamped to the end.
     units: Vec<(u32, Point)>,
-    end: u32,
+    pub(crate) end: u32,
 }
 
 impl Lines {
@@ -156,7 +156,7 @@ impl Lines {
         Some(Self { starts, units, end })
     }
 
-    pub(super) fn point(&self, byte: u32) -> Point {
+    pub(crate) fn point(&self, byte: u32) -> Point {
         let row = self
             .starts
             .partition_point(|&s| s <= byte)

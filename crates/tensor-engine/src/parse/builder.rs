@@ -55,6 +55,9 @@ struct Walk {
     spine: bool,
     /// No edge has been read in this frame yet.
     first: bool,
+    /// First edge past the extras read so far that is not an extra: the
+    /// structural sibling whose child index those extras share.
+    structural: u32,
 }
 
 impl Walk {
@@ -82,7 +85,39 @@ impl Walk {
             query_parent: None,
             spine: fact.spine,
             first: true,
+            structural: node.first_child,
         }
+    }
+
+    /// After an extra edge, move `structural` to the next edge that is not an
+    /// extra. It only moves forward, so a frame passes each edge once.
+    fn pass_extras(
+        &mut self,
+        builder: &Builder,
+        raw_node: Node,
+        control: Option<&dyn Control>,
+    ) -> Option<()> {
+        if raw_node.flags & FLAG_EXTRA == 0 {
+            return Some(());
+        }
+        self.structural = self.structural.max(self.next);
+        while self.structural < self.end {
+            permit(control, Phase::Publish, raw_node.start, 1).then_some(())?;
+            let sibling = builder.edges[self.structural as usize].node;
+            if builder.nodes[sibling as usize].flags & FLAG_EXTRA == 0 {
+                break;
+            }
+            self.structural += 1;
+        }
+        Some(())
+    }
+
+    /// The alias an extra borrows from the structural sibling after it.
+    fn alias_ahead(&self, builder: &Builder, raw_node: Node) -> Option<SymbolId> {
+        if raw_node.flags & FLAG_EXTRA == 0 || self.structural >= self.end {
+            return None;
+        }
+        builder.edges[self.structural as usize].info.alias
     }
 }
 
@@ -931,6 +966,7 @@ struct EdgeCtx {
     gate: Option<(u32, u32)>,
     edge_fact: EditFact,
     error_visits: Option<u32>,
+    alias_ahead: Option<SymbolId>,
 }
 
 struct PublishState {
@@ -939,7 +975,8 @@ struct PublishState {
     supertypes: Vec<(u32, SymbolId)>,
     inherited_fields: Vec<(u32, FieldId)>,
     lookup_fields: Vec<(u32, FieldId, u32)>,
-    search_fences: Vec<(u32, u32, u32, u32)>,
+    search_fences: Vec<(u32, u32, u32, u32, SymbolId, Option<SymbolId>)>,
+    extra_aliases: Vec<(u32, Option<SymbolId>)>,
     query_parents: Vec<(u32, u32, u32)>,
     repeat_parents: crate::fasthash::FastMap<u32, (u32, u32)>,
     repeat_steps: crate::fasthash::FastMap<u32, u32>,
@@ -991,6 +1028,7 @@ impl PublishState {
             inherited_fields: Vec::new(),
             lookup_fields: Vec::new(),
             search_fences: Vec::new(),
+            extra_aliases: Vec::new(),
             query_parents: Vec::new(),
             repeat_parents: crate::fasthash::FastMap::default(),
             repeat_steps: crate::fasthash::FastMap::default(),
@@ -1056,8 +1094,9 @@ impl PublishState {
             }
             let edge = builder.edges[frame.next as usize];
             frame.next += 1;
-            let frame_snap = *frame;
             let raw_node = builder.nodes[edge.node as usize];
+            frame.pass_extras(builder, raw_node, control)?;
+            let frame_snap = *frame;
             frame.previous_end = raw_node.end;
             frame.first = false;
             self.step_edge(
@@ -1181,6 +1220,7 @@ impl PublishState {
             gate: frame.query_parent,
             edge_fact,
             error_visits,
+            alias_ahead: frame.alias_ahead(builder, raw_node),
         };
         if visible {
             self.emit_visible_child(builder, ctx, hidden_steps, control)
@@ -1230,6 +1270,9 @@ impl PublishState {
             ..child.raw_node
         });
         self.facts.push(child.edge_fact);
+        if child.extra {
+            self.extra_aliases.push((public, child.alias_ahead));
+        }
         self.query_steps
             .push((std::mem::take(hidden_steps), 0));
         self.record_supertypes(
@@ -1358,6 +1401,8 @@ impl PublishState {
                 fence_child,
                 hidden.raw_node.start,
                 hidden.raw_node.end,
+                hidden.raw_node.symbol,
+                hidden.alias_ahead,
             ));
         }
         // Explicit fields deeper in a hidden rule override inherited
@@ -1427,10 +1472,12 @@ impl PublishState {
         let inherited_fields = std::mem::take(&mut self.inherited_fields);
         let lookup_fields = std::mem::take(&mut self.lookup_fields);
         let search_fences = std::mem::take(&mut self.search_fences);
+        let extra_aliases = std::mem::take(&mut self.extra_aliases);
         let metadata = sort_work(supertypes.len())
             .saturating_add(sort_work(inherited_fields.len()))
             .saturating_add(sort_work(lookup_fields.len()))
-            .saturating_add(search_fences.len());
+            .saturating_add(search_fences.len())
+            .saturating_add(extra_aliases.len());
         if !permit(control, Phase::Publish, root.end, metadata) {
             return None;
         }
@@ -1438,6 +1485,7 @@ impl PublishState {
         tree.set_inherited_fields(inherited_fields);
         tree.set_lookup_fields(lookup_fields);
         tree.set_search_fences(search_fences);
+        tree.set_extra_aliases(extra_aliases);
         let query_parents = std::mem::take(&mut self.query_parents);
         if !permit(control, Phase::Publish, root.end, query_parents.len()) {
             return None;
@@ -1450,3 +1498,7 @@ impl PublishState {
         Some(tree)
     }
 }
+
+#[cfg(all(test, feature = "compiler"))]
+#[path = "../../tests/parse/alias_budget.rs"]
+mod alias_budget;

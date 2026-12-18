@@ -14,6 +14,8 @@ use tensor_engine::{
 use crate::support::lang_cache;
 pub(crate) use lang_cache::compile_grammar_json;
 
+#[path = "tree/changed_ranges.rs"]
+mod changed_ranges;
 #[path = "tree/edits.rs"]
 mod edits;
 
