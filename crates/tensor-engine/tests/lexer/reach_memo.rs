@@ -1,4 +1,5 @@
 use super::{DEAD, ReachMemo, UnifiedAccept};
+use crate::control::{Phase, Work};
 use crate::{Language, compile_grammar_json};
 
 #[test]
@@ -28,11 +29,11 @@ fn accept_reach_memo_bounds_both_search_outcomes() {
                 let mut memo = ReachMemo::default();
                 memo.entries()
                     .extend((1..ReachMemo::MAX_ENTRIES).map(|p| ((p, 0, 0, 0), false)));
-                assert_eq!(memo.reaches_accept(tables, 0, state, ctx, mask), expected);
+                assert_eq!(memo.reaches_accept(tables, 0, state, ctx, mask, (Work::new(None, Phase::Lex), 0)), expected);
                 let size = memo.cache.as_ref().expect("memo").len();
-                assert_eq!(memo.reaches_accept(tables, 0, state, ctx, mask), expected);
+                assert_eq!(memo.reaches_accept(tables, 0, state, ctx, mask, (Work::new(None, Phase::Lex), 0)), expected);
                 assert_eq!(
-                    memo.reaches_accept(tables, 0, state, other, mask),
+                    memo.reaches_accept(tables, 0, state, other, mask, (Work::new(None, Phase::Lex), 0)),
                     !expected
                 );
                 size.max(memo.cache.as_ref().expect("memo").len())

@@ -321,7 +321,7 @@ pub(super) struct Input<'s, 'l, 'c> {
     caching: bool,
     buffers: Buffers,
     direct_lex_memo: DirectLexMemo,
-    reach_memo: Cell<lexer::ReachMemo>,
+    reach_memo: Cell<lexer::ReachMemo<'static>>,
     control: Option<&'c dyn Control>,
     repairing: Option<(ProbeCursor, usize)>,
     repair_memo: decisions::RepairMemo,

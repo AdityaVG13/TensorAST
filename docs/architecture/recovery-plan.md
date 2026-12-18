@@ -1,5 +1,7 @@
 # Recovery for 100 more languages
 
+**Provenance:** the 6,115-row replay, scanner panel, diagnostic sweeps and timings below are `UNREPRODUCIBLE` from this tree: they ran against a local black-box oracle manifest and harness that are not bundled ([reproducibility commands](../BENCHMARKS.md#6-reproducibility-commands), item 4). Only the [transfer panel](../../corpora/engine-recovery-v1/README.md#return-admission-transfer-panel) and the [external replays](../../corpora/engine-recovery-v1/README.md#external-grammar-transfer) have commands here.
+
 **Plan with a working branch pilot, not a release claim.** Keep one parser and one tree. Give the existing recovery graph (`RecoveryDag`) responsibility for deciding which legal repairs survive. Start with returns to a caller, prove the change across unrelated grammars, then expand. Do not build a second recovery engine.
 
 **The scaling rule:** a new grammar adds data and tests. Parsing a file pays for the active grammar, the damage and the bounded alternatives it exposes, never for the number of languages in the catalog.
@@ -81,7 +83,7 @@ Steps 1 to 4 describe the pilot. Step 5 has an evidence-based routing pass below
 
 ### Routing the original 43 differences
 
-Use the earliest supported investigation first. These are **disjoint work queues**, not 43 diagnosed root causes. The [issue list](../known-issues/recovery-and-parity.md#open-work-by-mechanism) records the earlier scanner and table evidence. A different repair can hide an earlier mistake: suppressing an alternative also matched 579, 599, 602 and 1069, so those stay in the earlier queues.
+Use the earliest supported investigation first. These are **disjoint work queues**, not 43 diagnosed root causes. The [Alpha checkpoint table](../known-issues/recovery-and-parity.md#45-fixable-non-holdout-rows-at-the-alpha-checkpoint) records the primary area first suspected for each row. A different repair can hide an earlier mistake: suppressing an alternative also matched 579, 599, 602 and 1069, so those stay in the earlier queues.
 
 | First check | Rows | Evidence or next comparison |
 |---|---|---|
@@ -262,13 +264,13 @@ An unrestricted comparison regressed four external edits and four visible exampl
 
 The first change fixed which tokens were missing in 27 truncated inputs. At that point 26 matched the entire reference tree. In `y = [1`, the parser correctly marked the absent `]` at byte 6, but the reference put one more node around the list. Both parsers omitted that node with the bracket present. The [final choice](#choosing-between-completed-trees) now resolves this last difference without changing the insertion.
 
-The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) vary one rule at a time. An unfinished assignment can lack just its value, or still need a terminator after that value. A hidden choice does not make a required value optional. A list that can already close does not need an optional suffix first. A completed list item need not be thrown away when the next item is missing. [Runtime rules](recovery.md#session-eof-arbitration-and-publication) describe the checks.
+The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) vary one rule at a time. An unfinished assignment can lack just its value, or still need a terminator after that value. A hidden choice does not make a required value optional. A list that can already close does not need an optional suffix first. A completed list item need not be thrown away when the next item is missing. [Runtime rules](recovery.md#session-eof-arbitration-and-publication-eof-nominate-session-publishrs) describe the checks.
 
 Across the same 100 descriptions, both builds gained 38 exact matches in 19 descriptions: 30 truncations and eight deletions. Neither lost a previous match. Two nonmatching results changed: the list above and a deleted operand in NASM. Neither counts as a gain. On the current target 39 descriptions match all 25 cases. The separate shipped-language replay remained at 5,407/5,452 visible (including the three quarantined rows) and 597/663 blind.
 
 ### Choosing between completed trees
 
-A grammar can accept a value directly or put another node around it. The clean tree is not always the right guide after a repair. The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) change which row contains an error, add a required terminator, and give one alternative higher priority. The [shared decision](recovery.md#session-eof-arbitration-and-publication) applies only when the readings finish the same rule at the end of input.
+A grammar can accept a value directly or put another node around it. The clean tree is not always the right guide after a repair. The [paired tests](../../crates/tensor-engine/tests/parse/eof_choice.rs) change which row contains an error, add a required terminator, and give one alternative higher priority. The [shared decision](recovery.md#session-eof-arbitration-and-publication-eof-nominate-session-publishrs) applies only when the readings finish the same rule at the end of input.
 
 This added six exact trees in one external grammar, Meson, on both builds. **All 27 truncated inputs above now match in full.** Across the 100 external grammars, the current build went from 2,377 to 2,383 matches out of 2,500 and the inferred build from 2,356 to 2,362. Neither lost a match. The [required cases](../../corpora/engine-recovery-v1/external-90.tsv) now include those six and the earlier XML gain. No reference hashes changed.
 
@@ -373,5 +375,5 @@ The stress sum on the repeat was 289.896 → 289.670 ms. Clean and stress result
 ## What must pass
 
 - Reproduce each mechanism with fewer than 15 tokens on compiled and reloaded images, plus exact-fuel success and one-unit-short refusal without partial output. Include saturated capacity, different snapshots at the same byte, equal stack suffixes with different deeper callers, multiple owners, and unchanged clean behavior.
-- Require a superset of previously passing visible cases, 100% clean parity, zero unexpected refusals, and at least 597/663 blind **aggregate only**. Keep the stale pin and quarantines separate. Never infer per-row blind stability from the aggregate. Verify new grammar cohorts against independent black-box trees, not the old engine.
+- Require a superset of previously passing visible cases, 100% clean parity, zero unexpected refusals, and at least 597/663 on the existing regression set **in aggregate only**. That set is no longer blind. Use a fresh, isolated sample for any blind claim. Keep the stale pin and quarantines separate. Never infer per-row stability from the aggregate. Verify new grammar cohorts against independent black-box trees, not the old engine.
 - Run the [workspace and packaging gates](../KNOWN_ISSUES.md#before-you-write-a-patch), strict invariants, compiler-free API and roster tests, and [release measurements](../BENCHMARKS.md#6-reproducibility-commands). Rebuild affected images before compiler comparisons. No tuning on sealed inputs. If a gate fails, withhold that change and keep the counterexample.

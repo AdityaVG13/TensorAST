@@ -19,7 +19,7 @@ const VERSION: u32 = 1;
 const MAX_BYTES: usize = crate::langfile::MAX_LANGFILE_MATERIALIZATION_BYTES;
 
 const MAX_STATES: usize = 131_072;
-const MAX_CELLS: usize = 16_777_216;
+pub(super) const MAX_CELLS: usize = 16_777_216;
 
 use crate::langfile::Result;
 

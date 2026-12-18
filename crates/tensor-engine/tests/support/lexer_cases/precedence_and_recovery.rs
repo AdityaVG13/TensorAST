@@ -8,21 +8,33 @@ use tensor_engine::{Language, lexer::next_token};
 #[test]
 fn nested_token_wrappers_consume_bytes_without_exporting_anonymous_literals() {
     let token = |content: Value| json!({"type":"TOKEN", "content":content});
-    for nested in [
-        token(token(string("!"))),
-        token(immediate(string("!"))),
-        immediate(token(string("!"))),
-        immediate(immediate(string("!"))),
-        token(token(immediate(string("!")))),
+    let annotated_inner = json!({
+        "type":"ALIAS","named":true,"value":"name","content":{
+            "type":"FIELD","name":"edge","content":{
+                "type":"PREC_DYNAMIC","value":4,"content":token(string("!"))
+            }
+        }
+    });
+    for (wrapped, expected) in [
+        (token(token(string("!"))), 1),
+        (token(immediate(string("!"))), 1),
+        (immediate(token(string("!"))), 1),
+        (immediate(immediate(string("!"))), 1),
+        (token(token(immediate(string("!")))), 1),
+        // Tree-sitter 0.25.10 also hides the inner token when metadata
+        // sits between the wrappers, but not with metadata and only one wrapper.
+        (precedence(1, token(string("!"))), 1),
+        (token(annotated_inner), 1),
+        (precedence(1, string("!")), 2),
     ] {
         let grammar = choice(vec![
             seq(vec![string("a"), string("!")]),
-            seq(vec![string("b"), nested]),
+            seq(vec![string("b"), wrapped]),
         ]);
         let compiled = compile(vec![("root", grammar)], None, vec![pattern(" +")]);
         let loaded = Language::from_bytes(&compiled.to_bytes()).unwrap();
         for language in [&compiled, &loaded] {
-            for (source, children) in [("a!", 2), ("b!", 1)] {
+            for (source, children) in [("a!", 2), ("b!", expected)] {
                 let tree = tensor_engine::parse::parse(language, source.as_bytes());
                 let root = tree.root();
                 assert!(!root.has_error(), "{source:?}");
@@ -201,10 +213,13 @@ fn sharing_a_matcher_does_not_move_a_distinct_declaration_ahead_of_its_rival() {
             None,
             vec![],
         );
-        for (text, kind) in [("5", expected), ("4b", "name"), ("@5", "@")] {
-            let tree = tensor_engine::parse::parse(&language, text.as_bytes());
-            assert!(!tree.root().has_error());
-            assert_eq!(tree.root().child(0).unwrap().kind(), kind, "{text:?}");
+        let loaded = Language::from_bytes(&language.to_bytes()).unwrap();
+        for image in [&language, &loaded] {
+            for (text, kind) in [("5", expected), ("4b", "name"), ("@5", "@")] {
+                let tree = tensor_engine::parse::parse(image, text.as_bytes());
+                assert!(!tree.root().has_error());
+                assert_eq!(tree.root().child(0).unwrap().kind(), kind, "{text:?}");
+            }
         }
     }
 }
