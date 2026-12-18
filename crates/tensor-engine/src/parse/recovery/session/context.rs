@@ -64,6 +64,7 @@ pub(super) struct ErrorEntryConfig<'a> {
     pub(super) eof_owners: Option<&'a EofOwners>,
     pub(super) inserted_peer: Option<super::super::frontier::InsertedPeer>,
     pub(super) admission: (usize, usize),
+    pub(super) outside_forked: bool,
 }
 
 pub(super) fn is_settled_phase(phase: HeadPhase) -> bool {

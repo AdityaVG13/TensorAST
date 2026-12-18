@@ -252,6 +252,7 @@ fn step_round_frontier(
                     eof_owners: None,
                     inserted_peer: None,
                     admission: (0, 0),
+                    outside_forked: false,
                 },
             )?;
             if let Some(reach) = state.eof_reach.take() {
