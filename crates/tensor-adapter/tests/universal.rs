@@ -1025,7 +1025,161 @@ while True:
     assert_eq!(stale_batch.bindings.len(), 0);
     assert_eq!(stale_batch.omitted, 3);
 
+    // An oversized excluded file on disk (length mismatch) must be rejected cleanly without unbounded read.
+    fs::write(root.join("lib.rs"), "x".repeat(256 * 1024)).expect("oversized disk lib.rs");
+    let oversized_batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with oversized excluded disk file");
+    assert_eq!(oversized_batch.bindings.len(), 0);
+    assert_eq!(oversized_batch.omitted, 3);
+
     session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_header_flood_plus_content_length_and_ignores_null_id_notifications() {
+    let (root, workspace) = python_project(
+        "hardening-framing",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+
+    // 1. Infinite header flood must fail fast on header limit, not hang until timeout.
+    let flood_script = r#"import sys
+out = sys.stdout.buffer
+for _ in range(10000):
+    try:
+        out.write(b"X-Pad: 1\r\n")
+        out.flush()
+    except BrokenPipeError:
+        break
+"#;
+    let flood_err = python_adapter(flood_script, 65536)
+        .session(&root)
+        .expect_err("header flood must fail fast");
+    assert!(flood_err.to_string().contains("header"), "{flood_err}");
+
+    // 2. Leading `+` on Content-Length must be rejected.
+    let plus_script = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+l = 0
+while True:
+    line = src.readline()
+    if not line or line in (b"\r\n", b"\n"): break
+    if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+req = json.loads(src.read(l))
+b = json.dumps({"jsonrpc":"2.0","id":req["id"],"result":{"capabilities":{"textDocumentSync":1}}}).encode()
+out.write(("Content-Length: +%d\r\n\r\n" % len(b)).encode() + b); out.flush()
+"#;
+    let plus_err = python_adapter(plus_script, 65536)
+        .session(&root)
+        .expect_err("leading plus Content-Length must be rejected");
+    assert!(plus_err.to_string().contains("Content-Length"), "{plus_err}");
+
+    // 3. Notification with `"id": null` must NOT trigger an unsolicited `-32601` error reply.
+    let reply_log = root.join("null_id_replies.txt");
+    let null_id_script = format!(
+        r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+log = open({log:?}, "w")
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    r = recv()
+    if not r: break
+    if "method" not in r:
+        log.write(json.dumps(r) + "\n"); log.flush()
+        continue
+    m = r.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0","id":None,"method":"window/logMessage","params":{{"type":3,"message":"hi"}}}})
+        send({{"jsonrpc":"2.0","id":r["id"],"result":{{"capabilities":{{"textDocumentSync":1}}}}}})
+    elif m == "shutdown":
+        send({{"jsonrpc":"2.0","id":r["id"],"result":None}})
+    elif m == "exit":
+        break
+"#,
+        log = reply_log.to_str().expect("utf8 path")
+    );
+    let mut session = python_adapter(&null_id_script, 65536)
+        .session(&root)
+        .expect("session");
+    session.sync(&workspace).expect("sync");
+    session.shutdown().expect("shutdown");
+    assert_eq!(
+        fs::read_to_string(&reply_log).expect("read log").trim(),
+        "",
+        "null-id notification must not trigger client reply"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn session_kills_stalled_child_immediately_on_read_timeout() {
+    let (root, workspace) = python_project(
+        "read-timeout-kill",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let pid_file = root.join("stalled.pid");
+    let script = format!(
+        r#"import json, os, sys, time
+open({pf:?}, "w").write(str(os.getpid()))
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    r = recv()
+    if not r: break
+    m = r.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0","id":r["id"],"result":{{"capabilities":{{"textDocumentSync":1,"hoverProvider":True}}}}}})
+    elif m == "textDocument/hover":
+        time.sleep(30)
+"#,
+        pf = pid_file.to_str().expect("utf8 path")
+    );
+    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &script]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(1),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let err = session
+        .collect(&workspace, "main.py")
+        .expect_err("stalled hover must time out");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+    let pid: u32 = fs::read_to_string(&pid_file)
+        .expect("pid file")
+        .trim()
+        .parse()
+        .expect("pid");
+    // Child must already be killed and reaped while `session` is still held in scope.
+    assert!(
+        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        "stalled child pid {pid} still alive after read timeout"
+    );
+    drop(session);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1054,7 +1208,7 @@ time.sleep(30)
 "#;
     let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]);
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
-        timeout: Duration::from_millis(300),
+        timeout: Duration::from_secs(1),
         max_message_bytes: 2 * 1024 * 1024,
     });
     let mut session = adapter.session(&root).expect("start session");
@@ -1151,7 +1305,7 @@ while True:
         .with_arguments(["-u", "-c", server])
         .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
-        timeout: Duration::from_millis(300),
+        timeout: Duration::from_secs(1),
         max_message_bytes: 65536,
     });
     let mut session = adapter.session(&root).expect("start session");

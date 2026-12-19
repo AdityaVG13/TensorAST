@@ -123,12 +123,13 @@ impl<'a> LineIndex<'a> {
     ) -> Option<usize> {
         let line = usize::try_from(position.0).ok()?;
         let start = *self.starts.get(line)?;
-        let end = self
-            .starts
-            .get(line + 1)
+        let end = line
+            .checked_add(1)
+            .and_then(|next| self.starts.get(next))
             .copied()
             .map_or(self.source.len(), |next| next - 1);
         let text = self.source.get(start..end)?;
+        let text = text.strip_suffix('\r').unwrap_or(text);
         let target_units = usize::try_from(position.1).ok()?;
         let mut units = 0_usize;
         for (index, character) in text.char_indices() {
@@ -211,16 +212,6 @@ fn canonicalize_with_nonexistent_tail(path: &Path) -> Result<PathBuf, AdapterErr
         .any(|part| matches!(part, Component::ParentDir))
     {
         return Err(AdapterError::new("path contains parent traversal"));
-    }
-    match path.symlink_metadata() {
-        Ok(_) => return canonical(path),
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(AdapterError::new(format!(
-                "inspect {}: {error}",
-                path.display()
-            )));
-        }
     }
     let mut existing = path;
     let mut tail = Vec::new();
@@ -353,7 +344,12 @@ fn format_file_uri(text: &str) -> String {
         .strip_prefix(r"\\")
         .or_else(|| local.strip_prefix("//"))
     {
-        return encode_uri_bytes("file://", unc, false, local.starts_with(r"\\"));
+        return encode_uri_bytes(
+            "file://",
+            unc,
+            false,
+            local.starts_with(r"\\") || cfg!(windows),
+        );
     }
     let bytes = local.as_bytes();
     let has_drive = bytes.len() >= 2
@@ -636,5 +632,13 @@ mod tests {
         let project = Path::new("repo");
         let target = project.join(r"src\main.rs");
         assert_eq!(workspace_path(project, &target).as_deref(), Some("src/main.rs"));
+    }
+
+    #[test]
+    fn line_index_strips_crlf_carriage_return() {
+        let index = LineIndex::new("def helper():\r\n    pass\r\n");
+        assert_eq!(index.position_to_offset((0, 13), PositionEncoding::Utf16), Some(13));
+        assert_eq!(index.position_to_offset((0, 14), PositionEncoding::Utf16), None);
+        assert_eq!(index.position_to_offset((u32::MAX, 0), PositionEncoding::Utf16), None);
     }
 }

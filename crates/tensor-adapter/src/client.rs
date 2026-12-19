@@ -12,6 +12,12 @@ use std::time::{Duration, Instant};
 /// Bounded capacity of the reader thread's message channel.
 const CHANNEL_CAPACITY: usize = 64;
 
+/// Maximum number of header lines accepted before the blank header separator.
+const MAX_HEADER_LINES: usize = 64;
+
+/// Maximum total header bytes accepted for one LSP message.
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+
 /// Maximum grace period spent waiting for a server to exit after `exit`.
 const SHUTDOWN_GRACE_MAX: Duration = Duration::from_secs(1);
 
@@ -189,7 +195,7 @@ impl Client {
         })
     }
 
-    fn kill_and_reap(&mut self) {
+    pub(crate) fn kill_and_reap(&mut self) {
         self.writer = None;
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
             let _ = self.child.kill();
@@ -210,7 +216,7 @@ impl Client {
             ));
         };
         let header = format!("Content-Length: {}\r\n\r\n", body.len());
-        let mut frame = Vec::with_capacity(header.len() + body.len());
+        let mut frame = Vec::with_capacity(header.len().saturating_add(body.len()));
         frame.extend_from_slice(header.as_bytes());
         frame.extend_from_slice(body);
         let (ack_tx, ack_rx) = sync_channel(1);
@@ -252,7 +258,10 @@ impl Client {
 
     fn request(&mut self, method: &str, params: Option<&Value>) -> Result<Value, AdapterError> {
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| AdapterError::new("request id overflow"))?;
         let payload = match params {
             Some(params) => json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
             None => json!({"jsonrpc": "2.0", "id": id, "method": method}),
@@ -426,6 +435,7 @@ impl Client {
     pub(crate) fn drain_pending(&mut self) -> Result<bool, AdapterError> {
         loop {
             if Instant::now() >= self.deadline {
+                self.kill_and_reap();
                 return Err(AdapterError::new("draining adapter messages timed out"));
             }
             match self.messages.try_recv() {
@@ -447,15 +457,24 @@ impl Client {
     }
 
     fn service_server_request(&mut self, message: &Value) -> Result<(), AdapterError> {
-        if message.get("id").is_some() && message.get("method").is_some() {
+        if has_request_id(message) && message.get("method").is_some() {
             let id = message.get("id").cloned().unwrap_or(Value::Null);
             let response = match message.get("method").and_then(Value::as_str) {
-                Some("workspace/configuration") => json!({
-                    "jsonrpc": "2.0", "id": id,
-                    "result": message.pointer("/params/items")
+                Some("workspace/configuration") => {
+                    let count = message
+                        .pointer("/params/items")
                         .and_then(Value::as_array)
-                        .map_or_else(Vec::new, |items| vec![Value::Null; items.len()])
-                }),
+                        .map_or(0, Vec::len);
+                    if count.saturating_mul(5) > self.max_message_bytes {
+                        return Err(AdapterError::new(
+                            "outbound message exceeds configured limit",
+                        ));
+                    }
+                    json!({
+                        "jsonrpc": "2.0", "id": id,
+                        "result": vec![Value::Null; count]
+                    })
+                }
                 Some("client/registerCapability" | "window/workDoneProgress/create") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": Value::Null})
                 }
@@ -472,6 +491,7 @@ impl Client {
     fn next_message(&mut self, waiting: &str) -> Result<Value, AdapterError> {
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
+            self.kill_and_reap();
             return Err(AdapterError::new(format!("{waiting} timed out")));
         }
         match self.messages.recv_timeout(remaining) {
@@ -489,20 +509,25 @@ impl Client {
             }
             Ok(Err(reason)) => Err(AdapterError::new(reason)),
             Err(RecvTimeoutError::Timeout) => {
+                self.kill_and_reap();
                 Err(AdapterError::new(format!("{waiting} timed out")))
             }
         }
     }
 }
 
+fn has_request_id(message: &Value) -> bool {
+    matches!(message.get("id"), Some(Value::Number(_) | Value::String(_)))
+}
+
 fn matches_ready(ready: &ReadyNotification, message: &Value) -> bool {
-    message.get("id").is_none()
+    !has_request_id(message)
         && message.get("method").and_then(Value::as_str) == Some(ready.method.as_ref())
         && message.pointer(&ready.value_pointer) == Some(&ready.expected)
 }
 
 fn is_unsolicited_notification(message: &Value, ready: Option<&ReadyNotification>) -> bool {
-    message.get("id").is_none()
+    !has_request_id(message)
         && message.get("method").is_some()
         && !ready.is_some_and(|expected| matches_ready(expected, message))
 }
@@ -515,18 +540,30 @@ impl Drop for Client {
 
 fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Value>, AdapterError> {
     let mut length = None;
+    let mut header_lines = 0_usize;
+    let mut header_bytes = 0_usize;
+    let header_budget = MAX_HEADER_BYTES.min(maximum.saturating_add(1024));
     loop {
+        let remaining_header = header_budget.saturating_sub(header_bytes);
+        if header_lines >= MAX_HEADER_LINES || remaining_header == 0 {
+            return Err(AdapterError::new("adapter header exceeds configured limit"));
+        }
         let mut line = Vec::new();
         let read = std::io::Read::take(
             &mut *reader,
-            (maximum.saturating_add(1024)).try_into().unwrap_or(u64::MAX),
+            remaining_header
+                .saturating_add(1)
+                .try_into()
+                .unwrap_or(u64::MAX),
         )
         .read_until(b'\n', &mut line)
         .map_err(|error| AdapterError::new(format!("read header: {error}")))?;
         if read == 0 {
             return Ok(None);
         }
-        if line.len() > maximum.saturating_add(1024) || !line.ends_with(b"\n") {
+        header_lines = header_lines.saturating_add(1);
+        header_bytes = header_bytes.saturating_add(read);
+        if header_bytes > header_budget || !line.ends_with(b"\n") {
             return Err(AdapterError::new("adapter header exceeds configured limit"));
         }
         while line.last().is_some_and(|byte| matches!(byte, b'\r' | b'\n')) {
@@ -545,10 +582,14 @@ fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Valu
             if length.is_some() {
                 return Err(AdapterError::new("duplicate Content-Length in adapter message"));
             }
+            let raw = value.trim();
+            if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(AdapterError::new(
+                    "invalid Content-Length in adapter message",
+                ));
+            }
             length = Some(
-                value
-                    .trim()
-                    .parse::<usize>()
+                raw.parse::<usize>()
                     .map_err(|_| AdapterError::new("invalid Content-Length in adapter message"))?,
             );
         }

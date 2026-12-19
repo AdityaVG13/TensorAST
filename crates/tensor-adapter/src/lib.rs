@@ -20,6 +20,7 @@ use protocol::{
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -528,6 +529,7 @@ impl LspSession {
         let result = self.execute_sync(plan);
         if result.is_err() {
             self.poisoned = true;
+            self.client.kill_and_reap();
         }
         result
     }
@@ -613,6 +615,7 @@ impl LspSession {
         })();
         if result.is_err() {
             self.poisoned = true;
+            self.client.kill_and_reap();
         }
         result
     }
@@ -854,6 +857,7 @@ fn collect_definitions(
     references: &[Range<usize>],
     evidence: &mut EvidenceBatch,
 ) -> Result<(), AdapterError> {
+    let mut excluded_fresh_cache: BTreeMap<Box<str>, bool> = BTreeMap::new();
     for span in references {
         let name = source_text(ctx.source, span, "reference")?;
         let position = ctx.lines.offset_to_position(span.start, ctx.encoding)?;
@@ -864,7 +868,9 @@ fn collect_definitions(
         };
         let mut resolved = Vec::new();
         for location in locations {
-            let Some((target_name, target_span)) = decode_location(location, ctx, name) else {
+            let Some((target_name, target_span)) =
+                decode_location(location, ctx, name, &mut excluded_fresh_cache)
+            else {
                 continue;
             };
             let proposal = ExternalWorkspaceBinding {
@@ -914,10 +920,41 @@ fn collect_signatures(
     Ok(())
 }
 
+fn verify_excluded_disk_file(disk_path: &Path, expected: &str) -> bool {
+    let Ok(expected_len) = u64::try_from(expected.len()) else {
+        return false;
+    };
+    let Ok(meta) = std::fs::symlink_metadata(disk_path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() || meta.len() != expected_len {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(disk_path) else {
+        return false;
+    };
+    let Ok(open_meta) = file.metadata() else {
+        return false;
+    };
+    if !open_meta.is_file() {
+        return false;
+    }
+    let mut buf = Vec::with_capacity(expected.len().saturating_add(1));
+    if file
+        .take(expected_len.saturating_add(1))
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return false;
+    }
+    buf.as_slice() == expected.as_bytes()
+}
+
 fn decode_location(
     location: &Value,
     ctx: &CollectionContext<'_>,
     name: &str,
+    excluded_fresh_cache: &mut BTreeMap<Box<str>, bool>,
 ) -> Option<(String, Range<usize>)> {
     let target_uri = location
         .get("targetUri")
@@ -944,8 +981,14 @@ fn decode_location(
     if let Some(excluded) = ctx.excluded_paths
         && let Some(disk_path) = excluded.get(target_name.as_str())
     {
-        let disk = std::fs::read(disk_path).ok()?;
-        if disk.as_slice() != target_file.source().as_bytes() {
+        let fresh = if let Some(&cached) = excluded_fresh_cache.get(target_name.as_str()) {
+            cached
+        } else {
+            let matches = verify_excluded_disk_file(disk_path, target_file.source());
+            excluded_fresh_cache.insert(target_name.as_str().into(), matches);
+            matches
+        };
+        if !fresh {
             return None;
         }
     }

@@ -215,6 +215,8 @@ subprocess:
 - `session_times_out_stalled_outbound_write_and_poisons_session`
 - `session_revalidates_retargeted_symlink_before_sending_edit` (Unix)
 - `session_ignores_server_request_matching_ready_notification`
+- `session_rejects_header_flood_plus_content_length_and_ignores_null_id_notifications`
+- `session_kills_stalled_child_immediately_on_read_timeout` (Linux)
 
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:
