@@ -42,7 +42,7 @@ Because every language runs through the same engine, incremental reparsing on ed
   </a>
 </div>
 
-<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (276 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
+<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (275 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
 
 - **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.tsv`](crates/tensor-syntax/catalog.tsv), never a `<lang>.rs` parser module.
 - **Explicit ownership, zero daemons:** No ambient threads, background watchers, or hidden caches; callers own every parse, fuel limit, cache, and epoch commit.
@@ -118,7 +118,7 @@ Always build the FFI library with `--profile release-ffi` (which keeps `panic = 
 |---|---|
 | **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity (Alpha checkpoint)** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
-| **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
+| **Zero-dependency progress** | `12 / 16` crates link zero external libraries across all features (`13 / 16` including compiler-free `tensor-engine`) |
 | **Integrity & formal checks** | Build-time version-independent `receipts.tsv` checks all `41 / 41` shipped images (`284` rows); bounded TLC-checked TLA+ models in [`formal/`](formal/README.md) pass `12 / 12` checks for epoch safety and parser fuel |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; Alpha `all-languages` compressed from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows CI builds/tests/Node smoke verified (SDK/release artifacts tracked on [Roadmap](docs/ROADMAP.md)) |
