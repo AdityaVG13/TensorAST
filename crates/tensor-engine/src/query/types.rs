@@ -422,8 +422,12 @@ impl QueryCursor {
             node.end_point(),
         )
     }
+    pub(in crate::query) fn has_window(&self) -> bool {
+        self.bytes != (0..u32::MAX) || self.points != ((0, 0)..(u32::MAX, u32::MAX))
+    }
     pub(in crate::query) fn intersects_bytes(&self, start: u32, end: u32) -> bool {
-        (end > self.bytes.start || end == start && end == self.bytes.start)
+        !self.bytes.is_empty()
+            && (end > self.bytes.start || end == start && end == self.bytes.start)
             && start < self.bytes.end
     }
     pub(in crate::query) fn intersects_for_descent(&self, node: NodeRef<'_, '_>) -> bool {
@@ -456,8 +460,8 @@ impl QueryCursor {
         start_point: (u32, u32),
         end_point: (u32, u32),
     ) -> bool {
-        (end > self.bytes.start || end == start && end == self.bytes.start)
-            && start < self.bytes.end
+        self.intersects_bytes(start, end)
+            && !self.points.is_empty()
             && (end_point > self.points.start || end == start && end_point == self.points.start)
             && start_point < self.points.end
     }

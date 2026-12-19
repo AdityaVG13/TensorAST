@@ -5,7 +5,7 @@ use super::super::types::{
     Selector, Step, charge,
 };
 use super::capture_prefix::captures;
-use super::model::{Entry, Page, Region, accepts_selector, effective_top, entries};
+use super::model::{Page, Region, Visit, accepts_selector, effective_top, entries};
 use super::pool;
 use super::run::run;
 use crate::control::Control;
@@ -93,8 +93,8 @@ fn fixed_extent(step: &Step, control: Option<&dyn Control>, byte: u32) -> bool {
 
 struct Frontier<'q, 't, 'l> {
     tests: Vec<RootTest<'q>>,
-    pending: Option<NodeRef<'t, 'l>>,
-    parents: Vec<(NodeRef<'t, 'l>, u32)>,
+    pending: Option<Visit<'t, 'l>>,
+    parents: Vec<(Visit<'t, 'l>, u32)>,
 }
 
 impl<'t, 'l> Frontier<'_, 't, 'l> {
@@ -129,37 +129,32 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
         query: &Query,
         cursor: &QueryCursor,
         control: Option<&dyn Control>,
-    ) -> Option<(NodeRef<'t, 'l>, Horizon, u32)> {
+    ) -> Option<(Visit<'t, 'l>, Horizon)> {
         let max_depth = cursor.max_start_depth;
         let bytes = &cursor.bytes;
         let byte_start = cursor
             .containing_bytes
             .as_ref()
             .map_or(bytes.start, |r| bytes.start.max(r.start));
-        let has_window = bytes.start > 0
-            || bytes.end != u32::MAX
-            || cursor.points.start != (0, 0)
-            || cursor.points.end != (u32::MAX, u32::MAX)
-            || cursor.containing_bytes.is_some()
-            || cursor.containing_points.is_some();
+        let has_window = cursor.has_window() || cursor.containing_bytes.is_some();
         // Finite match limits must still observe match-limit pressure across
         // the tree for parity with whole-tree execution.
         let prune_window = has_window && cursor.budget().is_none();
 
         loop {
-            let node = match self.pending.take() {
+            let visit = match self.pending.take() {
                 Some(root) => {
-                    if prune_window && !cursor.intersects_for_descent(root) {
+                    if prune_window && !root.visible {
                         return None;
                     }
                     root
                 }
                 None => loop {
                     let (parent, next) = self.parents.last_mut()?;
-                    if !charge(control, parent.start_byte(), 1) {
+                    if !charge(control, parent.node.start_byte(), 1) {
                         return None;
                     }
-                    if let Some(child) = parent.child(*next) {
+                    if let Some(child) = parent.node.child(*next) {
                         *next += 1;
                         if prune_window {
                             if bytes.end != u32::MAX && child.start_byte() >= bytes.end {
@@ -172,21 +167,17 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                                 self.parents.pop();
                                 continue;
                             }
-                            let non_monotonic_points = child.has_declared_range_origins();
-                            if !cursor.intersects_for_descent(child)
-                                || !child.query_parent_range().is_none_or(|r| {
-                                    cursor.intersects_span_for_descent(r, non_monotonic_points)
-                                })
-                            {
-                                continue;
-                            }
                         }
-                        break child;
+                        let visit = parent.child(child, cursor);
+                        if prune_window && !visit.visible {
+                            continue;
+                        }
+                        break visit;
                     }
                     self.parents.pop();
                 },
             };
-            let depth = u32::try_from(self.parents.len()).unwrap_or(u32::MAX);
+            let node = visit.node;
             if !charge(control, node.start_byte(), self.tests.len()) {
                 return None;
             }
@@ -198,7 +189,7 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                 .max()
                 .unwrap_or(Horizon::Skip);
             if horizon != Horizon::Subtree
-                && max_depth.is_none_or(|max| depth < max)
+                && max_depth.is_none_or(|max| visit.depth < max)
                 && node.child_count() != 0
             {
                 let first = if prune_window {
@@ -207,18 +198,18 @@ impl<'t, 'l> Frontier<'_, 't, 'l> {
                     0
                 };
                 if first < node.child_count() {
-                    self.parents.push((node, first));
+                    self.parents.push((visit, first));
                 }
             }
             if horizon != Horizon::Skip {
-                return Some((node, horizon, depth));
+                return Some((visit, horizon));
             }
         }
     }
 }
 
 enum Scope<'q, 't, 'l> {
-    Whole(Option<NodeRef<'t, 'l>>),
+    Whole(Option<Visit<'t, 'l>>),
     Local(Frontier<'q, 't, 'l>),
 }
 
@@ -344,6 +335,7 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
                 .collect::<Option<Vec<_>>>()
         })
         .flatten();
+        let root = Visit::root(root, cursor);
         let scope = match tests {
             Some(tests) => Scope::Local(Frontier {
                 pending: (!tests.is_empty()).then_some(root),
@@ -440,10 +432,10 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
             }
             self.page = None;
             let region = match &mut self.scope {
-                Scope::Whole(root) => root.take().map(|node| (node, Horizon::Subtree, 0)),
+                Scope::Whole(root) => root.take().map(|root| (root, Horizon::Subtree)),
                 Scope::Local(frontier) => frontier.take(self.query, self.cursor, control),
             };
-            let Some((node, horizon, depth)) = region else {
+            let Some((visit, horizon)) = region else {
                 if let (Some(progress), Some(callback)) =
                     (&mut self.progress, callback.as_deref_mut())
                 {
@@ -451,6 +443,7 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
                 }
                 return None;
             };
+            let node = visit.node;
             if let (Some(progress), Some(callback)) = (&mut self.progress, callback.as_deref_mut())
                 && !progress.advance(Some((node, false)), callback)
             {
@@ -459,16 +452,10 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
             let single;
             let all;
             let nodes = if horizon == Horizon::Entry {
-                single = [Entry {
-                    node,
-                    children: Vec::new(),
-                    parent: None,
-                    position: 0,
-                    exit: 1,
-                }];
+                single = [visit.entry(0, None, 0)];
                 &single[..]
             } else {
-                all = entries(node, control);
+                all = entries(visit, self.cursor, control);
                 &all[..]
             };
             if self.progress.is_some() {
@@ -479,11 +466,10 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
             let region = Region {
                 root: node,
                 nodes,
-                execution_root: depth == 0,
+                execution_root: visit.depth == 0,
                 fixed_roots: matches!(self.scope, Scope::Local(_)),
             };
             let mut settings = self.cursor.clone();
-            settings.max_start_depth = settings.max_start_depth.map(|max| max - depth);
             let page = match self.order {
                 Order::Capture => {
                     captures(&mut settings, self.query, region, source, text, control)?
