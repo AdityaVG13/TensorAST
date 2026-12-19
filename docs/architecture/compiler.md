@@ -15,7 +15,7 @@ The first three calls infer the original generator conventions from `$schema` an
 
 Every compilation allocates one shared `Budget` (`Rc<State>`) spanning eight budget stages (`compile::control::STAGES = ["load", "prepare", "vocab", "lr", "resolve", "lexgen", "scan", "assemble"]`, where `lexgen` is `STAGES[5]` and `scan` is `STAGES[6]`). In actual pipeline execution (`compile.rs`), `scan::configure` runs immediately before `lexgen::build` so lexer generation already sees `Some(&scanner)` and `Some(&deferred)`:
 
-1. `load`: checks JSON container depth (`Budget::json_depth`) and byte size (`CompileLimits::max_input_bytes = 16 MiB`), preserving declaration order via `indexmap` / `RawValue`.
+1. `load`: checks JSON container depth (`Budget::json_depth`) and byte size (`CompileLimits::max_input_bytes = 16 MiB`), preserving declaration order via `ordered_members` / `RawValue`.
 2. `prepare`: normalizes, flattens, promotes, and prunes rules (`grammar::prepare`).
 3. `vocab`: numbers public symbols, canonical public aliases, lookup symbols, and field ids (`vocab::number`).
 4. `lr`: builds and minimizes the deterministic LR(1)-family automaton (`lr::build_with_vocab`).

@@ -388,7 +388,7 @@ and frozen transcripts live in `corpora/engine-tags-v1/README.md`.
   facade dispatch on a language name.
 - Tag coordinates are the canonical text's, so an encoded tree reports the same
   tags as the same text parsed natively.
-- Four owner-approved leaves sit outside the forbidden-unsafe facade; see
+- Three owner-approved leaves sit outside the forbidden-unsafe facade; see
   [Unsafe boundary](#unsafe-boundary).
 - Query iterators resume the engine traversal on demand. A match may require a whole
   subtree or the whole search scope (finite limits, for example). Callback-controlled
@@ -456,7 +456,7 @@ Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
 
-The facade and the engine forbid unsafe code. Four owner-approved leaves live
+The facade, the store and the engine forbid unsafe code. Three owner-approved leaves live
 outside the facade module:
 
 - `src/lib.rs` `logger::LoggerSlot`: one audited `unsafe impl Sync`. Shared
