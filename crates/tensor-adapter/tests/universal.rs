@@ -767,9 +767,10 @@ fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront
         .to_string(),
     )
     .expect("provider");
+    let max_message_bytes = 1024 + root.as_os_str().len() * 4;
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(2),
-        max_message_bytes: 512,
+        max_message_bytes,
     });
     let mut session = adapter.session(&root).expect("start session");
 
@@ -791,7 +792,10 @@ fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront
     workspace
         .ingest("small.py", python(), "def small():\n    pass\n")
         .expect("small");
-    let huge = format!("def huge():\n    return \"{}\"\n", "x".repeat(1024));
+    let huge = format!(
+        "def huge():\n    return \"{}\"\n",
+        "x".repeat(max_message_bytes + 256)
+    );
     workspace.ingest("huge.py", python(), &huge).expect("huge");
     let limit_err = session
         .sync(&workspace)
