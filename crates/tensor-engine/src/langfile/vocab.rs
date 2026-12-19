@@ -135,17 +135,17 @@ pub(super) fn decode(
     for i in 0..fields.len() {
         language.fields.push(pooled(&mut fields.at(i)?, pool)?);
     }
-    language.supertypes = r.list(2, Reader::u16)?;
+    language.supertypes = r.u16_vec()?;
     // Version 10 adds the compiled subtype table, parallel to `supertypes`.
     language.subtypes = if version >= 10 {
-        r.list(1, |r| r.list(2, Reader::u16))?
+        r.list(1, Reader::u16_vec)?
     } else {
         Vec::new()
     };
-    language.public_symbols = r.list(2, Reader::u16)?;
-    language.grammar_visible = r.list(1, Reader::bool)?;
+    language.public_symbols = r.u16_vec()?;
+    language.grammar_visible = r.bool_vec()?;
     if version >= 8 {
-        language.lookup_symbols = r.list(2, Reader::u16)?;
+        language.lookup_symbols = r.u16_vec()?;
         r.check(
             language.lookup_symbols.is_empty()
                 || (language.lookup_symbols.len() == language.symbols.len()

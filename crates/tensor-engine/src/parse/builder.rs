@@ -345,27 +345,35 @@ impl Builder {
         &self,
         root: u32,
         joins: &mut crate::fasthash::FastMap<u32, u32>,
+        scratch: &mut RepeatScratch,
         control: Option<&dyn Control>,
     ) -> Option<()> {
         let Some((prefix, _)) = self.repeat_fold(root, self.node(root).start, control)? else {
             return Some(());
         };
-        let mut units = Vec::new();
-        let mut pending = vec![prefix];
-        while let Some(id) = pending.pop() {
+        scratch.units.clear();
+        scratch.pending.clear();
+        scratch.pending.push(prefix);
+        while let Some(id) = scratch.pending.pop() {
             if !permit(control, Phase::Publish, self.node(id).start, 1) {
                 return None;
             }
             if let Some((left, right)) = self.repeat_fold(id, self.node(id).start, control)? {
                 joins.insert(id, 0);
-                pending.extend([right, left]);
+                scratch.pending.extend([right, left]);
             } else {
-                units.push(id);
+                scratch.units.push(id);
             }
         }
-        self.balanced_prefix_visits(&units, 1, control, |node, visits| {
-            joins.insert(node, visits);
-        })?;
+        self.balanced_prefix_visits(
+            &scratch.units,
+            1,
+            &mut scratch.groups,
+            control,
+            |node, visits| {
+                joins.insert(node, visits);
+            },
+        )?;
         joins.insert(root, 0);
         Some(())
     }
@@ -374,13 +382,19 @@ impl Builder {
         &self,
         units: &[u32],
         unit_visits: u32,
+        groups: &mut Vec<(usize, usize, u32)>,
         control: Option<&dyn Control>,
         mut record: impl FnMut(u32, u32),
     ) -> Option<()> {
         // The closed prefix packs equal-size right groups. The enclosing
         // join stays put. Count visits without materializing the rotated tree.
-        let mut groups = vec![(units, 1_u32)];
-        while let Some((group, enters)) = groups.pop() {
+        groups.clear();
+        if units.is_empty() {
+            return Some(());
+        }
+        groups.push((0, units.len(), 1_u32));
+        while let Some((start, end, enters)) = groups.pop() {
+            let group = &units[start..end];
             if !permit(control, Phase::Publish, self.node(group[0]).start, 1) {
                 return None;
             }
@@ -388,8 +402,8 @@ impl Builder {
                 record(*unit, enters + unit_visits);
             } else {
                 let right_size = 1 << (usize::BITS - (group.len() - 1).leading_zeros() - 1);
-                let (left, right) = group.split_at(group.len() - right_size);
-                groups.extend([(right, 0), (left, enters + 1)]);
+                let split = end - right_size;
+                groups.extend([(split, end, 0), (start, split, enters + 1)]);
             }
         }
         Some(())
@@ -449,7 +463,8 @@ impl Builder {
             visits.insert(join, 0);
             units.push(unit);
         }
-        self.balanced_prefix_visits(&units, 0, control, |node, enters| {
+        let mut groups = Vec::new();
+        self.balanced_prefix_visits(&units, 0, &mut groups, control, |node, enters| {
             visits.insert(node, enters + u32::from(node == prefix));
         })
     }
@@ -463,11 +478,12 @@ impl Builder {
         if self.skipped_units.is_empty() {
             return Some(());
         }
-        let record = |run: &[u32], steps: &mut crate::fasthash::FastMap<_, _>| {
+        let mut groups = Vec::new();
+        let mut record = |run: &[u32], steps: &mut crate::fasthash::FastMap<_, _>| {
             if let Some((&last, prefix)) = run.split_last() {
                 steps.insert(last, (1, 0));
                 if let Some(&first) = prefix.first() {
-                    self.balanced_prefix_visits(prefix, 1, control, |node, visits| {
+                    self.balanced_prefix_visits(prefix, 1, &mut groups, control, |node, visits| {
                         let spine = if node == first { prefix.len() - 1 } else { 0 };
                         steps.insert(node, (visits, spine));
                     })?;
@@ -736,6 +752,7 @@ impl Builder {
     /// Count the public forest, not lexical leaves or raw LR stack entries.
     /// cost versus cost-hidden probes distinguish a visible expression (one
     /// discarded tree) from its hidden three-child counterpart (three trees).
+    #[allow(clippy::too_many_lines)]
     pub fn error_weight(&self, language: &Language, id: u32, control: Option<&dyn Control>) -> u32 {
         struct Frame {
             id: u32,
@@ -750,11 +767,23 @@ impl Builder {
         if let Some(cached) = cache[id as usize] {
             return cached;
         }
+        let root_node = self.nodes[id as usize];
+        if !permit(control, Phase::Recover, root_node.start, 1) {
+            return 0;
+        }
+        if root_node.flags & FLAG_EXTRA != 0 {
+            cache[id as usize] = Some(0);
+            return 0;
+        }
+        if language.is_visible(root_node.symbol) {
+            cache[id as usize] = Some(1);
+            return 1;
+        }
         let mut stack = vec![Frame {
             id,
             next: 0,
             sum: 0,
-            started: false,
+            started: true,
         }];
         let mut result = 0;
         while let Some(top) = stack.last_mut() {
@@ -969,6 +998,13 @@ struct EdgeCtx {
     alias_ahead: Option<SymbolId>,
 }
 
+#[derive(Default)]
+struct RepeatScratch {
+    units: Vec<u32>,
+    pending: Vec<u32>,
+    groups: Vec<(usize, usize, u32)>,
+}
+
 struct PublishState {
     nodes: Vec<Node>,
     children: Vec<u32>,
@@ -980,6 +1016,7 @@ struct PublishState {
     query_parents: Vec<(u32, u32, u32)>,
     repeat_parents: crate::fasthash::FastMap<u32, (u32, u32)>,
     repeat_steps: crate::fasthash::FastMap<u32, u32>,
+    repeat_scratch: RepeatScratch,
     query_steps: Vec<(u32, u32)>,
     identities: Vec<ReusedIdentity>,
     facts: EditFacts,
@@ -1002,7 +1039,7 @@ impl PublishState {
         let mut identities = Vec::new();
         // Edit attribution reads the raw sibling order, which the spliced
         // public arena no longer carries.
-        let mut facts = EditFacts::new();
+        let mut facts = EditFacts::with_capacity(builder.nodes.len());
         if let Some(&identity) = builder.identities.get(&root) {
             identities.push(ReusedIdentity {
                 index: 0,
@@ -1032,12 +1069,21 @@ impl PublishState {
             query_parents: Vec::new(),
             repeat_parents: crate::fasthash::FastMap::default(),
             repeat_steps: crate::fasthash::FastMap::default(),
-            query_steps: vec![(0, 0)],
+            repeat_scratch: RepeatScratch::default(),
+            query_steps: {
+                let mut v = Vec::with_capacity(builder.nodes.len());
+                v.push((0, 0));
+                v
+            },
             identities,
             facts,
             field_paths: Vec::new(),
-            jobs: vec![(root, 0_u32, root_fact)],
-            walk: Vec::new(),
+            jobs: {
+                let mut v = Vec::with_capacity(builder.nodes.len().clamp(8, 256));
+                v.push((root, 0_u32, root_fact));
+                v
+            },
+            walk: Vec::with_capacity(32),
             skipped_steps: crate::fasthash::FastMap::default(),
             error_join_steps: crate::fasthash::FastMap::default(),
             links: Vec::new(),
@@ -1369,7 +1415,12 @@ impl PublishState {
                 }
             }
             if starts_repeat {
-                builder.repeat_query_steps(hidden.edge_node, &mut self.repeat_steps, control)?;
+                builder.repeat_query_steps(
+                    hidden.edge_node,
+                    &mut self.repeat_steps,
+                    &mut self.repeat_scratch,
+                    control,
+                )?;
             }
             let visits = if let Some(visits) = hidden
                 .error_visits

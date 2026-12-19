@@ -13,8 +13,102 @@ use super::stack::Stack;
 use super::{guard, heads};
 use crate::language::SymbolId;
 
-pub(super) type CommentPair = (Box<[u8]>, Box<[u8]>);
-pub(super) type Relation = (Box<[u8]>, Vec<Box<[u8]>>);
+/// Inline-first immutable byte slice for scanner literals, prefixes, stops, and
+/// byte sets. Avoids heap allocation for the vast majority of scanner entries
+/// (`<= 15` bytes) while falling back to `Box<[u8]>` for longer slices.
+#[derive(Clone)]
+pub(super) enum SmallBytes {
+    Inline { len: u8, buf: [u8; 15] },
+    Heap(Box<[u8]>),
+}
+
+impl Default for SmallBytes {
+    #[inline]
+    fn default() -> Self {
+        Self::Inline {
+            len: 0,
+            buf: [0; 15],
+        }
+    }
+}
+
+impl SmallBytes {
+    #[inline]
+    pub(super) fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Inline { len, buf } => &buf[..usize::from(*len)],
+            Self::Heap(b) => b,
+        }
+    }
+}
+
+impl std::ops::Deref for SmallBytes {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl<'a> IntoIterator for &'a SmallBytes {
+    type Item = &'a u8;
+    type IntoIter = std::slice::Iter<'a, u8>;
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+impl AsRef<[u8]> for SmallBytes {
+    #[inline]
+    fn as_ref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl From<&[u8]> for SmallBytes {
+    #[inline]
+    fn from(bytes: &[u8]) -> Self {
+        if bytes.len() <= 15 {
+            let mut buf = [0; 15];
+            buf[..bytes.len()].copy_from_slice(bytes);
+            Self::Inline {
+                len: u8::try_from(bytes.len()).unwrap_or(0),
+                buf,
+            }
+        } else {
+            Self::Heap(bytes.into())
+        }
+    }
+}
+
+impl From<Vec<u8>> for SmallBytes {
+    #[inline]
+    fn from(bytes: Vec<u8>) -> Self {
+        if bytes.len() <= 15 {
+            Self::from(bytes.as_slice())
+        } else {
+            Self::Heap(bytes.into_boxed_slice())
+        }
+    }
+}
+
+impl PartialEq for SmallBytes {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+impl Eq for SmallBytes {}
+
+impl std::fmt::Debug for SmallBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+pub(super) type CommentPair = (SmallBytes, SmallBytes);
+pub(super) type Relation = (SmallBytes, Vec<SmallBytes>);
 
 /// Word-at-a-time multiplicative hasher for [`ScanState::fingerprint`].
 struct Mix(u64);
@@ -93,15 +187,15 @@ pub(super) enum Primitive {
         repeat_boundary: Option<u8>,
     },
     Balanced {
-        prefixes: Vec<Box<[u8]>>,
-        pairs: Box<[u8]>,
-        stops: Box<[u8]>,
+        prefixes: Vec<SmallBytes>,
+        pairs: SmallBytes,
+        stops: SmallBytes,
         escape: Option<u8>,
         /// `Some(blanks)`: each pair is counted on its own, an unmatched closer
         /// ends the token, openers may stay unclosed, and trailing `blanks`
         /// stay out unless the first pair is open (bash `${f%(*}`, `${f%[a)}`,
         /// `${f#ref: }` -> `ref:` + blank regex, but `${f%(a }` keeps it).
-        trim: Option<Box<[u8]>>,
+        trim: Option<SmallBytes>,
     },
     Eof,
     /// `eof` that also answers when the caller's lex found nothing.
@@ -117,15 +211,15 @@ pub(super) enum Primitive {
     },
     Block {
         phase: BlockPhase,
-        markers: Box<[u8]>,
+        markers: SmallBytes,
         /// Header bytes after the marker; ASCII digits among them set the
         /// content indentation relative to the header line.
-        indicators: Box<[u8]>,
+        indicators: SmallBytes,
     },
     Never,
     Start,
     Literal {
-        text: Box<[u8]>,
+        text: SmallBytes,
         word: bool,
         stack: StackOp,
         suppress: bool,
@@ -134,11 +228,11 @@ pub(super) enum Primitive {
     LineEnd {
         eof: bool,
         suppress: bool,
-        join: Box<[u8]>,
+        join: SmallBytes,
         consume: bool,
     },
     Boundary {
-        following: Box<[u8]>,
+        following: SmallBytes,
         unicode: bool,
     },
     QuoteRun {
@@ -162,11 +256,11 @@ pub(super) enum Primitive {
     },
     Tag {
         action: TagAction,
-        names: Vec<Box<[u8]>>,
+        names: Vec<SmallBytes>,
     },
     Until {
-        prefixes: Vec<Box<[u8]>>,
-        stops: Vec<Box<[u8]>>,
+        prefixes: Vec<SmallBytes>,
+        stops: Vec<SmallBytes>,
         /// First-byte membership of `stops`, computed when the primitive loads.
         mask: [u64; 4],
         escape: Option<u8>,
@@ -179,11 +273,11 @@ pub(super) enum Primitive {
         eof: Option<(usize, SymbolId)>,
     },
     Terminator {
-        closers: Box<[u8]>,
-        continuation: Box<[u8]>,
-        prefixes: Vec<Box<[u8]>>,
-        words: Vec<Box<[u8]>>,
-        exceptions: Vec<Box<[u8]>>,
+        closers: SmallBytes,
+        continuation: SmallBytes,
+        prefixes: Vec<SmallBytes>,
+        words: Vec<SmallBytes>,
+        exceptions: Vec<SmallBytes>,
         comments: Vec<CommentPair>,
         /// Comments skipped before any line break (a whitespace closer such
         /// as a line comment's `\n` stays outside the comment).
@@ -199,9 +293,9 @@ pub(super) enum Primitive {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Guard {
-    pub(super) reject: Vec<Box<[u8]>>,
-    pub(super) allow: Vec<Box<[u8]>>,
-    pub(super) follow: Vec<Box<[u8]>>,
+    pub(super) reject: Vec<SmallBytes>,
+    pub(super) allow: Vec<SmallBytes>,
+    pub(super) follow: Vec<SmallBytes>,
     pub(super) adjacent: Vec<usize>,
     pub(super) absent: Vec<usize>,
     /// `if_valid`: the row is eligible only while one of these is valid
@@ -216,25 +310,25 @@ pub(super) struct Guard {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct LineBoundary {
     pub(super) tab: u16,
-    pub(super) comment: Box<[u8]>,
+    pub(super) comment: SmallBytes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Lookahead {
-    pub(super) when: Box<[u8]>,
-    pub(super) unless: Vec<Box<[u8]>>,
-    pub(super) stops: Box<[u8]>,
-    pub(super) accept: Box<[u8]>,
+    pub(super) when: SmallBytes,
+    pub(super) unless: Vec<SmallBytes>,
+    pub(super) stops: SmallBytes,
+    pub(super) accept: SmallBytes,
     pub(super) eof: bool,
     /// Bracket pairs `opener closer ...`; stops apply outside them only.
-    pub(super) nest: Box<[u8]>,
+    pub(super) nest: SmallBytes,
     /// Nonzero tab width allows rejected line breaks to continue only onto
     /// lines indented beyond the line where this lookahead began.
     pub(super) indent: u16,
     /// Literal boundaries outside balanced delimiters; accepting prefixes win
     /// before rejecting prefixes and single-byte stops.
-    pub(super) stop_prefixes: Vec<Box<[u8]>>,
-    pub(super) accept_prefixes: Vec<Box<[u8]>>,
+    pub(super) stop_prefixes: Vec<SmallBytes>,
+    pub(super) accept_prefixes: Vec<SmallBytes>,
 }
 
 impl Lookahead {
@@ -410,12 +504,12 @@ pub(super) struct Entry {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Delimiter {
-    pub(super) prefixes: Vec<Box<[u8]>>,
-    pub(super) tails: Vec<Box<[u8]>>,
+    pub(super) prefixes: Vec<SmallBytes>,
+    pub(super) tails: Vec<SmallBytes>,
     pub(super) marker: Option<u8>,
     pub(super) pairs: Vec<(u8, u8)>,
     /// 32-byte membership bitmap of captured-name bytes; empty = no capture.
-    pub(super) capture: Box<[u8]>,
+    pub(super) capture: SmallBytes,
     pub(super) capture_max: u16,
     pub(super) empty: bool,
     /// Body policy: escape pairs, self-nesting, unterminated-to-EOF, a bound
@@ -444,32 +538,32 @@ pub(super) struct Delimiter {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_field_names)]
 pub(super) struct Quotes {
-    pub(super) prefixes: Vec<Box<[u8]>>,
-    pub(super) raw: Box<[u8]>,
-    pub(super) interpolate: Box<[u8]>,
-    pub(super) quotes: Box<[u8]>,
+    pub(super) prefixes: Vec<SmallBytes>,
+    pub(super) raw: SmallBytes,
+    pub(super) interpolate: SmallBytes,
+    pub(super) quotes: SmallBytes,
     /// Quote bytes that may open a tripled (`"""`) string; `true` in data means
     /// every quote byte. Python oracle: `` ```x``` `` is three backtick strings.
-    pub(super) triple: Box<[u8]>,
+    pub(super) triple: SmallBytes,
     pub(super) escape: Option<u8>,
-    pub(super) braces: Box<[u8]>,
+    pub(super) braces: SmallBytes,
     /// Prefix letters that mark a byte string, and the bytes that, after the
     /// escape byte, are plain content there (no escape in a byte string).
-    pub(super) bytes: Box<[u8]>,
-    pub(super) bytes_plain: Box<[u8]>,
+    pub(super) bytes: SmallBytes,
+    pub(super) bytes_plain: SmallBytes,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Tags {
-    pub(super) void: Vec<Box<[u8]>>,
+    pub(super) void: Vec<SmallBytes>,
     pub(super) implicit: Vec<Relation>,
     pub(super) children: Vec<Relation>,
     /// Start-tag and end-tag openers and the self-closing end.
-    pub(super) open: Box<[u8]>,
-    pub(super) close: Box<[u8]>,
-    pub(super) self_close: Box<[u8]>,
+    pub(super) open: SmallBytes,
+    pub(super) close: SmallBytes,
+    pub(super) self_close: SmallBytes,
     /// Name bytes besides ASCII alphanumerics and non-ASCII bytes.
-    pub(super) name: Box<[u8]>,
+    pub(super) name: SmallBytes,
 }
 
 /// Physical point at the first byte of the current projected input range.
@@ -501,7 +595,7 @@ pub struct ScannerConfig {
     pub(super) missing_stateless: bool,
     pub(super) sentinel: Option<usize>,
     pub(super) tab: u16,
-    pub(super) layout_comment: Box<[u8]>,
+    pub(super) layout_comment: SmallBytes,
     /// A byte that, directly before a line break, joins the lines for layout
     /// (`\` in Python); 0 = none. See `layout`.
     pub(super) layout_continuation: u8,
@@ -793,9 +887,27 @@ impl ScanState {
         if self.borrowed == prior.borrowed {
             return false;
         }
-        let mut next = self.clone();
-        next.borrowed = prior.borrowed;
-        next.equivalent(prior)
+        self.frames.as_slice() == prior.frames.as_slice()
+            && self.strings.as_slice() == prior.strings.as_slice()
+            && self.tags.as_slice() == prior.tags.as_slice()
+            && self.indents.as_slice() == prior.indents.as_slice()
+            && self.punctuation.as_slice() == prior.punctuation.as_slice()
+            && self.regions.as_slice() == prior.regions.as_slice()
+            && self.pending.as_slice() == prior.pending.as_slice()
+            && self.started == prior.started
+            && self.checkpoint == prior.checkpoint
+            && self.hold == prior.hold
+            && self.newline_at == prior.newline_at
+            && self.break_at == prior.break_at
+            && self.context_row == prior.context_row
+            && self.context_pos == prior.context_pos
+            && self.context_column == prior.context_column
+            && self.token_start_column == prior.token_start_column
+            && self.lead_open == prior.lead_open
+            && self.block_open == prior.block_open
+            && self.inside_interpolated_quote == prior.inside_interpolated_quote
+            && self.block_column == prior.block_column
+            && self.block_indent == prior.block_indent
     }
     pub(crate) fn equivalent(&self, other: &Self) -> bool {
         self.live() == other.live()

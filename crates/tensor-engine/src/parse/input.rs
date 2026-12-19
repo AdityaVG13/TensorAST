@@ -296,6 +296,7 @@ struct Buffers {
     snapshot_slots: Vec<u32>,
     tokens: TokenCache,
     decisions: Option<DecisionCache>,
+    decision_pool: Vec<DecisionCache>,
 }
 // One spare buffer set per thread. The slot is borrowed only inside the two
 // `BUFFERS.with` closures below, which never call out, so `borrow_mut` cannot

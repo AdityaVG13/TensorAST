@@ -227,7 +227,19 @@ pub(super) fn decode(
             u32::try_from(len).unwrap_or(u32::MAX),
         ));
     }
-    let origins = r.list(2, |r| Ok(PublicState(r.u16()?)))?;
+    let origins_rec = r.records(2)?;
+    let mut origins = Vec::new();
+    origins
+        .try_reserve_exact(origins_rec.len())
+        .map_err(|_| r.error("table allocation failed"))?;
+    origins.extend(
+        origins_rec
+            .raw()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| PublicState(u16_at(c, 0))),
+    );
     r.check(
         origins
             .iter()
@@ -269,7 +281,19 @@ fn decode_v12(
         u16::try_from(count).is_ok(),
         "public state identities exceed u16",
     )?;
-    let origins = r.list(2, |r| Ok(PublicState(r.u16()?)))?;
+    let origins_rec = r.records(2)?;
+    let mut origins = Vec::new();
+    origins
+        .try_reserve_exact(origins_rec.len())
+        .map_err(|_| r.error("table allocation failed"))?;
+    origins.extend(
+        origins_rec
+            .raw()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| PublicState(u16_at(c, 0))),
+    );
     r.check(
         count != 0 || origins.is_empty(),
         "origins without public states",
@@ -302,7 +326,7 @@ fn decode_v12(
             first_exec[ps] = u32::try_from(exec).unwrap_or(u32::MAX);
         }
     }
-    let global_self_vec = r.list(2, Reader::u16)?;
+    let global_self_vec = r.u16_vec()?;
     let mut prev_sym = None;
     for &sym in &global_self_vec {
         r.check(
@@ -337,10 +361,11 @@ fn decode_v12(
     r.check(patch_spans.len >= 1, "missing patch span sentinel")?;
     let patch_entries_rec = r.records(4)?;
     let unique_patches = patch_spans.len - 1;
-    let mut prev = patch_spans.get(storage, 0);
+    let raw_storage = storage.as_slice();
+    let mut prev = patch_spans.get_in(raw_storage, 0);
     r.check(prev == 0, "invalid patch span")?;
     for i in 1..=unique_patches {
-        let next = patch_spans.get(storage, i);
+        let next = patch_spans.get_in(raw_storage, i);
         r.check(
             next > prev && (next as usize) <= patch_entries_rec.len(),
             "invalid patch span",
@@ -356,7 +381,6 @@ fn decode_v12(
         "patch id out of range",
     )?;
     r.charge(unique_patches.div_ceil(64) * size_of::<u64>())?;
-    let patch_proven = Proven::new(unique_patches);
 
     let order = if has_order {
         let ord_ids = Numbers::read(r)?;
@@ -429,7 +453,7 @@ fn decode_v12(
             patch_spans,
             patch_entries_offset: patch_entries_rec.base(),
             patch_entries_count: patch_entries_rec.len(),
-            patch_proven,
+            patch_proven: std::sync::OnceLock::new(),
             table: None,
             memo: std::sync::OnceLock::new(),
         }),

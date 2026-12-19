@@ -131,7 +131,7 @@ pub(crate) struct DerivedRows {
     pub(crate) patch_spans: Numbers,
     pub(crate) patch_entries_offset: usize,
     pub(crate) patch_entries_count: usize,
-    pub(crate) patch_proven: Proven,
+    pub(crate) patch_proven: OnceLock<Proven>,
     pub(crate) table: Option<Arc<PackedTable>>,
     pub(crate) memo: OnceLock<TransMemo>,
 }
@@ -151,7 +151,7 @@ impl Clone for DerivedRows {
             patch_spans: self.patch_spans,
             patch_entries_offset: self.patch_entries_offset,
             patch_entries_count: self.patch_entries_count,
-            patch_proven: self.patch_proven.clone(),
+            patch_proven: OnceLock::new(),
             table: self.table.clone(),
             memo: OnceLock::new(),
         }
@@ -420,7 +420,10 @@ fn patch_entries(d: &DerivedRows, ps: usize) -> Option<&[[u8; 4]]> {
     let byte_end = d.patch_entries_offset + end * 4;
     let entries = d.bytes.as_slice().get(byte_start..byte_end)?.as_chunks::<4>().0;
     let idx = pid - 1;
-    let word = &d.patch_proven.0[idx / 64];
+    let proven = d
+        .patch_proven
+        .get_or_init(|| Proven::new(d.patch_spans.len - 1));
+    let word = &proven.0[idx / 64];
     let bit = 1_u64 << (idx % 64);
     if word.load(Relaxed) & bit == 0 {
         let mut previous = None;

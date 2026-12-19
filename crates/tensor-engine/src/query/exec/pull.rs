@@ -5,9 +5,9 @@ use super::super::types::{
     Selector, Step, charge,
 };
 use super::capture_prefix::captures;
-use super::model::{Entry, Page, Region, accepts_selector, effective_top, entries};
+use super::model::{Entry, Page, Region, accepts_selector, effective_top, entries_into};
 use super::pool;
-use super::run::run;
+use super::run::{RootFilter, build_fixed_root_filters, run_with_filters};
 use crate::control::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -310,6 +310,10 @@ pub struct QueryWalk<'q, 't, 'l> {
     next_id: u32,
     progress: Option<QueryProgress<'t, 'l>>,
     progress_nodes: Vec<NodeRef<'t, 'l>>,
+    entries_buf: Vec<Entry<'t, 'l>>,
+    children_buf: Vec<usize>,
+    walk_stack: Vec<(NodeRef<'t, 'l>, Option<usize>)>,
+    fixed_filters: Option<Vec<RootFilter<'q>>>,
     stopped: bool,
 }
 
@@ -363,6 +367,10 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
             next_id: 0,
             progress: None,
             progress_nodes: Vec::new(),
+            entries_buf: Vec::new(),
+            children_buf: Vec::new(),
+            walk_stack: Vec::new(),
+            fixed_filters: None,
             stopped: false,
         }
     }
@@ -408,6 +416,7 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
         self.pull_observed(source, text, control, None)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn pull_observed(
         &mut self,
         source: &[u8],
@@ -457,30 +466,47 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
                 return None;
             }
             let single;
-            let all;
-            let nodes = if horizon == Horizon::Entry {
+            let (nodes, children) = if horizon == Horizon::Entry {
                 single = [Entry {
                     node,
-                    children: Vec::new(),
+                    children_start: 0,
+                    children_end: 0,
                     parent: None,
                     position: 0,
                     exit: 1,
                 }];
-                &single[..]
+                (&single[..], &[][..])
             } else {
-                all = entries(node, control);
-                &all[..]
+                entries_into(
+                    node,
+                    control,
+                    &mut self.entries_buf,
+                    &mut self.children_buf,
+                    &mut self.walk_stack,
+                );
+                (&self.entries_buf[..], &self.children_buf[..])
             };
             if self.progress.is_some() {
                 self.progress_nodes.clear();
                 self.progress_nodes
                     .extend(nodes.iter().map(|entry| entry.node));
             }
+            let fixed_roots = matches!(self.scope, Scope::Local(_));
+            let cached_filters = if fixed_roots && control.is_none() {
+                Some(
+                    self.fixed_filters
+                        .get_or_insert_with(|| build_fixed_root_filters(self.query))
+                        .as_slice(),
+                )
+            } else {
+                None
+            };
             let region = Region {
                 root: node,
                 nodes,
+                children,
                 execution_root: depth == 0,
-                fixed_roots: matches!(self.scope, Scope::Local(_)),
+                fixed_roots,
             };
             let mut settings = self.cursor.clone();
             settings.max_start_depth = settings.max_start_depth.map(|max| max - depth);
@@ -490,13 +516,14 @@ impl<'q, 't, 'l> QueryWalk<'q, 't, 'l> {
                 }
                 Order::Match => {
                     let mut trace = pool::CaptureTrace::default();
-                    let rows = run(
+                    let rows = run_with_filters(
                         &mut settings,
                         self.query,
                         region,
                         (source, text),
                         (false, control),
                         Some(&mut trace),
+                        cached_filters,
                     )
                     .into_iter();
                     Page::Matches {

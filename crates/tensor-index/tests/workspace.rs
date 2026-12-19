@@ -716,3 +716,30 @@ fn decode_rejects_noncanonical_file_order() {
     ));
     assert!(Workspace::decode(&canonical).is_ok());
 }
+
+#[test]
+fn streaming_digests_match_canonical_bytes_exactly() {
+    let rust = rust();
+    let mut workspace = Workspace::new();
+    workspace
+        .ingest("a.rs", rust, "fn helper() {}\nfn main() { helper(); }\n")
+        .expect("a");
+    workspace
+        .ingest("b.rs", rust, "fn other() {}\n")
+        .expect("b");
+    workspace
+        .update("a.rs", rust, "fn helper() {}\nfn main() { helper(); }\nfn extra() {}\n")
+        .expect("update");
+    for (_, file) in workspace.files() {
+        assert_eq!(
+            file.digest(),
+            tensor_identity::sha256(&file.content_bytes()),
+            "streaming file digest must match sha256(content_bytes)"
+        );
+    }
+    assert_eq!(
+        workspace.digest(),
+        tensor_identity::sha256(&workspace.bytes()),
+        "streaming workspace digest must match sha256(bytes)"
+    );
+}

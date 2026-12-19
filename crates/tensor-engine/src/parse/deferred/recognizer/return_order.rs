@@ -3,10 +3,12 @@
 //! parked slots. A later split by the active return appends behind those peers.
 use super::super::{
     DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor, ProbeToken, ProofUse,
-    RepairWitness, choose_with_control, compare_handles, permit, plan,
+    RepairWitness, choose_with_control, permit, plan,
     version_law::{self, Slot},
 };
-use super::model::{Cache, Candidate, Outcome, PENDING, Step, Work, ends_after_separators};
+use super::model::{
+    Cache, Candidate, Outcome, PENDING, Step, Work, compare_rec_handles, ends_after_separators,
+};
 use super::returns::Returns;
 use crate::control::{Control, Phase};
 use crate::language::{END, Language};
@@ -50,9 +52,11 @@ impl Candidate {
             (Some(a), Some(b)) if a.eof && b.eof && a.cost == b.cost && a.dynamic == b.dynamic => {
                 Some(self.slot > other.slot)
             }
-            (None, None) => compare_handles(self.order.iter().rev(), other.order.iter().rev())
-                .filter(|order| order.is_lt())
-                .map(|_| true),
+            (None, None) => {
+                compare_rec_handles(self.order.iter().rev(), other.order.iter().rev())
+                    .filter(|order| order.is_lt())
+                    .map(|_| true)
+            }
             _ => None,
         }
     }
@@ -509,7 +513,8 @@ impl Work {
         control: Option<&dyn Control>,
     ) -> Option<bool> {
         let mut changed = false;
-        let mut indices = Vec::new();
+        let mut inline_indices = [0usize; 32];
+        let mut overflow_indices = Vec::new();
         let mut i = 0;
         while i < self.candidates.len() {
             let first = &self.candidates[i];
@@ -531,10 +536,29 @@ impl Work {
                 i += 1;
                 continue;
             };
-            indices.clear();
-            indices.push(i);
-            indices.push(second);
-            indices.extend((second + 1..n).filter(|&j| matches_first(&self.candidates[j])));
+            let mut inline_len = 2usize;
+            inline_indices[0] = i;
+            inline_indices[1] = second;
+            overflow_indices.clear();
+            for (offset, candidate) in self.candidates[second + 1..n].iter().enumerate() {
+                if matches_first(candidate) {
+                    let j = second + 1 + offset;
+                    if overflow_indices.is_empty() && inline_len < inline_indices.len() {
+                        inline_indices[inline_len] = j;
+                        inline_len += 1;
+                    } else {
+                        if overflow_indices.is_empty() {
+                            overflow_indices.extend_from_slice(&inline_indices[..inline_len]);
+                        }
+                        overflow_indices.push(j);
+                    }
+                }
+            }
+            let indices: &[usize] = if overflow_indices.is_empty() {
+                &inline_indices[..inline_len]
+            } else {
+                &overflow_indices
+            };
             let storage = indices
                 .iter()
                 .map(|&j| self.candidates[j].copy_work() + 1)
@@ -558,10 +582,19 @@ impl Work {
             } else {
                 winner
             };
-            let slot = indices.iter().map(|&j| &self.candidates[j].slot).min()?.clone();
+            let min_j = *indices.iter().min_by_key(|&&j| &self.candidates[j].slot)?;
             let kept = indices.iter().any(|&j| self.candidates[j].kept);
             changed |= indices.len() < n;
-            self.candidates[selected].slot = slot;
+            if min_j != selected {
+                let (lo, hi) = if min_j < selected {
+                    let (left, right) = self.candidates.split_at_mut(selected);
+                    (&mut left[min_j], &mut right[0])
+                } else {
+                    let (left, right) = self.candidates.split_at_mut(min_j);
+                    (&mut right[0], &mut left[selected])
+                };
+                std::mem::swap(&mut hi.slot, &mut lo.slot);
+            }
             self.candidates[selected].kept = kept;
             for &j in indices.iter().rev() {
                 if j != selected {
