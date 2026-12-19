@@ -804,9 +804,9 @@ fn dedup_sequence_out(out: &mut Vec<Found>, need_next: bool, need_first: bool) {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::super::super::types::{CaptureQuantifier, Expr, Selector, Sequence, Step};
-    use super::super::model::{Matcher, entries};
+    use super::super::model::{Matcher, Visit, entries};
     use crate::parse::parse;
-    use crate::query::Query;
+    use crate::query::{Query, QueryCursor};
 
     #[test]
     fn sequence_dedup_preserves_distinct_finish_multiplicity() {
@@ -827,7 +827,8 @@ mod tests {
             .and_then(|i| u16::try_from(i).ok())
             .expect("a sym");
         let tree = parse(&language, b"a a a");
-        let nodes = entries(tree.root(), None);
+        let cursor = QueryCursor::new();
+        let nodes = entries(Visit::root(tree.root(), &cursor), &cursor, None);
         let matcher = Matcher::new(&query, None, &nodes, None, false);
         let seq = Sequence {
             steps: vec![

@@ -226,7 +226,7 @@ fn emit_directives<'t, 'l>(
         .filter(|(_, pattern)| pattern.directive && !pattern.disabled)
         .map(|(index, _)| index)
         .collect();
-    if directives.is_empty() {
+    if directives.is_empty() || cursor.bytes.is_empty() || cursor.points.is_empty() {
         return true;
     }
     let mut descend = Vec::with_capacity(matcher.nodes.len());
@@ -282,21 +282,12 @@ fn finalize_match_order(
     // the pattern index; a sibling sequence's root depth is its first node's.
     // Oracle (zig): `_ @all (variable_declaration "=") @p` gives p before the
     // `=` match; `"=" @all ((identifier) @p . "=")` gives the `=` match first.
-    let mut depth = vec![0usize; matcher.nodes.len()];
-    for index in 0..depth.len() {
-        if !charge(matcher.control, root_byte, 1) {
-            return false;
-        }
-        if let Some(parent) = matcher.nodes[index].parent {
-            depth[index] = depth[parent] + 1;
-        }
-    }
     if !order(
         completed,
         |m| {
             (
                 m.finish,
-                depth[m.origin],
+                matcher.nodes[m.origin].depth,
                 usize::from(query.patterns[m.matched.pattern_index].directive),
                 m.matched.pattern_index,
                 m.origin,
