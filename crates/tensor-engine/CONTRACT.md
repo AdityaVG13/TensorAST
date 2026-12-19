@@ -17,7 +17,7 @@ with `default-features = false` and forwards `compiler` through its own
 that facade. `tensor-measure` is a dev-only harness. Nothing calls upward.
 
 Dependencies (`Cargo.toml`): `tensor-digest` (always; content identity),
-`indexmap`, `serde_json` and `regex-syntax` (optional, only under feature `compiler`).
+`serde_json` and `regex-syntax` (optional, only under feature `compiler`).
 
 ## Crate map
 
@@ -307,7 +307,7 @@ Every operation is a call with a named caller:
 
 | Feature | Default | Effect |
 |---|---|---|
-| `compiler` | on | Adds `compile`, `grammar`, `vocab`, `lr`, `resolve`, `lexgen`, `recipe`, and ordered declaration maps (`dep:indexmap`), `dep:serde_json` (`raw_value`) and `dep:regex-syntax`. |
+| `compiler` | on | Adds `compile`, `grammar`, `vocab`, `lr`, `resolve`, `lexgen`, `recipe`, `dep:serde_json` (`raw_value`) and `dep:regex-syntax`. |
 | `shadow_audit` | off | Exposes `parse::recovery::shadow` (`ShadowMode`, `ShadowReport`, `ShadowMismatch`, `parse_with_shadow`) for side-by-side differential testing; zero overhead and zero env-var reads when disabled. |
 
 With `default-features = false` the crate loads language files, parses, builds

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST Live Roadmap and Known Issues Tracker</title>
-  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 11/16 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 41 shipped recipes, and 36 settled / 24 open known issues.</desc>
+  <desc id="desc">Animated tracker generated from workspace docs: 99.16% live non-holdout parity, 12/16 zero-dependency crates, 17/31 cold sub-1ms 2 KB files, 41 shipped recipes, and 36 settled / 24 open known issues.</desc>
   <defs>
     <style>
     svg {
@@ -59,7 +59,7 @@
       animation: sheenSweep 5.8s ease-in-out 1.2s infinite;
     }
     @keyframes barL_0 {
-      from { stroke-dashoffset: 280.5; }
+      from { stroke-dashoffset: 306.0; }
       to { stroke-dashoffset: 0; }
     }
     .barL-0 {
@@ -133,7 +133,7 @@
     }
     @keyframes ring_card2 {
       from { stroke-dashoffset: 175.93; }
-      to { stroke-dashoffset: 54.98; }
+      to { stroke-dashoffset: 43.98; }
     }
     .ring-card2 {
       animation: ring_card2 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
@@ -192,16 +192,16 @@
   <text x="116" y="147" fill="#656d76" font-size="10.5">100% clean · 90.05% holdout</text>
   <rect x="314" y="62" width="272" height="104" rx="10" fill="#f6f8fa" stroke="#d0d7de" />
   <circle cx="360" cy="114" r="28" fill="none" stroke="#dce1e8" stroke-width="6" />
-  <circle class="ring-card2" cx="360" cy="114" r="28" fill="none" stroke="#0969da" stroke-width="6" stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="54.98" transform="rotate(-90 360 114)" />
-  <text class="mono fade-late" x="360" y="118" text-anchor="middle" fill="#1f2328" font-size="11.5" font-weight="700">69%</text>
+  <circle class="ring-card2" cx="360" cy="114" r="28" fill="none" stroke="#0969da" stroke-width="6" stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="43.98" transform="rotate(-90 360 114)" />
+  <text class="mono fade-late" x="360" y="118" text-anchor="middle" fill="#1f2328" font-size="11.5" font-weight="700">75%</text>
   <text x="406" y="89" fill="#656d76" font-size="10.5" font-weight="700" letter-spacing="0.8">ZERO-DEP CRATES</text>
   <g clip-path="url(#clip-card2)">
     <g class="odo-track odo-card2">
       <text class="mono" x="406" y="122" fill="#1f2328" font-size="24" font-weight="700">0 / 16</text>
-      <text class="mono" x="406" y="156" fill="#1f2328" font-size="24" font-weight="700">3 / 16</text>
+      <text class="mono" x="406" y="156" fill="#1f2328" font-size="24" font-weight="700">4 / 16</text>
       <text class="mono" x="406" y="190" fill="#1f2328" font-size="24" font-weight="700">7 / 16</text>
-      <text class="mono" x="406" y="224" fill="#1f2328" font-size="24" font-weight="700">9 / 16</text>
-      <text class="mono" x="406" y="258" fill="#1f2328" font-size="24" font-weight="700">11 / 16</text>
+      <text class="mono" x="406" y="224" fill="#1f2328" font-size="24" font-weight="700">10 / 16</text>
+      <text class="mono" x="406" y="258" fill="#1f2328" font-size="24" font-weight="700">12 / 16</text>
     </g>
   </g>
   <text x="406" y="147" fill="#656d76" font-size="10.5">std-only engine runtime</text>
@@ -224,10 +224,10 @@
   <text x="42" y="208" fill="#1f2328" font-size="12" font-weight="700" letter-spacing="0.6">ACTIVE ROADMAP TRACKS</text>
   <text class="mono" x="450" y="208" text-anchor="end" fill="#656d76" font-size="11">6 track groups</text>
   <text x="42" y="232" fill="#1f2328" font-size="12" font-weight="600">Zero-Dep Native Rust</text>
-  <text class="mono" x="450" y="232" text-anchor="end" fill="#656d76" font-size="11">11/16 crates · 5 open</text>
+  <text class="mono" x="450" y="232" text-anchor="end" fill="#656d76" font-size="11">12/16 crates · 5 open</text>
   <line x1="42" y1="241" x2="450" y2="241" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />
-  <line class="barL-0" x1="42" y1="241" x2="322.5" y2="241" stroke="#0969da" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="280.5" />
-  <circle class="bar-tip" cx="322.5" cy="241" r="3.4" fill="#0969da" />
+  <line class="barL-0" x1="42" y1="241" x2="348.0" y2="241" stroke="#0969da" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="306.0" />
+  <circle class="bar-tip" cx="348.0" cy="241" r="3.4" fill="#0969da" />
   <text x="42" y="261" fill="#1f2328" font-size="12" font-weight="600">Recovery &amp; Lexer</text>
   <text class="mono" x="450" y="261" text-anchor="end" fill="#656d76" font-size="11">99.16% parity · 4 open</text>
   <line x1="42" y1="270" x2="450" y2="270" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />

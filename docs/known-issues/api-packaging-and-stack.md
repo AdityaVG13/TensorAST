@@ -5,7 +5,7 @@
 The [workspace lint](../../Cargo.toml) forbids `unsafe`, but not every crate inherits it. The goal is zero unsafe code across the whole workspace, including development tools, with no regressions.
 
 - [ ] Replace the counting allocator in [`tensor-measure/src/main.rs`](../../crates/tensor-measure/src/main.rs). It calls the system allocator through `GlobalAlloc`.
-- [ ] Remove the manual `Sync` promise for the logger in [`tensor-syntax/src/lib.rs`](../../crates/tensor-syntax/src/lib.rs), the lifetime extension for query names in [`src/capture_names.rs`](../../crates/tensor-syntax/src/capture_names.rs) and the optional file mapping in [`src/store/map.rs`](../../crates/tensor-syntax/src/store/map.rs).
+- [ ] Remove the manual `Sync` promise for the logger in [`tensor-syntax/src/lib.rs`](../../crates/tensor-syntax/src/lib.rs) and the lifetime extension for query names in [`src/capture_names.rs`](../../crates/tensor-syntax/src/capture_names.rs).
 - [ ] Review generated Node ABI code too. The [Node manifest](../../crates/tensor-node/Cargo.toml) allows unsafe code for macro expansion. The handwritten wrapper does not use it.
 
 Two temporary exceptions are approved on `main` for now, and both must be replaced later with no regressions.

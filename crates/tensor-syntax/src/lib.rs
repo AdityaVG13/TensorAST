@@ -11,8 +11,7 @@ mod facade;
 #[forbid(unsafe_code)]
 #[path = "facade/gzip.rs"]
 mod gzip;
-// The one `unsafe` call (feature `mmap`) sits in `store/map.rs` under its own allow.
-#[deny(unsafe_code)]
+#[forbid(unsafe_code)]
 pub mod store;
 #[forbid(unsafe_code)]
 pub mod streaming_iterator;

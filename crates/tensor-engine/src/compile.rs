@@ -51,10 +51,95 @@ pub(crate) fn split_json_object<'a, const N: usize>(
     Ok((fields, raw))
 }
 
+fn skip_json_ws(mut text: &str) -> &str {
+    while let Some(first) = text.as_bytes().first() {
+        if matches!(first, b' ' | b'\t' | b'\r' | b'\n') {
+            text = &text[1..];
+        } else {
+            break;
+        }
+    }
+    text
+}
+
+fn map_decode_error(text: &str) -> serde_json::Error {
+    match serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(text) {
+        Err(error) => error,
+        Ok(_) => serde_json::Error::io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid JSON object",
+        )),
+    }
+}
+
+/// Decode a JSON object's members in source order without `indexmap`.
+/// Duplicate keys overwrite their value in place at the first-seen position.
 pub(crate) fn ordered_members(
     raw: &serde_json::value::RawValue,
-) -> serde_json::Result<indexmap::IndexMap<String, serde_json::Value>> {
-    serde_json::from_str(raw.get())
+) -> serde_json::Result<Vec<(String, serde_json::Value)>> {
+    ordered_members_str(raw.get())
+}
+
+fn ordered_members_str(text: &str) -> serde_json::Result<Vec<(String, serde_json::Value)>> {
+    let Some(after_open) = skip_json_ws(text).strip_prefix('{') else {
+        return Err(map_decode_error(text));
+    };
+    let mut rest = skip_json_ws(after_open);
+    if let Some(after_close) = rest.strip_prefix('}') {
+        return if skip_json_ws(after_close).is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(map_decode_error(text))
+        };
+    }
+
+    let mut entries: Vec<(String, serde_json::Value)> = Vec::new();
+    let mut positions: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    loop {
+        if !rest.starts_with('"') {
+            return Err(map_decode_error(text));
+        }
+        let mut key_stream = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+        let key = match key_stream.next() {
+            Some(Ok(key)) => key,
+            Some(Err(error)) => return Err(error),
+            None => return Err(map_decode_error(text)),
+        };
+        rest = skip_json_ws(&rest[key_stream.byte_offset()..]);
+        let Some(after_colon) = rest.strip_prefix(':') else {
+            return Err(map_decode_error(text));
+        };
+        rest = skip_json_ws(after_colon);
+
+        let mut value_stream =
+            serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
+        let value = match value_stream.next() {
+            Some(Ok(value)) => value,
+            Some(Err(error)) => return Err(error),
+            None => return Err(map_decode_error(text)),
+        };
+        rest = skip_json_ws(&rest[value_stream.byte_offset()..]);
+
+        if let Some(&index) = positions.get(&key) {
+            entries[index].1 = value;
+        } else {
+            let index = entries.len();
+            positions.insert(key.clone(), index);
+            entries.push((key, value));
+        }
+
+        if let Some(after_comma) = rest.strip_prefix(',') {
+            rest = skip_json_ws(after_comma);
+        } else if let Some(after_close) = rest.strip_prefix('}') {
+            return if skip_json_ws(after_close).is_empty() {
+                Ok(entries)
+            } else {
+                Err(map_decode_error(text))
+            };
+        } else {
+            return Err(map_decode_error(text));
+        }
+    }
 }
 
 impl CompileError {
@@ -237,4 +322,57 @@ fn compile_with_budget(
     assemble(
         &prepared, vocab, &automaton, lex, scanner, deferred, digest, budget,
     )
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::{ordered_members, ordered_members_str};
+    use serde_json::value::RawValue;
+
+    fn raw(json: &str) -> Box<RawValue> {
+        RawValue::from_string(json.to_owned()).expect("valid raw json")
+    }
+
+    #[test]
+    fn ordered_members_preserves_source_order_and_overwrites_duplicates_in_place() {
+        let input = raw(
+            r#" { "zebra": 1, "alpha": [true, null, -2.5e1], "middle": {"k": "v"}, "zebra": "replaced", "esc\"key": "\u0041" } "#,
+        );
+        let members = ordered_members(&input).expect("valid object");
+        let keys: Vec<&str> = members.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, vec!["zebra", "alpha", "middle", "esc\"key"]);
+        assert_eq!(members[0].1, serde_json::json!("replaced"));
+        assert_eq!(members[1].1, serde_json::json!([true, null, -25.0]));
+        assert_eq!(members[2].1, serde_json::json!({"k": "v"}));
+        assert_eq!(members[3].1, serde_json::json!("A"));
+    }
+
+    #[test]
+    fn ordered_members_handles_empty_object() {
+        assert!(ordered_members(&raw("{}")).expect("empty").is_empty());
+        assert!(ordered_members(&raw(" \t\r\n{\n\t}\r\n ")).expect("ws").is_empty());
+    }
+
+    #[test]
+    fn ordered_members_rejects_non_objects_and_malformed_json() {
+        for bad in [
+            "[]",
+            "123",
+            "\"str\"",
+            "true",
+            "null",
+            "{\"a\": 1,}",
+            "{\"a\" 1}",
+            "{\"a\": 1} extra",
+            "{\"a\":}",
+            "{",
+            "{} extra",
+        ] {
+            assert!(
+                ordered_members_str(bad).is_err(),
+                "expected error for {bad:?}"
+            );
+        }
+    }
 }

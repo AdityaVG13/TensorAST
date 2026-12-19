@@ -17,13 +17,12 @@ include = [
 [features]
 default = ["compiler"]
 # Build-time grammar compiler (grammar.json -> Language). The runtime never needs it.
-compiler = ["dep:indexmap", "dep:serde_json", "dep:regex-syntax"]
+compiler = ["dep:serde_json", "dep:regex-syntax"]
 # Differential shadow-mode harness (off by default; zero overhead when disabled).
 shadow_audit = []
 
 [dependencies]
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
-indexmap = { version = "2", features = ["serde"], optional = true }
 serde_json = { version = "1", features = ["raw_value"], optional = true }
 regex-syntax = { version = "0.8", optional = true }
 

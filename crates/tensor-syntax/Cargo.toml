@@ -22,8 +22,6 @@ engine-compiler = ["tensor-engine/compiler"]
 add = ["engine-compiler"]
 # The `tensorast` installer binary.
 cli = ["add"]
-# `Language::load_installed` maps store files zero-copy instead of reading them.
-mmap = ["dep:memmap2"]
 # Embed enabled `lang-<name>` files as gzip instead of raw TALANG bytes. Cuts
 # binary size ~7x in exchange for a one-time lazy inflate on first activation
 # of each language (unused languages pay zero runtime cost).
@@ -119,7 +117,6 @@ lang-python_v0_20_4 = []
 [dependencies]
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-engine = { version = "=0.1.0", path = "../tensor-engine", default-features = false }
-memmap2 = { version = "=0.9.12", optional = true }
 
 [[bin]]
 name = "tensorast"
