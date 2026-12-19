@@ -32,10 +32,13 @@ From [`src/lib.rs`](src/lib.rs):
 
 - `LspProvider`: process and language configuration, with private fields.
   `LspProvider::{new, from_json, name, with_arguments, with_environment,
-  with_initialization_options, with_capabilities, with_ready_notification}`.
+  with_workspace_languages, with_initialization_options, with_capabilities,
+  with_ready_notification}`.
   `from_json` requires `program` and `languageId`; optional fields are `name`
   (defaults to `program`), `arguments` (strings), `environment` (string
-  values), `initializationOptions`, `capabilities` and `readyNotification`
+  values), `workspaceLanguages` (nonempty strings matching `File::language()`;
+  empty by default, syncing every workspace file under `languageId`),
+  `initializationOptions`, `capabilities` and `readyNotification`
   (`method`, `valuePointer`, `expected`).
 - `ReadyNotification { method, value_pointer, expected }`: provider-declared
   readiness notification, expressed as data.
@@ -44,14 +47,18 @@ From [`src/lib.rs`](src/lib.rs):
 - `LspAdapter`: `new(provider)`, `with_limits`, `provider`, `collect`,
   `ingest`, `session(project) -> Result<LspSession, AdapterError>`.
 - `LspSession`: caller-owned reusable server session (`provider`, `project`,
-  `open_document_count`, `document_version`, `sync`, `collect`, `ingest`,
-  `shutdown`). Keeps one child process alive across workspace edits, sends
-  incremental `textDocument/didOpen`, `textDocument/didChange` (full text with
-  monotonically incremented version), and `textDocument/didClose` without
-  rereading unchanged files from disk, resets the per-call timeout on each
-  operation, rejects path traversal/symlink escapes before sending protocol
-  messages, and poisons itself on any protocol/transport failure so subsequent
-  calls fail closed.
+  `open_document_count`, `document_version`, `is_poisoned`, `sync`, `collect`,
+  `ingest`, `shutdown`). Keeps one child process alive across workspace edits,
+  requires the server to advertise `textDocumentSync` support for open/close
+  and change (`1` or `2`), tracks open documents by `(source_digest,
+  source_len)` without duplicating source text, sends `textDocument/didOpen`,
+  full-text `textDocument/didChange` (monotonically incremented version), and
+  `textDocument/didClose` without rereading unchanged files from disk, resets
+  the per-call timeout on each operation, validates workspace paths, URI
+  uniqueness, and outbound `max_message_bytes` before sending protocol traffic,
+  drains incoming traffic and services server-to-client requests during `sync`,
+  and poisons itself on any protocol/transport failure so subsequent calls fail
+  closed.
 - `EvidenceBatch { provider, frontier, source, bindings, fields, omitted }`:
   paired with `EvidenceBatch::apply(workspace) -> Result<EvidenceReport,
   AdapterError>`.
@@ -119,14 +126,19 @@ Protocol behavior:
 ## Error model
 
 `AdapterError` is an opaque reason string. It covers: malformed provider JSON,
-missing/empty `program`, `languageId` or `name`, non-string arguments or
-environment values, non-object capabilities,
+missing/empty `program`, `languageId`, `name` or `workspaceLanguages` entries,
+non-string arguments or environment values, non-object capabilities,
 malformed ready notification (non-pointer `valuePointer`, missing
-`expected`), zero timeout or zero message bound, absent workspace path,
-canonicalization/IO failure, workspace/disk divergence, spawn failure,
-malformed JSON-RPC, missing/duplicate `Content-Length`, oversized header or
-body, non-UTF-8 protocol text and URI escapes, unsupported position encoding,
-timeout, stream closure, and stale-frontier or ingestion errors on `apply`.
+`expected`), zero timeout, clock-overflowing timeout or zero message bound,
+absent workspace path, file excluded by `workspaceLanguages`, non-normalized
+workspace path, path traversal, dangling symlink, symlink escape, directory or
+project-root path, nonexistent tail depth limit, duplicate canonical URI
+collision, document version overflow, unsupported server `textDocumentSync`,
+poisoned `LspSession`, canonicalization/IO failure, workspace/disk divergence,
+spawn failure, malformed JSON-RPC, missing/duplicate `Content-Length`,
+oversized header or body (inbound or outbound), non-UTF-8 protocol text and
+URI escapes, unsupported position encoding, timeout, stream closure, and
+stale-frontier or ingestion errors on `apply`.
 
 One timeout covers startup, initialization and every request in one collection.
 An oversized message is refused before an unbounded body is allocated. A failed
@@ -146,10 +158,17 @@ position encoding defaults to UTF-16 when the server does not name one.
 `collect`, `ingest`, `apply`, and `LspSession` methods are synchronous
 caller-owned calls. One-shot `LspAdapter::collect` spawns one child per
 collection; `LspAdapter::session` spawns one child for the lifetime of the
-returned `LspSession` and resets the timeout deadline per call. `Drop` kills
-and waits for the child; `LspSession::shutdown` optionally performs an explicit
-LSP `shutdown`/`exit` handshake first. No background daemon, watcher, global
-server registry or connection pool exists.
+returned `LspSession` and resets the timeout deadline per call. Each `Client`
+runs one bounded reader thread (`sync_channel(64)`) that discards unsolicited
+notifications other than a configured `readyNotification` immediately after
+size validation, while `sync` drains pending messages and answers
+server-to-client requests so chatty notifications cannot grow memory without
+bound. If `readyNotification` is configured, initial semantic readiness is
+observed once on or before the first non-empty `sync`. `LspSession::shutdown`
+sends JSON-RPC 2.0 `shutdown` and `exit` (omitting `params`), closes stdin,
+and waits up to a bounded grace slice (`<= 1 s`, capped by `timeout`) via
+`try_wait()` before `Drop` falls back to `kill()` and `wait()`. No background
+daemon, watcher, global server registry or connection pool exists.
 
 The deadline covers protocol waits, not process spawn or filesystem work. Host
 supervision is still required for an absolute hard kill. External semantic
@@ -177,14 +196,22 @@ subprocess:
 - `server_request_with_client_id_is_not_accepted_as_a_response`
 - `response_limits_fail_closed_instead_of_allocating_an_unbounded_message`
 - `reusable_session_sends_did_change_without_restarting_or_rereading_disk`
-  (single `initialize` across edits, in-memory `didOpen`/`didChange`/`didClose`
-  with stale disk files, no-op on unchanged workspace, clean `shutdown`/`exit`)
+  (single `initialize` across edits, in-memory `didOpen`/full-text
+  `didChange`/`didClose` with stale disk files, no-op on unchanged workspace,
+  version restart on re-add, unsaved buffers, clean `shutdown`/`exit`)
 - `session_rejects_path_traversal_without_poisoning_and_poisons_on_protocol_error`
+- `session_rejects_unsupported_text_document_sync_and_timeout_overflow`
+- `session_rejects_non_normalized_paths_dirs_regular_parent_and_zero_candidate_escape`
+- `session_rejects_symlinks_dangling_escapes_eacces_self_and_duplicate_uris`
+  (Unix)
+- `session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront`
+- `session_handles_ready_notification_chatty_traffic_server_requests_and_graceful_exit`
 
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:
-`rust_analyzer_resolves_references_into_e3_bindings` (needs `rust-analyzer`)
-and `typescript_uses_the_same_lsp_evidence_engine` (needs
+`rust_analyzer_resolves_references_into_e3_bindings` (needs `rust-analyzer`),
+`rust_analyzer_reusable_session_tracks_in_memory_edits` (needs
+`rust-analyzer`), and `typescript_uses_the_same_lsp_evidence_engine` (needs
 `typescript-language-server`). A live run qualifies only its named server,
 host and fixture.
 
@@ -193,10 +220,19 @@ host and fixture.
 - Only `textDocument/definition` and `textDocument/hover` are used. No
   references, diagnostics, symbols, completion, rename, type hierarchy or code
   actions are requested.
+- No batch mode: each `collect` or `ingest` call collects evidence for one
+  source file.
 - One-shot `LspAdapter::collect` verifies workspace files against disk on each
   non-empty collection; use `LspAdapter::session` (`LspSession`) to keep the
-  server alive across edits and stream in-memory `didChange` updates without
-  rereading disk.
+  server alive across edits and send full-text `textDocument/didChange` updates
+  (not LSP ranged incremental edits) without rereading disk.
+- `LspSession` requires the server to advertise `textDocumentSync` support for
+  open/close and change (`1` or `2`); servers without it are rejected at
+  session startup so stale disk state is never mistaken for in-memory edits.
+- Each `LspProvider` carries one `languageId`. For polyglot workspaces, set
+  `workspaceLanguages` (`LspProvider::with_workspace_languages`) to restrict
+  which `File::language()` entries are synced to that server; when unset, all
+  workspace files are synced stamped with `languageId`.
 - Signature text is stored verbatim; it is not parsed into a type, effect or
   proof.
 - Unsafe-free, no embedded program or language-specific crate; the caller

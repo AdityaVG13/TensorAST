@@ -11,14 +11,14 @@
 mod client;
 mod protocol;
 
-use client::Client;
+use client::{Client, encode_change, encode_close, encode_open};
 use protocol::{
     LineIndex, PositionEncoding, bound, canonical, decode_position, file_uri, hover_text,
-    locations, ready_notification, required_text, resolve_workspace_file, source_text, uri_path,
-    workspace_path,
+    locations, normalize_file_uri, ready_notification, required_text, resolve_workspace_file,
+    source_text, uri_path, workspace_path,
 };
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,7 @@ pub struct LspProvider {
     pub(crate) arguments: Vec<Box<str>>,
     pub(crate) environment: BTreeMap<Box<str>, Box<str>>,
     pub(crate) language_id: Box<str>,
+    pub(crate) workspace_languages: Vec<Box<str>>,
     pub(crate) initialization_options: Option<Value>,
     pub(crate) capabilities: Option<Value>,
     pub(crate) ready_notification: Option<ReadyNotification>,
@@ -63,6 +64,7 @@ impl LspProvider {
             arguments: Vec::new(),
             environment: BTreeMap::new(),
             language_id: language_id.into(),
+            workspace_languages: Vec::new(),
             initialization_options: None,
             capabilities: None,
             ready_notification: None,
@@ -71,12 +73,14 @@ impl LspProvider {
 
     /// Parse provider data. Required fields are `program` and `languageId`;
     /// optional fields are `name`, `arguments`, `environment`,
-    /// `initializationOptions`, `capabilities` and `readyNotification`.
+    /// `workspaceLanguages`, `initializationOptions`, `capabilities` and
+    /// `readyNotification`.
     ///
     /// # Errors
     ///
     /// Returns an error for malformed JSON, missing or empty identities, or
-    /// arguments and environment values that are not strings.
+    /// arguments, workspace languages, and environment values that are not
+    /// strings.
     pub fn from_json(input: &str) -> Result<Self, AdapterError> {
         let value: Value = serde_json::from_str(input)
             .map_err(|error| AdapterError::new(format!("provider JSON: {error}")))?;
@@ -116,6 +120,18 @@ impl LspProvider {
                 );
             }
         }
+        let workspace_languages = object
+            .get("workspaceLanguages")
+            .map_or(Ok(Vec::new()), |value| {
+                value
+                    .as_array()
+                    .ok_or_else(|| {
+                        AdapterError::new("provider workspaceLanguages must be an array")
+                    })?
+                    .iter()
+                    .map(|value| required_text(Some(value), "workspaceLanguages entry"))
+                    .collect()
+            })?;
         let ready_notification = object
             .get("readyNotification")
             .map(ready_notification)
@@ -126,6 +142,7 @@ impl LspProvider {
             arguments,
             environment,
             language_id,
+            workspace_languages,
             initialization_options: object.get("initializationOptions").cloned(),
             capabilities: object.get("capabilities").cloned(),
             ready_notification,
@@ -191,10 +208,42 @@ impl LspProvider {
         self
     }
 
+    /// Restrict reusable [`LspSession`] synchronization to workspace files
+    /// whose `File::language()` matches one of `languages`.
+    ///
+    /// When empty (the default), every file in the workspace is synced to the
+    /// server stamped with `languageId`.
+    #[must_use]
+    pub fn with_workspace_languages<I, S>(mut self, languages: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<Box<str>>,
+    {
+        self.workspace_languages = languages.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub(crate) fn matches_workspace_language(&self, language: &str) -> bool {
+        self.workspace_languages.is_empty()
+            || self
+                .workspace_languages
+                .iter()
+                .any(|allowed| allowed.as_ref() == language)
+    }
+
     fn validate(&self) -> Result<(), AdapterError> {
         if self.name.is_empty() || self.program.is_empty() || self.language_id.is_empty() {
             return Err(AdapterError::new(
                 "provider name, program and languageId must be nonempty",
+            ));
+        }
+        if self
+            .workspace_languages
+            .iter()
+            .any(|language| language.is_empty())
+        {
+            return Err(AdapterError::new(
+                "provider workspaceLanguages entries must be nonempty",
             ));
         }
         Ok(())
@@ -305,7 +354,7 @@ impl LspAdapter {
         }
         verify_disk_sync(workspace, &project)?;
         let mut client = Client::spawn(&self.provider, &project, self.limits)?;
-        let encoding = client.initialize(&project)?;
+        let encoding = client.initialize(&project, false)?;
         let document_uri = file_uri(&document_path)?;
         client.open(&document_uri, source)?;
         client.wait_ready()?;
@@ -318,6 +367,8 @@ impl LspAdapter {
             document_uri: &document_uri,
             encoding,
             provider_name: &self.provider.name,
+            uri_to_path: None,
+            allow_disk_uri_fallback: true,
         };
         collect_definitions(&mut client, &ctx, &references, &mut evidence)?;
         collect_signatures(&mut client, &ctx, &targets, &mut evidence)?;
@@ -344,17 +395,21 @@ impl LspAdapter {
     ///
     /// Unlike one-shot [`LspAdapter::collect`], an [`LspSession`] keeps the
     /// language server process alive across edits, tracks opened document
-    /// versions, and sends incremental `textDocument/didOpen`,
+    /// versions, and sends `textDocument/didOpen`, full-text
     /// `textDocument/didChange`, and `textDocument/didClose` notifications
     /// without rereading every workspace file from disk on each edit.
+    ///
+    /// The server must advertise `textDocumentSync` support for open/close and
+    /// full or incremental change notifications; otherwise session startup
+    /// fails closed so stale disk state is never mistaken for in-memory edits.
     ///
     /// Dropping the returned session kills and waits for the server process.
     ///
     /// # Errors
     ///
     /// Returns an error for invalid provider data or limits, project
-    /// canonicalization failure, process spawn failure, or `initialize`
-    /// protocol/timeout errors.
+    /// canonicalization failure, process spawn failure, unsupported server
+    /// `textDocumentSync`, or `initialize` protocol/timeout errors.
     pub fn session(&self, project: &Path) -> Result<LspSession, AdapterError> {
         self.provider.validate()?;
         if self.limits.timeout.is_zero() || self.limits.max_message_bytes == 0 {
@@ -362,7 +417,7 @@ impl LspAdapter {
         }
         let project = canonical(project)?;
         let mut client = Client::spawn(&self.provider, &project, self.limits)?;
-        let encoding = client.initialize(&project)?;
+        let encoding = client.initialize(&project, true)?;
         Ok(LspSession {
             provider: self.provider.clone(),
             limits: self.limits,
@@ -370,6 +425,7 @@ impl LspAdapter {
             client,
             encoding,
             documents: BTreeMap::new(),
+            uri_to_path: BTreeMap::new(),
             ready: false,
             poisoned: false,
         })
@@ -379,11 +435,13 @@ impl LspAdapter {
 struct OpenDocument {
     uri: Box<str>,
     version: i32,
-    source: Box<str>,
+    source_digest: [u8; 32],
+    source_len: u32,
 }
 
 /// One caller-owned reusable LSP session that synchronizes workspace edits via
-/// `didOpen`, `didChange`, and `didClose` without restarting the server.
+/// `didOpen`, full-text `didChange`, and `didClose` without restarting the
+/// server.
 pub struct LspSession {
     provider: LspProvider,
     limits: AdapterLimits,
@@ -391,6 +449,7 @@ pub struct LspSession {
     client: Client,
     encoding: PositionEncoding,
     documents: BTreeMap<Box<str>, OpenDocument>,
+    uri_to_path: BTreeMap<Box<str>, Box<str>>,
     ready: bool,
     poisoned: bool,
 }
@@ -432,22 +491,38 @@ impl LspSession {
         self.documents.get(path).map(|doc| doc.version)
     }
 
+    /// Whether this session has been poisoned by a prior protocol or transport
+    /// error.
+    #[must_use]
+    pub const fn is_poisoned(&self) -> bool {
+        self.poisoned
+    }
+
     /// Synchronize the server's open documents with `workspace` in memory.
     ///
     /// Sends `textDocument/didClose` for removed files, `textDocument/didOpen`
-    /// for new files, and `textDocument/didChange` (full text, incremented
-    /// version) only for files whose in-memory source changed since the prior
-    /// sync. Unchanged files emit no notifications and disk is never reread.
+    /// for new files, and full-text `textDocument/didChange` (incremented
+    /// version) only for files whose in-memory digest or length changed since
+    /// the prior sync. Unchanged files emit no notifications and disk is never
+    /// reread. When `workspaceLanguages` is configured on the provider, only
+    /// matching files are synchronized; otherwise every workspace file is
+    /// synced under `languageId`.
+    ///
+    /// Incoming server notifications are drained and server-to-client requests
+    /// are serviced during synchronization. If the provider declares a
+    /// `readyNotification`, initial readiness is observed once on or before
+    /// the first non-empty sync.
     ///
     /// # Errors
     ///
     /// Returns an error if the session is poisoned from an earlier protocol
-    /// failure, a workspace path escapes `project`, a document version
-    /// overflows, or the server fails/times out while syncing.
+    /// failure, a workspace path is invalid/escapes `project`/collides on
+    /// canonical URI, an outbound notification exceeds `max_message_bytes`, a
+    /// document version overflows, or the server fails/times out while syncing.
     pub fn sync(&mut self, workspace: &Workspace) -> Result<(), AdapterError> {
         self.ensure_healthy()?;
         let plan = self.plan_sync(workspace)?;
-        self.client.reset_deadline(self.limits.timeout);
+        self.client.reset_deadline(self.limits.timeout)?;
         let result = self.execute_sync(plan);
         if result.is_err() {
             self.poisoned = true;
@@ -459,13 +534,15 @@ impl LspSession {
     /// definitions and signatures for `path` without restarting the server or
     /// rereading unchanged files from disk.
     ///
-    /// With no reference or definition candidates in `path`, returns an empty
-    /// batch immediately without sending protocol requests.
+    /// Even when `path` has no reference or definition candidates, `path` and
+    /// `workspace` are still validated and synchronized before returning an
+    /// empty batch without sending `definition` or `hover` requests.
     ///
     /// # Errors
     ///
     /// Returns an error if the session is poisoned, `path` is absent from
-    /// `workspace`, a workspace path escapes `project`, or any protocol,
+    /// `workspace` or excluded by `workspaceLanguages`, a workspace path is
+    /// invalid/escapes `project`/collides on canonical URI, or any protocol,
     /// timeout, or message-size failure occurs.
     pub fn collect(
         &mut self,
@@ -476,6 +553,12 @@ impl LspSession {
         let file = workspace
             .file(path)
             .ok_or_else(|| AdapterError::new(format!("workspace path is absent: {path}")))?;
+        if !self.provider.matches_workspace_language(file.language()) {
+            return Err(AdapterError::new(format!(
+                "workspace file language {} is excluded by provider workspaceLanguages",
+                file.language()
+            )));
+        }
         let source = file.source();
         let references: Vec<Range<usize>> = file
             .index()
@@ -497,13 +580,13 @@ impl LspSession {
             fields: Vec::new(),
             omitted: 0,
         };
-        if references.is_empty() && targets.is_empty() {
-            return Ok(evidence);
-        }
         let plan = self.plan_sync(workspace)?;
-        self.client.reset_deadline(self.limits.timeout);
+        self.client.reset_deadline(self.limits.timeout)?;
         let result = (|| {
             self.execute_sync(plan)?;
+            if references.is_empty() && targets.is_empty() {
+                return Ok(evidence);
+            }
             let document_uri = self
                 .documents
                 .get(path)
@@ -519,6 +602,8 @@ impl LspSession {
                 document_uri: &document_uri,
                 encoding: self.encoding,
                 provider_name: &self.provider.name,
+                uri_to_path: Some(&self.uri_to_path),
+                allow_disk_uri_fallback: !self.provider.workspace_languages.is_empty(),
             };
             collect_definitions(&mut self.client, &ctx, &references, &mut evidence)?;
             collect_signatures(&mut self.client, &ctx, &targets, &mut evidence)?;
@@ -545,9 +630,10 @@ impl LspSession {
         self.collect(workspace, path)?.apply(workspace)
     }
 
-    /// Request graceful LSP `shutdown` followed by `exit` and terminate the
-    /// session. Dropping the session without calling `shutdown` still kills
-    /// and waits for the child process.
+    /// Request graceful LSP `shutdown` followed by `exit` and wait up to a
+    /// bounded grace period for the child process to exit before dropping.
+    /// Dropping the session without calling `shutdown` still kills and waits
+    /// for the child process.
     ///
     /// # Errors
     ///
@@ -555,8 +641,7 @@ impl LspSession {
     /// handshake fails or times out.
     pub fn shutdown(mut self) -> Result<(), AdapterError> {
         self.ensure_healthy()?;
-        self.client.reset_deadline(self.limits.timeout);
-        self.poisoned = true;
+        self.client.reset_deadline(self.limits.timeout)?;
         self.client.shutdown()
     }
 
@@ -569,37 +654,78 @@ impl LspSession {
         Ok(())
     }
 
-    fn plan_sync(&self, workspace: &Workspace) -> Result<SyncPlan, AdapterError> {
-        let removed: Vec<Box<str>> = self
+    fn plan_sync<'a>(&self, workspace: &'a Workspace) -> Result<SyncPlan<'a>, AdapterError> {
+        let mut removed = Vec::new();
+        let mut removed_paths = BTreeSet::new();
+        for (path, doc) in &self.documents {
+            let keep = workspace
+                .file(path)
+                .is_some_and(|file| self.provider.matches_workspace_language(file.language()));
+            if !keep {
+                let payload = encode_close(&doc.uri, self.limits.max_message_bytes)?;
+                removed_paths.insert(path.as_ref());
+                removed.push(ClosePlan {
+                    path: path.clone(),
+                    uri: doc.uri.clone(),
+                    payload,
+                });
+            }
+        }
+        let mut seen_uris: BTreeMap<Box<str>, Box<str>> = self
             .documents
-            .keys()
-            .filter(|path| workspace.file(path).is_none())
-            .cloned()
+            .iter()
+            .filter(|(path, _)| !removed_paths.contains(path.as_ref()))
+            .map(|(path, doc)| (doc.uri.clone(), path.clone()))
             .collect();
         let mut opened = Vec::new();
         let mut changed = Vec::new();
         for (path, file) in workspace.files() {
-            let source = file.source();
+            if !self.provider.matches_workspace_language(file.language()) {
+                continue;
+            }
+            let digest = file.index().source_digest();
+            let len = file.index().source_len();
             if let Some(doc) = self.documents.get(path) {
-                if doc.source.as_ref() != source {
+                if doc.source_digest != digest || doc.source_len != len {
                     let next_version = doc
                         .version
                         .checked_add(1)
                         .ok_or_else(|| AdapterError::new("document version overflow"))?;
+                    let payload = encode_change(
+                        &doc.uri,
+                        next_version,
+                        file.source(),
+                        self.limits.max_message_bytes,
+                    )?;
                     changed.push(ChangePlan {
-                        path: path.into(),
-                        uri: doc.uri.clone(),
+                        path,
                         version: next_version,
-                        source: source.into(),
+                        source_digest: digest,
+                        source_len: len,
+                        payload,
                     });
                 }
             } else {
                 let resolved = resolve_workspace_file(&self.project, path)?;
                 let uri: Box<str> = file_uri(&resolved)?.into();
+                if let Some(existing) = seen_uris.get(&uri) {
+                    return Err(AdapterError::new(format!(
+                        "duplicate canonical URI in workspace: {path} collides with {existing}"
+                    )));
+                }
+                let payload = encode_open(
+                    &uri,
+                    &self.provider.language_id,
+                    file.source(),
+                    self.limits.max_message_bytes,
+                )?;
+                seen_uris.insert(uri.clone(), path.into());
                 opened.push(OpenPlan {
-                    path: path.into(),
+                    path,
                     uri,
-                    source: source.into(),
+                    source_digest: digest,
+                    source_len: len,
+                    payload,
                 });
             }
         }
@@ -610,29 +736,46 @@ impl LspSession {
         })
     }
 
-    fn execute_sync(&mut self, plan: SyncPlan) -> Result<(), AdapterError> {
-        for path in plan.removed {
-            if let Some(doc) = self.documents.remove(&path) {
-                self.client.close(&doc.uri)?;
+    fn execute_sync(&mut self, plan: SyncPlan<'_>) -> Result<(), AdapterError> {
+        let mut observed_ready = self.client.drain_pending()?;
+        for item in plan.removed {
+            self.client.send_raw_bytes(&item.payload)?;
+            self.documents.remove(&item.path);
+            self.uri_to_path.remove(&item.uri);
+            if self.client.drain_pending()? {
+                observed_ready = true;
             }
         }
         for item in plan.opened {
-            self.client.open(&item.uri, &item.source)?;
+            self.client.send_raw_bytes(&item.payload)?;
+            let path: Box<str> = item.path.into();
+            self.uri_to_path.insert(item.uri.clone(), path.clone());
             self.documents.insert(
-                item.path,
+                path,
                 OpenDocument {
                     uri: item.uri,
                     version: 1,
-                    source: item.source,
+                    source_digest: item.source_digest,
+                    source_len: item.source_len,
                 },
             );
+            if self.client.drain_pending()? {
+                observed_ready = true;
+            }
         }
         for item in plan.changed {
-            self.client.change(&item.uri, item.version, &item.source)?;
-            if let Some(doc) = self.documents.get_mut(&item.path) {
+            self.client.send_raw_bytes(&item.payload)?;
+            if let Some(doc) = self.documents.get_mut(item.path) {
                 doc.version = item.version;
-                doc.source = item.source;
+                doc.source_digest = item.source_digest;
+                doc.source_len = item.source_len;
             }
+            if self.client.drain_pending()? {
+                observed_ready = true;
+            }
+        }
+        if observed_ready {
+            self.ready = true;
         }
         if !self.ready && !self.documents.is_empty() {
             self.client.wait_ready()?;
@@ -642,23 +785,32 @@ impl LspSession {
     }
 }
 
-struct OpenPlan {
+struct ClosePlan {
     path: Box<str>,
     uri: Box<str>,
-    source: Box<str>,
+    payload: Vec<u8>,
 }
 
-struct ChangePlan {
-    path: Box<str>,
+struct OpenPlan<'a> {
+    path: &'a str,
     uri: Box<str>,
+    source_digest: [u8; 32],
+    source_len: u32,
+    payload: Vec<u8>,
+}
+
+struct ChangePlan<'a> {
+    path: &'a str,
     version: i32,
-    source: Box<str>,
+    source_digest: [u8; 32],
+    source_len: u32,
+    payload: Vec<u8>,
 }
 
-struct SyncPlan {
-    removed: Vec<Box<str>>,
-    opened: Vec<OpenPlan>,
-    changed: Vec<ChangePlan>,
+struct SyncPlan<'a> {
+    removed: Vec<ClosePlan>,
+    opened: Vec<OpenPlan<'a>>,
+    changed: Vec<ChangePlan<'a>>,
 }
 
 fn verify_disk_sync(workspace: &Workspace, project: &Path) -> Result<(), AdapterError> {
@@ -684,6 +836,8 @@ struct CollectionContext<'a> {
     document_uri: &'a str,
     encoding: PositionEncoding,
     provider_name: &'a str,
+    uri_to_path: Option<&'a BTreeMap<Box<str>, Box<str>>>,
+    allow_disk_uri_fallback: bool,
 }
 
 fn collect_definitions(
@@ -702,9 +856,7 @@ fn collect_definitions(
         };
         let mut resolved = Vec::new();
         for location in locations {
-            let Some((target_name, target_span)) =
-                decode_location(location, ctx.workspace, ctx.project, ctx.encoding, name)
-            else {
+            let Some((target_name, target_span)) = decode_location(location, ctx, name) else {
                 continue;
             };
             let proposal = ExternalWorkspaceBinding {
@@ -756,9 +908,7 @@ fn collect_signatures(
 
 fn decode_location(
     location: &Value,
-    workspace: &Workspace,
-    project: &Path,
-    encoding: PositionEncoding,
+    ctx: &CollectionContext<'_>,
     name: &str,
 ) -> Option<(String, Range<usize>)> {
     let target_uri = location
@@ -768,19 +918,34 @@ fn decode_location(
     let range = location
         .get("targetSelectionRange")
         .or_else(|| location.get("range"))?;
-    let target_path = uri_path(target_uri).ok()?;
-    let target_name = workspace_path(project, &target_path)?;
-    let target_file = workspace.file(&target_name)?;
+    let target_name = if let Some(map) = ctx.uri_to_path {
+        if let Some(name) = map.get(target_uri) {
+            name.to_string()
+        } else if let Ok(normalized) = normalize_file_uri(target_uri)
+            && let Some(name) = map.get(normalized.as_str())
+        {
+            name.to_string()
+        } else if ctx.allow_disk_uri_fallback {
+            let target_path = uri_path(target_uri).ok()?;
+            workspace_path(ctx.project, &target_path)?
+        } else {
+            return None;
+        }
+    } else {
+        let target_path = uri_path(target_uri).ok()?;
+        workspace_path(ctx.project, &target_path)?
+    };
+    let target_file = ctx.workspace.file(&target_name)?;
     let target_source = target_file.source();
     let target_lines = LineIndex::new(target_source);
     let start = range
         .get("start")
         .and_then(decode_position)
-        .and_then(|value| target_lines.position_to_offset(value, encoding))?;
+        .and_then(|value| target_lines.position_to_offset(value, ctx.encoding))?;
     let end = range
         .get("end")
         .and_then(decode_position)
-        .and_then(|value| target_lines.position_to_offset(value, encoding))?;
+        .and_then(|value| target_lines.position_to_offset(value, ctx.encoding))?;
     if start >= end || target_source.get(start..end).is_none() {
         return None;
     }

@@ -1,17 +1,26 @@
 //! Bounded JSON-RPC 2.0 LSP child-process transport.
 
-use crate::protocol::{PositionEncoding, file_uri, merge_objects};
+use crate::protocol::{PositionEncoding, file_uri, merge_objects, validate_text_document_sync};
 use crate::{AdapterError, AdapterLimits, LspProvider, ReadyNotification};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
+
+/// Bounded capacity of the reader thread's message channel.
+const CHANNEL_CAPACITY: usize = 64;
+
+/// Maximum grace period spent waiting for a server to exit after `exit`.
+const SHUTDOWN_GRACE_MAX: Duration = Duration::from_secs(1);
+
+/// Poll interval while waiting for graceful child exit.
+const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 pub(crate) struct Client {
     child: Child,
-    input: ChildStdin,
+    input: Option<ChildStdin>,
     messages: Receiver<Result<Option<Value>, Box<str>>>,
     next_id: u64,
     language_id: Box<str>,
@@ -22,12 +31,84 @@ pub(crate) struct Client {
     max_message_bytes: usize,
 }
 
+fn deadline_from(timeout: Duration) -> Result<Instant, AdapterError> {
+    Instant::now()
+        .checked_add(timeout)
+        .ok_or_else(|| AdapterError::new("adapter timeout overflows clock"))
+}
+
+pub(crate) fn encode_message(
+    message: &Value,
+    max_message_bytes: usize,
+) -> Result<Vec<u8>, AdapterError> {
+    let body = serde_json::to_vec(message)
+        .map_err(|error| AdapterError::new(format!("encode message: {error}")))?;
+    if body.len() > max_message_bytes {
+        return Err(AdapterError::new(
+            "outbound message exceeds configured limit",
+        ));
+    }
+    Ok(body)
+}
+
+pub(crate) fn encode_open(
+    uri: &str,
+    language_id: &str,
+    source: &str,
+    max_message_bytes: usize,
+) -> Result<Vec<u8>, AdapterError> {
+    encode_message(
+        &json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {"textDocument": {
+                "uri": uri,
+                "languageId": language_id,
+                "version": 1,
+                "text": source,
+            }},
+        }),
+        max_message_bytes,
+    )
+}
+
+pub(crate) fn encode_change(
+    uri: &str,
+    version: i32,
+    source: &str,
+    max_message_bytes: usize,
+) -> Result<Vec<u8>, AdapterError> {
+    encode_message(
+        &json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": uri, "version": version},
+                "contentChanges": [{"text": source}],
+            },
+        }),
+        max_message_bytes,
+    )
+}
+
+pub(crate) fn encode_close(uri: &str, max_message_bytes: usize) -> Result<Vec<u8>, AdapterError> {
+    encode_message(
+        &json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didClose",
+            "params": {"textDocument": {"uri": uri}},
+        }),
+        max_message_bytes,
+    )
+}
+
 impl Client {
     pub(crate) fn spawn(
         provider: &LspProvider,
         project: &Path,
         limits: AdapterLimits,
     ) -> Result<Self, AdapterError> {
+        let deadline = deadline_from(limits.timeout)?;
         // Explicit provider configuration authorizes this exact executable. No
         // source text, server response or shell expansion can select it.
         let mut command = Command::new(&*provider.program);
@@ -54,12 +135,18 @@ impl Client {
             .stdout
             .take()
             .ok_or_else(|| AdapterError::new("adapter stdout is unavailable"))?;
-        let (sender, messages) = channel();
+        let (sender, messages) = sync_channel(CHANNEL_CAPACITY);
         let maximum = limits.max_message_bytes;
+        let ready_filter = provider.ready_notification.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(output);
             loop {
                 let message = read_message(&mut reader, maximum).map_err(|error| error.0);
+                if let Ok(Some(ref value)) = message
+                    && is_unsolicited_notification(value, ready_filter.as_ref())
+                {
+                    continue;
+                }
                 let finished = !matches!(message, Ok(Some(_)));
                 if sender.send(message).is_err() || finished {
                     break;
@@ -68,36 +155,42 @@ impl Client {
         });
         Ok(Self {
             child,
-            input,
+            input: Some(input),
             messages,
             next_id: 1,
             language_id: provider.language_id.clone(),
             initialization_options: provider.initialization_options.clone(),
             capabilities: provider.capabilities.clone(),
             ready_notification: provider.ready_notification.clone(),
-            deadline: Instant::now() + limits.timeout,
+            deadline,
             max_message_bytes: limits.max_message_bytes,
         })
     }
 
-    fn send(&mut self, message: &Value) -> Result<(), AdapterError> {
-        let body = serde_json::to_vec(message)
-            .map_err(|error| AdapterError::new(format!("encode message: {error}")))?;
-        if body.len() > self.max_message_bytes {
-            return Err(AdapterError::new(
-                "outbound message exceeds configured limit",
-            ));
-        }
-        write!(self.input, "Content-Length: {}\r\n\r\n", body.len())
-            .and_then(|()| self.input.write_all(&body))
-            .and_then(|()| self.input.flush())
+    pub(crate) fn send_raw_bytes(&mut self, body: &[u8]) -> Result<(), AdapterError> {
+        let input = self
+            .input
+            .as_mut()
+            .ok_or_else(|| AdapterError::new("adapter stdin is closed"))?;
+        write!(input, "Content-Length: {}\r\n\r\n", body.len())
+            .and_then(|()| input.write_all(body))
+            .and_then(|()| input.flush())
             .map_err(|error| AdapterError::new(format!("write message: {error}")))
     }
 
-    fn request(&mut self, method: &str, params: &Value) -> Result<Value, AdapterError> {
+    fn send(&mut self, message: &Value) -> Result<(), AdapterError> {
+        let body = encode_message(message, self.max_message_bytes)?;
+        self.send_raw_bytes(&body)
+    }
+
+    fn request(&mut self, method: &str, params: Option<&Value>) -> Result<Value, AdapterError> {
         let id = self.next_id;
         self.next_id += 1;
-        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
+        let payload = match params {
+            Some(params) => json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
+            None => json!({"jsonrpc": "2.0", "id": id, "method": method}),
+        };
+        self.send(&payload)?;
         loop {
             let message = self.next_message(method)?;
             if message.get("id").and_then(Value::as_u64) != Some(id)
@@ -128,7 +221,11 @@ impl Client {
         }
     }
 
-    pub(crate) fn initialize(&mut self, root: &Path) -> Result<PositionEncoding, AdapterError> {
+    pub(crate) fn initialize(
+        &mut self,
+        root: &Path,
+        require_sync: bool,
+    ) -> Result<PositionEncoding, AdapterError> {
         let root = file_uri(root)?;
         let mut capabilities = json!({
             "general": {"positionEncodings": ["utf-32", "utf-16", "utf-8"]},
@@ -143,63 +240,83 @@ impl Client {
         }
         let result = self.request(
             "initialize",
-            &json!({
+            Some(&json!({
                 "processId": null,
                 "rootUri": root,
                 "capabilities": capabilities,
                 "workspaceFolders": [{"uri": root, "name": "tensor-workspace"}],
                 "initializationOptions": self.initialization_options,
-            }),
+            })),
         )?;
         let encoding = PositionEncoding::negotiate(&result)?;
+        if require_sync {
+            validate_text_document_sync(&result)?;
+        }
         self.send(&json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}))?;
         Ok(encoding)
     }
 
-    pub(crate) fn reset_deadline(&mut self, timeout: Duration) {
-        self.deadline = Instant::now() + timeout;
+    pub(crate) fn reset_deadline(&mut self, timeout: Duration) -> Result<(), AdapterError> {
+        self.deadline = deadline_from(timeout)?;
+        Ok(())
     }
 
     pub(crate) fn open(&mut self, uri: &str, source: &str) -> Result<(), AdapterError> {
-        self.send(&json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/didOpen",
-            "params": {"textDocument": {
-                "uri": uri,
-                "languageId": self.language_id,
-                "version": 1,
-                "text": source,
-            }},
-        }))
-    }
-
-    pub(crate) fn change(
-        &mut self,
-        uri: &str,
-        version: i32,
-        source: &str,
-    ) -> Result<(), AdapterError> {
-        self.send(&json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/didChange",
-            "params": {
-                "textDocument": {"uri": uri, "version": version},
-                "contentChanges": [{"text": source}],
-            },
-        }))
-    }
-
-    pub(crate) fn close(&mut self, uri: &str) -> Result<(), AdapterError> {
-        self.send(&json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/didClose",
-            "params": {"textDocument": {"uri": uri}},
-        }))
+        let body = encode_open(uri, &self.language_id, source, self.max_message_bytes)?;
+        self.send_raw_bytes(&body)
     }
 
     pub(crate) fn shutdown(&mut self) -> Result<(), AdapterError> {
-        let _ = self.request("shutdown", &Value::Null)?;
-        self.send(&json!({"jsonrpc": "2.0", "method": "exit", "params": Value::Null}))
+        let _ = self.request("shutdown", None)?;
+        let body = encode_message(
+            &json!({"jsonrpc": "2.0", "method": "exit"}),
+            self.max_message_bytes,
+        )?;
+        let write_result = self.input.as_mut().map_or_else(
+            || Err(std::io::Error::new(ErrorKind::BrokenPipe, "stdin closed")),
+            |input| {
+                write!(input, "Content-Length: {}\r\n\r\n", body.len())
+                    .and_then(|()| input.write_all(&body))
+                    .and_then(|()| input.flush())
+            },
+        );
+        // Close stdin so the server observes EOF after `exit`.
+        self.input = None;
+        match write_result {
+            Ok(()) => {
+                let _ = self.wait_for_graceful_exit();
+                Ok(())
+            }
+            Err(error) if error.kind() == ErrorKind::BrokenPipe => {
+                if self
+                    .wait_for_graceful_exit()
+                    .is_some_and(|status| status.success())
+                {
+                    Ok(())
+                } else {
+                    Err(AdapterError::new(format!("write exit: {error}")))
+                }
+            }
+            Err(error) => Err(AdapterError::new(format!("write exit: {error}"))),
+        }
+    }
+
+    fn wait_for_graceful_exit(&mut self) -> Option<ExitStatus> {
+        let grace_end = Instant::now()
+            .checked_add(SHUTDOWN_GRACE_MAX)
+            .map_or(self.deadline, |cap| cap.min(self.deadline));
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) => {}
+                Err(_) => return None,
+            }
+            let remaining = grace_end.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return None;
+            }
+            std::thread::sleep(remaining.min(SHUTDOWN_POLL_INTERVAL));
+        }
     }
 
     pub(crate) fn definition(
@@ -209,20 +326,20 @@ impl Client {
     ) -> Result<Value, AdapterError> {
         self.request(
             "textDocument/definition",
-            &json!({
+            Some(&json!({
                 "textDocument": {"uri": uri},
                 "position": {"line": position.0, "character": position.1},
-            }),
+            })),
         )
     }
 
     pub(crate) fn hover(&mut self, uri: &str, position: (u32, u32)) -> Result<Value, AdapterError> {
         self.request(
             "textDocument/hover",
-            &json!({
+            Some(&json!({
                 "textDocument": {"uri": uri},
                 "position": {"line": position.0, "character": position.1},
-            }),
+            })),
         )
     }
 
@@ -232,12 +349,61 @@ impl Client {
         };
         loop {
             let message = self.next_message("provider readiness")?;
-            if message.get("method").and_then(Value::as_str) == Some(&ready.method)
-                && message.pointer(&ready.value_pointer) == Some(&ready.expected)
-            {
+            if matches_ready(&ready, &message) {
                 return Ok(());
             }
         }
+    }
+
+    /// Drain all currently queued incoming messages without blocking, replying
+    /// to any server-to-client requests so the OS pipe cannot deadlock and
+    /// chatty notifications cannot accumulate. Returns `true` if a configured
+    /// `readyNotification` was observed while draining.
+    pub(crate) fn drain_pending(&mut self) -> Result<bool, AdapterError> {
+        let mut observed_ready = false;
+        loop {
+            if Instant::now() >= self.deadline {
+                return Err(AdapterError::new("draining adapter messages timed out"));
+            }
+            match self.messages.try_recv() {
+                Ok(Ok(Some(message))) => {
+                    self.service_server_request(&message)?;
+                    if let Some(ready) = &self.ready_notification
+                        && matches_ready(ready, &message)
+                    {
+                        observed_ready = true;
+                    }
+                }
+                Ok(Ok(None)) | Err(TryRecvError::Disconnected) => {
+                    return Err(AdapterError::new("adapter stream closed"));
+                }
+                Ok(Err(reason)) => return Err(AdapterError::new(reason)),
+                Err(TryRecvError::Empty) => return Ok(observed_ready),
+            }
+        }
+    }
+
+    fn service_server_request(&mut self, message: &Value) -> Result<(), AdapterError> {
+        if message.get("id").is_some() && message.get("method").is_some() {
+            let id = message.get("id").cloned().unwrap_or(Value::Null);
+            let response = match message.get("method").and_then(Value::as_str) {
+                Some("workspace/configuration") => json!({
+                    "jsonrpc": "2.0", "id": id,
+                    "result": message.pointer("/params/items")
+                        .and_then(Value::as_array)
+                        .map_or_else(Vec::new, |items| vec![Value::Null; items.len()])
+                }),
+                Some("client/registerCapability" | "window/workDoneProgress/create") => {
+                    json!({"jsonrpc": "2.0", "id": id, "result": Value::Null})
+                }
+                _ => json!({
+                    "jsonrpc": "2.0", "id": id,
+                    "error": {"code": -32601, "message": "method not supported"}
+                }),
+            };
+            self.send(&response)?;
+        }
+        Ok(())
     }
 
     fn next_message(&mut self, waiting: &str) -> Result<Value, AdapterError> {
@@ -247,25 +413,7 @@ impl Client {
         }
         match self.messages.recv_timeout(remaining) {
             Ok(Ok(Some(message))) => {
-                if message.get("id").is_some() && message.get("method").is_some() {
-                    let id = message.get("id").cloned().unwrap_or(Value::Null);
-                    let response = match message.get("method").and_then(Value::as_str) {
-                        Some("workspace/configuration") => json!({
-                            "jsonrpc": "2.0", "id": id,
-                            "result": message.pointer("/params/items")
-                                .and_then(Value::as_array)
-                                .map_or_else(Vec::new, |items| vec![Value::Null; items.len()])
-                        }),
-                        Some("client/registerCapability" | "window/workDoneProgress/create") => {
-                            json!({"jsonrpc": "2.0", "id": id, "result": Value::Null})
-                        }
-                        _ => json!({
-                            "jsonrpc": "2.0", "id": id,
-                            "error": {"code": -32601, "message": "method not supported"}
-                        }),
-                    };
-                    self.send(&response)?;
-                }
+                self.service_server_request(&message)?;
                 Ok(message)
             }
             Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
@@ -279,10 +427,24 @@ impl Client {
     }
 }
 
+fn matches_ready(ready: &ReadyNotification, message: &Value) -> bool {
+    message.get("method").and_then(Value::as_str) == Some(ready.method.as_ref())
+        && message.pointer(&ready.value_pointer) == Some(&ready.expected)
+}
+
+fn is_unsolicited_notification(message: &Value, ready: Option<&ReadyNotification>) -> bool {
+    message.get("id").is_none()
+        && message.get("method").is_some()
+        && !ready.is_some_and(|expected| matches_ready(expected, message))
+}
+
 impl Drop for Client {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.input = None;
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }
 

@@ -37,7 +37,6 @@ Two temporary exceptions are approved on `main` for now, and both must be replac
 
 - [ ] Support multiple parents, merges and safe collection of unreachable blobs. [Epoch history](../../crates/tensor-epoch/CONTRACT.md) has a single parent per root.
 - [ ] Resolve imports and modules in the [index](../../crates/tensor-index/CONTRACT.md). Cross-file bindings need outside evidence. [Identity](../../crates/tensor-identity/CONTRACT.md) cannot track cloning or resurrection.
-- [ ] Reuse [language server sessions](../../crates/tensor-adapter/CONTRACT.md) and send `didChange`. Nonempty collections recheck the workspace on disk and start a new server for one file. Evidence requests cover definitions and hover only.
 - [ ] Account for module rows and actual output tokens in [lens budgets](../../crates/tensor-lens/CONTRACT.md). The estimate is `bytes / 4`.
 - [ ] Expose missing session operations in [JSON](../../crates/tensor-codemode/CONTRACT.md) and [Node](../../crates/tensor-node/CONTRACT.md): LSP collection, split and merge, `ingest_cross_bindings`, `provide_language`, custom images, cancellation and deadlines. Node calls are synchronous.
 - [ ] Persist [cached views](../../crates/tensor-cache/CONTRACT.md) across sessions and support optional [receipt signatures](../../crates/tensor-receipt/CONTRACT.md). A digest checks integrity, not who signed the result.
