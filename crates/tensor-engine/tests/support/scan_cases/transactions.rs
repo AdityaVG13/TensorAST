@@ -57,7 +57,7 @@ fn longest_selection_defers_effect_until_winner() {
     // longest as first; committing both candidate push effects.
     let (grammar, vocab, _) = &*shared_scanner("r");
     let (_, scanner_json) = fixtures("r");
-    let mut value: serde_json::Value = serde_json::from_str(&scanner_json).unwrap();
+    let mut value: tensor_json::Value = tensor_json::from_str(&scanner_json).unwrap();
     value["selection"] = "longest".into();
     let tokens = value["tokens"].as_array_mut().unwrap();
     let short = tokens

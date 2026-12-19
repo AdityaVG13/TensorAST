@@ -344,7 +344,7 @@ fn inlined_supertypes_remove_only_their_symbol_not_the_visible_children() {
     // Mutants: retain inline supertype ids, emit supertype nodes, or inline away
     // the visible group/number rules along with the hidden choice.
     for inlined in [false, true] {
-        let mut input = serde_json::json!({
+        let mut input = tensor_json::json!({
             "name":"super_probe", "extras":[], "supertypes":["_expr"],
             "rules":{
                 "root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"_expr"},{"type":"STRING","value":";"}]},
@@ -354,7 +354,7 @@ fn inlined_supertypes_remove_only_their_symbol_not_the_visible_children() {
             }
         });
         if inlined {
-            input["inline"] = serde_json::json!(["_expr"]);
+            input["inline"] = tensor_json::json!(["_expr"]);
         }
         let language = lang_cache::compile_grammar_json(&input.to_string(), None)
             .expect("supertype grammar");

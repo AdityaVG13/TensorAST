@@ -63,13 +63,13 @@ fn a_recovery_word_can_fill_the_previous_operand_slot() {
     );
 }
 
-fn alias_literal(part: &mut serde_json::Value, literal: &str, alias: &str) {
+fn alias_literal(part: &mut tensor_json::Value, literal: &str, alias: &str) {
     match part {
-        serde_json::Value::Object(fields) => {
-            if fields.get("type").and_then(serde_json::Value::as_str) == Some("STRING")
-                && fields.get("value").and_then(serde_json::Value::as_str) == Some(literal)
+        tensor_json::Value::Object(fields) => {
+            if fields.get("type").and_then(tensor_json::Value::as_str) == Some("STRING")
+                && fields.get("value").and_then(tensor_json::Value::as_str) == Some(literal)
             {
-                *part = serde_json::json!({
+                *part = tensor_json::json!({
                     "type": "ALIAS",
                     "value": alias,
                     "named": false,
@@ -81,7 +81,7 @@ fn alias_literal(part: &mut serde_json::Value, literal: &str, alias: &str) {
                 alias_literal(child, literal, alias);
             }
         }
-        serde_json::Value::Array(parts) => {
+        tensor_json::Value::Array(parts) => {
             for child in parts {
                 alias_literal(child, literal, alias);
             }
@@ -107,7 +107,7 @@ fn assert_aliased_grammar(
     alias: &str,
     cases: &[(&str, &str)],
 ) {
-    let mut grammar: serde_json::Value = serde_json::from_str(grammar_json).unwrap();
+    let mut grammar: tensor_json::Value = tensor_json::from_str(grammar_json).unwrap();
     alias_literal(&mut grammar["rules"], literal, alias);
     let compiled = compile_grammar_json(&grammar.to_string(), scanner_json).unwrap();
     assert_aliased_dumps(&compiled, literal, alias, cases);

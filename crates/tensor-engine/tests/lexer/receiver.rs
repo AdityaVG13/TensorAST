@@ -1278,7 +1278,7 @@ fn entry_eof_borrowing_requires_rival_free_vocabulary_and_matching_eof_externals
         if with_dot_in_rx {
             inner_tail.push(seq(vec![string("."), string("k")]));
         }
-        let mut rules = serde_json::Map::new();
+        let mut rules = tensor_json::Map::new();
         rules.insert("root".into(), json!({"type": "REPEAT", "content": symbol("stmt")}));
         rules.insert("stmt".into(), choice(stmt_alts));
         rules.insert("inner".into(), seq(vec![symbol("num"), choice(inner_tail)]));

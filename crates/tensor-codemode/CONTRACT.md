@@ -38,7 +38,7 @@ Rust helpers (library):
 | `CoreSession` | caller-owned session with the Rust API below |
 | `CoreError`, `RenameResult` | structured refusal; rename outcome |
 
-Re-exported for callers of the session API: `tensor_identity`, `Fuel`, `Lens`.
+Re-exported for callers of the session API: `Value` (from `tensor-json`), `tensor_identity`, `Fuel`, `Lens`.
 
 Stateless JSON ops (each creates only the workspace that request needs):
 `parse`, `query`, `lens`, `capsule`. Fields: `language`, `source`, `query`;
@@ -147,7 +147,7 @@ externally. No latency guarantee follows from any budget field.
 ## Unsafe boundary
 
 `#![forbid(unsafe_code)]` applies to the whole crate. Requests are decoded with
-`serde_json`; the registry is a `OnceLock<Mutex<Registry>>` of ordinary safe
+`tensor-json`; the registry is a `OnceLock<Mutex<Registry>>` of ordinary safe
 values.
 
 ## Feature flags
@@ -157,7 +157,7 @@ values.
   and inflates each once, on its first activation. A library that depends on
   this crate leaves it off.
 
-Dependencies: `serde_json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
+Dependencies: `tensor-json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
 `tensor-identity`, `tensor-lens`, `tensor-vault`, and `tensor-syntax` with
 `default-features = false` (compiler-free). `tensor-receipt` is a dev-dependency
 used by the tests to verify receipts independently.

@@ -1,5 +1,5 @@
 use super::{after_prefix, assert_token, cached_language_pair, choice, compile, lang_cache, pattern, precedence, seq, string, symbol};
-use serde_json::{json, Value};
+use tensor_json::{json, Value};
 use tensor_engine::{Language, lexer::next_token};
 
 #[test]
@@ -326,7 +326,7 @@ fn eof_observation_holdout_probe_family_matches_its_frozen_dumps() {
         include_str!("../../../../../grammars/swift/grammar.json"),
         Some(include_str!("../../../../../grammars/swift/scanner.json")),
     );
-    let family: Value = serde_json::from_str(include_str!(
+    let family: Value = tensor_json::from_str(include_str!(
         "../../../../../corpora/engine-recovery-v1/eof-scanner-context.json"
     ))
     .unwrap();

@@ -3,7 +3,7 @@ use super::recovery_cases::{assert_recovery_family, assert_recovery_probes};
 use super::tree_shape::assert_dump;
 
 pub(super) fn terminated_mark(comment: &str) -> (tensor_engine::Language, tensor_engine::Language) {
-    let grammar = serde_json::json!({
+    let grammar = tensor_json::json!({
         "name": "probe",
         "rules": {
             "root": {"type": "SEQ", "members": [
@@ -226,14 +226,14 @@ fn assert_uses_recognizers(language: &tensor_engine::Language) {
     }));
 }
 
-fn lower_apply_precedence(grammar_json: &str) -> serde_json::Value {
-    let mut lower: serde_json::Value = serde_json::from_str(grammar_json).unwrap();
-    lower["rules"]["apply"] = serde_json::json!({
+fn lower_apply_precedence(grammar_json: &str) -> tensor_json::Value {
+    let mut lower: tensor_json::Value = tensor_json::from_str(grammar_json).unwrap();
+    lower["rules"]["apply"] = tensor_json::json!({
         "type": "PREC_DYNAMIC",
         "value": -2,
         "content": lower["rules"]["apply"].take()
     });
-    lower["rules"]["_pat"] = serde_json::json!({"type": "SYMBOL", "name": "apply"});
+    lower["rules"]["_pat"] = tensor_json::json!({"type": "SYMBOL", "name": "apply"});
     lower
 }
 
@@ -243,7 +243,7 @@ fn recovery_selection_is_visible_prefix_guarded_and_version_ordered() {
     // Mutants: insert an invisible regex; sort missing symbols by dynamic
     // precedence; resume by arbitrary reductions after popping the comma;
     // allow a missing first symbol; let a hidden greedy regex eat b/c.
-    let selection: serde_json::Value = serde_json::from_str(include_str!(
+    let selection: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/selection.json"
     ))
     .expect("frozen CLI selection probes");
@@ -259,14 +259,14 @@ fn recovery_selection_is_visible_prefix_guarded_and_version_ordered() {
         .find(|family| family["grammar"]["name"] == "decision_nested_room_probe")
         .unwrap()["grammar"]
         .clone();
-    nested_word["name"] = serde_json::json!("decision_nested_word_room_probe");
-    nested_word["word"] = serde_json::json!("identifier");
-    nested_word["rules"]["identifier"] = serde_json::json!({"type":"PATTERN","value":"[x]"});
+    nested_word["name"] = tensor_json::json!("decision_nested_word_room_probe");
+    nested_word["word"] = tensor_json::json!("identifier");
+    nested_word["rules"]["identifier"] = tensor_json::json!({"type":"PATTERN","value":"[x]"});
     for i in 0..3 {
         nested_word["rules"][format!("head_{i}")] =
-            serde_json::json!({"type":"SYMBOL","name":"identifier"});
+            tensor_json::json!({"type":"SYMBOL","name":"identifier"});
     }
-    let observed: serde_json::Value = serde_json::from_str(include_str!(
+    let observed: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/decision-room-nested-word.json"
     ))
     .unwrap();
@@ -276,12 +276,12 @@ fn recovery_selection_is_visible_prefix_guarded_and_version_ordered() {
     ));
     // A repeated word cannot use the singleton proof. Independent oracle
     // observations retain these same three complete trees on the fallback.
-    let mut word_run: serde_json::Value = serde_json::from_str(include_str!(
+    let mut word_run: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/decision-room-word.json"
     ))
     .unwrap();
-    word_run["grammar"]["name"] = serde_json::json!("decision_room_word_run_probe");
-    word_run["grammar"]["rules"]["identifier"]["value"] = serde_json::json!("[x]+");
+    word_run["grammar"]["name"] = tensor_json::json!("decision_room_word_run_probe");
+    word_run["grammar"]["rules"]["identifier"]["value"] = tensor_json::json!("[x]+");
     assert_recovery_probes(&word_run["grammar"].to_string(), &word_run);
     assert_recovery_family(include_str!(
         "../../../../corpora/engine-recovery-v1/decision-room-padding.json"
@@ -304,15 +304,15 @@ fn recovery_selection_is_visible_prefix_guarded_and_version_ordered() {
     }"#;
     // Distinct recursive tails force the caller-sensitive recognizer instead
     // of a finite proof. CLI recognizer-forest-probe has the same public trees.
-    let mut nested: serde_json::Value = serde_json::from_str(unit).unwrap();
-    nested["rules"]["root"] = serde_json::json!({"type":"SEQ","members":[
+    let mut nested: tensor_json::Value = tensor_json::from_str(unit).unwrap();
+    nested["rules"]["root"] = tensor_json::json!({"type":"SEQ","members":[
         {"type":"STRING","value":"a"},{"type":"CHOICE","members":[
             {"type":"SEQ","members":[{"type":"SYMBOL","name":"_fun"},{"type":"STRING","value":"="},{"type":"SYMBOL","name":"_left"}]},
             {"type":"SEQ","members":[{"type":"SYMBOL","name":"_pat"},{"type":"STRING","value":"="},{"type":"SYMBOL","name":"_right"}]}
         ]},{"type":"STRING","value":"z"}
     ]});
     for name in ["_left", "_right"] {
-        nested["rules"][name] = serde_json::json!({"type":"SEQ","members":[
+        nested["rules"][name] = tensor_json::json!({"type":"SEQ","members":[
             {"type":"STRING","value":"("},{"type":"CHOICE","members":[
                 {"type":"STRING","value":"x"},{"type":"SYMBOL","name":name}
             ]},{"type":"STRING","value":")"}
@@ -378,9 +378,9 @@ fn recovery_selection_is_visible_prefix_guarded_and_version_ordered() {
         .splice(
             2..2,
             [
-                serde_json::json!({"type":"STRING","value":"("}),
-                serde_json::json!({"type":"STRING","value":"x"}),
-                serde_json::json!({"type":"STRING","value":")"}),
+                tensor_json::json!({"type":"STRING","value":"("}),
+                tensor_json::json!({"type":"STRING","value":"x"}),
+                tensor_json::json!({"type":"STRING","value":")"}),
             ],
         );
     let lower = lower.to_string();

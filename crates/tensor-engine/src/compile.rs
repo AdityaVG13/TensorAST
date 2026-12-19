@@ -32,31 +32,6 @@ pub struct CompileError {
 
 pub(crate) type CompileResult<T> = Result<T, CompileError>;
 
-type JsonFields = serde_json::Map<String, serde_json::Value>;
-type RawFields<'a, const N: usize> = [Option<&'a serde_json::value::RawValue>; N];
-
-/// Keep declaration tables in source order without changing the host's JSON map type.
-/// Ordinary properties are decoded by name; selected tables retain their original JSON.
-pub(crate) fn split_json_object<'a, const N: usize>(
-    text: &'a str,
-    tables: [&str; N],
-) -> serde_json::Result<(JsonFields, RawFields<'a, N>)> {
-    let mut source: std::collections::BTreeMap<String, &serde_json::value::RawValue> =
-        serde_json::from_str(text)?;
-    let raw = tables.map(|name| source.remove(name));
-    let fields = source
-        .into_iter()
-        .map(|(name, raw)| Ok((name, serde_json::from_str(raw.get())?)))
-        .collect::<serde_json::Result<_>>()?;
-    Ok((fields, raw))
-}
-
-pub(crate) fn ordered_members(
-    raw: &serde_json::value::RawValue,
-) -> serde_json::Result<indexmap::IndexMap<String, serde_json::Value>> {
-    serde_json::from_str(raw.get())
-}
-
 impl CompileError {
     /// Build a refusal for `stage`.
     pub fn new(stage: &'static str, detail: impl Into<String>) -> Self {

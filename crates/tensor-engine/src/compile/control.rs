@@ -259,7 +259,7 @@ impl Budget {
         self.0.input.set(input);
         self.work(stage, bytes)?;
         // JSON strings/objects and the owned rule representation are bounded by
-        // the input envelope before serde's bulk decoding boundary.
+        // the input envelope before JSON decoding.
         self.alloc(stage, bytes, 32)
     }
 
@@ -279,39 +279,53 @@ impl Budget {
         Ok(())
     }
 
-    /// Reject deeply nested JSON before serde allocates its recursive value.
-    /// Strings and escaped quotes do not contribute container nesting; serde
-    /// remains the syntax authority, including malformed delimiter matching.
+    /// Parse JSON once under the caller's byte, nesting-depth, and work limits.
     ///
     /// # Errors
-    /// Returns [`CompileError`] if container depth, work, or time limits are exceeded.
-    pub(crate) fn json_depth(&self, stage: &'static str, json: &str) -> Result<(), CompileError> {
-        let (mut depth, mut quoted, mut escaped) = (0usize, false, false);
-        for chunk in json.as_bytes().chunks(4096) {
-            self.work(stage, chunk.len())?;
-            for &byte in chunk {
-                if quoted {
-                    if escaped {
-                        escaped = false;
-                    } else if byte == b'\\' {
-                        escaped = true;
-                    } else if byte == b'"' {
-                        quoted = false;
-                    }
-                } else {
-                    match byte {
-                        b'"' => quoted = true,
-                        b'{' | b'[' => {
-                            depth += 1;
-                            self.depth(stage, depth)?;
-                        }
-                        b'}' | b']' => depth = depth.saturating_sub(1),
-                        _ => {}
+    /// Returns [`CompileError`] with [`crate::compile::CompileErrorKind::Resource`]
+    /// if byte, depth, value, work, or time limits are exceeded, or a syntax
+    /// refusal if the JSON is malformed.
+    pub(crate) fn parse_json(
+        &self,
+        stage: &'static str,
+        json: &str,
+    ) -> Result<tensor_json::Value, CompileError> {
+        self.work(stage, json.len())?;
+        let Some(index) = STAGES
+            .iter()
+            .position(|&name| std::ptr::eq(name, stage))
+            .or_else(|| STAGES.iter().position(|&name| name == stage))
+        else {
+            return Err(self.refuse(stage, "compiler stage"));
+        };
+        let remaining_total = self
+            .0
+            .limits
+            .max_work
+            .saturating_sub(self.0.totals.get()[0]);
+        let remaining_stage = self.0.limits.max_stage_work[index]
+            .saturating_sub(self.0.usage.borrow()[index].work);
+        let limits = tensor_json::Limits {
+            max_bytes: self.0.limits.max_input_bytes,
+            max_depth: self.0.limits.max_depth,
+            max_values: remaining_total.min(remaining_stage),
+        };
+        let value = tensor_json::from_str_with_limits(json, limits).map_err(|error| {
+            match error.kind() {
+                tensor_json::ErrorKind::MaxBytes => self.refuse(stage, "input bytes"),
+                tensor_json::ErrorKind::MaxDepth => self.refuse(stage, "nesting depth"),
+                tensor_json::ErrorKind::MaxValues => {
+                    if remaining_stage <= remaining_total {
+                        self.refuse(stage, "stage work")
+                    } else {
+                        self.refuse(stage, "work")
                     }
                 }
+                _ => CompileError::new(stage, error.to_string()),
             }
-        }
-        self.check(stage)
+        })?;
+        self.check(stage)?;
+        Ok(value)
     }
 
     /// Bound recursive rule/container traversal, including programmatic grammars.

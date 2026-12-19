@@ -42,7 +42,7 @@ Because every language runs through the same engine, incremental reparsing on ed
   </a>
 </div>
 
-<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (276 source files across 16 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
+<p align="center"><sub>Click the diagram to open the <a href="https://adityavg13.github.io/TensorAST/">live interactive architecture explorer</a> (280 source files across 17 crates, layer contracts, and verification status), or read <a href="docs/architecture/README.md"><code>docs/architecture/README.md</code></a>.</sub></p>
 
 - **Zero per-language engine code:** Adding a language adds grammar data in [`recipes/`](recipes/) and one catalog row in [`catalog.tsv`](crates/tensor-syntax/catalog.tsv), never a `<lang>.rs` parser module.
 - **Explicit ownership, zero daemons:** No ambient threads, background watchers, or hidden caches; callers own every parse, fuel limit, cache, and epoch commit.
@@ -118,7 +118,7 @@ Always build the FFI library with `--profile release-ffi` (which keeps `panic = 
 |---|---|
 | **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity (Alpha checkpoint)** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
-| **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
+| **Zero-dependency progress** | `14 / 17` crates link zero external libraries across all features (`15 / 17` including compiler-free `tensor-engine`) |
 | **Integrity & formal checks** | Build-time version-independent `receipts.tsv` checks all `41 / 41` shipped images (`284` rows); bounded TLC-checked TLA+ models in [`formal/`](formal/README.md) pass `12 / 12` checks for epoch safety and parser fuel |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; Alpha `all-languages` compressed from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows CI builds/tests/Node smoke verified (SDK/release artifacts tracked on [Roadmap](docs/ROADMAP.md)) |
@@ -180,7 +180,7 @@ Use `tensorast add --all --from <mirror>` to pre-seed an offline store, and run 
 
 | Track | Active roadmap and open issues |
 |---|---|
-| **Zero-dependency native Rust** | Replace remaining external crates (`serde_json`, `regex-syntax`, `indexmap`, and OS glue) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
+| **Zero-dependency native Rust** | Replace remaining external crates (`regex-syntax`, `memmap2`, and `napi`) so every runtime and workspace layer builds dependency-free ([Roadmap](docs/ROADMAP.md), [API & packaging](docs/known-issues/api-packaging-and-stack.md)) |
 | **Recovery and lexer convergence** | Simplify return ordering and measure recovery on fresh, isolated inputs ([Recovery & parity](docs/known-issues/recovery-and-parity.md), [Dead ends](docs/known-issues/dead-ends.md)) |
 | **Sub-millisecond engine speed** | Bring cold `.tlang` activation and large-file parses under 1 ms, shrink compiler table-cell peaks, and fix workspace test latency ([Performance & compiler](docs/known-issues/performance-and-compiler.md)) |
 | **Expanding languages and bindings** | Grow beyond the initial 41-language catalog through data-only recipes and expand beyond C99 FFI / Go / Node.js to Python and WebAssembly bindings alongside Linux, macOS, and Windows support ([Roadmap](docs/ROADMAP.md)) |

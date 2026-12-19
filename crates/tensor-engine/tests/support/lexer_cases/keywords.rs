@@ -1,5 +1,5 @@
 use super::{after_prefix, assert_token, choice, compile, compile_grammar_json, immediate, pattern, precedence, seq, string, symbol};
-use serde_json::{json, Value};
+use tensor_json::{json, Value};
 use tensor_engine::{Language, lexer::next_token};
 
 #[test]

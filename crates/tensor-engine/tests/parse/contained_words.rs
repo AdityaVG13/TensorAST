@@ -1,5 +1,5 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
 #[test]
 fn rejected_widened_patterns_yield_only_when_contained_in_the_word() {

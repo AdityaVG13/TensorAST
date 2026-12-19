@@ -1,25 +1,35 @@
 use super::recovery_gates::assert_fuel_edges;
 use super::{compile_pair, dump2, parse, sha256_hex};
-use serde_json::Value;
+use tensor_json::Value;
 use std::collections::HashSet;
 use std::fmt::Write;
 use tensor_engine::parse::parse_with_old_tree;
 use tensor_engine::tree::InputEdit;
 
+fn text_array<const N: usize>(value: &Value) -> [String; N] {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_owned())
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap()
+}
+
 fn shapes(mut visit: impl FnMut(&str, &Value, &str, [usize; 5])) {
-    let matrix: Value = serde_json::from_str(include_str!(
+    let matrix: Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/transfer.json"
     ))
     .unwrap();
     let axis = |key: &str| matrix[key].as_object().unwrap();
     for (shell, outer) in axis("shells") {
-        let [start, gap, next, end]: [String; 4] =
-            serde_json::from_value(outer["text"].clone()).unwrap();
+        let [start, gap, next, end] = text_array::<4>(&outer["text"]);
         for (entry, item) in axis("items") {
-            let [left, right]: [String; 2] = serde_json::from_value(item["text"].clone()).unwrap();
+            let [left, right] = text_array::<2>(&item["text"]);
             for (body, value) in axis("bodies") {
                 let mut grammar = matrix["grammar"].clone();
-                let mut rules = serde_json::Map::new();
+                let mut rules = tensor_json::Map::new();
                 for part in [outer, item, value] {
                     rules.extend(part["rules"].as_object().unwrap().clone());
                 }

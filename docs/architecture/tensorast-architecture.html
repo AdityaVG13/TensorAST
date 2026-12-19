@@ -279,7 +279,7 @@
             <g class="comp cat-db">
               <rect x="1308" y="66" width="232" height="96" rx="8" class="boxrect"/>
               <text x="1424" y="96" class="bn" text-anchor="middle">Digest, Vault &amp; Epoch</text>
-              <text x="1424" y="116" class="bs" text-anchor="middle">L0: sha256 · Vault · EpochStore</text>
+              <text x="1424" y="116" class="bs" text-anchor="middle">L0: sha256 · json · Vault · Epoch</text>
               <text x="1424" y="138" class="bm" text-anchor="middle">prepared_identity()</text>
             </g>
 
@@ -467,7 +467,7 @@
           <div class="status">Contract</div>
           <h3>Validated Zero-Copy Wire Boundary</h3>
           <p><code>Language::from_*bytes</code> validates header framing, alignment, <code>wire::Budget</code> (256 MiB), and cross-table bounds before publishing.</p>
-          <p>Runtime builds with <code>--no-default-features</code> carry zero <code>serde_json</code> or <code>regex-syntax</code> dependencies.</p>
+          <p>Runtime builds with <code>--no-default-features</code> carry zero <code>tensor-json</code> or <code>regex-syntax</code> dependencies.</p>
         </div>
         <div class="acard">
           <div class="status">Contract</div>
@@ -491,7 +491,7 @@
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, 4-way sharded engine tests, Windows checks, and Linux Go/C99 FFI race tests).</p>
-        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v12 images and <code>receipts.tsv</code>).</p>
+        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 17 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v12 images and <code>receipts.tsv</code>).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity (Alpha checkpoint)</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
         <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows SDK/bootstrap packaging, macOS/Windows Go qualification, and <code>tensor-node</code> npm publication are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
@@ -523,13 +523,13 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>276</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>280</code> Rust source files across 17 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
-        <h2>All 267 listed workspace source files</h2>
+        <h2>All 271 listed workspace source files</h2>
         <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
       </div>
       <div class="chips">
@@ -543,7 +543,7 @@
         <a class="chip" href="#fam-tree_query">Public Tree &amp; Query Engine (L1)<b>30</b></a>
         <a class="chip" href="#fam-core">Control, Hashing &amp; Engine Root (L1)<b>4</b></a>
         <a class="chip" href="#fam-tooling">Parity Dump &amp; Research Shelves (L1)<b>3</b></a>
-        <a class="chip" href="#fam-storage">Storage &amp; Epoch Log (L0)<b>3</b></a>
+        <a class="chip" href="#fam-storage">Storage &amp; Epoch Log (L0)<b>7</b></a>
         <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>24</b></a>
         <a class="chip" href="#fam-semantic">Semantic, Evidence, Lens &amp; Cache Stack (L7..L12)<b>33</b></a>
         <a class="chip" href="#fam-host">Host Adapters &amp; Measurement Harness (L13, L99)<b>7</b></a>
@@ -1981,7 +1981,7 @@
         </ul>
       </details>
       <details class="group" id="fam-storage">
-        <summary><span><strong>Storage &amp; Epoch Log (L0)</strong><small>Content-addressed SHA-256 digest, immutable Vault blob store, and atomic CURRENT/JOURNAL/LEASE epoch log.</small></span><b class="count">3 files</b></summary>
+        <summary><span><strong>Storage &amp; Epoch Log (L0)</strong><small>Content-addressed SHA-256 digest, bounded order-preserving RFC 8259 JSON, immutable Vault blob store, and atomic CURRENT/JOURNAL/LEASE epoch log.</small></span><b class="count">7 files</b></summary>
         <ul class="files">
           <li id="file-tensor-digest-lib">
             <div class="file-name"><small>crates/tensor-digest/src/</small><a href="../../crates/tensor-digest/src/lib.rs#L6">lib.rs</a><br><span class="kind">storage</span></div>
@@ -1989,6 +1989,22 @@
               <details class="edges"><summary>References <b>2 out · 82 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a></p></div><div><span>Used by</span><p><a href="#file-tensor-engine-compile">compile.rs</a>, <a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-fasthash">fasthash.rs</a>, <a href="#file-tensor-engine-grammar-prepare">grammar/prepare.rs</a>, <a href="#file-tensor-engine-kernel">kernel.rs</a>, <a href="#file-tensor-engine-langfile-deferred">langfile/deferred.rs</a>, <a href="#file-tensor-engine-langfile-lexer">langfile/lexer.rs</a>, <a href="#file-tensor-engine-langfile-mod">langfile/mod.rs</a>, <a href="#file-tensor-engine-langfile-packed-table">langfile/packed_table.rs</a>, <a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-engine-langfile-vocab">langfile/vocab.rs</a>, <a href="#file-tensor-engine-langfile-wire">langfile/wire.rs</a>, (+70 more)</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-json-lib">
+            <div class="file-name"><small>crates/tensor-json/src/</small><a href="../../crates/tensor-json/src/lib.rs">lib.rs</a><br><span class="kind">storage</span></div>
+            <div class="file-role"><p>Dependency-free RFC 8259 JSON root, <code>Limits</code>, <code>Error</code>, <code>ErrorKind</code>, and borrowing <code>json!</code> macro.</p></div>
+          </li>
+          <li id="file-tensor-json-parse">
+            <div class="file-name"><small>crates/tensor-json/src/</small><a href="../../crates/tensor-json/src/parse.rs">parse.rs</a><br><span class="kind">storage</span></div>
+            <div class="file-role"><p>Strict iterative RFC 8259 parser with upfront byte, depth, and value bounds and UTF-16 surrogate decoding.</p></div>
+          </li>
+          <li id="file-tensor-json-value">
+            <div class="file-name"><small>crates/tensor-json/src/</small><a href="../../crates/tensor-json/src/value.rs">value.rs</a><br><span class="kind">storage</span></div>
+            <div class="file-role"><p><code>Value</code>, finite <code>Number</code>, order-preserving <code>Map</code> (lazy hash index above 16 entries), RFC 6901 pointers, and iterative <code>Clone</code>/<code>Debug</code>/<code>PartialEq</code>/<code>Drop</code>.</p></div>
+          </li>
+          <li id="file-tensor-json-write">
+            <div class="file-name"><small>crates/tensor-json/src/</small><a href="../../crates/tensor-json/src/write.rs">write.rs</a><br><span class="kind">storage</span></div>
+            <div class="file-role"><p>Iterative streaming compact RFC 8259 serializer preserving insertion order.</p></div>
           </li>
           <li id="file-tensor-epoch-lib">
             <div class="file-name"><small>crates/tensor-epoch/src/</small><a href="../../crates/tensor-epoch/src/lib.rs#L37">lib.rs</a><br><span class="kind">storage</span></div>
