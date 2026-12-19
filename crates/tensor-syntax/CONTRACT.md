@@ -34,7 +34,7 @@ without any viewer.
 | facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
-| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, batched `curl --compressed` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
+| offline store & CLI | `src/store/{mod,recipe,root,add,fetch}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, batched `curl --compressed` / mirror fetcher (`feature = "add"`), and `tensorast` installer CLI (`feature = "cli"`). |
 
 ## Public surface
 
@@ -320,8 +320,8 @@ buffer itself is reserved fallibly.
   image and query packs, and install. Licences go first; `TENSORAST_NO_FETCH`
   forbids downloads, and directory/`file://` mirrors still work.
 - **`Language::load_installed(name)`** never fetches, compiles or eagerly
-  hashes (`artifact_digest` hashes lazily on demand); `mmap` maps each path
-  once per process. `NotInstalled` names `tensorast add`.
+  hashes (`artifact_digest` hashes lazily on demand); installed files load into
+  safe shared owned buffers. `NotInstalled` names `tensorast add`.
 - **Build resolution** per enabled `lang-<name>`: `TENSORAST_LANG_DIR`
   (`<key>.tlang`, `<name>.tlang.gz`, `<name>.tlang`), then the store, then an
   automatic `tensorast add` (installer under `<root>/tools/`, offline then
@@ -388,7 +388,7 @@ and frozen transcripts live in `corpora/engine-tags-v1/README.md`.
   facade dispatch on a language name.
 - Tag coordinates are the canonical text's, so an encoded tree reports the same
   tags as the same text parsed natively.
-- Four owner-approved leaves sit outside the forbidden-unsafe facade; see
+- Three owner-approved leaves sit outside the forbidden-unsafe facade; see
   [Unsafe boundary](#unsafe-boundary).
 - Query iterators resume the engine traversal on demand. A match may require a whole
   subtree or the whole search scope (finite limits, for example). Callback-controlled
@@ -456,7 +456,7 @@ Destruction, lazy access and activation costs belong to the triggering call.
 
 ## Unsafe boundary
 
-The facade and the engine forbid unsafe code. Four owner-approved leaves live
+The facade, the store and the engine forbid unsafe code. Three owner-approved leaves live
 outside the facade module:
 
 - `src/lib.rs` `logger::LoggerSlot`: one audited `unsafe impl Sync`. Shared
@@ -474,13 +474,9 @@ outside the facade module:
   through spare capacity, and are reused or freed only by a reset that needs
   `&mut` access to the cursor, so no slice outlives its slots. Two `unsafe`
   blocks: the slot write and the slice view.
-- `src/store/map.rs` (feature `mmap`): one `memmap2::Mmap::map` over a store
-  file, sound because store files are written to a unique temporary file, made
-  read-only before linking into place and never rewritten (hand edits void it);
-  the mapping is leaked and cached per path.
 
-Move/clone/thread tests and Miri cover the first two, the `arena` unit tests
-under Miri the third, and `tests/store.rs` with `mmap` the fourth.
+Move/clone/thread tests and Miri cover the first two, and the `arena` unit tests
+under Miri cover the third. `store` enforces `#[forbid(unsafe_code)]`.
 
 ## Feature flags
 
@@ -507,11 +503,10 @@ where a raw build reads it from the binary's read-only data.
   only via `TENSORAST_EMBED_LANGUAGES` (comma-separated names, `core`, `compat`,
   `extended`, or `all`) or load from the store. `embed-compressed` embeds
   enabled payloads gzip-compressed for smaller binaries with lazy one-time
-  inflation on first use; `add` (`store::add`), `cli` (the `tensorast` binary),
-  `mmap` (mapped loads).
+  inflation on first use; `add` (`store::add`) and `cli` (the `tensorast` binary).
 
 Dependencies: `tensor-digest` (artifact digests), `tensor-engine` (the only
-syntax authority), optional `memmap2` (`mmap`); gzip language files inflate
+syntax authority); gzip language files inflate
 natively (`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
 type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
@@ -565,7 +560,7 @@ worked example of the whole advertised surface.
   thread handoff (the `src/capture_names.rs` leaf).
 - `tests/native.rs`: native `try_parse`/`try_reparse`, query, unembedded refusal,
   and the tags-backed `defs`/`calls` projections.
-- `tests/store.rs` (features `add`, `all-languages`, optionally `mmap`; no
+- `tests/store.rs` (features `add`, `all-languages`; no
   network): recipe round trip and refusals, recipe inputs equal `grammars/`,
   notices, json compiled from a mirror to a validated store artifact parsing
   like the embedded file, tampered inputs/outputs/store files refused, no

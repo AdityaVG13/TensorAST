@@ -11,7 +11,7 @@ fn store_query_preserves_cold_builtin_slot_and_distinct_owner()
 -> Result<(), Box<dyn std::error::Error>> {
     let index = builtin_index("json").ok_or("lang-json embeds JSON")?;
     let bytes = builtin_bytes("json").ok_or("embedded JSON bytes")?;
-    // Match the non-mmap store loader's owner, roster spec and lazy digest
+    // Match the store loader's owner, roster spec and lazy digest
     // while avoiding a filesystem fixture just to exercise query_pack.
     let bytes = Arc::new(if crate::gzip::is_gzip(bytes) {
         crate::gzip::inflate_gzip(bytes).ok_or("valid JSON gzip fixture")?

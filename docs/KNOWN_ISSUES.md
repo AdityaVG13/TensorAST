@@ -4,7 +4,7 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Engine law gaps
 
-- [ ] Remove unsafe code from every crate with no regressions. `tensor-measure` uses it for allocation counts. `tensor-syntax` uses it for the logger, query names and memory mapping. The query capture arena (`crates/tensor-syntax/src/arena.rs`) and C interface (`crates/tensor-ffi`) are approved as temporary exceptions for now and must be replaced later with no regressions. See [unsafe code and packaging](known-issues/api-packaging-and-stack.md).
+- [ ] Remove unsafe code from every crate with no regressions. `tensor-measure` uses it for allocation counts. `tensor-syntax` uses it for the logger and query names. The query capture arena (`crates/tensor-syntax/src/arena.rs`) and C interface (`crates/tensor-ffi`) are approved as temporary exceptions for now and must be replaced later with no regressions. See [unsafe code and packaging](known-issues/api-packaging-and-stack.md).
 
 ## Recovery and parity
 

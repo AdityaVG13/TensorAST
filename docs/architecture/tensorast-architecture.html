@@ -523,13 +523,13 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>276</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>275</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
-        <h2>All 267 listed workspace source files</h2>
+        <h2>All 266 listed workspace source files</h2>
         <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
       </div>
       <div class="chips">
@@ -544,7 +544,7 @@
         <a class="chip" href="#fam-core">Control, Hashing &amp; Engine Root (L1)<b>4</b></a>
         <a class="chip" href="#fam-tooling">Parity Dump &amp; Research Shelves (L1)<b>3</b></a>
         <a class="chip" href="#fam-storage">Storage &amp; Epoch Log (L0)<b>3</b></a>
-        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>24</b></a>
+        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>23</b></a>
         <a class="chip" href="#fam-semantic">Semantic, Evidence, Lens &amp; Cache Stack (L7..L12)<b>33</b></a>
         <a class="chip" href="#fam-host">Host Adapters &amp; Measurement Harness (L13, L99)<b>7</b></a>
       </div>
@@ -2007,7 +2007,7 @@
         </ul>
       </details>
       <details class="group" id="fam-facade">
-        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">24 files</b></summary>
+        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">23 files</b></summary>
         <ul class="files">
           <li id="file-tensor-syntax-bin-tensorast">
             <div class="file-name"><small>crates/tensor-syntax/src/bin/</small><a href="../../crates/tensor-syntax/src/bin/tensorast.rs#L19">tensorast.rs</a><br><span class="kind">facade</span></div>
@@ -2147,13 +2147,6 @@
             <div class="file-role"><p>Fetching recipe inputs: mirror locations first (<code>--from</code>), then pinned git commit raw files via batched <code>curl --compressed</code> (no tarballs or package registries).</p>
               <details class="edges"><summary>References <b>9 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, <a href="#file-tensor-vault-lib">tensor-vault/lib.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
-              </details></div>
-          </li>
-          <li id="file-tensor-syntax-store-map">
-            <div class="file-name"><small>crates/tensor-syntax/src/store/</small><a href="../../crates/tensor-syntax/src/store/map.rs#L7">map.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>The single owner-approved <code>unsafe</code> leaf: mapping an installed language file.</p>
-              <details class="edges"><summary>References <b>1 out · 0 in</b></summary>
-                <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-index-model">tensor-index/model.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
           </li>
           <li id="file-tensor-syntax-store-mod">

@@ -22,7 +22,7 @@ TensorAST is one universal syntax and code-workspace stack written in Rust (acti
 | [Bounded Symbolic Recovery](recovery.md) | `parse/recovery/`, `compile/assemble/end_cells.rs` | Acyclic recovery DAG (`facts -> publish`), `EndBorrowClass`, `RecoveryDag`, session/EOF arbitration |
 | [Recovery for 100 More Languages](recovery-plan.md) | Return admission and future recipe qualification | Damage estimates, pilot results, and rollout criteria |
 | [Language File Wire Format Specification](wire-format.md) | `langfile/`, `scan/langfile.rs` | 184B header, 7 aligned sections, `wire::Budget`, lazy proof bitsets, format upgrades, `prepared_identity()` |
-| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`276` `src/` files, `441` `.rs` files across `16` crates; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
+| [Architecture Diagram (Interactive HTML)](tensorast-architecture.html) | Full workspace (`275` `src/` files, `440` `.rs` files across `16` crates; [live on GitHub Pages](https://adityavg13.github.io/TensorAST/)) | Visual pipeline, contracts, verification status, static reference inventory |
 | [Formal Models](../../formal/README.md) | `formal/` (TLA+ + TLC) | Bounded models and mutant checks for epoch publication safety and parser fuel accounting |
 | [Benchmarks & Verification Ledger](../BENCHMARKS.md) | Parity, runtime latency, compile envelope, test audit | Grounded measurements and exact pass/fail status for the Alpha checkpoint |
 | [Known Issues & Open Work](../KNOWN_ISSUES.md) | Engine, compiler, API, packaging, L0 and L7-L13 | Contributor task checklists, remaining recovery diffs, and disproved approaches |

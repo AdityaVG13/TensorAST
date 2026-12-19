@@ -309,5 +309,5 @@
   <text x="582.5" y="940" class="leg-text">Plane boundary</text>
   <rect x="695.5" y="930" width="22" height="11" rx="2.5" fill="none" stroke="#a33b56" stroke-width="1.5" stroke-dasharray="3 3"/>
   <text x="723.5" y="940" class="leg-text">Bounded invariant zone</text>
-  <text x="1614" y="940" text-anchor="end" class="cta">Open live interactive 276-file explorer -&gt;</text>
+  <text x="1614" y="940" text-anchor="end" class="cta">Open live interactive 275-file explorer -&gt;</text>
 </svg>
