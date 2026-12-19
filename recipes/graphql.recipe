@@ -1,0 +1,6 @@
+name graphql
+abi 13
+source git bkegley/tree-sitter-graphql 5e66e961eee421786bdda8495ed1db045e06b5fe
+file grammar src/grammar.json b4a3f02117c80c1b63cf22214da74a70e423ba4d0b547ae3196789df4db256b2
+file license LICENSE 7bd2788c7154b102cf03eeb335faba32d897fb82f252b28663c16c76738aaba5
+file query highlights queries/graphql/highlights.scm 439c35df9b072a9eeb7c2a284c0c27943b8273dbe100ed51c754bfb38e316067

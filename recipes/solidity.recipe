@@ -1,0 +1,9 @@
+name solidity
+abi 15
+version 1.2.13
+source git JoranHonig/tree-sitter-solidity 048fe686cb1fde267243739b8bdbec8fc3a55272
+file grammar src/grammar.json 74a3972bdcd8e08047e911e5beb5f2bad06a5329629bebb8b05a6a883683da40
+file license LICENSE 8844f0cc9b76b9c8a9d0251904eb7536b6bb9976e0ec577e8f27ab96d42523ef
+file query highlights queries/highlights.scm 352aac6f3f5b2530debd28af67a52813b5ddb6af6032f07cdbdee7c6bc7af481
+file query locals queries/locals.scm 4cb184ece9f6e725e2365451a119596768c8c6d1080bddacd07f6b50e5eacb31
+file query tags queries/tags.scm 21057fc777d90cba70cb26f1f3df66214ac6f488e06ca17e0233e20678c3ece8

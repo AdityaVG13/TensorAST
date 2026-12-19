@@ -1,0 +1,7 @@
+name diff
+abi 15
+version 0.2.0
+source git the-mikedavis/tree-sitter-diff ada384ac7bfc1307f32de474620120add29998fb
+file grammar src/grammar.json c9a8531001311d6f91c3c2f0de03f12f301344fd15566d21a026889f6a932210
+file license LICENSE bb98faf5a86e9458536a6c745e02b53775d01066f1e51dda4ae220a3c0b050f4
+file query highlights queries/highlights.scm 6e7ac233333886d61fa0cd4186c36b7ab34fa95a86aea618ed87b60f9eaa4e4b

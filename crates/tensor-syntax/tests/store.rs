@@ -312,11 +312,17 @@ fn every_recipe_input_is_the_repository_input() {
                         repo().join(format!("crates/tensor-syntax/src/languages/{name}.LICENSE")),
                     );
                     let notice = notices.iter().find(|(language, _)| language == name);
-                    assert_eq!(
-                        notice.map(|(_, text)| text.as_bytes()),
-                        Some(&text[..]),
-                        "{name} notice"
-                    );
+                    let embedded = tensor_syntax::Language::named(name)
+                        .is_some_and(|language| language.artifact_digest().is_some());
+                    if embedded {
+                        assert_eq!(
+                            notice.map(|(_, text)| text.as_bytes()),
+                            Some(&text[..]),
+                            "{name} notice"
+                        );
+                    } else {
+                        assert!(notice.is_none(), "{name} unembedded notice");
+                    }
                     vec![text]
                 }
                 Role::Grammar => continue,
@@ -332,9 +338,17 @@ fn every_recipe_input_is_the_repository_input() {
         .iter()
         .filter(|recipe| recipe.file(&Role::License).is_some())
         .count();
+    let embedded_licensed = store::recipes()
+        .iter()
+        .filter(|recipe| {
+            recipe.file(&Role::License).is_some()
+                && tensor_syntax::Language::named(&recipe.name)
+                    .is_some_and(|language| language.artifact_digest().is_some())
+        })
+        .count();
     assert_eq!(
         notices.len(),
-        licensed,
+        embedded_licensed,
         "one notice per embedded licensed language"
     );
     assert_eq!(

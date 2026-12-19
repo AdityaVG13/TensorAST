@@ -1,7 +1,7 @@
 # tensor-syntax contract
 
 Parse source text into a concrete syntax tree, walk it, query it, and reparse
-after edits, over 41 roster languages from one Rust crate: no C, no grammar
+after edits, over 47 catalog languages from one Rust crate: no C, no grammar
 crates, no per-language code. The crate ships one pinned recipe per language and
 embeds the compiled language file of every enabled `lang-<name>` feature (see
 [Distribution](#distribution-recipes-store-and-features)). Requires Rust 1.95+
@@ -31,7 +31,7 @@ without any viewer.
 | Area | Files | Responsibility |
 |---|---|---|
 | crate root & unsafe leaves | `src/lib.rs`, `src/arena.rs`, `src/capture_names.rs`, `src/digest.rs`, `src/streaming_iterator.rs` | Crate re-exports (`LANGUAGE_VERSION = 15`, `MIN_COMPATIBLE_LANGUAGE_VERSION = 13`, `third_party_notices`), audited `LoggerSlot` `Sync` wrapper, query capture arena, erased-lifetime `CaptureNames` holder, lazy `ArtifactDigest`, native `StreamingIterator` traits. |
-| facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
+| facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 47-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
 | offline store & CLI | `src/store/{mod,recipe,root,add,fetch,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, batched `curl --compressed` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
@@ -42,7 +42,7 @@ The crate root re-exports the types below and exposes three public modules:
 `store`, `streaming_iterator` and `tags`.
 
 - Selection: `Language`, `Language::named`, `Language::from_path`,
-  `Language::from_source`, `Language::all` (41 handles, roster order),
+  `Language::from_source`, `Language::all` (47 handles, catalog order),
   `Language::selection_name`, `Language::name`, `Language::abi_version`,
   `Language::metadata`, `Language::supertypes`,
   `Language::subtypes_for_supertype`, `Language::grammar_digest`,
@@ -204,12 +204,12 @@ S-expression shows `ERROR` / `MISSING` nodes where recovery happened.
 
 ## Roster
 
-41 languages in `catalog.tsv`: 35 `core` primary grammars and six `compat`
-older-reference schema variants, covering 26 programming-language families and
-six data, schema, markup or style formats. TypeScript ships `typescript` and
+47 languages in `catalog.tsv`: 35 `core` primary grammars, six `compat`
+older-reference schema variants, and six `extended` grammars (`graphql`, `make`,
+`solidity`, `glsl`, `diff`, `regex`). TypeScript ships `typescript` and
 `tsx`; OCaml ships three grammars. Each `core` or `compat` row declares its own
 `lang-<name>` feature (`all-languages` enables every `core`/`compat` row);
-future `extended` rows omit Cargo features and embed via
+`extended` rows omit Cargo features and embed via
 `TENSORAST_EMBED_LANGUAGES` or load from the store.
 Name, then the file extensions (and exact file names) that select it:
 
@@ -251,6 +251,12 @@ Name, then the file extensions (and exact file names) that select it:
 | toml | .toml, Cargo.lock |
 | protobuf | .proto |
 | `yaml_v0_5_0`, `go_v0_20_0`, `javascript_v0_20_1`, `typescript_v0_20_3`, `tsx_v0_20_3`, `python_v0_20_4` | (by name only; older pins) |
+| graphql (`extended`) | .graphql .gql |
+| make (`extended`) | .mk .mak, Makefile, makefile, GNUmakefile |
+| solidity (`extended`) | .sol |
+| glsl (`extended`) | .glsl .vert .frag .comp .geom .tesc .tese |
+| diff (`extended`) | .diff .patch |
+| regex (`extended`) | (by name only) |
 
 `#!` interpreter lines and a small set of leading openers also select
 (`Language::from_source`). The table is `SPECS` in code:
@@ -258,7 +264,7 @@ Name, then the file extensions (and exact file names) that select it:
 ```rust
 use tensor_syntax::{Language, SPECS};
 
-assert_eq!(SPECS.len(), 41);
+assert_eq!(SPECS.len(), 47);
 assert!(SPECS.iter().all(|spec| Language::named(spec.name).is_some()));
 assert_eq!(Language::all().len(), SPECS.len());
 ```
@@ -346,7 +352,7 @@ buffer itself is reserved fallibly.
   or `tensorast add`, `load_installed`, and `TENSORAST_EMBED_LANGUAGES` for
   `extended` rows.
 - **Notices**: `third_party_notices()` is `(language, licence)` for every
-  embedded language whose recipe pins a licence (all 41 shipped languages
+  embedded language whose recipe pins a licence (all 47 catalog languages
   currently pin one).
 
 ## Tags
@@ -532,7 +538,7 @@ SHA-256s. Then regenerate the language files from the same inputs. The script
 validates each image and updates both the compressed file and its receipt:
 
 ```sh
-sh scripts/regenerate-language-files.sh            # all 41 rows
+sh scripts/regenerate-language-files.sh            # all core/compat rows
 sh scripts/regenerate-language-files.sh rust json  # named rows only
 ```
 

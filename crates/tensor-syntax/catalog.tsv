@@ -47,3 +47,9 @@ javascript_v0_20_1	compat	javascript/v0.20.1	-	-	-	-
 typescript_v0_20_3	compat	typescript/v0.20.3	-	-	-	-
 tsx_v0_20_3	compat	tsx/v0.20.3	-	-	-	-
 python_v0_20_4	compat	python/v0.20.4	-	-	-	-
+graphql	extended	graphql	graphql,gql	-	-	-
+make	extended	make	mk,mak	Makefile,makefile,GNUmakefile	make	-
+solidity	extended	solidity	sol	-	-	-
+glsl	extended	glsl	glsl,vert,frag,comp,geom,tesc,tese	-	-	-
+diff	extended	diff	diff,patch	-	-	-
+regex	extended	regex	-	-	-	-

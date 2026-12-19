@@ -1,0 +1,6 @@
+name glsl
+abi 14
+source git tree-sitter-grammars/tree-sitter-glsl 24a6c8ef698e4480fecf8340d771fbcb5de8fbb4
+file grammar src/grammar.json b2728cdcd721d15774f10e5f9826f01eb58240440fb0e2543a91548fc64dc4d4
+file license LICENSE f44d7107a33801260dc82624c91a71ebf5918b4038a0fb0e3ef60e2dd9ba1999
+file query highlights queries/highlights.scm e43ffe517d8810dba9e3dbb195cb65ea7e6b575bbaf513dd6032416034b06211

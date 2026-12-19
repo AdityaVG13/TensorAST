@@ -1,0 +1,7 @@
+name regex
+abi 15
+version 0.25.0
+source git tree-sitter/tree-sitter-regex b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b
+file grammar src/grammar.json a2e6cef007b68b11ea646d866e58747686b167c24789c1092958e9c77b27c6f6
+file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
+file query highlights queries/highlights.scm ade28f54c53cfe89a856d22a3d8438d3c2e46cafaaaa08b2c9eabeea9f0b73de

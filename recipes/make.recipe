@@ -1,0 +1,6 @@
+name make
+abi 13
+source git alemuller/tree-sitter-make a4b9187417d6be349ee5fd4b6e77b4172c6827dd
+file grammar src/grammar.json a2aa0926cebc1151db5adde6f3257c9ff27abe3cc7012a90228e19596042c45f
+file license LICENSE 28eecdb75b6de2d9020603531461444bf54db827ee2fb345a8fcf4dbee7c2ad1
+file query highlights queries/highlights.scm 295045cf653f02bdca99f86bd34667eabbc474939056209655505fae3c8c83f4

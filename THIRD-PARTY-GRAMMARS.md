@@ -45,6 +45,12 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `typescript_v0_20_3` | `grammars/typescript/v0.20.3` | MIT | Copyright (c) 2017 GitHub |
 | `tsx_v0_20_3` | `grammars/tsx/v0.20.3` | MIT | Copyright (c) 2017 Max Brunsfeld |
 | `python_v0_20_4` | `grammars/python/v0.20.4` | MIT | Copyright (c) 2016 Max Brunsfeld |
+| `graphql` | `grammars/graphql` | MIT | Copyright (c) 2021 bkegley |
+| `make` | `grammars/make` | MIT | Copyright (c) 2021 Alexandre A. Muller |
+| `solidity` | `grammars/solidity` | MIT | Copyright (c) 2020 Joran Honig |
+| `glsl` | `grammars/glsl` | MIT | Copyright (c) 2014 Max Brunsfeld |
+| `diff` | `grammars/diff` | MIT | Copyright (c) 2021 Michael Davis |
+| `regex` | `grammars/regex` | MIT | Copyright (c) 2014 Max Brunsfeld |
 
 The `perl` crate 1.1.2 ships no license file. Its MIT text, `grammars/perl/LICENSE`,
 is copied from `ganezdragon/tree-sitter-perl` at the pinned commit `883ab511`.
