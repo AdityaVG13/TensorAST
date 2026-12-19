@@ -350,8 +350,11 @@ mod tests {
 
     #[test]
     fn ordered_members_handles_empty_object() {
-        assert!(ordered_members(&raw("{}")).expect("empty").is_empty());
-        assert!(ordered_members(&raw(" \t\r\n{\n\t}\r\n ")).expect("ws").is_empty());
+        assert_eq!(ordered_members(&raw("{}")).expect("empty"), Vec::new());
+        assert_eq!(
+            ordered_members(&raw(" \t\r\n{\n\t}\r\n ")).expect("ws"),
+            Vec::new()
+        );
     }
 
     #[test]
