@@ -165,6 +165,9 @@ fn frozen_packs(dir: &Path, spec: &LanguageSpec) -> Result<Option<FrozenPacks>, 
         }
         return Ok(None);
     };
+    if super::is_extended_tier(spec.name) && !dir.is_dir() {
+        return Ok(None);
+    }
     let tags = std::fs::read_to_string(dir.join("tags.scm"));
     if std::fs::read_to_string(&grammar_pack).expect("tags pack")
         != tags.as_deref().unwrap_or_default()

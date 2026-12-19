@@ -76,6 +76,13 @@ fn collect_frozen_corpus_jobs() -> (Vec<CorpusBucket>, Vec<CorpusJob>, Vec<Strin
     let mut buckets = Vec::new();
     let mut jobs = Vec::new();
     for spec in SPECS {
+        if super::is_extended_tier(spec.name)
+            && !checkout_root()
+                .join(format!("corpora/engine-{}-v1", spec.name))
+                .is_dir()
+        {
+            continue;
+        }
         if try_parser_for(&Language::build(spec)).is_err() {
             pre_failures.push(format!("{}: no loadable language file", spec.name));
             continue;

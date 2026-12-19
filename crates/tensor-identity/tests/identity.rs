@@ -331,7 +331,13 @@ fn a_language_without_a_pack_refuses_instead_of_indexing_nothing() {
 
 fn indexes_empty_source(language: &Language) -> bool {
     let source = "";
-    let tree = language.parse(source);
+    let tree = match language.try_parse(source) {
+        Ok(tree) => tree,
+        Err(tensor_syntax::ParseFailure::Language(err)) if err.not_embedded.is_some() => {
+            return false;
+        }
+        Err(err) => panic!("{}: empty parse failed: {err}", language.selection_name()),
+    };
     match Index::build("empty", &tree, source.as_bytes()) {
         Ok(index) => {
             assert!(

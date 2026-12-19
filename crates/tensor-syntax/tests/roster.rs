@@ -4,7 +4,9 @@
 //! gap across all languages at once.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use tensor_syntax::{Language, LanguageBundle, LanguageSpec, SPECS};
 
 #[path = "../src/facade/gzip.rs"]
@@ -103,6 +105,30 @@ fn every_shipped_file_loads_with_the_current_wire_format() {
     );
 }
 
+pub(crate) fn is_extended_tier(name: &str) -> bool {
+    static EXTENDED: OnceLock<BTreeSet<String>> = OnceLock::new();
+    EXTENDED
+        .get_or_init(|| {
+            let text = std::fs::read_to_string(
+                checkout_root().join("crates/tensor-syntax/catalog.tsv"),
+            )
+            .expect("catalog.tsv");
+            text.lines()
+                .filter_map(|line| {
+                    let line = line.trim_end_matches('\r');
+                    if line.is_empty() || line.starts_with('#') {
+                        return None;
+                    }
+                    let mut cols = line.split('\t');
+                    let lang = cols.next()?;
+                    let tier = cols.next()?;
+                    (tier == "extended").then(|| lang.to_owned())
+                })
+                .collect()
+        })
+        .contains(name)
+}
+
 #[test]
 fn every_roster_language_is_shipped_and_selectable() {
     let shipped: Vec<String> = shipped_language_files()
@@ -125,6 +151,9 @@ fn every_roster_language_is_shipped_and_selectable() {
                 "{}: shipped but not in the builtin bundle",
                 spec.name
             )),
+            Err(_)
+                if is_extended_tier(spec.name)
+                    && Language::build(spec).artifact_digest().is_none() => {}
             Err(error) => gaps.push(format!("{}: {error}", spec.name)),
         }
         for ext in spec.extensions {

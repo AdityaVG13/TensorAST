@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 394" width="900" height="394" role="img" aria-labelledby="title desc">
   <title id="title">TensorAST Drop-In Replacement Readiness</title>
-  <desc id="desc">Animated drop-in replacement meter vs tree-sitter crates: 79.4% overall across clean syntax (100.0%), recovery (94.6%), query packs (100.0%), safe Rust API (73.7%), and platforms/registries (28.6%).</desc>
+  <desc id="desc">Animated drop-in replacement meter vs tree-sitter crates: 78.3% overall across clean syntax (100.0%), recovery (94.6%), query packs (94.4%), safe Rust API (73.7%), and platforms/registries (28.6%).</desc>
   <defs>
     <style>
     svg {
@@ -23,7 +23,7 @@
       100% { transform: translateY(-136px); }
     }
     @keyframes mainFill {
-      from { stroke-dashoffset: 482.6; }
+      from { stroke-dashoffset: 475.8; }
       to { stroke-dashoffset: 0; }
     }
     @keyframes fadeIn {
@@ -76,7 +76,7 @@
       animation: pillar_1 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
     }
     @keyframes pillar_2 {
-      from { stroke-dashoffset: 816.0; }
+      from { stroke-dashoffset: 770.7; }
       to { stroke-dashoffset: 0; }
     }
     .pillar-2 {
@@ -128,19 +128,19 @@
   <g clip-path="url(#clip-dropin)">
     <g class="odo-dropin">
       <text class="mono" x="44" y="126" fill="#e6edf3" font-size="34" font-weight="700">00.0%</text>
-      <text class="mono" x="44" y="160" fill="#e6edf3" font-size="34" font-weight="700">25.4%</text>
-      <text class="mono" x="44" y="194" fill="#e6edf3" font-size="34" font-weight="700">50.8%</text>
-      <text class="mono" x="44" y="228" fill="#e6edf3" font-size="34" font-weight="700">69.8%</text>
-      <text class="mono" x="44" y="262" fill="#e6edf3" font-size="34" font-weight="700">79.4%</text>
+      <text class="mono" x="44" y="160" fill="#e6edf3" font-size="34" font-weight="700">25.0%</text>
+      <text class="mono" x="44" y="194" fill="#e6edf3" font-size="34" font-weight="700">50.1%</text>
+      <text class="mono" x="44" y="228" fill="#e6edf3" font-size="34" font-weight="700">68.9%</text>
+      <text class="mono" x="44" y="262" fill="#e6edf3" font-size="34" font-weight="700">78.3%</text>
     </g>
   </g>
-  <text x="44" y="156" fill="#8d96a0" font-size="10.5">5 equal pillars · 41 recipes · 0 C FFI</text>
+  <text x="44" y="156" fill="#8d96a0" font-size="10.5">5 equal pillars · 47 recipes · 0 C FFI</text>
   <text x="244" y="84" fill="#e6edf3" font-size="12" font-weight="600">Progress to Full Drop-In Replacement</text>
-  <text class="mono" x="852" y="84" text-anchor="end" fill="#39c5cf" font-size="11" font-weight="600">Alpha Target · 79.4% Ready</text>
+  <text class="mono" x="852" y="84" text-anchor="end" fill="#39c5cf" font-size="11" font-weight="600">Alpha Target · 78.3% Ready</text>
   <line x1="244" y1="108" x2="852" y2="108" stroke="#21262d" stroke-width="14" stroke-linecap="round" />
-  <line x1="244" y1="108" x2="726.6" y2="108" stroke="url(#dropinBarGrad)" stroke-width="14" stroke-linecap="round" opacity="0.22" />
-  <line class="dropin-bar" x1="244" y1="108" x2="726.6" y2="108" stroke="url(#dropinBarGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="482.6" />
-  <circle class="bar-tip" cx="726.6" cy="108" r="5" fill="#3fb950" />
+  <line x1="244" y1="108" x2="719.8" y2="108" stroke="url(#dropinBarGrad)" stroke-width="14" stroke-linecap="round" opacity="0.22" />
+  <line class="dropin-bar" x1="244" y1="108" x2="719.8" y2="108" stroke="url(#dropinBarGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="475.8" />
+  <circle class="bar-tip" cx="719.8" cy="108" r="5" fill="#3fb950" />
   <line x1="244.0" y1="120" x2="244.0" y2="126" stroke="#30363d" stroke-width="1.2" />
   <text class="mono" x="244.0" y="140" text-anchor="start" fill="#8d96a0" font-size="10.5">0%</text>
   <line x1="396.0" y1="120" x2="396.0" y2="126" stroke="#30363d" stroke-width="1.2" />
@@ -167,11 +167,11 @@
   <line class="pillar-1" x1="42" y1="267" x2="814.0" y2="267" stroke="#39c5cf" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="772.0" />
   <circle class="bar-tip" cx="814.0" cy="267" r="3.4" fill="#39c5cf" />
   <text x="42" y="284" fill="#e6edf3" font-size="12" font-weight="600">Query Packs (Tags &amp; Highlights)</text>
-  <text class="mono" x="858" y="284" text-anchor="end" fill="#8d96a0" font-size="11">100.0% · 39/39 tags · 41/41 highlights</text>
+  <text class="mono" x="858" y="284" text-anchor="end" fill="#8d96a0" font-size="11">94.4% · 40/45 tags · 47/47 highlights</text>
   <line x1="42" y1="292" x2="858" y2="292" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />
-  <line x1="42" y1="292" x2="858.0" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" opacity="0.22" />
-  <line class="pillar-2" x1="42" y1="292" x2="858.0" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="816.0" />
-  <circle class="bar-tip" cx="858.0" cy="292" r="3.4" fill="#58a6ff" />
+  <line x1="42" y1="292" x2="812.7" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" opacity="0.22" />
+  <line class="pillar-2" x1="42" y1="292" x2="812.7" y2="292" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="770.7" />
+  <circle class="bar-tip" cx="812.7" cy="292" r="3.4" fill="#58a6ff" />
   <text x="42" y="309" fill="#e6edf3" font-size="12" font-weight="600">Safe Rust API Surface</text>
   <text class="mono" x="858" y="309" text-anchor="end" fill="#8d96a0" font-size="11">73.7% · 9 shipped · 5 open API gaps</text>
   <line x1="42" y1="317" x2="858" y2="317" stroke="#21262d" stroke-width="5.5" stroke-linecap="round" />

@@ -48,7 +48,7 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `graphql` | `grammars/graphql` | MIT | Copyright (c) 2021 bkegley |
 | `make` | `grammars/make` | MIT | Copyright (c) 2021 Alexandre A. Muller |
 | `solidity` | `grammars/solidity` | MIT | Copyright (c) 2020 Joran Honig |
-| `glsl` | `grammars/glsl` | MIT | Copyright (c) 2014 Max Brunsfeld |
+| `glsl` | `grammars/glsl` | MIT | Copyright (c) 2014 Max Brunsfield; Copyright (c) 2021 Stephan Seitz |
 | `diff` | `grammars/diff` | MIT | Copyright (c) 2021 Michael Davis |
 | `regex` | `grammars/regex` | MIT | Copyright (c) 2014 Max Brunsfeld |
 

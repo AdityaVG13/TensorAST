@@ -58,7 +58,7 @@ rows=$(awk -F '\t' '
     { print $1, $2, $3 }
 ' "$catalog")
 count=$(printf '%s\n' "$rows" | awk 'NF == 3 { n++ } END { print n + 0 }')
-expected_count=$(printf '%s\n' "$rows" | awk 'NF == 3 && $2 != "extended" { n++ } END { print n + 0 }')
+expected_count=$count
 # The catalog and the recipes are the same list: one row and one recipe per
 # shipped image, so neither is a constant to edit when a language is added.
 recipes=$(ls recipes/*.recipe 2>/dev/null | wc -l | tr -d ' ')
@@ -209,8 +209,6 @@ while read -r name tier grammar; do
             [ "$want" = "$name" ] && match=1
         done
         [ "$match" -eq 1 ] || continue
-    elif [ "$tier" = "extended" ]; then
-        continue
     fi
     [ -f "grammars/$grammar/grammar.json" ] || {
         printf '%s: grammars/%s/grammar.json is absent\n' "$name" "$grammar" >&2

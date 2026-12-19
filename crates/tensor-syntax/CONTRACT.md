@@ -252,7 +252,7 @@ Name, then the file extensions (and exact file names) that select it:
 | protobuf | .proto |
 | `yaml_v0_5_0`, `go_v0_20_0`, `javascript_v0_20_1`, `typescript_v0_20_3`, `tsx_v0_20_3`, `python_v0_20_4` | (by name only; older pins) |
 | graphql (`extended`) | .graphql .gql |
-| make (`extended`) | .mk .mak, Makefile, makefile, GNUmakefile |
+| make (`extended`) | .mk .mak, Makefile, makefile, `GNUmakefile` |
 | solidity (`extended`) | .sol |
 | glsl (`extended`) | .glsl .vert .frag .comp .geom .tesc .tese |
 | diff (`extended`) | .diff .patch |

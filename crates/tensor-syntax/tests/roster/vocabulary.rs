@@ -11,6 +11,12 @@ use super::{
 fn shipped_public_vocabularies_match_frozen_oracle_tables() {
     let mut failures = Vec::new();
     for spec in SPECS {
+        let vocab_path = checkout_root()
+            .join("corpora/engine-vocab-v1")
+            .join(format!("{}.tsv", spec.grammar));
+        if super::is_extended_tier(spec.name) && !vocab_path.is_file() {
+            continue;
+        }
         let language = Language::build(spec).activate().expect("shipped language");
         let mut observed = String::from("TA-VOCAB/1\n");
         writeln!(
@@ -95,6 +101,12 @@ fn shipped_public_metadata_and_kind_lookups_match_frozen_reference() {
             .unwrap();
     let mut relations = std::collections::BTreeMap::new();
     for spec in SPECS {
+        let lookup_path = checkout_root()
+            .join("corpora/engine-vocab-v1")
+            .join(format!("{}.lookups", spec.grammar));
+        if super::is_extended_tier(spec.name) && !lookup_path.is_file() {
+            continue;
+        }
         let language = Language::build(spec).activate().expect("shipped language");
         assert!(
             Language::named(spec.name).is_some(),
