@@ -346,3 +346,43 @@ fn polyglot_keeps_cross_file_cross_language_calls() {
     assert_eq!(polyglot.modules.len(), 1);
     assert_eq!(&*polyglot.modules[0].language, "typescript");
 }
+
+#[test]
+fn token_budget_rejects_under_plan_and_accepts_exact_fit_for_fields_and_calls() {
+    let workspace = single_file_workspace();
+    for lens in [Lens::Fields, Lens::Calls] {
+        let plan = lens.plan(workspace, "main", 8).expect("plan");
+        assert!(plan.estimated_tokens > 0);
+
+        // Zero and one-under token budgets must fail with TokenBudgetExceeded.
+        for tight in [0, plan.estimated_tokens - 1] {
+            let refused = lens.materialize_budgeted(
+                workspace,
+                "main",
+                tensor_lens::Budget {
+                    nodes: 8,
+                    tokens: tight,
+                },
+                Mode::Exact,
+            );
+            assert_eq!(refused, Err(LensError::TokenBudgetExceeded));
+        }
+
+        // Exact-fit token budget must succeed and match planned counts.
+        let view = lens
+            .materialize_budgeted(
+                workspace,
+                "main",
+                tensor_lens::Budget {
+                    nodes: 8,
+                    tokens: plan.estimated_tokens,
+                },
+                Mode::Exact,
+            )
+            .expect("exact-fit token budget");
+        assert_eq!(view.nodes.len(), plan.definitions);
+        assert_eq!(view.fields.len(), plan.fields);
+        assert_eq!(view.edges.len(), plan.edges);
+        assert_eq!(view.hologram.estimated_tokens, plan.estimated_tokens);
+    }
+}

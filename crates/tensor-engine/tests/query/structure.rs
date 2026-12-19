@@ -436,3 +436,254 @@ fn flat_multi_step_sequence_scales_to_300_on_both_executors() {
         assert!(!cur_pool.did_exceed_match_limit());
     }
 }
+
+#[test]
+fn fielded_anchored_prefix_group_does_not_skip_after_unfielded_sibling() {
+    let grammar = r#"{
+        "name": "fielded_prefix_test",
+        "rules": {
+            "prog": {
+                "type": "SEQ",
+                "members": [
+                    { "type": "SYMBOL", "name": "note" },
+                    {
+                        "type": "CHOICE",
+                        "members": [
+                            { "type": "FIELD", "name": "body", "content": { "type": "SYMBOL", "name": "note" } },
+                            { "type": "BLANK" }
+                        ]
+                    },
+                    { "type": "FIELD", "name": "body", "content": { "type": "SYMBOL", "name": "stmt" } }
+                ]
+            },
+            "note": { "type": "STRING", "value": "n" },
+            "stmt": { "type": "STRING", "value": "s" }
+        }
+    }"#;
+    let compiled = compile_grammar_json(grammar, None).expect("compile synthetic grammar");
+    let roundtripped = tensor_engine::Language::from_bytes(&compiled.to_bytes())
+        .expect("roundtripped language");
+
+    for language in [&compiled, &roundtripped] {
+        let query = Query::new(language, "body: ((note)* @c . (stmt) @s)")
+            .expect("compile fielded anchored prefix query");
+        let input = b"nns";
+        let tree = parse(language, input);
+        assert_eq!(
+            tree.root().to_sexp(),
+            "(prog (note) body: (note) body: (stmt))"
+        );
+        let mut cursor = QueryCursor::new();
+        let matches = cursor.matches(&query, tree.root(), input);
+        let all_ranges: Vec<Vec<_>> = matches
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        assert_eq!(all_ranges, vec![vec![1..2, 2..3]]);
+
+        // Negative control: when the fielded `body` sibling is absent, the unfielded
+        // leading `note` must not match `body: ((note)+ @c . (stmt) @s)`.
+        let strict_query = Query::new(language, "body: ((note)+ @c . (stmt) @s)")
+            .expect("compile strict fielded query");
+        let missing_field = b"ns";
+        let missing_tree = parse(language, missing_field);
+        let missing_matches = cursor.matches(&strict_query, missing_tree.root(), missing_field);
+        assert_eq!(missing_matches.len(), 0);
+    }
+}
+
+#[test]
+fn captured_anchored_prefix_group_preserves_distinct_outer_capture_matches() {
+    let grammar = r#"{
+        "name": "captured_prefix_group_test",
+        "rules": {
+            "prog": {
+                "type": "SEQ",
+                "members": [
+                    { "type": "SYMBOL", "name": "note" },
+                    { "type": "SYMBOL", "name": "note" },
+                    { "type": "SYMBOL", "name": "stmt" }
+                ]
+            },
+            "note": { "type": "STRING", "value": "n" },
+            "stmt": { "type": "STRING", "value": "s" }
+        }
+    }"#;
+    let compiled = compile_grammar_json(grammar, None).expect("compile synthetic grammar");
+    let roundtripped = tensor_engine::Language::from_bytes(&compiled.to_bytes())
+        .expect("roundtripped language");
+
+    for language in [&compiled, &roundtripped] {
+        let query = Query::new(language, "((note)* @c . (stmt) @s) @g")
+            .expect("compile captured outer group query");
+        let input = b"nns";
+        let tree = parse(language, input);
+        assert_eq!(tree.root().to_sexp(), "(prog (note) (note) (stmt))");
+        let mut cursor = QueryCursor::new();
+        let matches = cursor.matches(&query, tree.root(), input);
+        let all_ranges: Vec<Vec<_>> = matches
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        // All three outer-captured starts (0..1, 1..2, 2..3) produce distinct `@g`
+        // captures and must survive containment.
+        assert_eq!(all_ranges.len(), 3);
+        assert_eq!(
+            all_ranges,
+            vec![
+                vec![0..1, 0..1, 1..2, 2..3],
+                vec![1..2, 1..2, 2..3],
+                vec![2..3, 2..3],
+            ]
+        );
+    }
+}
+
+#[test]
+fn anchored_repeat_before_nullable_alternation_and_fielded_nullable_group() {
+    let grammar = r#"{
+        "name": "anchored_nullable_next_test",
+        "rules": {
+            "prog": {
+                "type": "SEQ",
+                "members": [
+                    { "type": "SYMBOL", "name": "a" },
+                    {
+                        "type": "CHOICE",
+                        "members": [
+                            { "type": "FIELD", "name": "body", "content": { "type": "SYMBOL", "name": "x" } },
+                            { "type": "SYMBOL", "name": "y" },
+                            { "type": "BLANK" }
+                        ]
+                    },
+                    { "type": "SYMBOL", "name": "z" }
+                ]
+            },
+            "a": { "type": "STRING", "value": "a" },
+            "x": { "type": "STRING", "value": "x" },
+            "y": { "type": "STRING", "value": "y" },
+            "z": { "type": "STRING", "value": "z" }
+        }
+    }"#;
+    let compiled = compile_grammar_json(grammar, None).expect("compile synthetic grammar");
+    let roundtripped = tensor_engine::Language::from_bytes(&compiled.to_bytes())
+        .expect("roundtripped language");
+
+    for language in [&compiled, &roundtripped] {
+        let input = b"az";
+        let tree = parse(language, input);
+        assert_eq!(tree.root().to_sexp(), "(prog (a) (z))");
+
+        let mut cursor = QueryCursor::new();
+        let mut observed_cursor = QueryCursor::new();
+        let inv = tensor_engine::control::Invocation::new(100_000);
+
+        // (a) Nullable alternation arm: `[((x)?) (y)]` matches empty at `z`, and
+        // `[(x)? (y)]` matches reference/observed behavior identically.
+        let nullable_alt = Query::new(language, "((a)+ @a . [((x)?) (y)] (z) @z)")
+            .expect("compile nullable-group alternation query");
+        let nullable_alt_fast: Vec<Vec<_>> = cursor
+            .matches(&nullable_alt, tree.root(), input)
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        let nullable_alt_ref: Vec<Vec<_>> = observed_cursor
+            .matches_with_control(&nullable_alt, tree.root(), input, &inv)
+            .expect("observed nullable-group alternation query")
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        assert_eq!(nullable_alt_fast, vec![vec![0..1, 1..2]]);
+        assert_eq!(nullable_alt_fast, nullable_alt_ref);
+
+        let alt_query = Query::new(language, "((a)+ @a . [(x)? (y)] (z) @z)")
+            .expect("compile optional-arm alternation query");
+        let alt_fast: Vec<Vec<_>> = cursor
+            .matches(&alt_query, tree.root(), input)
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        let alt_ref: Vec<Vec<_>> = observed_cursor
+            .matches_with_control(&alt_query, tree.root(), input, &inv)
+            .expect("observed optional-arm alternation query")
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        assert_eq!(alt_fast, alt_ref);
+
+        // (b) Nullable group `((x)?)` and fielded nullable group `body: ((x)?)`.
+        let group_query = Query::new(language, "((a)+ @a . ((x)?) (z) @z)")
+            .expect("compile nullable group query");
+        let group_fast: Vec<Vec<_>> = cursor
+            .matches(&group_query, tree.root(), input)
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        let group_ref: Vec<Vec<_>> = observed_cursor
+            .matches_with_control(&group_query, tree.root(), input, &inv)
+            .expect("observed nullable group query")
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        assert_eq!(group_fast, vec![vec![0..1, 1..2]]);
+        assert_eq!(group_fast, group_ref);
+
+        let fielded_query = Query::new(language, "((a)+ @a . body: ((x)?) (z) @z)")
+            .expect("compile fielded nullable group query");
+        let fielded_fast: Vec<Vec<_>> = cursor
+            .matches(&fielded_query, tree.root(), input)
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        let fielded_ref: Vec<Vec<_>> = observed_cursor
+            .matches_with_control(&fielded_query, tree.root(), input, &inv)
+            .expect("observed fielded query")
+            .iter()
+            .map(|m| m.captures.iter().map(|c| c.node.byte_range()).collect())
+            .collect();
+        assert_eq!(fielded_fast, fielded_ref);
+    }
+}
+
+#[test]
+fn wide_tree_query_charges_child_fanout_before_growing_table() {
+    let grammar = r#"{
+        "name": "wide_fanout_fuel_test",
+        "extras": [{ "type": "PATTERN", "value": "[ \t\n]+" }],
+        "rules": {
+            "prog": { "type": "REPEAT", "content": { "type": "SYMBOL", "name": "a" } },
+            "a": { "type": "STRING", "value": "a" }
+        }
+    }"#;
+    let compiled = compile_grammar_json(grammar, None).expect("compile wide fanout grammar");
+    let roundtripped = tensor_engine::Language::from_bytes(&compiled.to_bytes())
+        .expect("roundtripped language");
+
+    let input = "a ".repeat(64);
+    for language in [&compiled, &roundtripped] {
+        let tree = parse(language, input.as_bytes());
+        assert_eq!(tree.root().child_count(), 64);
+
+        // Use a non-local pattern so `QueryWalk` takes `Scope::Whole` and calls `entries_into`
+        // directly on the 64-child root.
+        let query = Query::new(language, "((a) @first . (a) @second)").expect("compile pair query");
+        let mut cursor = QueryCursor::new();
+
+        // (a) Fuel enough to enter the root (e.g. 5 units) but far below the 64-child fan-out
+        // must refuse cleanly before allocating/initializing the child slots.
+        let tight = tensor_engine::control::Invocation::new(5);
+        assert!(
+            cursor
+                .matches_with_control(&query, tree.root(), input.as_bytes(), &tight)
+                .is_err(),
+            "wide root fan-out must refuse when fuel covers only root entry"
+        );
+
+        // (b) Retrying with sufficient fuel succeeds cleanly and matches all 63 adjacent pairs.
+        let ample = tensor_engine::control::Invocation::new(100_000);
+        let matches = cursor
+            .matches_with_control(&query, tree.root(), input.as_bytes(), &ample)
+            .expect("retry with sufficient fuel succeeds");
+        assert_eq!(matches.len(), 63);
+    }
+}

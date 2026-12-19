@@ -15,8 +15,7 @@ Dependencies, exactly as declared in `Cargo.toml`:
 - `tensor-vault`: immutable snapshot publication (`save` / `open`).
 - dev-only: `tensor-syntax`, used by tests to build real language handles.
 
-Callers today: `tensor-lens` (task-shaped views), `tensor-codemode`, and the
-dev-only `tensor-measure` harness.
+Callers today: `tensor-codemode` and the dev-only `tensor-measure` harness.
 
 ## Module map
 

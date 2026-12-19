@@ -147,7 +147,7 @@ pub enum Mechanism {
     CombinedStates,
     /// Continuations coincide and their summed dynamic precedences differ.
     DynamicPrecedence,
-    /// Equal-scoring readings: the selection law (see [`compare_handles`]).
+    /// Equal-scoring readings: the selection law (see `compare_handles`).
     RuleOrder,
     /// Recursive grammar-wrapper summaries with one compiled-id return stack.
     BalancedGroups,
@@ -217,6 +217,7 @@ pub struct DecisionSummary {
 ///   wraps `zname`, declared after `call`. `c: choice(a, b)` over identical
 ///   `a`/`b`: `x();` gives `a` after `select_earlier` (`/tmp/ta-kw/sel/rr`).
 ///   Dart `void f({required this.n}) {}` keeps the one-child `formal_parameter`.
+#[cfg(feature = "compiler")]
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Handle<K> {
     /// Produced symbol, in reference symbol order.
@@ -235,6 +236,7 @@ pub(crate) struct Handle<K> {
 /// given OUTERMOST first and aligned at the same start. Equal-index older
 /// children are one shared subtree. `None` means the recorded shapes cannot
 /// decide (the version order then applies).
+#[cfg(feature = "compiler")]
 #[allow(clippy::many_single_char_names)]
 pub(crate) fn compare_handles<'a, K: Ord + Copy + 'a>(
     a: impl Iterator<Item = &'a Handle<K>>,

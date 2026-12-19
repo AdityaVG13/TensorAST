@@ -210,7 +210,7 @@ fn check_body_entry<'a, 'q>(
     if step.field.is_some_and(|required| required != field) {
         return BodyEntry::Done(source.body.is_some() && step.quant != CaptureQuantifier::ZeroOrOne);
     }
-    let later = &matcher.nodes[source.parent].children[entry.position + 1..];
+    let later = &matcher.children(source.parent)[entry.position + 1..];
     let can_search = step.field.map_or(!later.is_empty(), |required| {
         matcher.any(pos, later, |&sibling| {
             matcher.nodes[sibling].node.field_id() == required
@@ -474,7 +474,7 @@ fn retire_failed_optional_bodies(
             if optional
                 && !matcher.any(
                     pos,
-                    &matcher.nodes[parent].children[entry.position..],
+                    &matcher.children(parent)[entry.position..],
                     |&node| admits_step(matcher, &waiter.seq.steps[waiter.step], node),
                 )
             {

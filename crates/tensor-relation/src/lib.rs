@@ -23,11 +23,12 @@ pub use model::{
     SCHEMA_DIGEST, SCHEMA_VERSION, Scope, schema_digest,
 };
 use model::{
-    edge_key, intern_family, intern_field_key, intern_value, is_structural_key, target_index,
+    edge_key, intern_family, intern_field_key, intern_value, is_structural_key,
+    structural_field_keys, target_index,
 };
 pub use persistence::{RelationRootError, SavedRelation};
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tensor_identity::{Evidence, OrbitId};
 use tensor_index::{File, Workspace};
@@ -37,10 +38,26 @@ impl RelationStore {
     /// layer's structural relations, ambiguity candidates and E3 bindings.
     #[must_use]
     pub fn from_workspace(workspace: &Workspace) -> Self {
-        let mut unique: Vec<Edge> = Vec::new();
-        let mut fields = Vec::new();
+        let mut edge_cap = 0;
+        let mut field_cap = 0;
+        let mut orbit_count = 0;
+        for (_, file) in workspace.files() {
+            let index = file.index();
+            orbit_count += index.orbits().len();
+            field_cap += index.orbits().len() * 4 + file.fields().len();
+            edge_cap += index.relations().len()
+                + file.bindings().len()
+                + index
+                    .ambiguities()
+                    .iter()
+                    .map(|ambiguity| ambiguity.candidates().len())
+                    .sum::<usize>();
+        }
+        let mut unique: Vec<Edge> = Vec::with_capacity(edge_cap);
+        let mut fields = Vec::with_capacity(field_cap);
         let mut next_group = 0_u32;
-        let mut values: HashMap<&str, Arc<str>> = HashMap::new();
+        let mut values: HashMap<&str, Arc<str>> =
+            HashMap::with_capacity(orbit_count / 2 + workspace.len());
         for (path, file) in workspace.files() {
             collect_file_fields(path, file, &mut values, &mut fields);
             collect_file_edges(file, &mut next_group, &mut unique);
@@ -96,10 +113,14 @@ impl RelationStore {
     /// Edges whose source is `source`, optionally one family.
     #[must_use]
     pub fn edges_from(&self, source: OrbitId, family: Option<&str>) -> Vec<&Edge> {
-        self.source_range(source)
-            .iter()
-            .filter(|edge| family.is_none_or(|wanted| edge.family() == wanted))
-            .collect()
+        let range = self.source_range(source);
+        match family {
+            None => range.iter().collect(),
+            Some(wanted) => range
+                .iter()
+                .filter(|edge| edge.family() == wanted)
+                .collect(),
+        }
     }
 
     /// Edge indices whose target equals `target`.
@@ -107,19 +128,40 @@ impl RelationStore {
         let start = self
             .by_target
             .partition_point(|&index| self.edges[index as usize].target < target);
-        let end = self
-            .by_target
-            .partition_point(|&index| self.edges[index as usize].target <= target);
-        &self.by_target[start..end]
+        if start == self.by_target.len()
+            || self.edges[self.by_target[start] as usize].target != target
+        {
+            return &[];
+        }
+        let rest = &self.by_target[start..];
+        let mut len = 1;
+        let scan_limit = rest.len().min(8);
+        while len < scan_limit && self.edges[rest[len] as usize].target == target {
+            len += 1;
+        }
+        if len == scan_limit && scan_limit < rest.len() {
+            len += rest[scan_limit..]
+                .partition_point(|&index| self.edges[index as usize].target == target);
+        }
+        &rest[..len]
     }
 
     /// Selected or candidate edges targeting `target`.
     #[must_use]
     pub fn edges_to(&self, target: OrbitId, family: Option<&str>) -> Vec<&Edge> {
-        self.target_range(target)
+        let range = self.target_range(target);
+        let slice = match family {
+            None => range,
+            Some(wanted) => {
+                let start = range.partition_point(|&idx| self.edges[idx as usize].family() < wanted);
+                let tail = &range[start..];
+                let len = tail.partition_point(|&idx| self.edges[idx as usize].family() == wanted);
+                &tail[..len]
+            }
+        };
+        slice
             .iter()
             .map(|&index| &self.edges[index as usize])
-            .filter(|edge| family.is_none_or(|wanted| edge.family() == wanted))
             .collect()
     }
 
@@ -127,22 +169,32 @@ impl RelationStore {
     /// only. Results are deduplicated and sorted.
     #[must_use]
     pub fn join(&self, first: &str, second: &str) -> Vec<(OrbitId, OrbitId, OrbitId)> {
-        let mut out = BTreeSet::new();
-        for left in &self.edges {
-            if left.uncertain || left.family() != first {
+        let start = self.edges.partition_point(|edge| !edge.has_source());
+        let mut out = Vec::new();
+        let mut prev_left: Option<(OrbitId, OrbitId)> = None;
+        for left in &self.edges[start..] {
+            if left.uncertain() || left.family() != first {
                 continue;
             }
-            let Some(source) = left.source else {
+            let source = OrbitId::from_bits(left.source_bits);
+            let pair = (source, left.target);
+            if prev_left == Some(pair) {
                 continue;
-            };
+            }
+            prev_left = Some(pair);
+            let mut prev_right: Option<OrbitId> = None;
             for right in self.source_range(left.target) {
-                if right.uncertain || right.family() != second {
+                if right.uncertain() || right.family() != second {
                     continue;
                 }
-                out.insert((source, left.target, right.target));
+                if prev_right == Some(right.target) {
+                    continue;
+                }
+                prev_right = Some(right.target);
+                out.push((source, left.target, right.target));
             }
         }
-        out.into_iter().collect()
+        out
     }
 
     /// Candidate edges in one ambiguity group.
@@ -158,8 +210,9 @@ impl RelationStore {
     #[must_use]
     pub fn field(&self, orbit: OrbitId, key: &str) -> Option<&FieldValue> {
         self.fields
-            .iter()
-            .find(|value| value.orbit == orbit && value.key() == key)
+            .binary_search_by(|value| (value.orbit, value.key()).cmp(&(orbit, key)))
+            .ok()
+            .map(|index| &self.fields[index])
     }
 
     /// Every orbit whose `key` equals `value`.
@@ -284,7 +337,7 @@ impl RelationStore {
 
     fn contradicts(&self, absence: &Absence, orbit: OrbitId) -> bool {
         self.edges.iter().any(|edge| {
-            let touches = edge.source == Some(orbit) || edge.target == orbit;
+            let touches = edge.source() == Some(orbit) || edge.target == orbit;
             if edge.uncertain() {
                 return touches;
             }
@@ -297,7 +350,7 @@ impl RelationStore {
                     edge.family() == denied
                         && edge.target == orbit
                         && edge
-                            .source
+                            .source()
                             .is_none_or(|source| !absence.scope.covered.contains(&source))
                 }
                 None => edge.family() == absence.family() && touches,
@@ -313,18 +366,39 @@ fn collect_file_fields<'a>(
     fields: &mut Vec<FieldValue>,
 ) {
     let index = file.index();
+    let [kind_key, scope_key, name_key, file_key] = structural_field_keys();
+    let path_value = if index.orbits().is_empty() {
+        None
+    } else {
+        Some(intern_value(values, path))
+    };
     for orbit in index.orbits() {
-        for (key, value) in [
-            ("kind", orbit.kind()),
-            ("scope", orbit.scope()),
-            ("name", orbit.name()),
-            ("file", path),
-        ] {
+        let id = orbit.id();
+        let evidence = orbit.evidence();
+        fields.push(FieldValue {
+            orbit: id,
+            key: Arc::clone(kind_key),
+            value: intern_value(values, orbit.kind()),
+            evidence: evidence.clone(),
+        });
+        fields.push(FieldValue {
+            orbit: id,
+            key: Arc::clone(scope_key),
+            value: intern_value(values, orbit.scope()),
+            evidence: evidence.clone(),
+        });
+        fields.push(FieldValue {
+            orbit: id,
+            key: Arc::clone(name_key),
+            value: intern_value(values, orbit.name()),
+            evidence: evidence.clone(),
+        });
+        if let Some(path_value) = &path_value {
             fields.push(FieldValue {
-                orbit: orbit.id(),
-                key: intern_field_key(key),
-                value: intern_value(values, value),
-                evidence: orbit.evidence().clone(),
+                orbit: id,
+                key: Arc::clone(file_key),
+                value: Arc::clone(path_value),
+                evidence: evidence.clone(),
             });
         }
     }
@@ -333,10 +407,15 @@ fn collect_file_fields<'a>(
         // it. A conflicting structural key is refused at this layer
         // rather than overriding E2 truth with E3 assertion.
         if is_structural_key(field.key())
-            && !fields.iter().any(|value| {
-                value.orbit() == field.target()
-                    && value.key() == field.key()
-                    && value.value() == field.value()
+            && !index.orbits().iter().any(|orbit| {
+                orbit.id() == field.target()
+                    && match field.key() {
+                        "kind" => orbit.kind() == field.value(),
+                        "scope" => orbit.scope() == field.value(),
+                        "name" => orbit.name() == field.value(),
+                        "file" => path == field.value(),
+                        _ => false,
+                    }
             })
         {
             continue;
@@ -352,55 +431,119 @@ fn collect_file_fields<'a>(
 
 fn collect_file_edges(file: &File, next_group: &mut u32, unique: &mut Vec<Edge>) {
     let index = file.index();
+    let bind_family = intern_family(BIND);
+    let invoke_family = intern_family(INVOKE);
     for relation in index.relations() {
-        unique.push(Edge {
-            source: relation.source(),
-            target: relation.target(),
-            family: match relation.family() {
-                tensor_identity::Family::Bind => intern_family(BIND),
-                tensor_identity::Family::Invoke => intern_family(INVOKE),
+        unique.push(Edge::new(
+            relation.source(),
+            relation.target(),
+            match relation.family() {
+                tensor_identity::Family::Bind => Arc::clone(&bind_family),
+                tensor_identity::Family::Invoke => Arc::clone(&invoke_family),
             },
-            evidence: relation.evidence().clone(),
-            group: None,
-            uncertain: false,
-        });
+            relation.evidence().clone(),
+            None,
+            false,
+        ));
     }
-    for ambiguity in index.ambiguities() {
-        let group = *next_group;
-        *next_group = next_group.saturating_add(1);
-        let source = source_orbit(index, &ambiguity.span());
-        for candidate in ambiguity.candidates() {
-            unique.push(Edge {
-                source,
-                target: *candidate,
-                family: intern_family(CANDIDATE),
-                evidence: Evidence::scoped(ambiguity.span()),
-                group: Some(group),
-                uncertain: true,
-            });
+    let ambiguities = index.ambiguities();
+    let bindings = file.bindings();
+    if ambiguities.is_empty() && bindings.is_empty() {
+        return;
+    }
+    let span_index = OrbitSpanIndex::new(index.orbits(), ambiguities.len() + bindings.len());
+    if !ambiguities.is_empty() {
+        let candidate_family = intern_family(CANDIDATE);
+        for ambiguity in ambiguities {
+            let group = *next_group;
+            *next_group = next_group.saturating_add(1);
+            let source = span_index.enclosing(index.orbits(), &ambiguity.span());
+            for candidate in ambiguity.candidates() {
+                unique.push(Edge::new(
+                    source,
+                    *candidate,
+                    Arc::clone(&candidate_family),
+                    Evidence::scoped(ambiguity.span()),
+                    Some(group),
+                    true,
+                ));
+            }
         }
     }
-    for binding in file.bindings() {
-        unique.push(Edge {
-            source: source_orbit(index, &binding.span()),
-            target: binding.target(),
-            family: match binding.family() {
-                Some(tensor_identity::Family::Bind) => intern_family(BIND),
-                Some(tensor_identity::Family::Invoke) => intern_family(INVOKE),
+    for binding in bindings {
+        unique.push(Edge::new(
+            span_index.enclosing(index.orbits(), &binding.span()),
+            binding.target(),
+            match binding.family() {
+                Some(tensor_identity::Family::Bind) => Arc::clone(&bind_family),
+                Some(tensor_identity::Family::Invoke) => Arc::clone(&invoke_family),
                 None => intern_family(CANDIDATE),
             },
-            evidence: binding.evidence().clone(),
-            group: None,
-            uncertain: binding.family().is_none(),
-        });
+            binding.evidence().clone(),
+            None,
+            binding.family().is_none(),
+        ));
     }
 }
 
-fn source_orbit(index: &tensor_identity::Index, span: &core::ops::Range<usize>) -> Option<OrbitId> {
-    index
-        .orbits()
-        .iter()
-        .filter(|orbit| orbit.span().start <= span.start && span.end <= orbit.span().end)
-        .min_by_key(|orbit| orbit.span().end - orbit.span().start)
-        .map(tensor_identity::Orbit::id)
+struct OrbitSpanIndex {
+    /// Sorted by `start`: `(start, end, prefix_max_end, orig_idx, orbit_id)`.
+    entries: Vec<(usize, usize, usize, usize, OrbitId)>,
+}
+
+impl OrbitSpanIndex {
+    fn new(orbits: &[tensor_identity::Orbit], queries: usize) -> Self {
+        if orbits.len() <= 8 || queries <= 2 {
+            return Self {
+                entries: Vec::new(),
+            };
+        }
+        let mut entries: Vec<(usize, usize, usize, usize, OrbitId)> = orbits
+            .iter()
+            .enumerate()
+            .map(|(orig_idx, orbit)| {
+                let span = orbit.span();
+                (span.start, span.end, 0, orig_idx, orbit.id())
+            })
+            .collect();
+        entries.sort_unstable_by_key(|&(start, end, _, orig_idx, _)| (start, end, orig_idx));
+        let mut max_end = 0;
+        for entry in &mut entries {
+            max_end = max_end.max(entry.1);
+            entry.2 = max_end;
+        }
+        Self { entries }
+    }
+
+    fn enclosing(
+        &self,
+        orbits: &[tensor_identity::Orbit],
+        span: &core::ops::Range<usize>,
+    ) -> Option<OrbitId> {
+        if self.entries.is_empty() {
+            return orbits
+                .iter()
+                .filter(|orbit| orbit.span().start <= span.start && span.end <= orbit.span().end)
+                .min_by_key(|orbit| orbit.span().end - orbit.span().start)
+                .map(tensor_identity::Orbit::id);
+        }
+        let upper = self
+            .entries
+            .partition_point(|&(start, _, _, _, _)| start <= span.start);
+        let mut best: Option<(usize, usize, OrbitId)> = None;
+        for &(start, end, prefix_max_end, orig_idx, id) in self.entries[..upper].iter().rev() {
+            if prefix_max_end < span.end {
+                break;
+            }
+            if end >= span.end {
+                let width = end - start;
+                if best.is_none_or(|(best_width, best_orig, _)| {
+                    (width, orig_idx) < (best_width, best_orig)
+                }) {
+                    best = Some((width, orig_idx, id));
+                }
+            }
+        }
+        best.map(|(_, _, id)| id)
+    }
 }

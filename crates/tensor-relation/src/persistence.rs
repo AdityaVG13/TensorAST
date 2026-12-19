@@ -12,6 +12,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tensor_digest::Hasher;
 use tensor_identity::wire::{
     Cursor, count, put_evidence, put_str, put_u8, put_u16, put_u32, put_u128,
 };
@@ -78,10 +79,43 @@ impl From<io::Error> for RelationRootError {
 }
 
 impl RelationStore {
+    fn encoded_len(&self) -> usize {
+        let mut len = 4 + 2 + 2 + 4 + 32 + 4;
+        for edge in &self.edges {
+            len += if edge.has_source() { 17 } else { 1 }
+                + 16
+                + 4
+                + edge.family().len()
+                + 18
+                + if edge.group().is_some() { 5 } else { 1 }
+                + 1;
+        }
+        len += 4;
+        for field in &self.fields {
+            len += 16 + 4 + field.key().len() + 4 + field.value().len() + 18;
+        }
+        len += 4;
+        for absence in &self.absences {
+            len += 4
+                + absence.family().len()
+                + match absence.denied() {
+                    Some(denied) => 1 + 4 + denied.len(),
+                    None => 1,
+                }
+                + 4
+                + absence.scope().name().len()
+                + 1
+                + 4
+                + absence.scope().covered().len() * 16
+                + 18;
+        }
+        len
+    }
+
     /// Canonical bytes, including the frozen schema identity.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.encoded_len());
         out.extend_from_slice(MAGIC);
         put_u16(&mut out, VERSION);
         put_u16(&mut out, 0);
@@ -139,7 +173,59 @@ impl RelationStore {
     /// Digest of the canonical bytes.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        sha256(&self.encode())
+        let mut h = Hasher::new();
+        h.update(MAGIC);
+        h.update(&VERSION.to_le_bytes());
+        h.update(&0_u16.to_le_bytes());
+        h.update(&SCHEMA_VERSION.to_le_bytes());
+        h.update(&SCHEMA_DIGEST);
+        h.update(&count(self.edges.len()).to_le_bytes());
+        for edge in &self.edges {
+            match edge.source() {
+                Some(source) => {
+                    h.update(&[1]);
+                    h.update(&source.bits().to_le_bytes());
+                }
+                None => h.update(&[0]),
+            }
+            h.update(&edge.target().bits().to_le_bytes());
+            hash_str(&mut h, edge.family());
+            hash_evidence(&mut h, edge.evidence());
+            match edge.group() {
+                Some(group) => {
+                    h.update(&[1]);
+                    h.update(&group.to_le_bytes());
+                }
+                None => h.update(&[0]),
+            }
+            h.update(&[u8::from(edge.uncertain())]);
+        }
+        h.update(&count(self.fields.len()).to_le_bytes());
+        for field in &self.fields {
+            h.update(&field.orbit().bits().to_le_bytes());
+            hash_str(&mut h, field.key());
+            hash_str(&mut h, field.value());
+            hash_evidence(&mut h, field.evidence());
+        }
+        h.update(&count(self.absences.len()).to_le_bytes());
+        for absence in &self.absences {
+            hash_str(&mut h, absence.family());
+            match absence.denied() {
+                Some(denied) => {
+                    h.update(&[1]);
+                    hash_str(&mut h, denied);
+                }
+                None => h.update(&[0]),
+            }
+            hash_str(&mut h, absence.scope().name());
+            h.update(&[u8::from(absence.scope().complete())]);
+            h.update(&count(absence.scope().covered().len()).to_le_bytes());
+            for id in absence.scope().covered() {
+                h.update(&id.bits().to_le_bytes());
+            }
+            hash_evidence(&mut h, absence.evidence());
+        }
+        h.finish()
     }
 
     /// Decode canonical bytes. Schema drift, truncation, unknown enums and
@@ -187,32 +273,16 @@ impl RelationStore {
     }
 
     fn validate(&self) -> Result<(), &'static str> {
-        let mut edges = BTreeSet::new();
         for pair in self.edges.windows(2) {
             if edge_order(&pair[0]) >= edge_order(&pair[1]) {
                 return Err("edges are not in canonical order");
             }
         }
-        for edge in &self.edges {
-            let key = (
-                edge.source(),
-                edge.target(),
-                edge.family(),
-                edge.group(),
-                edge.uncertain(),
-            );
-            if !edges.insert(key) {
-                return Err("duplicate relation edge");
-            }
-        }
-        let mut fields = BTreeSet::new();
         for pair in self.fields.windows(2) {
             if field_order(&pair[0]) >= field_order(&pair[1]) {
                 return Err("fields are not in canonical order");
             }
-        }
-        for field in &self.fields {
-            if !fields.insert((field.orbit(), field.key())) {
+            if pair[0].orbit() == pair[1].orbit() && pair[0].key() == pair[1].key() {
                 return Err("duplicate field key");
             }
         }
@@ -277,14 +347,14 @@ fn decode_edges(r: &mut Cursor<'_>) -> Result<Vec<Edge>, &'static str> {
             1 => true,
             _ => return Err("invalid edge uncertainty flag"),
         };
-        edge_out.push(Edge {
+        edge_out.push(Edge::new(
             source,
             target,
             family,
             evidence,
             group,
             uncertain,
-        });
+        ));
     }
     Ok(edge_out)
 }
@@ -292,7 +362,7 @@ fn decode_edges(r: &mut Cursor<'_>) -> Result<Vec<Edge>, &'static str> {
 fn decode_fields(r: &mut Cursor<'_>) -> Result<Vec<FieldValue>, &'static str> {
     let fields = r.count(42)?;
     let mut field_out = Vec::with_capacity(fields);
-    let mut field_values: HashMap<&str, Arc<str>> = HashMap::new();
+    let mut field_values: HashMap<&str, Arc<str>> = HashMap::with_capacity(fields / 4);
     for _ in 0..fields {
         field_out.push(FieldValue {
             orbit: r.orbit_id()?,
@@ -357,4 +427,16 @@ fn field_order(field: &FieldValue) -> (OrbitId, &str, &str) {
 
 fn absence_order(absence: &Absence) -> (&str, &str) {
     (absence.family(), absence.scope().name())
+}
+
+fn hash_str(h: &mut Hasher, value: &str) {
+    h.update(&count(value.len()).to_le_bytes());
+    h.update(value.as_bytes());
+}
+
+fn hash_evidence(h: &mut Hasher, evidence: &tensor_identity::Evidence) {
+    let span = evidence.span();
+    h.update(&[evidence.grade().to_byte(), evidence.channel().to_byte()]);
+    h.update(&(span.start as u64).to_le_bytes());
+    h.update(&(span.end as u64).to_le_bytes());
 }
