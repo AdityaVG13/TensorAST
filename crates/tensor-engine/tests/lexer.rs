@@ -7,7 +7,7 @@
 #![cfg(feature = "compiler")]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty, clippy::needless_pass_by_value)]
 
-use serde_json::{json, Map, Value};
+use tensor_json::{json, Map, Value};
 use tensor_engine::{Language, lexer::next_token, table::Action};
 use crate::support::lang_cache;
 pub(crate) use lang_cache::compile_grammar_json;

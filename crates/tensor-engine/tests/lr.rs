@@ -2,7 +2,7 @@
 //! Expected shapes below are CLI observations, not snapshots of this engine.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 
-use serde_json::{Value, json};
+use tensor_json::{Value, json};
 use tensor_engine::compile::control::Budget;
 use tensor_engine::grammar::{self, PreparedGrammar};
 use tensor_engine::lr::LrAction;

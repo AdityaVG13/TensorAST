@@ -467,7 +467,7 @@
           <div class="status">Contract</div>
           <h3>Validated Zero-Copy Wire Boundary</h3>
           <p><code>Language::from_*bytes</code> validates header framing, alignment, <code>wire::Budget</code> (256 MiB), and cross-table bounds before publishing.</p>
-          <p>Runtime builds with <code>--no-default-features</code> carry zero <code>serde_json</code> or <code>regex-syntax</code> dependencies.</p>
+          <p>Runtime builds with <code>--no-default-features</code> carry zero <code>tensor-json</code> or <code>regex-syntax</code> dependencies.</p>
         </div>
         <div class="acard">
           <div class="status">Contract</div>
@@ -491,7 +491,7 @@
       </div>
       <div class="band">
         <p><strong>PASS: CI &amp; Rust 1.95 floor</strong> (<a href="../../.github/workflows/pr.yml">.github/workflows/pr.yml</a> enforces <a href="../../scripts/check_invariants.py">check_invariants.py --strict-docs</a>, <code>clippy -D warnings</code> across all targets and <code>--no-default-features</code>, <code>Rust floor (rust-version = "1.95")</code>, <code>embed-compressed</code> facade tests, 4-way sharded engine tests, Windows checks, and Linux Go/C99 FFI race tests).</p>
-        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 16 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v12 images and <code>receipts.tsv</code>).</p>
+        <p><strong>PASS: Functional test suite, receipts &amp; language regeneration</strong> (<code>cargo test --workspace --profile test-fast</code> passes across all 17 crates and compiler-vs-wire <code>repo_wire_twin</code> checks; <a href="../../scripts/check_language_files.sh">check_language_files.sh</a> validates <code>41 / 41</code> v12 images and <code>receipts.tsv</code>).</p>
         <p><strong>99.16% Live NH / 90.05% Blind HO: Differential parity (Alpha checkpoint)</strong> (<code>TSDUMP/2</code> replay over <code>6,115</code> rows shows <code>100.0%</code> clean-row parity and <code>0</code> parse errors; <code>5,403 / 5,449</code> live non-holdout excluding 3 quarantined <code>hcl</code> rows, and <code>597 / 663</code> aggregate blind holdout).</p>
         <p><strong>OPEN: Post-Alpha perf, latency audit &amp; packaging</strong> (<a href="../../scripts/test_latency_audit.py">test_latency_audit.py</a> latency targets, Post-Alpha <code>&lt;1 ms</code> large-file speed, Linux SDK re-qualification, Windows SDK/bootstrap packaging, macOS/Windows Go qualification, and <code>tensor-node</code> npm publication are tracked in <a href="https://github.com/AdityaVG13/TensorAST/issues">GitHub Issues</a>).</p>
       </div>
@@ -523,7 +523,7 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>276</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>280</code> Rust source files across 17 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 

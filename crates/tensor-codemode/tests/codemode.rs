@@ -1,7 +1,7 @@
 //! Programmatic JSON tool-calling surface tests.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 
-use serde_json::{json, Value};
+use tensor_json::{Value, json};
 use tensor_codemode::{execute, parse_sexp, query_texts};
 
 #[path = "support/json_call.rs"]
@@ -226,7 +226,7 @@ fn capsule_fuel_and_numeric_fields_report_what_was_granted() {
     }
     for field in ["budget", "tokens", "expires"] {
         for bad in [json!(-1), json!(1.5), json!("8"), json!(true)] {
-            let mut extra = serde_json::Map::new();
+            let mut extra = tensor_json::Map::new();
             extra.insert(field.to_owned(), bad.clone());
             let value = json_call(&request(Value::Object(extra)));
             assert_eq!(value["ok"], false, "{field}={bad} was accepted: {value}");

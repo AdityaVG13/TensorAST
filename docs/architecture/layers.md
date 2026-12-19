@@ -4,13 +4,14 @@
 
 In plain terms, dependencies only point downward: `L0` stores content-addressed snapshots safely, `L1` compiles grammars and parses text into syntax trees, `L6` provides the public syntax API and offline language store, `L7..L12` track symbols across edits, connect files, record hash-checked proofs, and summarize code inside a token budget, `L13` exposes those features to JSON CLIs, Node.js, C, and Go, and `L99` is the dev-only benchmark harness.
 
-## Workspace Crate Stack (`16` Members, `441` `.rs` Files)
+## Workspace Crate Stack (`17` Members, `446` `.rs` Files)
 
-Counts reflect workspace source and test files across all 16 crates.
+Counts reflect workspace source and test files across all 17 crates.
 
 | Layer | Crate | Direct Workspace Deps | `src/` Files | All `.rs` Files | Role |
 |---|---|---|---|---|---|
 | `L0` | [`tensor-digest`](../../crates/tensor-digest/CONTRACT.md) | (none) | `1` | `2` | Pure FIPS 180-4 SHA-256 and lowercase hex formatting |
+| `L0` | [`tensor-json`](../../crates/tensor-json/CONTRACT.md) | (none) | `4` | `5` | Bounded, order-preserving RFC 8259 JSON parser, writer, and `json!` macro |
 | `L0` | [`tensor-vault`](../../crates/tensor-vault/CONTRACT.md) | `digest` | `1` | `2` | Immutable content-addressed blob storage |
 | `L0` | [`tensor-epoch`](../../crates/tensor-epoch/CONTRACT.md) | `digest`, `vault` | `1` | `3` | Atomic `CURRENT`/`JOURNAL`/`LEASE` epoch catalog store |
 | `L1` | [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) | `digest` (+ optional compiler deps) | `200` | `305` | Universal grammar compiler (`feature = "compiler"`) and std-only runtime (`default-features = false`) |
@@ -26,7 +27,7 @@ Counts reflect workspace source and test files across all 16 crates.
 | `L13` | [`tensor-node`](../../crates/tensor-node/CONTRACT.md) | `syntax`, `codemode` | `1` | `2` | Synchronous N-API `cdylib` host bindings (`f64`-validated counts) |
 | `L13` | [`tensor-ffi`](../../crates/tensor-ffi/CONTRACT.md) | `syntax` (runtime) | `7` | `9` | C99 ABI `rlib`/`staticlib`/`cdylib` (`include/tensorast.h`) backing Go and native bindings |
 | `L99` | [`tensor-measure`](../../crates/tensor-measure/CONTRACT.md) | product crates (dev-only) | `2` | `2` | Counting-allocator benchmark binary (`--complete`); excluded from SDK |
-| **Sum** | **All 16 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`276`** | **`441`** | `tests/` + `examples/` + `build.rs` add `165` `.rs` files |
+| **Sum** | **All 17 Workspace Members** | Strictly Acyclic `L0 -> L13` | **`280`** | **`446`** | `tests/` + `examples/` + `build.rs` add `166` `.rs` files |
 
 ## Intra-Crate Separation (`tensor-engine`)
 

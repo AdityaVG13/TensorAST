@@ -24,7 +24,7 @@ cd "$root"
 # C99/cgo binding crate) are excluded; no shipped Rust SDK caller links them.
 # Every other workspace member must appear here; the check below fails on drift
 # in either direction.
-crates='tensor-digest tensor-vault tensor-epoch tensor-engine tensor-syntax
+crates='tensor-digest tensor-json tensor-vault tensor-epoch tensor-engine tensor-syntax
 tensor-identity tensor-index tensor-relation tensor-receipt tensor-lens
 tensor-cache tensor-codemode tensor-node tensor-adapter'
 excluded='tensor-measure tensor-ffi'

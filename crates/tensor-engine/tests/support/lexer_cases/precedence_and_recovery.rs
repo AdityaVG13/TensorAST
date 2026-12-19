@@ -2,7 +2,7 @@ use super::{
     after_prefix, assert_token, choice, compile, immediate, initial, pattern, precedence, seq,
     string, symbol,
 };
-use serde_json::{Value, json};
+use tensor_json::{Value, json};
 use tensor_engine::{Language, lexer::next_token};
 
 #[test]

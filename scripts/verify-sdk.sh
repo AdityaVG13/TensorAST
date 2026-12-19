@@ -299,7 +299,7 @@ run_cargo run --manifest-path "$manifest" -p tensor-syntax --features cli --bin 
 # regex payload. `cargo tree` is the observation, not a build.
 run_cargo tree --manifest-path "$manifest" -p tensor-syntax --no-default-features \
     --locked >"$sdk/tree-runtime.txt"
-if grep -E 'serde_json|regex-syntax' "$sdk/tree-runtime.txt" >/dev/null 2>&1; then
+if grep -E 'tensor-json|serde_json|regex-syntax|indexmap' "$sdk/tree-runtime.txt" >/dev/null 2>&1; then
     printf 'compiler-free dependency graph carries the compiler payload\n' >&2
     exit 1
 fi

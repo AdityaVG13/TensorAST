@@ -132,7 +132,11 @@ fn check_public_kind_lookup(language: &Language, reference: &str) {
         let fields = line.split('\t').collect::<Vec<_>>();
         let (name, anonymous, named) = match fields.as_slice() {
             [_, name, anonymous, named] => (
-                serde_json::from_str::<String>(name).unwrap(),
+                tensor_json::from_str(name)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
                 *anonymous,
                 *named,
             ),
@@ -470,17 +474,17 @@ fn canonical_kind_ids_prefer_external_slots_and_retain_original_visibility() {
     // Mutants: first public-id match =>1; last external =>6; post-alias
     // visibility => falsely treats hidden/anonymous helper symbols as visible.
     let alias = |content| {
-        serde_json::json!({
+        tensor_json::json!({
             "type":"ALIAS", "content":content, "value":"box", "named":true
         })
     };
-    let sym = |name| serde_json::json!({"type":"SYMBOL", "name":name});
-    let lit = |value| serde_json::json!({"type":"STRING", "value":value});
-    let twice = |value| serde_json::json!({"type":"SEQ", "members":[lit(value),lit(value)]});
-    let source = serde_json::json!({
+    let sym = |name| tensor_json::json!({"type":"SYMBOL", "name":name});
+    let lit = |value| tensor_json::json!({"type":"STRING", "value":value});
+    let twice = |value| tensor_json::json!({"type":"SEQ", "members":[lit(value),lit(value)]});
+    let source = tensor_json::json!({
         "name":"public_probe", "extras":[], "externals":[sym("_external"),sym("_external2")],
         "rules":{
-            "root":{"type":"SEQ", "members":[alias(serde_json::json!({"type":"PATTERN", "value":"a"})),
+            "root":{"type":"SEQ", "members":[alias(tensor_json::json!({"type":"PATTERN", "value":"a"})),
                 alias(sym("_external")),alias(sym("_external2")),alias(sym("_hidden")),
                 alias(sym("named")),alias(sym("_other"))]},
             "_hidden":twice("b"), "named":twice("c"), "_other":twice("d")

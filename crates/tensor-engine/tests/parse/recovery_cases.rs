@@ -5,20 +5,20 @@ use tensor_engine::dump::dump2;
 use tensor_engine::parse::parse;
 
 pub(super) fn assert_recovery_family(frozen: &str) {
-    let family: serde_json::Value = serde_json::from_str(frozen).expect("frozen CLI family");
+    let family: tensor_json::Value = tensor_json::from_str(frozen).expect("frozen CLI family");
     assert_recovery_probes(&family["grammar"].to_string(), &family);
 }
 
-pub(super) fn assert_recovery_probes(grammar_json: &str, family: &serde_json::Value) {
-    let scanner_json = family.get("scanner").map(serde_json::Value::to_string);
+pub(super) fn assert_recovery_probes(grammar_json: &str, family: &tensor_json::Value) {
+    let scanner_json = family.get("scanner").map(tensor_json::Value::to_string);
     let (compiled, loaded) = compile_pair(grammar_json, scanner_json.as_deref());
     assert_pair_probes(&compiled, &loaded, family);
 }
 
 /// [`assert_recovery_probes`] for a full repo grammar: the fingerprinted cached pair
 /// under `key` ([`lang_cache::cached_pair`]) instead of a live compile on every run.
-fn assert_cached_recovery_probes(key: &str, grammar_json: &str, family: &serde_json::Value) {
-    let scanner_json = family.get("scanner").map(serde_json::Value::to_string);
+fn assert_cached_recovery_probes(key: &str, grammar_json: &str, family: &tensor_json::Value) {
+    let scanner_json = family.get("scanner").map(tensor_json::Value::to_string);
     let pair = lang_cache::cached_pair(key, grammar_json, scanner_json.as_deref());
     assert_pair_probes(&pair.0, &pair.1, family);
 }
@@ -26,7 +26,7 @@ fn assert_cached_recovery_probes(key: &str, grammar_json: &str, family: &serde_j
 fn assert_pair_probes(
     compiled: &tensor_engine::Language,
     loaded: &tensor_engine::Language,
-    family: &serde_json::Value,
+    family: &tensor_json::Value,
 ) {
     for probe in family["probes"].as_array().expect("oracle probes") {
         let source = probe["input"].as_str().expect("probe input");
@@ -85,7 +85,7 @@ fn recovery_skips_preserve_spans_raw_error_flags_extras_and_boundary_ties() {
     // Mutants: error leaves have hasError; split unknown runs at whitespace;
     // mark skipped children extra; always delete instead of popping the prefix;
     // always retain either the earliest or the latest duplicated terminal.
-    let enclosures: serde_json::Value = serde_json::from_str(include_str!(
+    let enclosures: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/failed-enclosure.json"
     ))
     .unwrap();
@@ -115,7 +115,7 @@ fn recovery_cost_counts_public_forest_bytes_lines_and_deletion_ties() {
     assert_recovery_family(include_str!(
         "../../../../corpora/engine-recovery-v1/anonymous-cost.json"
     ));
-    let json: serde_json::Value = serde_json::from_str(include_str!(
+    let json: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/json-cost.json"
     ))
     .expect("pinned JSON oracle");
@@ -124,18 +124,18 @@ fn recovery_cost_counts_public_forest_bytes_lines_and_deletion_ties() {
         include_str!("../../../../grammars/json/grammar.json"),
         &json,
     );
-    let mut raw: serde_json::Value = serde_json::from_str(include_str!(
+    let mut raw: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/raw-layout.json"
     ))
     .unwrap();
     raw["scanner"] =
-        serde_json::from_str(include_str!("../../../../grammars/python/scanner.json")).unwrap();
+        tensor_json::from_str(include_str!("../../../../grammars/python/scanner.json")).unwrap();
     assert_cached_recovery_probes(
         "python raw-layout",
         include_str!("../../../../grammars/python/grammar.json"),
         &raw,
     );
-    let checkpoints: serde_json::Value = serde_json::from_str(include_str!(
+    let checkpoints: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/scanner-checkpoints.json"
     ))
     .unwrap();

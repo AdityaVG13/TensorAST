@@ -1,7 +1,7 @@
 //! One caller-owned core journey through real storage, syntax and semantics.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
-use serde_json::{json, Value};
+use tensor_json::{Value, json};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -66,7 +66,7 @@ fn session_call(request: &Value) -> Value {
 
 fn open_json(label: &str) -> (PathBuf, u64) {
     let store = directory(label);
-    let handle = json_call(&json!({"op":"core.open", "store":store}))["handle"]
+    let handle = json_call(&json!({"op":"core.open", "store":store.to_str().unwrap()}))["handle"]
         .as_u64()
         .unwrap();
     (store, handle)
@@ -408,7 +408,7 @@ fn core_calls_refuse_stale_handles_bad_syntax_and_conflicting_commits() {
         Err(CoreError::Lens(_))
     ));
 
-    let opened = session_call(&json!({"op":"core.open", "store":directory}));
+    let opened = session_call(&json!({"op":"core.open", "store":directory.to_str().unwrap()}));
     let handle = opened["handle"].as_u64().unwrap();
     let closed = session_call(&json!({"op":"core.close", "handle":handle}));
     assert_eq!(closed["ok"], true);
@@ -535,7 +535,7 @@ fn malformed_source_fields_cannot_clear_or_create_files() {
     }
     for epoch in [json!(42), json!(false), json!([]), json!({})] {
         assert_eq!(
-            json_call(&json!({"op":"core.open", "store":store, "epoch":epoch}))["ok"],
+            json_call(&json!({"op":"core.open", "store":store.to_str().unwrap(), "epoch":epoch}))["ok"],
             false
         );
     }

@@ -5,7 +5,7 @@
 
 use crate::core::{CoreError, CoreSession};
 use crate::view_json;
-use serde_json::{Value, json};
+use tensor_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 use tensor_epoch::EpochId;
@@ -118,7 +118,7 @@ pub(crate) fn handle(value: Option<&Value>) -> Result<u64, CoreError> {
 /// the host process controls concurrency and calls close explicitly.
 #[must_use]
 pub fn execute_session(line: &str) -> String {
-    let request: Value = match serde_json::from_str(line) {
+    let request: Value = match tensor_json::from_str(line) {
         Ok(value) => value,
         Err(error) => return crate::response(Err(error)),
     };

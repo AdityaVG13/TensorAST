@@ -13,7 +13,7 @@ Who calls it: an embedding surface or tool that explicitly wants external
 semantic evidence. It is never reached by an ordinary parse, query, edit or
 lens call.
 
-Cargo dependencies: `serde_json` (configuration and protocol), `tensor-identity`
+Cargo dependencies: `tensor-json` (configuration and protocol), `tensor-identity`
 (`ExternalField`, `FieldReport`) and `tensor-index` (`Workspace`,
 `ExternalWorkspaceBinding`, `IngestError`, `WorkspaceBindingReport`).
 `tensor-syntax` is a dev-dependency used to build real workspaces in tests.

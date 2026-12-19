@@ -212,7 +212,7 @@ fn completed_returns_do_not_reorder_a_previously_damaged_group() {
 
 #[test]
 fn rejected_follower_keeps_the_observed_token_across_a_shared_reduction() {
-    let mut grammar = serde_json::json!({
+    let mut grammar = tensor_json::json!({
         "name":"probe", "word":"word",
         "rules":{
             "root":{"type":"REPEAT","content":{"type":"CHOICE","members":[
@@ -784,7 +784,7 @@ fn a_repair_keeps_the_enclosing_perl_list() {
 
 #[test]
 fn nested_immediate_declarations_reuse_only_an_earlier_inner_token() {
-    use serde_json::json;
+    use tensor_json::json;
 
     let direct = json!({"type":"IMMEDIATE_TOKEN","content":{"type":"STRING","value":"x"}});
     let wrapped = json!({"type":"TOKEN","content":direct});

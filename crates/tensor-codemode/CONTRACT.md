@@ -147,7 +147,7 @@ externally. No latency guarantee follows from any budget field.
 ## Unsafe boundary
 
 `#![forbid(unsafe_code)]` applies to the whole crate. Requests are decoded with
-`serde_json`; the registry is a `OnceLock<Mutex<Registry>>` of ordinary safe
+`tensor-json`; the registry is a `OnceLock<Mutex<Registry>>` of ordinary safe
 values.
 
 ## Feature flags
@@ -157,7 +157,7 @@ values.
   and inflates each once, on its first activation. A library that depends on
   this crate leaves it off.
 
-Dependencies: `serde_json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
+Dependencies: `tensor-json`, `tensor-cache`, `tensor-epoch`, `tensor-index`,
 `tensor-identity`, `tensor-lens`, `tensor-vault`, and `tensor-syntax` with
 `default-features = false` (compiler-free). `tensor-receipt` is a dev-dependency
 used by the tests to verify receipts independently.

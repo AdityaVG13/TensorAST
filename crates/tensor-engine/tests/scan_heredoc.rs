@@ -229,16 +229,16 @@ fn heredoc_activation_composes_with_grammar_owned_line_breaks() {
     // Both ownership choices must reach the same public parse/scanner path.
     for newline in ["\n", "\r\n"] {
         for consumes in [false, true] {
-            let mut members = vec![serde_json::json!({"type":"SYMBOL","name":"marker"})];
+            let mut members = vec![tensor_json::json!({"type":"SYMBOL","name":"marker"})];
             if consumes {
-                members.push(serde_json::json!({"type":"ALIAS","named":true,"value":"separator","content":{"type":"STRING","value":newline}}));
+                members.push(tensor_json::json!({"type":"ALIAS","named":true,"value":"separator","content":{"type":"STRING","value":newline}}));
             }
             members.extend(
-                ["payload", "finish"].map(|name| serde_json::json!({"type":"SYMBOL","name":name})),
+                ["payload", "finish"].map(|name| tensor_json::json!({"type":"SYMBOL","name":name})),
             );
             let externals = ["marker", "payload", "finish"]
-                .map(|name| serde_json::json!({"type":"SYMBOL","name":name}));
-            let grammar = serde_json::json!({
+                .map(|name| tensor_json::json!({"type":"SYMBOL","name":name}));
+            let grammar = tensor_json::json!({
                 "name":"queued_records", "rules":{"document":{"type":"SEQ","members":members}},
                 "externals":externals, "extras":[]
             });
@@ -556,20 +556,20 @@ fn posix_space_no_lf_is_a_heredoc_indent_class() {
         } else {
             let mut members = Vec::new();
             if grammar_prefix {
-                members.push(serde_json::json!({"type": "STRING", "value": "<<-"}));
+                members.push(tensor_json::json!({"type": "STRING", "value": "<<-"}));
             }
             members.extend([
-                serde_json::json!({"type": "SYMBOL", "name": "open"}),
-                serde_json::json!({"type": "SYMBOL", "name": "body"}),
+                tensor_json::json!({"type": "SYMBOL", "name": "open"}),
+                tensor_json::json!({"type": "SYMBOL", "name": "body"}),
             ]);
             if let Some(tail) = tail {
-                members.push(serde_json::json!({"type": "STRING", "value": tail}));
+                members.push(tensor_json::json!({"type": "STRING", "value": tail}));
             } else {
-                members.push(serde_json::json!({"type": "SYMBOL", "name": "close"}));
+                members.push(tensor_json::json!({"type": "SYMBOL", "name": "close"}));
             }
             let externals = ["open", "body", "close"]
-                .map(|name| serde_json::json!({"type": "SYMBOL", "name": name}));
-            let grammar = serde_json::json!({
+                .map(|name| tensor_json::json!({"type": "SYMBOL", "name": name}));
+            let grammar = tensor_json::json!({
                 "name": "indent_probe",
                 "rules": {"document": {"type": "SEQ", "members": members}},
                 "externals": externals,
@@ -694,9 +694,9 @@ fn resume_heredoc_break(skip_break: bool, source: &[u8]) -> String {
     let pair = slot.get_or_init(|| {
         let externals: Vec<_> = ["open", "text", "close"]
             .into_iter()
-            .map(|name| serde_json::json!({"type": "SYMBOL", "name": name}))
+            .map(|name| tensor_json::json!({"type": "SYMBOL", "name": name}))
             .collect();
-        let grammar = serde_json::json!({
+        let grammar = tensor_json::json!({
             "name": "resume_break",
             "rules": {
                 "document": {"type": "SEQ", "members": [
@@ -943,12 +943,12 @@ fn tail_run_heredoc_scanner(content_at_eof: bool) -> String {
     )
 }
 
-fn tail_run_grammar() -> serde_json::Value {
+fn tail_run_grammar() -> tensor_json::Value {
     let externals: Vec<_> = ["open", "text", "close", "raw", "lead", "body"]
         .into_iter()
-        .map(|name| serde_json::json!({"type": "SYMBOL", "name": name}))
+        .map(|name| tensor_json::json!({"type": "SYMBOL", "name": name}))
         .collect();
-    serde_json::json!({
+    tensor_json::json!({
         "name": "tail_run",
         "rules": {"document": {"type": "SEQ", "members": [
             {"type": "SYMBOL", "name": "open"},

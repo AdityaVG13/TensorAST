@@ -1,7 +1,7 @@
 //! LSP wire framing, URI conversion, and UTF-8/16/32 position mapping.
 
 use crate::{AdapterError, ReadyNotification};
-use serde_json::Value;
+use tensor_json::Value;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 

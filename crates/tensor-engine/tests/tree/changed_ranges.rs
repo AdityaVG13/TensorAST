@@ -4,7 +4,7 @@
 
 use super::edited_clone;
 use crate::support::lang_cache::compile_pair;
-use serde_json::{json, Value};
+use tensor_json::{json, Value};
 use tensor_engine::control::Invocation;
 use tensor_engine::dump::dump2;
 use tensor_engine::parse::{parse, parse_with_old_tree};
