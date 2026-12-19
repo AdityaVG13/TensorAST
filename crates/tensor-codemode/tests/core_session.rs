@@ -389,6 +389,47 @@ fn foreign_session_cannot_consume_an_owned_capsule() {
 }
 
 #[test]
+fn sessions_follow_the_journal_when_the_pointer_rename_is_lost() {
+    let dir = directory("lost-rename");
+    let pointer = dir.join("CURRENT");
+    let mut writer = CoreSession::open(&dir).unwrap();
+    writer.ingest("a.rs", &Language::RUST, "fn a() {}").unwrap();
+    let a = writer.commit().unwrap();
+    let first = std::fs::read(&pointer).unwrap();
+    writer.ingest("b.rs", &Language::RUST, "fn b() {}").unwrap();
+    let b = writer.commit().unwrap();
+
+    std::fs::rename(&pointer, dir.join("lost-pointer")).unwrap();
+    let mut session = CoreSession::open(&dir).unwrap();
+    assert_eq!(session.current(), Some(b));
+    assert_eq!(session.workspace().len(), 2);
+    assert!(!pointer.exists());
+
+    std::fs::write(&pointer, &first).unwrap();
+    let mut historical = CoreSession::open_at(&dir, a).unwrap();
+    assert_eq!(historical.workspace().len(), 1);
+    historical
+        .ingest("c.rs", &Language::RUST, "fn c() {}")
+        .unwrap();
+    assert!(matches!(
+        historical.commit(),
+        Err(CoreError::CommitConflict)
+    ));
+    assert_eq!(std::fs::read(&pointer).unwrap(), first);
+
+    session.reopen().unwrap();
+    assert_eq!(session.current(), Some(b));
+    session
+        .ingest("c.rs", &Language::RUST, "fn c() {}")
+        .unwrap();
+    let c = session.commit().unwrap();
+    let store = tensor_epoch::EpochStore::new(&dir).unwrap();
+    assert_eq!(store.load(c).unwrap().parent(), Some(b));
+    assert!(store.audit().unwrap().is_chain());
+    assert_eq!(CoreSession::open(&dir).unwrap().workspace().len(), 3);
+}
+
+#[test]
 fn core_calls_refuse_stale_handles_bad_syntax_and_conflicting_commits() {
     let directory = directory("refusal");
     let rust = Language::RUST;

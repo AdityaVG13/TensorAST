@@ -7,7 +7,7 @@ use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use tensor_cache::{Cache, Stats};
-use tensor_epoch::{Catalog, EpochId, EpochStore, RootError};
+use tensor_epoch::{Catalog, EpochId, EpochRoot, EpochStore, RootError};
 use tensor_identity::{OrbitId, Rename};
 use tensor_index::{IngestError, Mutation, Workspace};
 use tensor_lens::{Capsule, Fuel, Intent, Lens, View};
@@ -125,7 +125,7 @@ pub struct CoreSession {
 }
 
 impl CoreSession {
-    /// Open the published root, or an empty session when none exists.
+    /// Open the newest recoverable publication without rewriting the pointer.
     ///
     /// # Errors
     ///
@@ -133,9 +133,8 @@ impl CoreSession {
     /// the published root cannot be decoded.
     pub fn open(directory: impl AsRef<Path>) -> Result<Self, CoreError> {
         let store = EpochStore::new(directory)?;
-        let current = store.current()?;
-        match current {
-            Some(id) => Self::from_root(store, id),
+        match store.recover()? {
+            Some(head) => Self::from_root(store, head.id, &head.root),
             None => Ok(Self::empty(store)),
         }
     }
@@ -148,8 +147,8 @@ impl CoreSession {
     /// loaded or decoded.
     pub fn open_at(directory: impl AsRef<Path>, id: EpochId) -> Result<Self, CoreError> {
         let store = EpochStore::new(directory)?;
-        store.load(id)?;
-        Self::from_root(store, id)
+        let root = store.load(id)?;
+        Self::from_root(store, id, &root)
     }
 
     /// Reload the committed workspace without rewinding this session's lease clock.
@@ -183,8 +182,7 @@ impl CoreSession {
         }
     }
 
-    fn from_root(store: EpochStore, id: EpochId) -> Result<Self, CoreError> {
-        let root = store.load(id)?;
+    fn from_root(store: EpochStore, id: EpochId, root: &EpochRoot) -> Result<Self, CoreError> {
         let bytes = store.vault().get(root.vault_root())?;
         let workspace = Workspace::decode(&bytes).map_err(|error| {
             RootError::Decode(match error {
@@ -629,7 +627,7 @@ impl CoreSession {
             &Catalog::new(Vec::new())?,
             receipt,
         )?;
-        match self.store.commit(&root, self.parent) {
+        match self.store.commit_recovered(&root, self.parent) {
             Ok(id) => {
                 self.parent = Some(id);
                 self.dirty = false;

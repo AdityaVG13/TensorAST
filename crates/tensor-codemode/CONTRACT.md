@@ -92,6 +92,9 @@ Core JSON ops, all on the process-global handle registry:
   built-in name catalog during an edit.
 - Untouched source bytes stay exact. A candidate installs only after parsing
   without errors; any failure leaves the base workspace unchanged.
+- Open and reopen use the newest recoverable root without rewriting `CURRENT`.
+  `open_at` reads only the requested historical root. All three paths compare
+  against the recovered head under the publication lease on a dirty commit.
 - Commit writes one complete canonical workspace segment, its receipt and an
   immutable root, then publishes with expected-parent protection. A conflict
   leaves the previous root authoritative.
