@@ -64,7 +64,7 @@ The crate root re-exports the types below and exposes three public modules:
   `LogType`, `Decode`, `IncludedRangesError`, `LookaheadIterator`.
 - Trees: `Tree` (`root_node`, `walk`, `source`, `has_error`, `edit`,
   `reparse`, `try_reparse`, `query`, `nodes_of_kind`, `tags`, `defs`, `calls`, `imports`,
-  `impls`, `items`, `surface`, `changed_ranges`, `included_ranges`,
+  `impls`, `items`, `surface`, `changed_ranges`, `included_ranges`, `parsed_whole_input`,
   `construct_at_line`, `print_dot_graph`), `Node`, `TreeCursor`, `Point`,
   `Range`, `NamedSpan`, `CallSite`, `StructuralJob`, `JobSpan`, `Surface`,
   `JobHit`, `compile_span`/`construct_at_line`/`format_sexp`,

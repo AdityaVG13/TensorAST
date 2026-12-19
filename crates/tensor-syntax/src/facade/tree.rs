@@ -138,7 +138,13 @@ impl Tree {
             .into_iter()
     }
 
-    /// Included ranges used to parse this tree.
+    /// Whether this tree was parsed in whole-input mode, even after edits.
+    #[must_use]
+    pub fn parsed_whole_input(&self) -> bool {
+        self.inner.parsed_whole_input()
+    }
+
+    /// Included ranges used to parse this tree, adjusted for edits.
     #[must_use]
     pub fn included_ranges(&self) -> Vec<Range> {
         self.inner

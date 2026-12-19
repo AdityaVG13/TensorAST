@@ -102,6 +102,10 @@ or external mechanism to cancel an in-flight parse from C or Go other than
 configuring a parser timeout before calling `ta_parser_parse` or
 `ta_tree_reparse`. No latency guarantee follows from a timeout setting.
 
+`ta_tree_reparse` parses the entire new buffer for a whole-input tree, even
+after an insertion at byte zero. For a restricted tree it reapplies the
+edited ranges. Cloning preserves this distinction.
+
 ## Unsafe boundary
 
 `crates/tensor-ffi/Cargo.toml` sets `unsafe_code = "allow"` while preserving

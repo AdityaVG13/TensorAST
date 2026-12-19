@@ -526,9 +526,8 @@ pub unsafe extern "C" fn ta_tree_reparse(
             unsafe { write_err(err_out, err.to_string()) };
             return Err(TA_ERR_PARSE_REFUSED);
         }
-        let tree_ranges = tree.tree.included_ranges();
-        if tree_ranges != parser.included_ranges()
-            && let Err(err) = parser.set_included_ranges(&tree_ranges)
+        if !tree.tree.parsed_whole_input()
+            && let Err(err) = parser.set_included_ranges(&tree.tree.included_ranges())
         {
             // SAFETY: `err_out` is null or writable.
             unsafe { write_err(err_out, err.to_string()) };
