@@ -378,11 +378,14 @@ fn encode_uri_bytes(
 ) -> String {
     let mut out = String::from(prefix);
     for (index, raw_byte) in path.bytes().enumerate() {
-        let byte = if replace_backslash && raw_byte == b'\\' {
+        let mut byte = if replace_backslash && raw_byte == b'\\' {
             b'/'
         } else {
             raw_byte
         };
+        if preserve_drive_colon && index == 0 && byte.is_ascii_alphabetic() {
+            byte = byte.to_ascii_uppercase();
+        }
         if byte.is_ascii_alphanumeric()
             || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~')
             || (preserve_drive_colon && index == 1 && byte == b':')
@@ -453,7 +456,7 @@ fn strip_drive_leading_slash(path: &str) -> &str {
         && bytes[0] == b'/'
         && bytes[1].is_ascii_alphabetic()
         && bytes[2] == b':'
-        && (bytes.len() == 3 || bytes[3] == b'/')
+        && (bytes.len() == 3 || matches!(bytes[3], b'/' | b'\\'))
     {
         &path[1..]
     } else {
@@ -609,6 +612,14 @@ mod tests {
         assert_eq!(
             decode_uri_path("file://fileserver/share/src/lib.rs")?,
             "//fileserver/share/src/lib.rs"
+        );
+        assert_eq!(
+            normalize_file_uri("file:///c%3A/work/lib.rs")?,
+            format_file_uri(r"\\?\C:\work\lib.rs")
+        );
+        assert_eq!(
+            normalize_file_uri("file:///c%3A%5Cwork%5Clib.rs")?,
+            format_file_uri(r"\\?\C:\work\lib.rs")
         );
         Ok(())
     }

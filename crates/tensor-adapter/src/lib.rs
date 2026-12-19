@@ -368,7 +368,6 @@ impl LspAdapter {
             encoding,
             provider_name: &self.provider.name,
             uri_to_path: None,
-            allow_disk_uri_fallback: true,
         };
         collect_definitions(&mut client, &ctx, &references, &mut evidence)?;
         collect_signatures(&mut client, &ctx, &targets, &mut evidence)?;
@@ -425,6 +424,7 @@ impl LspAdapter {
             client,
             encoding,
             documents: BTreeMap::new(),
+            excluded_uris: BTreeMap::new(),
             uri_to_path: BTreeMap::new(),
             ready: false,
             poisoned: false,
@@ -449,6 +449,7 @@ pub struct LspSession {
     client: Client,
     encoding: PositionEncoding,
     documents: BTreeMap<Box<str>, OpenDocument>,
+    excluded_uris: BTreeMap<Box<str>, Box<str>>,
     uri_to_path: BTreeMap<Box<str>, Box<str>>,
     ready: bool,
     poisoned: bool,
@@ -603,7 +604,6 @@ impl LspSession {
                 encoding: self.encoding,
                 provider_name: &self.provider.name,
                 uri_to_path: Some(&self.uri_to_path),
-                allow_disk_uri_fallback: !self.provider.workspace_languages.is_empty(),
             };
             collect_definitions(&mut self.client, &ctx, &references, &mut evidence)?;
             collect_signatures(&mut self.client, &ctx, &targets, &mut evidence)?;
@@ -679,8 +679,22 @@ impl LspSession {
             .collect();
         let mut opened = Vec::new();
         let mut changed = Vec::new();
+        let mut next_excluded_uris = BTreeMap::new();
         for (path, file) in workspace.files() {
             if !self.provider.matches_workspace_language(file.language()) {
+                let uri = if let Some(existing) = self.excluded_uris.get(path) {
+                    existing.clone()
+                } else {
+                    let resolved = resolve_workspace_file(&self.project, path)?;
+                    file_uri(&resolved)?.into()
+                };
+                if let Some(existing) = seen_uris.get(&uri) {
+                    return Err(AdapterError::new(format!(
+                        "duplicate canonical URI in workspace: {path} collides with {existing}"
+                    )));
+                }
+                seen_uris.insert(uri.clone(), path.into());
+                next_excluded_uris.insert(path.into(), uri);
                 continue;
             }
             let digest = file.index().source_digest();
@@ -733,6 +747,7 @@ impl LspSession {
             removed,
             opened,
             changed,
+            excluded_uris: next_excluded_uris,
         })
     }
 
@@ -774,6 +789,15 @@ impl LspSession {
                 observed_ready = true;
             }
         }
+        for uri in self.excluded_uris.values() {
+            if !self.documents.values().any(|doc| doc.uri == *uri) {
+                self.uri_to_path.remove(uri);
+            }
+        }
+        for (path, uri) in &plan.excluded_uris {
+            self.uri_to_path.insert(uri.clone(), path.clone());
+        }
+        self.excluded_uris = plan.excluded_uris;
         if observed_ready {
             self.ready = true;
         }
@@ -811,6 +835,7 @@ struct SyncPlan<'a> {
     removed: Vec<ClosePlan>,
     opened: Vec<OpenPlan<'a>>,
     changed: Vec<ChangePlan<'a>>,
+    excluded_uris: BTreeMap<Box<str>, Box<str>>,
 }
 
 fn verify_disk_sync(workspace: &Workspace, project: &Path) -> Result<(), AdapterError> {
@@ -837,7 +862,6 @@ struct CollectionContext<'a> {
     encoding: PositionEncoding,
     provider_name: &'a str,
     uri_to_path: Option<&'a BTreeMap<Box<str>, Box<str>>>,
-    allow_disk_uri_fallback: bool,
 }
 
 fn collect_definitions(
@@ -925,9 +949,6 @@ fn decode_location(
             && let Some(name) = map.get(normalized.as_str())
         {
             name.to_string()
-        } else if ctx.allow_disk_uri_fallback {
-            let target_path = uri_path(target_uri).ok()?;
-            workspace_path(ctx.project, &target_path)?
         } else {
             return None;
         }

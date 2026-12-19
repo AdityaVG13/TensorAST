@@ -908,6 +908,128 @@ while True:
 }
 
 #[test]
+fn session_resolves_excluded_language_target_and_ignores_deep_outside_uri_without_disk_fallback() {
+    let rust = Language::named("rust").expect("rust");
+    let (root, mut workspace) = python_project(
+        "excluded-uri-map",
+        &[("main.py", "def caller():\n    helper()\n    ghost()\n")],
+    );
+    let rust_source = "pub fn helper() -> u8 {\n    1\n}\n";
+    fs::write(root.join("lib.rs"), rust_source).expect("lib.rs");
+    workspace
+        .ingest("lib.rs", &rust, rust_source)
+        .expect("ingest rust");
+
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "definitionProvider":True}}})
+    elif method == "textDocument/definition":
+        line = req["params"]["position"]["line"]
+        if line == 1:
+            target = req["params"]["textDocument"]["uri"].replace("main.py", "lib.rs")
+            send({"jsonrpc":"2.0", "id":req["id"], "result":[{
+                "targetUri": target,
+                "targetRange": {"start":{"line":0,"character":0},"end":{"line":0,"character":15}},
+                "targetSelectionRange": {"start":{"line":0,"character":7},"end":{"line":0,"character":13}}
+            }]})
+        else:
+            deep = "file:///nonexistent_outside_root" + ("/a" * 100)
+            send({"jsonrpc":"2.0", "id":req["id"], "result":[{
+                "uri": deep,
+                "range": {"start":{"line":0,"character":0},"end":{"line":0,"character":5}}
+            }]})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+"#;
+
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_workspace_languages(["python"]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(2),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with excluded target");
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(batch.bindings.len(), 1);
+    assert_eq!(batch.bindings[0].target_file.as_ref(), "lib.rs");
+    assert_eq!(batch.bindings[0].name.as_ref(), "helper");
+    // ghost() definition (deep nonexistent outside URI) and caller() hover (null) are omitted.
+    assert_eq!(batch.omitted, 2);
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_observes_ready_notification_emitted_before_initialize_response() {
+    let (root, workspace) = python_project(
+        "early-ready",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "method":"custom/ready", "params":{"ready":True}})
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"early-ok"}})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(2),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("early readyNotification must not time out");
+    assert_eq!(batch.fields.len(), 1);
+    assert_eq!(batch.fields[0].value.as_ref(), "early-ok");
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 #[ignore = "requires rust-analyzer on PATH"]
 fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     let root = directory("rust-analyzer-session");

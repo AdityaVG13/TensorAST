@@ -27,6 +27,7 @@ pub(crate) struct Client {
     initialization_options: Option<Value>,
     capabilities: Option<Value>,
     ready_notification: Option<ReadyNotification>,
+    observed_ready: bool,
     deadline: Instant,
     max_message_bytes: usize,
 }
@@ -162,6 +163,7 @@ impl Client {
             initialization_options: provider.initialization_options.clone(),
             capabilities: provider.capabilities.clone(),
             ready_notification: provider.ready_notification.clone(),
+            observed_ready: false,
             deadline,
             max_message_bytes: limits.max_message_bytes,
         })
@@ -347,9 +349,13 @@ impl Client {
         let Some(ready) = self.ready_notification.clone() else {
             return Ok(());
         };
+        if self.observed_ready {
+            return Ok(());
+        }
         loop {
             let message = self.next_message("provider readiness")?;
             if matches_ready(&ready, &message) {
+                self.observed_ready = true;
                 return Ok(());
             }
         }
@@ -358,27 +364,26 @@ impl Client {
     /// Drain all currently queued incoming messages without blocking, replying
     /// to any server-to-client requests so the OS pipe cannot deadlock and
     /// chatty notifications cannot accumulate. Returns `true` if a configured
-    /// `readyNotification` was observed while draining.
+    /// `readyNotification` has been observed.
     pub(crate) fn drain_pending(&mut self) -> Result<bool, AdapterError> {
-        let mut observed_ready = false;
         loop {
             if Instant::now() >= self.deadline {
                 return Err(AdapterError::new("draining adapter messages timed out"));
             }
             match self.messages.try_recv() {
                 Ok(Ok(Some(message))) => {
-                    self.service_server_request(&message)?;
                     if let Some(ready) = &self.ready_notification
                         && matches_ready(ready, &message)
                     {
-                        observed_ready = true;
+                        self.observed_ready = true;
                     }
+                    self.service_server_request(&message)?;
                 }
                 Ok(Ok(None)) | Err(TryRecvError::Disconnected) => {
                     return Err(AdapterError::new("adapter stream closed"));
                 }
                 Ok(Err(reason)) => return Err(AdapterError::new(reason)),
-                Err(TryRecvError::Empty) => return Ok(observed_ready),
+                Err(TryRecvError::Empty) => return Ok(self.observed_ready),
             }
         }
     }
@@ -413,6 +418,11 @@ impl Client {
         }
         match self.messages.recv_timeout(remaining) {
             Ok(Ok(Some(message))) => {
+                if let Some(ready) = &self.ready_notification
+                    && matches_ready(ready, &message)
+                {
+                    self.observed_ready = true;
+                }
                 self.service_server_request(&message)?;
                 Ok(message)
             }
