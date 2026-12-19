@@ -34,6 +34,7 @@ const ROWS: &[Row] = &[
     ("lua", "local x = 1\n"),
     ("make", "all:\n\techo ok\n"),
     ("moonbit", "fn main {\n}\n"),
+    ("nix", "{ pkgs, ... }: let x = \"hello ${pkgs.name}\"; p = ./foo/bar; in ''\n  indented\n''\n"),
     ("ocaml", "let x = 1\n"),
     ("ocaml_interface", "val x : int\n"),
     ("ocaml_type", "int -> string\n"),

@@ -1,0 +1,10 @@
+name nix
+abi 15
+version 0.3.0
+source git nix-community/tree-sitter-nix a122db16a4d7886c838f5ecc2183d38e35fdb921
+file grammar src/grammar.json 40f87f5117abbd9559270b7806b36ecaf28274e930e18522b1516c6847aad889
+file scanner @scanner.json 67cb4bfbbf6f56f78971cf8fd6a3bb90b48c962551607a103f03cce2167e5593
+file license LICENSE c1b72e50266464ec5118d26200e17bf1f472d142e62ab637e1ffc23986657a78
+file query highlights queries/highlights.scm b634eaf0b297e4347c7d146a4697ff0e1d5e458fa11f3c7c27bf980a57acc828
+file query locals queries/locals.scm 332228552cc15f01f6242a45189431c5282bef35c076612b01a14f4f2a87387a
+file query tags queries/tags.scm 4b44f56c9a30e4c247961ac5d53bae0d1f27aa3523269ac03ed4f0bdb79aadfe

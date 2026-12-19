@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "selection": "first",
+  "tokens": [
+    {
+      "external": "dollar_escape",
+      "primitive": "literal",
+      "text": "\\",
+      "guard": {"followed_by": ["$"]}
+    },
+    {
+      "external": "string_fragment",
+      "primitive": "pattern",
+      "pattern": "(?:[^\"\\\\$\\x00]|\\$[^\"\\\\{\\x00])*\\$",
+      "guard": {"followed_by": ["\"", "\\"]}
+    },
+    {
+      "external": "string_fragment",
+      "primitive": "pattern",
+      "pattern": "(?:[^\"\\\\$\\x00]|\\$[^\"\\\\{\\x00])+"
+    },
+    {
+      "external": "_indented_dollar_escape",
+      "primitive": "pattern",
+      "pattern": "''\\\\?",
+      "guard": {"followed_by": ["$"]}
+    },
+    {
+      "external": "_indented_string_fragment",
+      "primitive": "pattern",
+      "pattern": "(?:[^'$\\x00]|'[^'\\x00]|\\$[^'{\\x00])*\\$",
+      "guard": {"followed_by": ["'"]}
+    },
+    {
+      "external": "_indented_string_fragment",
+      "primitive": "pattern",
+      "pattern": "(?:[^'$\\x00]|'[^'\\x00]|\\$[^'{\\x00])+"
+    },
+    {
+      "external": "path_fragment",
+      "primitive": "pattern",
+      "pattern": "[0-9A-Za-z+_./-]+"
+    },
+    {
+      "external": "_path_start",
+      "primitive": "pattern",
+      "skip": "space",
+      "pattern": "[0-9A-Za-z+_./-]*/[0-9A-Za-z+_./-]+"
+    },
+    {
+      "external": "_path_start",
+      "primitive": "pattern",
+      "skip": "space",
+      "pattern": "[0-9A-Za-z+_./-]*/",
+      "guard": {"followed_by": ["$"]}
+    }
+  ]
+}

@@ -51,6 +51,7 @@ The catalog below identifies the grammar data behind TensorAST's language files.
 | `glsl` | `grammars/glsl` | MIT | Copyright (c) 2014 Max Brunsfield; Copyright (c) 2021 Stephan Seitz |
 | `diff` | `grammars/diff` | MIT | Copyright (c) 2021 Michael Davis |
 | `regex` | `grammars/regex` | MIT | Copyright (c) 2014 Max Brunsfeld |
+| `nix` | `grammars/nix` | MIT | Copyright (c) 2019 Charles Strahan |
 
 The `perl` crate 1.1.2 ships no license file. Its MIT text, `grammars/perl/LICENSE`,
 is copied from `ganezdragon/tree-sitter-perl` at the pinned commit `883ab511`.

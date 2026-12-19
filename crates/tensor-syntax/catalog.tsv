@@ -53,3 +53,4 @@ solidity	extended	solidity	sol	-	-	-
 glsl	extended	glsl	glsl,vert,frag,comp,geom,tesc,tese	-	-	-
 diff	extended	diff	diff,patch	-	-	-
 regex	extended	regex	-	-	-	-
+nix	extended	nix	nix	-	-	-

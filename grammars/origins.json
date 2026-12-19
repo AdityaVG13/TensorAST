@@ -358,5 +358,15 @@
     ],
     "repo": "tree-sitter/tree-sitter-regex",
     "rev": "b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b"
+  },
+  "nix": {
+    "abi": 15,
+    "version": [
+      0,
+      3,
+      0
+    ],
+    "repo": "nix-community/tree-sitter-nix",
+    "rev": "a122db16a4d7886c838f5ecc2183d38e35fdb921"
   }
 }
