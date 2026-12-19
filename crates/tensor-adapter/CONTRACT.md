@@ -30,6 +30,8 @@ Cargo dependencies: `tensor-json` (configuration and protocol), `tensor-identity
 
 From [`src/lib.rs`](src/lib.rs):
 
+- `Value`: re-exported from `tensor-json` for provider configuration and
+  readiness payloads.
 - `LspProvider`: process and language configuration, with private fields.
   `LspProvider::{new, from_json, name, with_arguments, with_environment,
   with_initialization_options, with_capabilities, with_ready_notification}`.

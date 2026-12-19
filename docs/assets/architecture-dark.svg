@@ -167,7 +167,7 @@
             <g class="comp cat-db">
               <rect x="1308" y="66" width="232" height="96" rx="8" class="boxrect"/>
               <text x="1424" y="96" class="bn" text-anchor="middle">Digest, Vault &amp; Epoch</text>
-              <text x="1424" y="116" class="bs" text-anchor="middle">L0: sha256 · Vault · EpochStore</text>
+              <text x="1424" y="116" class="bs" text-anchor="middle">L0: sha256 · json · Vault · Epoch</text>
               <text x="1424" y="138" class="bm" text-anchor="middle">prepared_identity()</text>
             </g>
 

@@ -118,7 +118,7 @@ Always build the FFI library with `--profile release-ffi` (which keeps `panic = 
 |---|---|
 | **Shipped languages today** | `41` pinned recipes across programming, config, and markup languages; catalog expands through data-only recipes |
 | **Differential parity (Alpha checkpoint)** | `100%` clean parity and `0` parse errors across `6,115` rows (`99.16%` live non-holdout; `90.05%` aggregate blind holdout) |
-| **Zero-dependency progress** | `11 / 16` crates link zero external libraries across all features (`12 / 16` including compiler-free `tensor-engine`) |
+| **Zero-dependency progress** | `14 / 17` crates link zero external libraries across all features (`15 / 17` including compiler-free `tensor-engine`) |
 | **Integrity & formal checks** | Build-time version-independent `receipts.tsv` checks all `41 / 41` shipped images (`284` rows); bounded TLC-checked TLA+ models in [`formal/`](formal/README.md) pass `12 / 12` checks for epoch safety and parser fuel |
 | **Toolchain & binary size** | Rust `1.95+` floor enforced in CI; Alpha `all-languages` compressed from `125 MiB` to `19 MiB` (macOS arm64) with `embed-compressed` |
 | **Releases & hosts** | Prebuilt SDK + macOS/Linux `.node` binaries on [`alpha`](https://github.com/AdityaVG13/TensorAST/releases/tag/alpha); Cargo source checkpoint on [`v0.1.1`](https://github.com/AdityaVG13/TensorAST/releases/tag/v0.1.1); Windows CI builds/tests/Node smoke verified (SDK/release artifacts tracked on [Roadmap](docs/ROADMAP.md)) |

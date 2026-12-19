@@ -153,7 +153,7 @@ impl fmt::Display for Number {
 /// Small objects (`<= 16` entries) scan linearly with zero hash-map allocation;
 /// larger objects build an index lazily for O(1) lookup and in-place duplicate
 /// key replacement. Equality is order-independent per RFC 8259.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Map {
     entries: Vec<(String, Value)>,
     index: Option<HashMap<String, usize>>,
@@ -405,11 +405,211 @@ fn push_if_nonempty_container(value: Value, stack: &mut Vec<Value>) {
     }
 }
 
+enum CloneFrame<'a> {
+    Array {
+        out: Vec<Value>,
+        iter: std::slice::Iter<'a, Value>,
+    },
+    Object {
+        out: Map,
+        key: &'a str,
+        iter: MapIter<'a>,
+    },
+}
+
+fn clone_scalar_or_empty(value: &Value) -> Option<Value> {
+    match value {
+        Value::Null => Some(Value::Null),
+        Value::Bool(b) => Some(Value::Bool(*b)),
+        Value::Number(n) => Some(Value::Number(*n)),
+        Value::String(s) => Some(Value::String(s.clone())),
+        Value::Array(items) if items.is_empty() => Some(Value::Array(Vec::new())),
+        Value::Object(map) if map.is_empty() => Some(Value::Object(Map::new())),
+        _ => None,
+    }
+}
+
+fn clone_with_frames<'a>(mut current: &'a Value, mut frames: Vec<CloneFrame<'a>>) -> Value {
+    loop {
+        let Some(mut built) = clone_scalar_or_empty(current) else {
+            match current {
+                Value::Array(items) => {
+                    let mut iter = items.iter();
+                    let Some(first) = iter.next() else {
+                        unreachable!("empty array handled above");
+                    };
+                    frames.push(CloneFrame::Array {
+                        out: Vec::with_capacity(items.len()),
+                        iter,
+                    });
+                    current = first;
+                    continue;
+                }
+                Value::Object(map) => {
+                    let mut iter = map.iter();
+                    let Some((key, first)) = iter.next() else {
+                        unreachable!("empty map handled above");
+                    };
+                    frames.push(CloneFrame::Object {
+                        out: Map::with_capacity(map.len()),
+                        key: key.as_str(),
+                        iter,
+                    });
+                    current = first;
+                    continue;
+                }
+                _ => unreachable!("scalar handled above"),
+            }
+        };
+        loop {
+            match frames.last_mut() {
+                Some(CloneFrame::Array { out, iter }) => {
+                    out.push(built);
+                    if let Some(next) = iter.next() {
+                        current = next;
+                        break;
+                    }
+                    let Some(CloneFrame::Array { out, .. }) = frames.pop() else {
+                        unreachable!("frame matched as Array");
+                    };
+                    built = Value::Array(out);
+                }
+                Some(CloneFrame::Object { out, key, iter }) => {
+                    let finished_key = *key;
+                    out.insert(finished_key.to_owned(), built);
+                    if let Some((next_key, next_val)) = iter.next() {
+                        *key = next_key.as_str();
+                        current = next_val;
+                        break;
+                    }
+                    let Some(CloneFrame::Object { out, .. }) = frames.pop() else {
+                        unreachable!("frame matched as Object");
+                    };
+                    built = Value::Object(out);
+                }
+                None => return built,
+            }
+        }
+    }
+}
+
+enum DebugFrame<'a> {
+    Array(std::slice::Iter<'a, Value>),
+    Object { iter: MapIter<'a>, wrapped: bool },
+}
+
+fn fmt_debug_with_frames<'a>(
+    mut current: &'a Value,
+    mut frames: Vec<DebugFrame<'a>>,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    loop {
+        match current {
+            Value::Null => f.write_str("Null")?,
+            Value::Bool(value) => write!(f, "Bool({value})")?,
+            Value::Number(value) => write!(f, "Number({value})")?,
+            Value::String(value) => write!(f, "String({value:?})")?,
+            Value::Array(items) => {
+                let mut iter = items.iter();
+                if let Some(first) = iter.next() {
+                    f.write_str("Array([")?;
+                    frames.push(DebugFrame::Array(iter));
+                    current = first;
+                    continue;
+                }
+                f.write_str("Array([])")?;
+            }
+            Value::Object(map) => {
+                let mut iter = map.iter();
+                if let Some((key, first)) = iter.next() {
+                    f.write_str("Object({")?;
+                    write!(f, "{key:?}: ")?;
+                    frames.push(DebugFrame::Object {
+                        iter,
+                        wrapped: true,
+                    });
+                    current = first;
+                    continue;
+                }
+                f.write_str("Object({})")?;
+            }
+        }
+        if let Some(next) = unwind_debug_frames(&mut frames, f)? {
+            current = next;
+        } else {
+            return Ok(());
+        }
+    }
+}
+
+fn unwind_debug_frames<'a>(
+    frames: &mut Vec<DebugFrame<'a>>,
+    f: &mut fmt::Formatter<'_>,
+) -> Result<Option<&'a Value>, fmt::Error> {
+    loop {
+        match frames.last_mut() {
+            Some(DebugFrame::Array(iter)) => {
+                if let Some(next) = iter.next() {
+                    f.write_str(", ")?;
+                    return Ok(Some(next));
+                }
+                f.write_str("])")?;
+                frames.pop();
+            }
+            Some(DebugFrame::Object { iter, wrapped }) => {
+                if let Some((key, next)) = iter.next() {
+                    f.write_str(", ")?;
+                    write!(f, "{key:?}: ")?;
+                    return Ok(Some(next));
+                }
+                if *wrapped {
+                    f.write_str("})")?;
+                } else {
+                    f.write_str("}")?;
+                }
+                frames.pop();
+            }
+            None => return Ok(None),
+        }
+    }
+}
+
+impl Clone for Map {
+    fn clone(&self) -> Self {
+        let mut iter = self.iter();
+        let Some((key, first)) = iter.next() else {
+            return Self::new();
+        };
+        let frames = vec![CloneFrame::Object {
+            out: Self::with_capacity(self.len()),
+            key: key.as_str(),
+            iter,
+        }];
+        match &mut clone_with_frames(first, frames) {
+            Value::Object(map) => std::mem::take(map),
+            _ => unreachable!("root object clone returns Object"),
+        }
+    }
+}
+
 impl Eq for Map {}
 
 impl fmt::Debug for Map {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_map().entries(self.iter()).finish()
+        let mut iter = self.iter();
+        let Some((key, first)) = iter.next() else {
+            return f.write_str("{}");
+        };
+        f.write_str("{")?;
+        write!(f, "{key:?}: ")?;
+        fmt_debug_with_frames(
+            first,
+            vec![DebugFrame::Object {
+                iter,
+                wrapped: false,
+            }],
+            f,
+        )
     }
 }
 
@@ -507,7 +707,7 @@ impl Extend<(String, Value)> for Map {
 }
 
 /// Any valid RFC 8259 JSON value.
-#[derive(Clone, Debug, Default, Eq)]
+#[derive(Default, Eq)]
 pub enum Value {
     /// JSON `null`.
     #[default]
@@ -736,6 +936,18 @@ fn parse_array_index(token: &str, len: usize) -> Option<usize> {
     }
     let idx = token.parse::<usize>().ok()?;
     (idx < len).then_some(idx)
+}
+
+impl Clone for Value {
+    fn clone(&self) -> Self {
+        clone_scalar_or_empty(self).unwrap_or_else(|| clone_with_frames(self, Vec::new()))
+    }
+}
+
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt_debug_with_frames(self, Vec::new(), f)
+    }
 }
 
 impl PartialEq for Value {

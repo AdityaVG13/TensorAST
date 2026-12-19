@@ -91,24 +91,7 @@ impl Error {
         offset: usize,
         message: impl Into<Box<str>>,
     ) -> Self {
-        let clamped = offset.min(input.len());
-        let mut line = 1_usize;
-        let mut column = 1_usize;
-        for byte in input.as_bytes().iter().take(clamped) {
-            if *byte == b'\n' {
-                line += 1;
-                column = 1;
-            } else {
-                column += 1;
-            }
-        }
-        Self {
-            kind,
-            offset: clamped,
-            line,
-            column,
-            message: message.into(),
-        }
+        Self::from_bytes(kind, input.as_bytes(), offset, message)
     }
 
     pub(crate) fn from_bytes(

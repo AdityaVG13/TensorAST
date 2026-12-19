@@ -38,7 +38,7 @@ Rust helpers (library):
 | `CoreSession` | caller-owned session with the Rust API below |
 | `CoreError`, `RenameResult` | structured refusal; rename outcome |
 
-Re-exported for callers of the session API: `tensor_identity`, `Fuel`, `Lens`.
+Re-exported for callers of the session API: `Value` (from `tensor-json`), `tensor_identity`, `Fuel`, `Lens`.
 
 Stateless JSON ops (each creates only the workspace that request needs):
 `parse`, `query`, `lens`, `capsule`. Fields: `language`, `source`, `query`;

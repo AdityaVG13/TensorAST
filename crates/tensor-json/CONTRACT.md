@@ -41,9 +41,9 @@ Cargo dependencies: none (`std` only).
   surrogates.
 - Resource limits (`max_bytes`, `max_depth`, `max_values`) are enforced before
   descending into nested containers or growing child storage.
-- Parsing, serialization, equality (`Value` and `Map`), and `Drop` are all
-  iterative using explicit heap stacks, so deeply nested documents cannot
-  overflow the call stack even under elevated `max_depth` or
+- Parsing, serialization, equality, `Clone`, `Debug`, and `Drop` for `Value`
+  and `Map` are all iterative using explicit heap stacks, so deeply nested
+  documents cannot overflow the call stack even under elevated `max_depth` or
   `Limits::unlimited()`.
 - Object iteration and serialization preserve exact insertion order; duplicate
   keys replace their value in place at the first-seen index. Object equality

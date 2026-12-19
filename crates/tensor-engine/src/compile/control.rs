@@ -315,7 +315,7 @@ impl Budget {
                 tensor_json::ErrorKind::MaxBytes => self.refuse(stage, "input bytes"),
                 tensor_json::ErrorKind::MaxDepth => self.refuse(stage, "nesting depth"),
                 tensor_json::ErrorKind::MaxValues => {
-                    if remaining_stage < remaining_total {
+                    if remaining_stage <= remaining_total {
                         self.refuse(stage, "stage work")
                     } else {
                         self.refuse(stage, "work")

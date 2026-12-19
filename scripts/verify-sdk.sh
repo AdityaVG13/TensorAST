@@ -354,6 +354,7 @@ cat "$sdk/consumer-transcript-runtime.txt"
 # Core surface: the caller that is not the syntax example.
 run_cargo run --manifest-path "$manifest" -p tensor-syntax-package-caller --locked \
     --release -- "$sdk/mini.tlang"
+run_cargo test --manifest-path "$manifest" -p tensor-json --locked --release
 run_cargo test --manifest-path "$manifest" -p tensor-codemode --test codemode \
     --test core_session --locked --release
 

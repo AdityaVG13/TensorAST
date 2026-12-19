@@ -384,7 +384,7 @@ cp "$root/scripts/verify-sdk.sh" "$sdk/scripts/verify-sdk.sh"
 cp "$root/rust-toolchain.toml" "$sdk/rust-toolchain.toml"
 
 # One freeze of the extracted dependency graph: this writes `packages/Cargo.lock`
-# and proves the 14 relative-path patches resolve without any checkout path. Every
+# and proves the 15 relative-path patches resolve without any checkout path. Every
 # later lane runs `--locked`. This is the archive's only network step.
 rustup run "$toolchain" cargo fetch --manifest-path "$manifest"
 [ -f "$packages/Cargo.lock" ] || {

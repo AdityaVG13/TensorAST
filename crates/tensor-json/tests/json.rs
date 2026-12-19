@@ -218,11 +218,15 @@ fn deeply_nested_arrays_and_objects_parse_display_compare_and_drop_iteratively()
     assert_eq!(err.kind(), ErrorKind::MaxDepth);
 
     let parsed_array = from_str_with_limits(&deep_array, limits).expect("deep array parses");
+    let cloned_array = parsed_array.clone();
+    assert_eq!(cloned_array, parsed_array);
+    assert!(format!("{parsed_array:?}").starts_with("Array(["));
     let encoded_array = to_string(&parsed_array);
     assert_eq!(encoded_array, deep_array);
     assert_eq!(format!("{parsed_array}"), encoded_array);
     let reparsed_array = from_str_with_limits(&encoded_array, limits).expect("reparse array");
     assert_eq!(reparsed_array, parsed_array);
+    drop(cloned_array);
     drop(reparsed_array);
     drop(parsed_array);
 
@@ -235,12 +239,20 @@ fn deeply_nested_arrays_and_objects_parse_display_compare_and_drop_iteratively()
         deep_obj.push('}');
     }
     let parsed_obj = from_str_with_limits(&deep_obj, limits).expect("deep object parses");
+    let cloned_obj = parsed_obj.clone();
+    assert_eq!(cloned_obj, parsed_obj);
+    let cloned_map = parsed_obj.as_object().unwrap().clone();
+    assert_eq!(&cloned_map, parsed_obj.as_object().unwrap());
+    assert!(format!("{parsed_obj:?}").starts_with("Object({"));
+    assert!(format!("{:?}", parsed_obj.as_object().unwrap()).starts_with('{'));
     let encoded_obj = to_string(&parsed_obj);
     assert_eq!(encoded_obj, deep_obj);
     assert_eq!(format!("{parsed_obj}"), encoded_obj);
     let reparsed_obj = from_str_with_limits(&encoded_obj, limits).expect("reparse object");
     assert_eq!(reparsed_obj, parsed_obj);
     assert_eq!(reparsed_obj.as_object(), parsed_obj.as_object());
+    drop(cloned_map);
+    drop(cloned_obj);
     drop(reparsed_obj);
     drop(parsed_obj);
 }
@@ -358,6 +370,10 @@ fn strict_rfc8259_controls_truncated_inputs_and_error_locations() {
     let esc_err = from_str("\"\\é\"").expect_err("non-ascii escape");
     assert_eq!(esc_err.kind(), ErrorKind::InvalidEscape);
     assert_eq!(esc_err.offset(), 2);
+
+    assert_eq!(from_str("\"\\uDE00\"").unwrap_err().offset(), 3);
+    assert_eq!(from_str("\"\\uD83D\\u0041\"").unwrap_err().offset(), 9);
+    assert_eq!(from_str("\"\\u12G4\"").unwrap_err().offset(), 5);
 
     let utf8_err = from_slice(b"{\n\"a\":\n\"\xff\"}").expect_err("multiline invalid utf-8");
     assert_eq!(utf8_err.kind(), ErrorKind::InvalidUtf8);

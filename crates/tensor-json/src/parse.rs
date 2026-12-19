@@ -364,21 +364,33 @@ impl Parser<'_> {
     }
 
     fn parse_unicode_escape(&mut self) -> Result<char, Error> {
+        let unit_pos = self.pos;
         let unit = self.parse_hex4()?;
         if (0xD800..=0xDBFF).contains(&unit) {
             if !self.bytes[self.pos..].starts_with(b"\\u") {
                 return Err(self.err(ErrorKind::InvalidEscape, "lone high surrogate in string"));
             }
             self.pos += 2;
+            let low_pos = self.pos;
             let low = self.parse_hex4()?;
             if !(0xDC00..=0xDFFF).contains(&low) {
-                return Err(self.err(ErrorKind::InvalidEscape, "invalid low surrogate in string"));
+                return Err(Error::new(
+                    ErrorKind::InvalidEscape,
+                    self.input,
+                    low_pos,
+                    "invalid low surrogate in string",
+                ));
             }
             let code = 0x10000 + ((u32::from(unit - 0xD800)) << 10) + u32::from(low - 0xDC00);
             char::from_u32(code)
                 .ok_or_else(|| self.err(ErrorKind::InvalidEscape, "invalid Unicode scalar value"))
         } else if (0xDC00..=0xDFFF).contains(&unit) {
-            Err(self.err(ErrorKind::InvalidEscape, "lone low surrogate in string"))
+            Err(Error::new(
+                ErrorKind::InvalidEscape,
+                self.input,
+                unit_pos,
+                "lone low surrogate in string",
+            ))
         } else {
             char::from_u32(u32::from(unit))
                 .ok_or_else(|| self.err(ErrorKind::InvalidEscape, "invalid Unicode scalar value"))
