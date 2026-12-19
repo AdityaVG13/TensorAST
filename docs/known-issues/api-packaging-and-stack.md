@@ -13,12 +13,6 @@ Two temporary exceptions are approved on `main` for now, and both must be replac
 - [ ] Replace raw writes and slice construction in the query capture arena, `crates/tensor-syntax/src/arena.rs` (temporary exception on `main`, landed in #33), with no regressions.
 - [ ] Replace or wrap the C interface in `crates/tensor-ffi` without unsafe code and with no regressions before calling the workspace clean (temporary exception on `main`, landed in #52). The interface uses raw pointers to exchange data with C. At `abebee989bac`, `git grep -nE 'unsafe (impl|fn|extern|\{)' abebee989bac -- 'crates/tensor-ffi/src/*.rs' | wc -l` counts 272 matching lines, excluding export attributes.
 
-## `tree-sitter` package sources in recipes
-
-- [ ] Remove `tree-sitter` crate and npm sources from [recipes](../../recipes/). The [store](../../crates/tensor-syntax/src/store/fetch.rs) can fetch those archives on a cache miss. The [build script](../../crates/tensor-syntax/build.rs) can invoke the same installer.
-- [ ] Make [recipe generation](../../scripts/generate-recipes.py) use pinned upstream revisions or bundled files instead of package archives.
-- [ ] Extend the [invariant check](../../scripts/check_invariants.py) to reject these sources in recipes, not just dependencies in Cargo files.
-
 ## Public syntax, query, and edit API gaps
 
 - [ ] Match reference state numbering, error-state admission and [lookahead order](../../crates/tensor-engine/src/compile/assemble/states/layout.rs). The [engine contract](../../crates/tensor-engine/CONTRACT.md) does not guarantee these.

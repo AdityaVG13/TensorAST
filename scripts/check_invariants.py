@@ -149,6 +149,369 @@ def check_cargo_tree_sitter_and_layers(root: Path, violations: list[Violation]) 
                 violations.append(Violation("no-tree-sitter", "Cargo.lock", line.strip()))
 
 
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_EXT_SOURCE_URL_RE = re.compile(
+    r"^https://raw\.githubusercontent\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/([0-9a-f]{40})/([A-Za-z0-9._/@+-]+)$"
+)
+
+
+def _is_safe_repo(repo: str) -> bool:
+    if not _SAFE_REPO_RE.match(repo):
+        return False
+    owner, name = repo.split("/")
+    return owner not in (".", "..") and name not in (".", "..")
+
+
+def _is_safe_upstream_path(path: str) -> bool:
+    if not path or path.startswith("/") or path.endswith("/") or "\\" in path:
+        return False
+    if any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "?#%" for c in path):
+        return False
+    return all(seg and seg not in (".", "..") for seg in path.split("/"))
+
+
+def _is_safe_ext_source_url(url: str) -> bool:
+    match = _EXT_SOURCE_URL_RE.match(url)
+    if not match:
+        return False
+    owner, repo, _rev, relpath = match.groups()
+    return owner not in (".", "..") and repo not in (".", "..") and _is_safe_upstream_path(relpath)
+
+
+def _has_forbidden_registry_host(line: str) -> bool:
+    low = line.lower()
+    return "static.crates.io" in low or "registry.npmjs.org" in low
+
+
+def check_recipe_sources(root: Path, violations: list[Violation]) -> None:
+    recipe_sources_by_name: dict[str, set[tuple[str, str]]] = {}
+    recipes_dir = root / "recipes"
+    if recipes_dir.is_dir():
+        recipe_files = sorted(recipes_dir.glob("*.recipe"))
+        if not recipe_files:
+            violations.append(
+                Violation(
+                    "no-tree-sitter-recipe-source",
+                    "recipes",
+                    "recipes/ contains no .recipe files",
+                )
+            )
+        for rpath in recipe_files:
+            rel = rpath.relative_to(root).as_posix()
+            sources: set[tuple[str, str]] = set()
+            has_non_bundled = False
+            for lineno, raw in enumerate(
+                rpath.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if _has_forbidden_registry_host(line):
+                    violations.append(
+                        Violation("no-package-registry-url", f"{rel}:{lineno}", line[:100])
+                    )
+                words = line.split()
+                if words[0] == "source":
+                    if (
+                        len(words) != 4
+                        or words[1] != "git"
+                        or not _is_safe_repo(words[2])
+                        or not _COMMIT_SHA_RE.match(words[3])
+                    ):
+                        violations.append(
+                            Violation("pinned-git-sha-recipe-source", f"{rel}:{lineno}", line)
+                        )
+                    else:
+                        sources.add((words[2], words[3]))
+                elif words[0] == "file":
+                    want_len = 5 if len(words) >= 2 and words[1] == "query" else 4
+                    if len(words) != want_len:
+                        violations.append(
+                            Violation("recipe-file-arity", f"{rel}:{lineno}", line)
+                        )
+                        continue
+                    path_tok = words[3] if want_len == 5 else words[2]
+                    if path_tok.startswith("@"):
+                        bundled = path_tok[1:]
+                        if (
+                            not bundled
+                            or bundled.startswith(".")
+                            or any(
+                                ord(c) <= 0x20 or ord(c) == 0x7F or c in "/\\?#%"
+                                for c in bundled
+                            )
+                        ):
+                            violations.append(
+                                Violation("recipe-file-path", f"{rel}:{lineno}", line)
+                            )
+                    else:
+                        has_non_bundled = True
+                        if not _is_safe_upstream_path(path_tok):
+                            violations.append(
+                                Violation("recipe-file-path", f"{rel}:{lineno}", line)
+                            )
+            if has_non_bundled and not sources:
+                violations.append(
+                    Violation(
+                        "pinned-git-sha-recipe-source",
+                        rel,
+                        "recipe has non-bundled files but no valid `source git` line",
+                    )
+                )
+            recipe_sources_by_name[rpath.stem] = sources
+
+    scripts_dir = root / "scripts"
+    if scripts_dir.is_dir():
+        for script in sorted(scripts_dir.rglob("*")):
+            if not script.is_file() or script.suffix not in (".py", ".sh", ".js"):
+                continue
+            if "__pycache__" in script.parts or script.name == "check_invariants.py":
+                continue
+            rel_script = script.relative_to(root).as_posix()
+            for lineno, raw in enumerate(
+                script.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if _has_forbidden_registry_host(line):
+                    violations.append(
+                        Violation("no-package-registry-url", f"{rel_script}:{lineno}", line[:100])
+                    )
+
+    crates_dir = root / "crates"
+    if crates_dir.is_dir():
+        for crate_src in sorted(crates_dir.glob("*/src")):
+            if not crate_src.is_dir():
+                continue
+            for rs in sorted(crate_src.rglob("*.rs")):
+                rel = rs.relative_to(root).as_posix()
+                for lineno, line in iter_non_test_rust_lines(rs):
+                    if _has_forbidden_registry_host(line):
+                        violations.append(
+                            Violation("no-package-registry-url", f"{rel}:{lineno}", line[:100])
+                        )
+
+    corpus_dir = root / "corpora" / "engine-recovery-v1"
+    all_seen_pkgs: set[str] = set()
+    for pin_name, src_name, expected_cols, expected_header, pkg_idx, dig_idx in (
+        (
+            "external-10.tsv",
+            "external-10.sources.tsv",
+            3,
+            ["package", "grammar_sha256", "source"],
+            0,
+            1,
+        ),
+        (
+            "external-90.tsv",
+            "external-90.sources.tsv",
+            4,
+            ["cohort", "package", "grammar_sha256", "source"],
+            1,
+            2,
+        ),
+    ):
+        tsv = corpus_dir / src_name
+        pin_tsv = corpus_dir / pin_name
+        rel = tsv.relative_to(root).as_posix()
+        pin_rel = pin_tsv.relative_to(root).as_posix()
+        if not tsv.is_file():
+            violations.append(
+                Violation(
+                    "external-sources-missing", rel, f"missing required source table {src_name}"
+                )
+            )
+            continue
+        pinned: dict[str, str] = {}
+        if not pin_tsv.is_file():
+            violations.append(
+                Violation(
+                    "external-pins-missing", pin_rel, f"missing required pin table {pin_name}"
+                )
+            )
+        else:
+            for pin_lineno, raw in enumerate(
+                pin_tsv.read_text(encoding="utf-8", errors="replace").splitlines()[1:], 2
+            ):
+                if not raw.strip():
+                    continue
+                parts = raw.split("\t")
+                if len(parts) >= 2:
+                    pkg, dig = parts[0], parts[1]
+                    if pinned.setdefault(pkg, dig) != dig:
+                        violations.append(
+                            Violation(
+                                "external-pins-conflict",
+                                f"{pin_rel}:{pin_lineno}",
+                                f"{pkg}: conflicting hashes {dig} vs {pinned[pkg]}",
+                            )
+                        )
+        seen_pkgs: set[str] = set()
+        lines = tsv.read_text(encoding="utf-8", errors="replace").splitlines()
+        if not lines or lines[0].split("\t") != expected_header:
+            violations.append(
+                Violation(
+                    "external-sources-header",
+                    f"{rel}:1",
+                    f"expected header {expected_header}",
+                )
+            )
+        for lineno, raw in enumerate(lines[1:], 2):
+            if not raw.strip():
+                continue
+            if _has_forbidden_registry_host(raw):
+                violations.append(
+                    Violation("no-package-registry-url", f"{rel}:{lineno}", raw[:100])
+                )
+            parts = raw.split("\t")
+            if len(parts) != expected_cols:
+                violations.append(
+                    Violation(
+                        "external-sources-format",
+                        f"{rel}:{lineno}",
+                        f"expected {expected_cols} tab-separated columns, found {len(parts)}",
+                    )
+                )
+                continue
+            pkg, dig, url = parts[pkg_idx], parts[dig_idx], parts[-1]
+            if not _SHA256_RE.match(dig):
+                violations.append(
+                    Violation("external-sources-digest", f"{rel}:{lineno}", dig[:80])
+                )
+            if not _is_safe_ext_source_url(url):
+                violations.append(
+                    Violation("external-sources-url", f"{rel}:{lineno}", url[:120])
+                )
+            if pkg in seen_pkgs or pkg in all_seen_pkgs:
+                violations.append(
+                    Violation("external-sources-duplicate", f"{rel}:{lineno}", pkg)
+                )
+            seen_pkgs.add(pkg)
+            all_seen_pkgs.add(pkg)
+            if pinned:
+                if pkg not in pinned:
+                    violations.append(
+                        Violation("external-sources-orphan", f"{rel}:{lineno}", pkg)
+                    )
+                elif pinned[pkg] != dig:
+                    violations.append(
+                        Violation(
+                            "external-sources-mismatch",
+                            f"{rel}:{lineno}",
+                            f"{pkg}: {dig} != pinned {pinned[pkg]}",
+                        )
+                    )
+        if pinned:
+            for missing_pkg in sorted(set(pinned) - seen_pkgs):
+                violations.append(
+                    Violation("external-sources-missing-row", rel, missing_pkg)
+                )
+
+    catalog = root / "crates" / "tensor-syntax" / "catalog.tsv"
+    origins_path = root / "grammars" / "origins.json"
+    if not origins_path.is_file():
+        violations.append(
+            Violation("origins-missing", "grammars/origins.json", "origins.json is missing")
+        )
+        return
+    if catalog.is_file():
+        import json
+
+        try:
+            origins = json.loads(origins_path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            violations.append(
+                Violation("origins-format", "grammars/origins.json", f"invalid JSON: {error}")
+            )
+            return
+        if not isinstance(origins, dict):
+            violations.append(
+                Violation("origins-format", "grammars/origins.json", "expected a JSON object")
+            )
+            return
+        seen_dirs: set[str] = set()
+        seen_names: set[str] = set()
+        for lineno, raw in enumerate(
+            catalog.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        ):
+            line = raw.rstrip("\r")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) != 7:
+                continue
+            row_name, grammar_dir = parts[0], parts[2]
+            seen_names.add(row_name)
+            seen_dirs.add(grammar_dir)
+            entry = origins.get(grammar_dir)
+            if not isinstance(entry, dict):
+                violations.append(
+                    Violation(
+                        "origins-missing",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"missing entry for catalog row at line {lineno}",
+                    )
+                )
+                continue
+            repo = entry.get("repo")
+            rev = entry.get("rev")
+            valid_repo = isinstance(repo, str) and _is_safe_repo(repo)
+            valid_rev = isinstance(rev, str) and bool(_COMMIT_SHA_RE.match(rev))
+            if not valid_repo:
+                violations.append(
+                    Violation(
+                        "origins-repo",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"repo {repo!r} must be owner/repo",
+                    )
+                )
+            if not valid_rev:
+                violations.append(
+                    Violation(
+                        "origins-rev",
+                        f"grammars/origins.json ({grammar_dir})",
+                        f"rev {rev!r} must be a 40-char lowercase hex commit SHA",
+                    )
+                )
+            if valid_repo and valid_rev:
+                sources = recipe_sources_by_name.get(row_name)
+                if sources is None:
+                    violations.append(
+                        Violation(
+                            "recipe-missing",
+                            f"recipes/{row_name}.recipe",
+                            f"missing recipe for catalog row {row_name!r}",
+                        )
+                    )
+                elif (repo, rev) not in sources:
+                    violations.append(
+                        Violation(
+                            "origins-recipe-mismatch",
+                            f"recipes/{row_name}.recipe",
+                            f"does not list `source git {repo} {rev}` from grammars/origins.json ({grammar_dir})",
+                        )
+                    )
+        for orphan in sorted(set(origins) - seen_dirs):
+            violations.append(
+                Violation(
+                    "origins-orphan",
+                    f"grammars/origins.json ({orphan})",
+                    "entry is not referenced by any row in crates/tensor-syntax/catalog.tsv",
+                )
+            )
+        for orphan_recipe in sorted(set(recipe_sources_by_name) - seen_names):
+            violations.append(
+                Violation(
+                    "recipe-orphan",
+                    f"recipes/{orphan_recipe}.recipe",
+                    "recipe is not referenced by any row in crates/tensor-syntax/catalog.tsv",
+                )
+            )
+
+
 def load_forbidden_lang_literals(root: Path, violations: list[Violation]) -> frozenset[str]:
     catalog = root / "crates" / "tensor-syntax" / "catalog.tsv"
     if not catalog.is_file():
@@ -588,6 +951,7 @@ def main(argv: list[str] | None = None) -> int:
 
     violations: list[Violation] = []
     check_cargo_tree_sitter_and_layers(root, violations)
+    check_recipe_sources(root, violations)
     check_engine_source(root, violations)
     check_file_hygiene(root, violations)
     check_docs(root, violations)

@@ -1,0 +1,11 @@
+package	grammar_sha256	source
+tree-sitter-ada-0.1.0	e25a95ae305e12af5269a13ff309ce1bee183f0868881dfc5046ba54c05b3cc7	https://raw.githubusercontent.com/briot/tree-sitter-ada/d0d82709a62a634a2041bc4409757bc563001fb4/src/grammar.json
+tree-sitter-asm-0.24.0	2ee9552a2ccb0b44242099d57a17869e42793e1114a19fe094ccfb64aa932365	https://raw.githubusercontent.com/RubixDev/tree-sitter-asm/5bb5b03e3c1ce5853b5282b9fba060f7c7bbf11e/src/grammar.json
+tree-sitter-devicetree-0.14.1	bc36edd7f226c7bc64caab2f8d17649a21b025e7a5e51560582b890fd7238105	https://raw.githubusercontent.com/joelspadin/tree-sitter-devicetree/6557729f4afaf01dec7481d4e5975515ea8f0edd/src/grammar.json
+tree-sitter-make-1.1.1	48643ddba43c8aff5860b194587fefa1e9da79b10e4b1653885fda9a44c76483	https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-make/5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d/src/grammar.json
+tree-sitter-newick-1.1.0	59468decc3819e74f9d734600be1d88df1190eea61382a2d8c45f8b2482aee8f	https://raw.githubusercontent.com/delehef/tree-sitter-newick/34585e52563ad3308a66b8d74afc5abf4d0c087e/src/grammar.json
+tree-sitter-objc-3.0.2	0fe986d6025fe70686b485ab9fa7e0b8263bbe69af519a08cd531e98fe37490e	https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-objc/18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed/src/grammar.json
+tree-sitter-pascal-0.10.0	89f82a8fc54bf7c1b09615fda8dae62ddb529325f32b2c306a9a9a3a18e0b780	https://raw.githubusercontent.com/Isopod/tree-sitter-pascal/93414911cf6d0932d515623d776076cfdd8d9df0/src/grammar.json
+tree-sitter-proto-0.4.0	f5ffcd9a21c56f2aad18a2ad662255b6ce4ac37b1b5d7a69eb534cf0cf0b2eeb	https://raw.githubusercontent.com/coder3101/tree-sitter-proto/3ef027b83540c1c161bea64257654ab3d198ad54/src/grammar.json
+tree-sitter-scheme-0.24.7	0bc15c9d96b7349fbbae8dbd4e3fb5136a0e0cee4138403f90323d2f6f1816e9	https://raw.githubusercontent.com/6cdh/tree-sitter-scheme/cf8ab41c45078c874ddc751673f126e0b708db84/src/grammar.json
+tree-sitter-solidity-1.2.13	74a3972bdcd8e08047e911e5beb5f2bad06a5329629bebb8b05a6a883683da40	https://raw.githubusercontent.com/JoranHonig/tree-sitter-solidity/4e938a46c7030dd001bc99e1ac0f0c750ac98254/src/grammar.json

@@ -1,7 +1,6 @@
 name moonbit
 abi 15
 version 0.1.0
-source crate tree-sitter-moonbit 0.1.0 decbca7af597f38d9ffdeac7b9937ba0c9aa1b9dab6efea0fae8ccd8fa3c6bcf
 source git moonbitlang/tree-sitter-moonbit b63ce9169bcd831157f3b79ef8ff9219d305f9d0
 file grammar src/grammar.json 3438bce28a2213ed7da0e9a97ab1c5500cd53014b0f7d63704510a5525f763e7
 file scanner @scanner.json 94d7f796436a5b212314c7f1c19d93b09d2d2e083e95a33fe89fe6ef5cf62823

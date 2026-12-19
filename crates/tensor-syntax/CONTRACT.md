@@ -34,7 +34,7 @@ without any viewer.
 | facade core & catalog | `catalog.tsv`, `src/facade/{mod,catalog,roster,bundle,language,langfiles,gzip}.rs` | 41-row `catalog.tsv` driving build-generated `SPECS`, `SPECS_BY_NAME` binary search, and `core`/`compat` `Language` constants; `Language` / `LanguageBundle` handles, `OnceLock` process caches (`LANGS`, `PACKS` compiled builtin query packs, `TAG_CONFIGS`), gzip inflation, notices. |
 | parsing, trees & projections | `src/facade/{parser,tree,types,projection}.rs` | `Parser` (`Send + Sync`, encodings, included ranges, timeout/fuel/cancellation), `Tree` / `Node` / `TreeCursor`, `InputEdit`, structural `Surface` / `JobHit` / `compile_span` / `construct_at_line`. |
 | queries & tags | `src/facade/{query,tags,strip}.rs` | `Query`, `QueryCursor`, `QueryMatches` / `QueryCaptures`, `tree-sitter-tags` 0.27.1 compatible `TagsConfiguration` / `TagsContext`, and bounded `#strip!` operator (`strip.rs`). |
-| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,tar,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, `curl` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
+| offline store & CLI | `src/store/{mod,recipe,root,add,fetch,map}.rs`, `src/bin/tensorast.rs` | Recipe parser (`Recipe`, `cache_key`), store path resolution (`TENSORAST_STORE`), atomic read-only `v12` installation, batched `curl --compressed` / mirror fetcher (`feature = "add"`), `mmap` cache (`feature = "mmap"`), and `tensorast` installer CLI (`feature = "cli"`). |
 
 ## Public surface
 
@@ -292,14 +292,15 @@ header flag is set or the header CRC is wrong, or when a Huffman code is
 over-full or incomplete (a lone one-bit code, or no distance codes, is allowed).
 A language file whose trailer declares more than the engine's 256 MiB
 materialization limit is refused before any buffer is allocated, and the
-buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
+buffer itself is reserved fallibly.
 
 ## Distribution: recipes, store and features
 
 - **Recipe** (repository root `recipes/<name>.recipe`, staged into packaged
   `recipes/<name>.recipe` with `@file` inputs under `recipes/<name>/`; format
-  in `src/store/recipe.rs`): ABI, version, upstream sources (crates.io/npm
-  tarball with its SHA-256, or a GitHub ref) and every input's SHA-256. `@file`
+  in `src/store/recipe.rs`): ABI, version, upstream sources (`source git` at
+  immutable 40-character lowercase hexadecimal commit SHAs; no `crate` or `npm`
+  sources are accepted) and every input's SHA-256. `@file`
   inputs are TensorAST-authored (`scanner.json`, tags packs) resolved directly
   from `grammars/` in a checkout and staged into packaged `recipes/<name>/` for
   archive builds. `build.rs` refuses a row without a recipe or feature, a
@@ -314,10 +315,10 @@ buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
 - **`store::add`** (feature `add`; CLI `tensorast add <name>...|--all [--from
   <dir|url>]`, `path [<name>...]`, `list`, feature `cli`): keep a verified
   installed file, else take a valid `<key>.tlang` from a mirror, else fetch
-  every input (mirrors, then sources through `curl`), verify input SHA-256s,
-  compile, validate the compiled image and query packs, and install. Licences
-  go first; `TENSORAST_NO_FETCH` forbids downloads, and directory/`file://`
-  mirrors still work.
+  only the pinned inputs (mirrors, then raw git files via batched
+  `curl --compressed`), verify input SHA-256s, compile, validate the compiled
+  image and query packs, and install. Licences go first; `TENSORAST_NO_FETCH`
+  forbids downloads, and directory/`file://` mirrors still work.
 - **`Language::load_installed(name)`** never fetches, compiles or eagerly
   hashes (`artifact_digest` hashes lazily on demand); `mmap` maps each path
   once per process. `NotInstalled` names `tensorast add`.
@@ -345,7 +346,8 @@ buffer itself is reserved fallibly. Store tarballs follow the same gzip rules.
   or `tensorast add`, `load_installed`, and `TENSORAST_EMBED_LANGUAGES` for
   `extended` rows.
 - **Notices**: `third_party_notices()` is `(language, licence)` for every
-  embedded language whose recipe pins a licence (perl ships none upstream).
+  embedded language whose recipe pins a licence (all 41 shipped languages
+  currently pin one).
 
 ## Tags
 
@@ -509,8 +511,8 @@ where a raw build reads it from the binary's read-only data.
   `mmap` (mapped loads).
 
 Dependencies: `tensor-digest` (artifact digests), `tensor-engine` (the only
-syntax authority), optional `memmap2` (`mmap`); gzip language files and
-tarballs inflate natively (`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
+syntax authority), optional `memmap2` (`mmap`); gzip language files inflate
+natively (`src/facade/gzip.rs`, shared with `build.rs`). Unix DOT output (`print_dot_graph` / `print_dot_graphs`)
 takes `&impl std::os::fd::AsFd` where the reference takes `&impl AsRawFd`, so a
 type that implements only `AsRawFd`, or a bare `RawFd`, does not compile. On
 Windows they take `&impl std::os::windows::io::AsHandle` where the reference

@@ -1,8 +1,7 @@
 name swift
 abi 15
 version 0.7.4
-source crate tree-sitter-swift 0.7.4 2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd
-source git alex-pinkus/tree-sitter-swift 0.7.4
+source git alex-pinkus/tree-sitter-swift 171fa3bc343233fe07f5e17205aaada33d778825
 file grammar src/grammar.json d53a541b8aab32c84138a1be8360a9ad2f6e6a6823a79e69c7cc8b957ebbcdb1
 file scanner @scanner.json c79c43633c17980ddad3758080c17371815ac252ebe49d70d385bddb0b79648b
 file license LICENSE 3533cec129bb4bba015c0d61d86dd7c3b7e82110e4d2ff7837a01eff5bad5ccc

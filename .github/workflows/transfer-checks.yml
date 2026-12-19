@@ -52,7 +52,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/grammar-cache
-          key: external-grammars-${{ hashFiles('corpora/engine-recovery-v1/external-10.tsv', 'corpora/engine-recovery-v1/external-90.sources.tsv') }}
+          key: external-grammars-${{ hashFiles('corpora/engine-recovery-v1/external-10.tsv', 'corpora/engine-recovery-v1/external-10.sources.tsv', 'corpora/engine-recovery-v1/external-90.sources.tsv') }}
       - name: Fetch pinned grammar specifications (hash-checked)
         run: python3 scripts/fetch_external_grammars.py ~/grammar-cache
       - name: Replay the external panels

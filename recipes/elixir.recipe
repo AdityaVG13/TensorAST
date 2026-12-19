@@ -1,8 +1,6 @@
 name elixir
 abi 14
-source crate tree-sitter-elixir 0.3.5 66dd064a762ed95bfc29857fa3cb7403bb1e5cb88112de0f6341b7e47284ba40
-source npm tree-sitter-elixir 0.3.5 f89db8ca50495f21b550ce3f65c9f8c00495bd0e3b9f86644f2d06d04d3188f2
-source git elixir-lang/tree-sitter-elixir v0.3.5
+source git elixir-lang/tree-sitter-elixir e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49
 file grammar src/grammar.json 320c4af03d6d34085c744ac9923d9b963848bd639a97c5f04401472931b059c4
 file scanner @scanner.json 27da17e0b56bdf530ddf08650407ba3fce2f4c79edd547914e579dcf985a4ef1
 file license LICENSE a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9

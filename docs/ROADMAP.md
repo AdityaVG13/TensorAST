@@ -4,7 +4,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Zero dependencies (pure native Rust)
 
-- [ ] Remove `tree-sitter` package sources from recipes, generation and installation. Use pinned upstream or bundled data. Enforce the rule in [the invariant check](../scripts/check_invariants.py).
 - [ ] Remove unsafe code from every crate, including development tools and temporary exceptions in `tensor-syntax/src/arena.rs` and `tensor-ffi`, with no regressions. Replace the logger and capture-name exceptions in `tensor-syntax` and the counting allocator in `tensor-measure`. See [all exceptions](known-issues/api-packaging-and-stack.md).
 - [ ] Replace `memmap2` with safe owned loading or another safe way to read installed images.
 - [ ] Replace `serde_json` with shared JSON support for the compiler, adapter and JSON host. Replace `indexmap` without changing grammar rule order.

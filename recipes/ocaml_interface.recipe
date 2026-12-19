@@ -1,8 +1,7 @@
 name ocaml_interface
 abi 15
 version 0.25.0
-source crate tree-sitter-ocaml 0.26.0 43adb10fcccbcbbce0f4adc9dab7cd55f0a5eafc2d71bd4c03fcc5d6767066e0
-source git tree-sitter/tree-sitter-ocaml v0.26.0
+source git tree-sitter/tree-sitter-ocaml e3c9cf368f68bffd2f81188229aefa7b434eda65
 file grammar grammars/interface/src/grammar.json 4b1cfea493807d51dea4280cb8668a068368ab1e431b09b1376162fd3e5cfacb
 file scanner @scanner.json 1d6eddc1bfc4b73ab978764b093ae38cc36d69b2a5e12e044418a87df33e05bd
 file license LICENSE f977a20805dd6e275f14bc090a5f8e638401dad4df366841c1060f12c75b74ae

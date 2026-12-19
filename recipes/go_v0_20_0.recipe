@@ -1,8 +1,6 @@
 name go_v0_20_0
 abi 14
-source crate tree-sitter-go 0.20.0 1ad6d11f19441b961af2fda7f12f5d0dac325f6d6de83836a1d3750018cc5114
-source npm tree-sitter-go 0.20.0 f00b76a2948e3cc0dc815aab644000af5e33de88b01790d20b1d993ae4cdf9da
-source git tree-sitter/tree-sitter-go v0.20.0
+source git tree-sitter/tree-sitter-go bbaa67a180cfe0c943e50c55130918be8efb20bd
 file grammar src/grammar.json 55d50cbdb1447c5fda1f99834ecd17db7109810514f7ff5e3ffb95dbcc76e9a3
 file license LICENSE 2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1
 file query highlights queries/highlights.scm 16b616d2f4f35534d14169fc7c50889bc534e5f9807609d33a17121c60e030fe

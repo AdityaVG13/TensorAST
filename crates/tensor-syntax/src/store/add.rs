@@ -13,7 +13,7 @@ pub struct AddOptions {
     /// Store root; `None` uses [`super::root`].
     pub store: Option<PathBuf>,
     /// Mirror locations tried before the recipe sources: directories, `file://`
-    /// or `https://` URLs holding inputs (and tarballs) named by their SHA-256,
+    /// or `https://` URLs holding inputs named by their SHA-256,
     /// or compiled files as `<key>.tlang` / `<key>.LICENSE` (another store's
     /// `v<N>` directory works as is).
     pub from: Vec<String>,
@@ -73,22 +73,78 @@ pub fn add_with(names: &[&str], options: &AddOptions) -> Result<Vec<PathBuf>, St
 }
 
 fn add_one(store: &Path, recipe: &Recipe, fetcher: &mut Fetcher<'_>) -> Result<PathBuf, StoreError> {
+    let result = add_one_inner(store, recipe, fetcher);
+    fetcher.clear_recipe_cache();
+    result
+}
+
+fn add_one_inner(
+    store: &Path,
+    recipe: &Recipe,
+    fetcher: &mut Fetcher<'_>,
+) -> Result<PathBuf, StoreError> {
     let key_hex = hex(&key(&recipe.name)?);
-    if let Some(file) = recipe.file(&Role::License) {
-        let path = super::root::license_file(store, &key_hex);
-        if path.exists() {
-            verify_existing(&path, &file.sha256)?;
-        } else {
-            let text = input(recipe, file, fetcher, &[format!("{key_hex}.LICENSE")])?;
-            write_once(&path, &text, &file.sha256)?;
+    let license_file = recipe.file(&Role::License);
+    let license_path = license_file.map(|_| super::root::license_file(store, &key_hex));
+    let need_license = match (&license_file, &license_path) {
+        (Some(file), Some(path)) if path.exists() => {
+            verify_existing(path, &file.sha256)?;
+            false
+        }
+        (Some(_), Some(_)) => true,
+        _ => false,
+    };
+    let installed = super::root::language_file(store, &key_hex);
+    let need_install = if installed.exists() {
+        verify_installed(&installed, recipe)?;
+        false
+    } else {
+        true
+    };
+    let mirrored_tlang = if need_install {
+        fetcher.mirrored_language(recipe, &key_hex)
+    } else {
+        None
+    };
+    let mirrored_license = if need_license
+        && let Some(file) = license_file
+        && !file.bundled
+    {
+        fetcher.mirrored(&file.sha256, &[format!("{key_hex}.LICENSE")])
+    } else {
+        None
+    };
+    let need_compile = need_install && mirrored_tlang.is_none();
+    let mut to_prefetch: Vec<&File> = Vec::new();
+    if need_license
+        && mirrored_license.is_none()
+        && let Some(file) = license_file
+        && !file.bundled
+    {
+        to_prefetch.push(file);
+    }
+    if need_compile {
+        for file in &recipe.files {
+            if !file.bundled && file.role != Role::License {
+                to_prefetch.push(file);
+            }
         }
     }
-    let installed = super::root::language_file(store, &key_hex);
-    if installed.exists() {
-        verify_installed(&installed, recipe)?;
+    fetcher.prefetch(recipe, &to_prefetch);
+
+    if need_license
+        && let (Some(file), Some(path)) = (license_file, license_path)
+    {
+        let text = match mirrored_license {
+            Some(bytes) => bytes,
+            None => input(recipe, file, fetcher, &[format!("{key_hex}.LICENSE")])?,
+        };
+        write_once(&path, &text, &file.sha256)?;
+    }
+    if !need_install {
         return Ok(installed);
     }
-    let bytes = match fetcher.mirrored_language(recipe, &key_hex) {
+    let bytes = match mirrored_tlang {
         Some(bytes) => bytes,
         None => compile(recipe, fetcher)?,
     };
@@ -151,10 +207,7 @@ fn input(
     alternates: &[String],
 ) -> Result<Vec<u8>, StoreError> {
     if !file.bundled {
-        if let Some(bytes) = fetcher.mirrored(&file.sha256, alternates) {
-            return Ok(bytes);
-        }
-        return fetcher.upstream(recipe, file);
+        return fetcher.fetch(recipe, file, alternates);
     }
     let bytes = super::BUNDLED
         .iter()

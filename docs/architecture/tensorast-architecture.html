@@ -523,13 +523,13 @@
         </div>
       </div>
       <div class="band convergence">
-        <p><strong>Convergence:</strong> <code>275</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
+        <p><strong>Convergence:</strong> <code>276</code> Rust source files across 16 workspace crates organized into <code>14</code> architectural families.</p>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head">
-        <h2>All 268 workspace source files</h2>
+        <h2>All 267 listed workspace source files</h2>
         <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
       </div>
       <div class="chips">
@@ -544,7 +544,7 @@
         <a class="chip" href="#fam-core">Control, Hashing &amp; Engine Root (L1)<b>4</b></a>
         <a class="chip" href="#fam-tooling">Parity Dump &amp; Research Shelves (L1)<b>3</b></a>
         <a class="chip" href="#fam-storage">Storage &amp; Epoch Log (L0)<b>3</b></a>
-        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>25</b></a>
+        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>24</b></a>
         <a class="chip" href="#fam-semantic">Semantic, Evidence, Lens &amp; Cache Stack (L7..L12)<b>33</b></a>
         <a class="chip" href="#fam-host">Host Adapters &amp; Measurement Harness (L13, L99)<b>7</b></a>
       </div>
@@ -2007,7 +2007,7 @@
         </ul>
       </details>
       <details class="group" id="fam-facade">
-        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">27 files</b></summary>
+        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">24 files</b></summary>
         <ul class="files">
           <li id="file-tensor-syntax-bin-tensorast">
             <div class="file-name"><small>crates/tensor-syntax/src/bin/</small><a href="../../crates/tensor-syntax/src/bin/tensorast.rs#L19">tensorast.rs</a><br><span class="kind">facade</span></div>
@@ -2144,7 +2144,7 @@
           </li>
           <li id="file-tensor-syntax-store-fetch">
             <div class="file-name"><small>crates/tensor-syntax/src/store/</small><a href="../../crates/tensor-syntax/src/store/fetch.rs#L12">fetch.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>Fetching recipe inputs: mirror locations first (<code>--from</code>), then the recipe&#x27;s own sources.</p>
+            <div class="file-role"><p>Fetching recipe inputs: mirror locations first (<code>--from</code>), then pinned git commit raw files via batched <code>curl --compressed</code> (no tarballs or package registries).</p>
               <details class="edges"><summary>References <b>9 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, <a href="#file-tensor-vault-lib">tensor-vault/lib.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
@@ -2159,8 +2159,8 @@
           <li id="file-tensor-syntax-store-mod">
             <div class="file-name"><small>crates/tensor-syntax/src/store/</small><a href="../../crates/tensor-syntax/src/store/mod.rs#L11">mod.rs</a><br><span class="kind">facade</span></div>
             <div class="file-role"><p>Machine store: compiled language files rebuilt from pinned recipes.</p>
-              <details class="edges"><summary>References <b>14 out · 10 in</b></summary>
-                <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-engine-language">language.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-codemode-core">tensor-codemode/core.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-tree">tensor-syntax/facade/tree.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, (+2 more)</p></div><div><span>Used by</span><p><a href="#file-tensor-engine-lib">lib.rs</a>, <a href="#file-tensor-engine-recipe">recipe.rs</a>, <a href="#file-tensor-syntax-bin-tensorast">tensor-syntax/bin/tensorast.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-lib">tensor-syntax/lib.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-fetch">tensor-syntax/store/fetch.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, <a href="#file-tensor-syntax-store-root">tensor-syntax/store/root.rs</a>, <a href="#file-tensor-syntax-store-tar">tensor-syntax/store/tar.rs</a></p></div></div>
+              <details class="edges"><summary>References <b>14 out · 9 in</b></summary>
+                <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-control">control.rs</a>, <a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-engine-language">language.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-codemode-core">tensor-codemode/core.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-tree">tensor-syntax/facade/tree.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, (+2 more)</p></div><div><span>Used by</span><p><a href="#file-tensor-engine-lib">lib.rs</a>, <a href="#file-tensor-engine-recipe">recipe.rs</a>, <a href="#file-tensor-syntax-bin-tensorast">tensor-syntax/bin/tensorast.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-lib">tensor-syntax/lib.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-fetch">tensor-syntax/store/fetch.rs</a>, <a href="#file-tensor-syntax-store-recipe">tensor-syntax/store/recipe.rs</a>, <a href="#file-tensor-syntax-store-root">tensor-syntax/store/root.rs</a></p></div></div>
               </details></div>
           </li>
           <li id="file-tensor-syntax-store-recipe">
@@ -2175,13 +2175,6 @@
             <div class="file-role"><p>Machine store layout.</p>
               <details class="edges"><summary>References <b>2 out · 3 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a></p></div><div><span>Used by</span><p><a href="#file-tensor-engine-lib">lib.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a></p></div></div>
-              </details></div>
-          </li>
-          <li id="file-tensor-syntax-store-tar">
-            <div class="file-name"><small>crates/tensor-syntax/src/store/</small><a href="../../crates/tensor-syntax/src/store/tar.rs#L11">tar.rs</a><br><span class="kind">facade</span></div>
-            <div class="file-role"><p>A minimal reader for the tarballs recipes name (crates.io <code>.crate</code>, npm <code>.tgz</code>): ustar headers with their <code>prefix</code>, GNU long names (<code>L</code>) and pax <code>path</code> records (<code>x</code>).</p>
-              <details class="edges"><summary>References <b>6 out · 0 in</b></summary>
-                <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-epoch-lib">tensor-epoch/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-receipt-calibration">tensor-receipt/calibration.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
           </li>
         </ul>

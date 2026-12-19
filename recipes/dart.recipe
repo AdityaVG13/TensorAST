@@ -1,8 +1,7 @@
 name dart
 abi 15
 version 0.2.0
-source crate tree-sitter-dart 0.2.0 325dd1e24ee9ee21111e9c43680ae7d6010aaa9f282b048a99b9c7163c1cf553
-source git nielsenko/tree-sitter-dart v0.2.0
+source git nielsenko/tree-sitter-dart b57d734c84f510bbd524097902cab671e4dbfca9
 file grammar src/grammar.json d31255ccd7db351af7df681030f4fd3ac9c9b33c823e29a898efeec35d741ef2
 file scanner @scanner.json ada8f3283a5b133fc2bc4d649820054dbc6d1a1c4ee31ffd33d8ec30910a8588
 file license LICENSE 37255daf7e1cfaa7f90f56bcfe02d8dd4452587fabec5fae84790344ae3a3be2

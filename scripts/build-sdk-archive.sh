@@ -92,6 +92,54 @@ catalog_ids() {
     ' "$1"
 }
 
+check_recipe_file() {
+    awk '
+        { sub(/\r$/, "") }
+        /^[[:space:]]*($|#)/ { next }
+        $1 == "source" {
+            if (NF != 4 || $2 != "git" || $3 !~ /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/ || $4 !~ /^[0-9a-f]{40}$/) {
+                printf "recipe %s:%d carries non-pinned or forbidden source line: %s\n", FILENAME, NR, $0 > "/dev/stderr"
+                bad = 1; exit 1
+            }
+            n = split($3, seg, "/")
+            if (n != 2 || seg[1] == "." || seg[1] == ".." || seg[2] == "." || seg[2] == "..") {
+                printf "recipe %s:%d carries unsafe repo segment: %s\n", FILENAME, NR, $3 > "/dev/stderr"
+                bad = 1; exit 1
+            }
+            sources++
+            next
+        }
+        $1 == "file" {
+            want = ($2 == "query") ? 5 : 4
+            if (NF != want) {
+                printf "recipe %s:%d carries malformed file line: %s\n", FILENAME, NR, $0 > "/dev/stderr"
+                bad = 1; exit 1
+            }
+            tok = (want == 5) ? $4 : $3
+            if (tok ~ /^@/) {
+                bundled = substr(tok, 2)
+                if (bundled == "" || bundled ~ /^\./ || bundled ~ /[\/\\?#%[:cntrl:]]/) {
+                    printf "recipe %s:%d carries unsafe bundled file name: %s\n", FILENAME, NR, tok > "/dev/stderr"
+                    bad = 1; exit 1
+                }
+                next
+            }
+            need_source = 1
+            if (tok == "" || tok ~ /^\// || tok ~ /[\\?#%[:cntrl:]]/ || tok ~ /(^|\/)\.\.?(\/|$)/ || tok ~ /\/\// || tok ~ /\/$/) {
+                printf "recipe %s:%d carries unsafe upstream path: %s\n", FILENAME, NR, tok > "/dev/stderr"
+                bad = 1; exit 1
+            }
+            next
+        }
+        END {
+            if (!bad && need_source && sources == 0) {
+                printf "recipe %s has non-bundled files without a pinned source git line\n", FILENAME > "/dev/stderr"
+                exit 1
+            }
+        }
+    ' "$1"
+}
+
 unset RUSTUP_TOOLCHAIN RUSTC
 toolchain=$(awk -F '"' '
     $1 ~ /^[[:space:]]*channel[[:space:]]*=[[:space:]]*$/ &&
@@ -414,7 +462,12 @@ recipes=$(find "$syntax/recipes" -maxdepth 1 -name '*.recipe' | wc -l | tr -d ' 
 missing=
 ids=$(catalog_ids "$root/crates/tensor-syntax/catalog.tsv")
 for id in $ids; do
-    [ -f "$syntax/recipes/$id.recipe" ] || missing="$missing $id"
+    rfile="$syntax/recipes/$id.recipe"
+    if [ ! -f "$rfile" ]; then
+        missing="$missing $id"
+        continue
+    fi
+    check_recipe_file "$rfile" || exit 1
 done
 supplied=$(sha256 "$sdk/mini.tlang") || {
     printf 'cannot hash %s\n' "$sdk/mini.tlang" >&2

@@ -74,6 +74,7 @@ fn json() -> &'static Recipe {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn recipe_text_round_trips_and_refuses_each_malformed_line() {
     for recipe in store::recipes() {
         assert_eq!(
@@ -84,10 +85,116 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
         );
     }
 
+    let sha = "0123456789abcdef0123456789abcdef01234567";
     let digest = "ab".repeat(32);
-    let base = format!("name x\nsource git o/r v1\nfile grammar src/grammar.json {digest}\n");
+    let base = format!("name x\nsource git o/r {sha}\nfile grammar src/grammar.json {digest}\n");
     Recipe::parse(&base).expect("the base recipe parses");
     let cases: &[(String, usize, &str)] = &[
+        (
+            format!("{base}source crate tree-sitter-foo 0.1.0 {digest}\n"),
+            4,
+            "unknown source",
+        ),
+        (
+            format!("{base}source crate example-grammar 0.1.0 {digest}\n"),
+            4,
+            "unknown source",
+        ),
+        (
+            format!("{base}source npm @tree-sitter-grammars/tree-sitter-foo 0.1.0 {digest}\n"),
+            4,
+            "unknown source",
+        ),
+        (
+            format!("{base}source git o/r v1.0.0\n"),
+            4,
+            "40-character lowercase hexadecimal commit SHA",
+        ),
+        (
+            format!("{base}source git o/r 0123456789abcdef\n"),
+            4,
+            "40-character lowercase hexadecimal commit SHA",
+        ),
+        (
+            format!("{base}source git o/r 0123456789ABCDEF0123456789ABCDEF01234567\n"),
+            4,
+            "40-character lowercase hexadecimal commit SHA",
+        ),
+        (
+            format!("{base}source git o/r\n"),
+            4,
+            "malformed `source git` line",
+        ),
+        (
+            format!("{base}source git o/r {sha} extra\n"),
+            4,
+            "malformed `source git` line",
+        ),
+        (
+            format!("{base}source git o/r?x=1 {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/r#frag {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/r\\x {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git ../r {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/.. {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git ./r {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}source git o/. {sha}\n"),
+            4,
+            "must be owner/name",
+        ),
+        (
+            format!("{base}file query tags src/tags.scm?x=1 {digest}\n"),
+            4,
+            "upstream path",
+        ),
+        (
+            format!("{base}file query tags src/tags.scm#frag {digest}\n"),
+            4,
+            "upstream path",
+        ),
+        (
+            format!("{base}file scanner @scanner.json?x=1 {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @scanner.json#frag {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @scanner.json%20 {digest}\n"),
+            4,
+            "plain file name",
+        ),
+        (
+            format!("{base}file scanner @.hidden {digest}\n"),
+            4,
+            "plain file name",
+        ),
         (
             format!("{base}frobnicate 1\n"),
             4,
@@ -126,7 +233,7 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
         (format!("{base}version 1.2\n"), 4, "MAJOR.MINOR.PATCH"),
         (format!("{base}source svn o/r 1\n"), 4, "unknown source"),
         (
-            base.replace("source git o/r v1\n", ""),
+            base.replace(&format!("source git o/r {sha}\n"), ""),
             0,
             "missing `source`",
         ),
@@ -150,6 +257,23 @@ fn recipe_text_round_trips_and_refuses_each_malformed_line() {
 fn every_recipe_input_is_the_repository_input() {
     let notices = tensor_syntax::third_party_notices();
     for recipe in store::recipes() {
+        let recipe_name = &recipe.name;
+        if recipe.files.iter().any(|file| !file.bundled) {
+            assert!(
+                !recipe.sources.is_empty(),
+                "{recipe_name} has non-bundled files but no source"
+            );
+        }
+        assert!(
+            recipe.sources.iter().all(|source| {
+                let store::Source::Git { reference, .. } = source;
+                reference.len() == 40
+                    && reference
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            }),
+            "{recipe_name} must pin 40-char lowercase hex git commit SHAs"
+        );
         let name = &recipe.name;
         let on_disk =
             std::fs::read_to_string(repo().join("recipes").join(format!("{name}.recipe")))
@@ -403,4 +527,26 @@ fn receipt_key_omits_crate_version_and_tracks_inputs() {
         .expect("toml has a scanner");
     scanner.sha256[0] ^= 0xff;
     assert_ne!(store::receipt_key(&recipe), before);
+}
+
+#[test]
+fn add_installs_missing_license_alongside_mirrored_tlang_without_compile_inputs() {
+    let key = hex(&store::cache_key(json()));
+    let json_bytes = decompressed_language("json");
+    let license_bytes = read(repo().join("grammars/json/LICENSE"));
+    let from = mirror(
+        "mirrored-tlang-and-license",
+        &[
+            (format!("{key}.tlang"), json_bytes.clone()),
+            (format!("{key}.LICENSE"), license_bytes.clone()),
+        ],
+    );
+    let store = scratch("mirrored-tlang-and-license");
+    let paths = store::add_with(&["json"], &offline(&store, &[&from]))
+        .expect("mirrored .tlang + .LICENSE need no compile inputs");
+    let lang_path = store::language_path(&store, "json").unwrap();
+    let license_path = store::version_dir(&store).join(format!("{key}.LICENSE"));
+    assert_eq!(paths, vec![lang_path.clone()]);
+    assert_eq!(read(&lang_path), json_bytes);
+    assert_eq!(read(&license_path), license_bytes);
 }
