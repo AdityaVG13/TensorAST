@@ -31,7 +31,7 @@ Default resource ceilings enforce bounded compiler work, memory allocation, tabl
 | Limit | Default | Enforcement |
 |---|---|---|
 | `max_input_bytes` | `16 MiB` | Checked against combined `grammar.len() + scanner.len()` before decoding. |
-| `max_depth` | `96` | Enforced on JSON containers (`json_depth`) and recursive rule expansion. |
+| `max_depth` | `96` | Enforced on JSON containers (`Budget::parse_json`) and recursive rule expansion. |
 | `max_work` | `8_589_934_592` | Aggregate visit/copy charge across all 8 stages. |
 | `max_stage_work` | `2_147_483_648` | Per-stage work ceiling indexed by `STAGES`. |
 | `max_allocation_bytes` | `12 GiB` | Cumulative requested storage charge (not peak RSS; never refunded on drop). |
