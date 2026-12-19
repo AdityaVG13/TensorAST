@@ -2,8 +2,13 @@
 
 use crate::{AdapterError, ReadyNotification};
 use serde_json::Value;
+use std::io::ErrorKind;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+/// Maximum number of nonexistent trailing path components peeled during
+/// canonicalization, preventing syscall amplification from deep hostile URIs.
+const MAX_NONEXISTENT_TAIL_DEPTH: usize = 64;
 
 #[derive(Clone, Copy)]
 pub(crate) enum PositionEncoding {
@@ -25,6 +30,42 @@ impl PositionEncoding {
                 "unsupported position encoding: {other}"
             ))),
         }
+    }
+}
+
+/// Validate that the server's `initialize` response advertises full
+/// `textDocumentSync` support (`1`, or `{"openClose": true, "change": 1}`).
+/// Incremental-only sync (`2`) is declined because `LspSession` sends
+/// full-document `didChange` replacements without ranges.
+pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), AdapterError> {
+    let Some(sync) = initialize.pointer("/capabilities/textDocumentSync") else {
+        return Err(AdapterError::new(
+            "server does not advertise textDocumentSync capability",
+        ));
+    };
+    match sync {
+        Value::Number(kind) => match kind.as_u64() {
+            Some(1) => Ok(()),
+            _ => Err(AdapterError::new(
+                "server textDocumentSync must advertise full sync (1)",
+            )),
+        },
+        Value::Object(options) => {
+            if options.get("openClose") != Some(&Value::Bool(true)) {
+                return Err(AdapterError::new(
+                    "server textDocumentSync must explicitly set openClose: true",
+                ));
+            }
+            match options.get("change").and_then(Value::as_u64) {
+                Some(1) => Ok(()),
+                _ => Err(AdapterError::new(
+                    "server textDocumentSync must advertise full sync change: 1",
+                )),
+            }
+        }
+        _ => Err(AdapterError::new(
+            "server textDocumentSync capability is invalid",
+        )),
     }
 }
 
@@ -82,12 +123,13 @@ impl<'a> LineIndex<'a> {
     ) -> Option<usize> {
         let line = usize::try_from(position.0).ok()?;
         let start = *self.starts.get(line)?;
-        let end = self
-            .starts
-            .get(line + 1)
+        let end = line
+            .checked_add(1)
+            .and_then(|next| self.starts.get(next))
             .copied()
             .map_or(self.source.len(), |next| next - 1);
         let text = self.source.get(start..end)?;
+        let text = text.strip_suffix('\r').unwrap_or(text);
         let target_units = usize::try_from(position.1).ok()?;
         let mut units = 0_usize;
         for (index, character) in text.char_indices() {
@@ -160,6 +202,131 @@ pub(crate) fn canonical(path: &Path) -> Result<PathBuf, AdapterError> {
         .map_err(|error| AdapterError::new(format!("canonicalize {}: {error}", path.display())))
 }
 
+/// Canonicalize `path`, or if its leaf/tail does not yet exist on disk,
+/// canonicalize the nearest existing ancestor (peeling only on
+/// `ErrorKind::NotFound` so permission errors, `NotADirectory`, and dangling
+/// symlinks fail closed) and re-append the remaining tail.
+fn canonicalize_with_nonexistent_tail(path: &Path) -> Result<PathBuf, AdapterError> {
+    if path
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return Err(AdapterError::new("path contains parent traversal"));
+    }
+    let mut existing = path;
+    let mut tail = Vec::new();
+    loop {
+        match existing.symlink_metadata() {
+            Ok(_) => break,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(AdapterError::new(format!(
+                    "inspect {}: {error}",
+                    existing.display()
+                )));
+            }
+        }
+        if tail.len() >= MAX_NONEXISTENT_TAIL_DEPTH {
+            return Err(AdapterError::new(format!(
+                "path nonexistent tail exceeds depth limit: {}",
+                path.display()
+            )));
+        }
+        let Some(name) = existing.file_name() else {
+            return Err(AdapterError::new(format!(
+                "path has no existing ancestor: {}",
+                path.display()
+            )));
+        };
+        tail.push(name.to_os_string());
+        existing = existing.parent().ok_or_else(|| {
+            AdapterError::new(format!("path has no existing ancestor: {}", path.display()))
+        })?;
+    }
+    let mut resolved = canonical(existing)?;
+    if !tail.is_empty() {
+        let metadata = std::fs::metadata(&resolved).map_err(|error| {
+            AdapterError::new(format!("inspect {}: {error}", resolved.display()))
+        })?;
+        if !metadata.is_dir() {
+            return Err(AdapterError::new(format!(
+                "path ancestor is not a directory: {}",
+                resolved.display()
+            )));
+        }
+    }
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    Ok(resolved)
+}
+
+/// Resolve a workspace-relative path inside canonical `project` without
+/// requiring the file to exist on disk (for unsaved in-memory buffers), while
+/// rejecting non-normalized paths, traversal, symlink escapes, `project`
+/// itself, and existing non-file paths (such as directories).
+pub(crate) fn resolve_workspace_file(project: &Path, relative: &str) -> Result<PathBuf, AdapterError> {
+    if relative.is_empty() {
+        return Err(AdapterError::new("workspace path must be nonempty"));
+    }
+    if relative.contains('\0') || relative.contains('\\') {
+        return Err(AdapterError::new(format!(
+            "workspace path must be normalized relative without traversal: {relative}"
+        )));
+    }
+    for segment in relative.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(AdapterError::new(format!(
+                "workspace path must be normalized relative without traversal: {relative}"
+            )));
+        }
+    }
+    let mut joined = project.to_path_buf();
+    let mut count = 0_usize;
+    for component in Path::new(relative).components() {
+        match component {
+            Component::Normal(part) => {
+                joined.push(part);
+                count += 1;
+            }
+            _ => {
+                return Err(AdapterError::new(format!(
+                    "workspace path must be relative without traversal: {relative}"
+                )));
+            }
+        }
+    }
+    if count == 0 {
+        return Err(AdapterError::new(format!(
+            "workspace path must be nonempty: {relative}"
+        )));
+    }
+    let resolved = canonicalize_with_nonexistent_tail(&joined)?;
+    if !resolved.starts_with(project) {
+        return Err(AdapterError::new(format!(
+            "workspace path escapes project root: {relative}"
+        )));
+    }
+    if resolved == project {
+        return Err(AdapterError::new(format!(
+            "workspace path resolves to project root: {relative}"
+        )));
+    }
+    match std::fs::metadata(&resolved) {
+        Ok(metadata) if !metadata.is_file() => {
+            return Err(AdapterError::new(format!(
+                "workspace path is not a regular file: {relative}"
+            )));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(AdapterError::new(format!("inspect {relative}: {error}")));
+        }
+    }
+    Ok(resolved)
+}
+
 pub(crate) fn file_uri(canonical_path: &Path) -> Result<String, AdapterError> {
     let text = canonical_path
         .to_str()
@@ -169,32 +336,51 @@ pub(crate) fn file_uri(canonical_path: &Path) -> Result<String, AdapterError> {
 
 fn format_file_uri(text: &str) -> String {
     if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
-        return encode_uri_bytes("file://", unc, false);
+        return encode_uri_bytes("file://", unc, false, true);
     }
+    let is_extended_windows = text.starts_with(r"\\?\");
     let local = text.strip_prefix(r"\\?\").unwrap_or(text);
     if let Some(unc) = local
         .strip_prefix(r"\\")
         .or_else(|| local.strip_prefix("//"))
     {
-        return encode_uri_bytes("file://", unc, false);
+        return encode_uri_bytes(
+            "file://",
+            unc,
+            false,
+            local.starts_with(r"\\") || cfg!(windows),
+        );
     }
     let bytes = local.as_bytes();
     let has_drive = bytes.len() >= 2
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
         && (bytes.len() == 2 || matches!(bytes[2], b'/' | b'\\'));
+    let replace_backslash = is_extended_windows || has_drive || cfg!(windows);
     let prefix = if local.starts_with('/') {
         "file://"
     } else {
         "file:///"
     };
-    encode_uri_bytes(prefix, local, has_drive)
+    encode_uri_bytes(prefix, local, has_drive, replace_backslash)
 }
 
-fn encode_uri_bytes(prefix: &str, path: &str, preserve_drive_colon: bool) -> String {
+fn encode_uri_bytes(
+    prefix: &str,
+    path: &str,
+    preserve_drive_colon: bool,
+    replace_backslash: bool,
+) -> String {
     let mut out = String::from(prefix);
     for (index, raw_byte) in path.bytes().enumerate() {
-        let byte = if raw_byte == b'\\' { b'/' } else { raw_byte };
+        let mut byte = if replace_backslash && raw_byte == b'\\' {
+            b'/'
+        } else {
+            raw_byte
+        };
+        if preserve_drive_colon && index == 0 && byte.is_ascii_alphabetic() {
+            byte = byte.to_ascii_uppercase();
+        }
         if byte.is_ascii_alphanumeric()
             || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~')
             || (preserve_drive_colon && index == 1 && byte == b':')
@@ -210,9 +396,14 @@ fn encode_uri_bytes(prefix: &str, path: &str, preserve_drive_colon: bool) -> Str
     out
 }
 
+pub(crate) fn normalize_file_uri(uri: &str) -> Result<String, AdapterError> {
+    let path = decode_uri_path(uri)?;
+    Ok(format_file_uri(&path))
+}
+
 pub(crate) fn uri_path(uri: &str) -> Result<PathBuf, AdapterError> {
     let path = decode_uri_path(uri)?;
-    canonical(Path::new(&path))
+    canonicalize_with_nonexistent_tail(Path::new(&path))
 }
 
 fn decode_uri_path(uri: &str) -> Result<String, AdapterError> {
@@ -260,7 +451,7 @@ fn strip_drive_leading_slash(path: &str) -> &str {
         && bytes[0] == b'/'
         && bytes[1].is_ascii_alphabetic()
         && bytes[2] == b':'
-        && (bytes.len() == 3 || bytes[3] == b'/')
+        && (bytes.len() == 3 || matches!(bytes[3], b'/' | b'\\'))
     {
         &path[1..]
     } else {
@@ -339,6 +530,11 @@ mod tests {
             format_file_uri("/work/dev/my proj/lib.rs"),
             "file:///work/dev/my%20proj/lib.rs"
         );
+        #[cfg(not(windows))]
+        assert_eq!(
+            format_file_uri(r"/work/dev/a\b.rs"),
+            "file:///work/dev/a%5Cb.rs"
+        );
         assert_eq!(
             format_file_uri(r"\\?\C:\work\dev\my proj\src\lib.rs"),
             "file:///C:/work/dev/my%20proj/src/lib.rs"
@@ -347,6 +543,55 @@ mod tests {
             format_file_uri(r"\\?\UNC\fileserver\share\src\lib.rs"),
             "file://fileserver/share/src/lib.rs"
         );
+    }
+
+    #[test]
+    fn validates_text_document_sync_capability() {
+        assert!(validate_text_document_sync(&serde_json::json!({"capabilities": {}})).is_err());
+        assert!(
+            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 0}}))
+                .is_err()
+        );
+        assert!(
+            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 1}}))
+                .is_ok()
+        );
+        assert!(
+            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 2}}))
+                .is_err()
+        );
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"change": 1}}
+        }))
+        .is_err());
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"openClose": false, "change": 1}}
+        }))
+        .is_err());
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"openClose": true, "change": 0}}
+        }))
+        .is_err());
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}}
+        }))
+        .is_ok());
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
+        }))
+        .is_err());
+    }
+
+    #[test]
+    fn rejects_excessive_nonexistent_tail_depth() {
+        let mut deep = String::from("file:///nonexistent_tensor_adapter_root");
+        for _ in 0..(MAX_NONEXISTENT_TAIL_DEPTH + 4) {
+            deep.push_str("/a");
+        }
+        match uri_path(&deep) {
+            Err(err) => assert!(err.to_string().contains("depth limit"), "{err}"),
+            Ok(path) => panic!("deep nonexistent URI must fail closed, got {path:?}"),
+        }
     }
 
     #[test]
@@ -371,6 +616,14 @@ mod tests {
             decode_uri_path("file://fileserver/share/src/lib.rs")?,
             "//fileserver/share/src/lib.rs"
         );
+        assert_eq!(
+            normalize_file_uri("file:///c%3A/work/lib.rs")?,
+            format_file_uri(r"\\?\C:\work\lib.rs")
+        );
+        assert_eq!(
+            normalize_file_uri("file:///c%3A%5Cwork%5Clib.rs")?,
+            format_file_uri(r"\\?\C:\work\lib.rs")
+        );
         Ok(())
     }
 
@@ -379,5 +632,13 @@ mod tests {
         let project = Path::new("repo");
         let target = project.join(r"src\main.rs");
         assert_eq!(workspace_path(project, &target).as_deref(), Some("src/main.rs"));
+    }
+
+    #[test]
+    fn line_index_strips_crlf_carriage_return() {
+        let index = LineIndex::new("def helper():\r\n    pass\r\n");
+        assert_eq!(index.position_to_offset((0, 13), PositionEncoding::Utf16), Some(13));
+        assert_eq!(index.position_to_offset((0, 14), PositionEncoding::Utf16), None);
+        assert_eq!(index.position_to_offset((u32::MAX, 0), PositionEncoding::Utf16), None);
     }
 }

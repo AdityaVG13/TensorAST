@@ -362,3 +362,1048 @@ fn typescript_uses_the_same_lsp_evidence_engine() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+const SESSION_SERVER: &str = r#"
+import json, sys
+source = sys.stdin.buffer
+output = sys.stdout.buffer
+docs = {}
+events = []
+
+def send(value):
+    body = json.dumps(value, separators=(",", ":")).encode()
+    output.write(("Content-Length: %d\r\n\r\n" % len(body)).encode() + body)
+    output.flush()
+
+def find_def(name):
+    for uri, text in docs.items():
+        needle = "def " + name + "("
+        for lineno, line in enumerate(text.splitlines()):
+            col = line.find(needle)
+            if col >= 0:
+                start = col + 4
+                return uri, lineno, start, start + len(name)
+    return None
+
+while True:
+    length = None
+    while True:
+        line = source.readline()
+        if not line:
+            raise SystemExit(0)
+        if line in (b"\r\n", b"\n"):
+            break
+        if line.lower().startswith(b"content-length:"):
+            length = int(line.split(b":", 1)[1])
+    request = json.loads(source.read(length))
+    method = request.get("method")
+    if method == "initialize":
+        events.append("initialize")
+        send({"jsonrpc":"2.0", "id":request["id"], "result":{
+            "capabilities":{"positionEncoding":"utf-16", "textDocumentSync":1,
+                            "definitionProvider":True, "hoverProvider":True}}})
+    elif method == "textDocument/didOpen":
+        td = request["params"]["textDocument"]
+        docs[td["uri"]] = td["text"]
+        events.append("open:" + td["uri"].rsplit("/", 1)[-1] + ":v" + str(td["version"]))
+    elif method == "textDocument/didChange":
+        td = request["params"]["textDocument"]
+        docs[td["uri"]] = request["params"]["contentChanges"][-1]["text"]
+        events.append("change:" + td["uri"].rsplit("/", 1)[-1] + ":v" + str(td["version"]))
+    elif method == "textDocument/didClose":
+        uri = request["params"]["textDocument"]["uri"]
+        docs.pop(uri, None)
+        events.append("close:" + uri.rsplit("/", 1)[-1])
+    elif method == "textDocument/definition":
+        uri = request["params"]["textDocument"]["uri"]
+        pos = request["params"]["position"]
+        lines = docs.get(uri, "").splitlines()
+        line = lines[pos["line"]] if pos["line"] < len(lines) else ""
+        word = ""
+        for ch in line[pos["character"]:]:
+            if ch.isalnum() or ch == "_":
+                word += ch
+            else:
+                break
+        hit = find_def(word)
+        if hit:
+            t_uri, t_line, t_start, t_end = hit
+            send({"jsonrpc":"2.0", "id":request["id"], "result":[{
+                "targetUri": t_uri,
+                "targetRange": {"start":{"line":t_line,"character":0},"end":{"line":t_line,"character":t_end}},
+                "targetSelectionRange": {"start":{"line":t_line,"character":t_start},"end":{"line":t_line,"character":t_end}}
+            }]})
+        else:
+            send({"jsonrpc":"2.0", "id":request["id"], "result":[]})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":request["id"], "result":{"contents":"|".join(events)}})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":request["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+    elif "id" in request:
+        send({"jsonrpc":"2.0", "id":request["id"], "error":{"code":-32601,"message":"unsupported"}})
+"#;
+
+#[test]
+fn reusable_session_sends_did_change_without_restarting_or_rereading_disk() {
+    let (root, mut workspace) = python_project(
+        "session-reuse",
+        &[
+            ("lib.py", "def helper():\n    return 1\n"),
+            ("main.py", "def caller():\n    return helper()\n"),
+        ],
+    );
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+
+    let first = session.ingest(&mut workspace, "main.py").expect("first ingest");
+    assert_eq!(first.bindings.corroborated().len(), 1);
+    assert_eq!(session.open_document_count(), 2);
+    assert_eq!(session.document_version("lib.py"), Some(1));
+    assert_eq!(session.document_version("main.py"), Some(1));
+
+    // Edit both files in memory only; disk files are intentionally left stale.
+    workspace
+        .update("lib.py", python(), "# moved down\n\ndef helper():\n    return 2\n")
+        .expect("update lib");
+    workspace
+        .update("main.py", python(), "def caller():\n    x = 1\n    return helper()\n")
+        .expect("update main");
+
+    let second = session.collect(&workspace, "main.py").expect("second collect");
+    assert_eq!(second.bindings.len(), 1);
+    assert_eq!(second.bindings[0].target_file.as_ref(), "lib.py");
+    assert_eq!(second.bindings[0].target_span, 18..24);
+    assert_eq!(session.document_version("lib.py"), Some(2));
+    assert_eq!(session.document_version("main.py"), Some(2));
+    let log = second.fields[0].value.as_ref();
+    assert_eq!(log.matches("initialize").count(), 1, "server restarted: {log}");
+    assert!(log.contains("change:lib.py:v2"), "missing lib didChange: {log}");
+    assert!(log.contains("change:main.py:v2"), "missing main didChange: {log}");
+
+    // Unchanged workspace sends no extra didChange.
+    let third = session.collect(&workspace, "main.py").expect("third collect");
+    assert_eq!(session.document_version("lib.py"), Some(2));
+    assert_eq!(session.document_version("main.py"), Some(2));
+    assert_eq!(third.fields[0].value.matches("change:").count(), 2);
+
+    // Removing a file sends didClose; re-adding it restarts version at 1.
+    workspace.remove("lib.py").expect("remove lib");
+    session.sync(&workspace).expect("sync after remove");
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(session.document_version("lib.py"), None);
+
+    workspace
+        .ingest("lib.py", python(), "def helper():\n    return 3\n")
+        .expect("re-add lib");
+    let readded = session.collect(&workspace, "main.py").expect("re-added target");
+    assert_eq!(readded.bindings.len(), 1);
+    assert_eq!(readded.bindings[0].target_file.as_ref(), "lib.py");
+    assert_eq!(session.document_version("lib.py"), Some(1));
+
+    // Definitions also resolve into unsaved in-memory buffers that do not exist on disk.
+    workspace.remove("lib.py").expect("remove lib again");
+    workspace
+        .ingest("unsaved/lib2.py", python(), "def helper():\n    return 4\n")
+        .expect("ingest unsaved");
+    let fourth = session.collect(&workspace, "main.py").expect("unsaved target");
+    assert_eq!(fourth.bindings.len(), 1);
+    assert_eq!(fourth.bindings[0].target_file.as_ref(), "unsaved/lib2.py");
+    assert_eq!(session.document_version("unsaved/lib2.py"), Some(1));
+
+    session.shutdown().expect("clean shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_path_traversal_without_poisoning_and_poisons_on_protocol_error() {
+    let (root, workspace) = python_project(
+        "session-guards",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+    session.sync(&workspace).expect("initial sync");
+
+    let mut bad = Workspace::new();
+    bad.ingest("../escape.py", python(), "def bad():\n    pass\n")
+        .expect("ingest bad path");
+    let err = session.sync(&bad).expect_err("must reject traversal");
+    assert!(err.to_string().contains("traversal"), "{err}");
+
+    // Session stays healthy after caller-side path validation error.
+    assert!(!session.is_poisoned());
+    let ok_batch = session.collect(&workspace, "main.py").expect("still healthy");
+    assert_eq!(ok_batch.fields.len(), 1);
+
+    // A protocol/stream failure poisons the session so later calls fail closed.
+    let crash_adapter = python_adapter(
+        r"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+ b = json.dumps(v).encode()
+ out.write(('Content-Length: %d\r\n\r\n' % len(b)).encode() + b); out.flush()
+while True:
+ l = 0
+ while True:
+  line = src.readline()
+  if not line: raise SystemExit(0)
+  if line in (b'\r\n', b'\n'): break
+  if line.lower().startswith(b'content-length:'): l = int(line.split(b':',1)[1])
+ req = json.loads(src.read(l))
+ if req.get('method') == 'initialize':
+  send({'jsonrpc':'2.0','id':req['id'],'result':{'capabilities':{'textDocumentSync':1}}})
+ elif req.get('method') == 'textDocument/hover':
+  raise SystemExit(1)
+",
+        4096,
+    );
+    let mut crashed = crash_adapter.session(&root).expect("spawn crash server");
+    assert!(!crashed.is_poisoned());
+    let first_err = crashed.collect(&workspace, "main.py").expect_err("stream closed");
+    assert!(first_err.to_string().contains("closed"), "{first_err}");
+    assert!(crashed.is_poisoned());
+    let second_err = crashed.collect(&workspace, "main.py").expect_err("poisoned");
+    assert!(second_err.to_string().contains("poisoned"), "{second_err}");
+    let shut_err = crashed.shutdown().expect_err("poisoned shutdown");
+    assert!(shut_err.to_string().contains("poisoned"), "{shut_err}");
+
+    session.shutdown().expect("shutdown healthy session");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_unsupported_text_document_sync_and_timeout_overflow() {
+    let (root, _) = python_project("sync-cap", &[("main.py", "def caller():\n    pass\n")]);
+    for caps in [
+        "{}",
+        "{\"textDocumentSync\": 0}",
+        "{\"textDocumentSync\": 2}",
+        "{\"textDocumentSync\": {\"change\": 1}}",
+        "{\"textDocumentSync\": {\"openClose\": false, \"change\": 1}}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 0}}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 2}}",
+    ] {
+        let minimal = format!(
+            r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+caps = json.loads({caps:?})
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = 0
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    if req.get("method") == "initialize":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":{{"capabilities":caps}}}})
+"#
+        );
+        let err = python_adapter(&minimal, 65536)
+            .session(&root)
+            .expect_err("must reject unsupported textDocumentSync");
+        assert!(err.to_string().contains("textDocumentSync"), "{err}");
+    }
+
+    // Both numeric `1` and explicit `{"openClose": true, "change": 1}` must be accepted.
+    for caps in [
+        "{\"textDocumentSync\": 1}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 1}}",
+    ] {
+        let minimal = format!(
+            r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+caps = json.loads({caps:?})
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = 0
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":{{"capabilities":caps}}}})
+    elif m == "shutdown":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":None}})
+    elif m == "exit":
+        raise SystemExit(0)
+"#
+        );
+        let session = python_adapter(&minimal, 65536)
+            .session(&root)
+            .expect("full sync capability must be accepted");
+        session.shutdown().expect("shutdown");
+    }
+
+    // Timeout overflow must return an error rather than panicking.
+    let overflow_adapter = LspAdapter::new(
+        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", SESSION_SERVER]),
+    )
+    .with_limits(AdapterLimits {
+        timeout: Duration::MAX,
+        max_message_bytes: 65536,
+    });
+    let overflow_err = overflow_adapter
+        .session(&root)
+        .expect_err("Duration::MAX must fail cleanly");
+    assert!(overflow_err.to_string().contains("overflow"), "{overflow_err}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_non_normalized_paths_dirs_regular_parent_and_zero_candidate_escape() {
+    let (root, mut workspace) = python_project(
+        "path-edges",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    fs::create_dir_all(root.join("src")).expect("src dir");
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+    session.sync(&workspace).expect("initial sync");
+
+    // Non-normalized paths, existing directory, and regular-file parent must all fail without poisoning.
+    for bad_path in [
+        "a//b.py",
+        "a/./b.py",
+        "a/b.py/",
+        r"a\b.py",
+        "src",
+        "main.py/child.py",
+    ] {
+        let mut bad = Workspace::new();
+        bad.ingest(bad_path, python(), "def x():\n    pass\n")
+            .expect("ingest");
+        let err = session
+            .sync(&bad)
+            .expect_err(&format!("must reject {bad_path}"));
+        assert!(!session.is_poisoned(), "validation error poisoned session: {err}");
+    }
+
+    // Zero-candidate file still validates path traversal and still syncs edits.
+    let mut bad_empty = Workspace::new();
+    bad_empty
+        .ingest("../escape.py", python(), "# comment only\n")
+        .expect("ingest empty escape");
+    let err = session
+        .collect(&bad_empty, "../escape.py")
+        .expect_err("zero-candidate escape must be rejected");
+    assert!(err.to_string().contains("traversal"), "{err}");
+    assert!(!session.is_poisoned());
+
+    workspace
+        .update("main.py", python(), "# now empty of symbols\n")
+        .expect("update main to comment-only");
+    let empty_batch = session
+        .collect(&workspace, "main.py")
+        .expect("sync comment-only edit");
+    assert!(empty_batch.bindings.is_empty());
+    assert!(empty_batch.fields.is_empty());
+    assert_eq!(session.document_version("main.py"), Some(2));
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn session_rejects_symlinks_dangling_escapes_eacces_self_and_duplicate_uris() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let (root, mut workspace) = python_project(
+        "symlink-edges",
+        &[("lib.py", "def helper():\n    return 1\n")],
+    );
+    let outside = directory("symlink-outside");
+    fs::create_dir_all(&outside).expect("outside dir");
+    fs::write(outside.join("secret.py"), "def secret():\n    pass\n").expect("secret");
+
+    // 1. Dangling leaf symlink and intermediate dangling directory symlink.
+    symlink(outside.join("missing.py"), root.join("dangling.py")).expect("dangling leaf");
+    symlink(outside.join("missing_dir"), root.join("dangling_dir")).expect("dangling dir");
+    // 2. Symlink escapes (existing file and nonexistent tail under escaped dir).
+    symlink(outside.join("secret.py"), root.join("escape.py")).expect("escape file");
+    symlink(&outside, root.join("escape_dir")).expect("escape dir");
+    // 3. Self-symlink pointing to project root (`.`).
+    symlink(".", root.join("self_root")).expect("self symlink");
+    // 4. Internal symlink aliasing `lib.py` (duplicate canonical URI).
+    symlink(root.join("lib.py"), root.join("alias.py")).expect("alias symlink");
+    // 5. EACCES directory containing a symlink escape.
+    let locked = root.join("locked");
+    fs::create_dir_all(&locked).expect("locked dir");
+    symlink(outside.join("secret.py"), locked.join("escape.py")).expect("locked escape");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("chmod 000");
+
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+
+    for bad_path in [
+        "dangling.py",
+        "dangling_dir/new.py",
+        "escape.py",
+        "escape_dir/new.py",
+        "self_root",
+        "locked/escape.py",
+    ] {
+        let mut bad = Workspace::new();
+        bad.ingest(bad_path, python(), "def x():\n    pass\n")
+            .expect("ingest");
+        let err = session
+            .sync(&bad)
+            .expect_err(&format!("must reject {bad_path}"));
+        assert!(!session.is_poisoned(), "rejected {bad_path} with {err}");
+    }
+
+    // Duplicate canonical URI (`lib.py` + `alias.py` -> same file) must fail before sending didOpen.
+    workspace
+        .ingest("alias.py", python(), "def helper():\n    return 1\n")
+        .expect("ingest alias");
+    let dup_err = session
+        .sync(&workspace)
+        .expect_err("duplicate canonical URI must be rejected");
+    assert!(dup_err.to_string().contains("duplicate canonical URI"), "{dup_err}");
+    assert!(!session.is_poisoned());
+    assert_eq!(session.open_document_count(), 0);
+
+    // Restore permissions before cleanup.
+    let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o755));
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront() {
+    let rust = Language::named("rust").expect("rust");
+    let (root, mut workspace) = python_project(
+        "polyglot-limit",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let rust_source = "pub fn helper() -> u8 { 1 }\n";
+    fs::write(root.join("lib.rs"), rust_source).expect("lib.rs");
+    workspace
+        .ingest("lib.rs", &rust, rust_source)
+        .expect("ingest rust");
+
+    let provider = LspProvider::from_json(
+        &serde_json::json!({
+            "program": INTERPRETER,
+            "arguments": ["-u", "-c", SESSION_SERVER],
+            "languageId": "python",
+            "workspaceLanguages": ["python"]
+        })
+        .to_string(),
+    )
+    .expect("provider");
+    let max_message_bytes = 1024 + root.as_os_str().len() * 4;
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(2),
+        max_message_bytes,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+
+    let batch = session.collect(&workspace, "main.py").expect("collect python");
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(session.document_version("main.py"), Some(1));
+    assert_eq!(session.document_version("lib.rs"), None);
+    let log = batch.fields[0].value.as_ref();
+    assert!(!log.contains("lib.rs"), "rust file should not be opened: {log}");
+
+    // Collecting an excluded language fails closed without poisoning.
+    let excluded = session
+        .collect(&workspace, "lib.rs")
+        .expect_err("excluded language must fail");
+    assert!(excluded.to_string().contains("workspaceLanguages"), "{excluded}");
+    assert!(!session.is_poisoned());
+
+    // Outbound max_message_bytes check happens in plan_sync before sending any didOpen.
+    workspace
+        .ingest("small.py", python(), "def small():\n    pass\n")
+        .expect("small");
+    let huge = format!(
+        "def huge():\n    return \"{}\"\n",
+        "x".repeat(max_message_bytes + 256)
+    );
+    workspace.ingest("huge.py", python(), &huge).expect("huge");
+    let limit_err = session
+        .sync(&workspace)
+        .expect_err("oversized outbound message must fail upfront");
+    assert!(limit_err.to_string().contains("limit"), "{limit_err}");
+    assert!(!session.is_poisoned(), "pre-send limit check must not poison session");
+    assert_eq!(
+        session.open_document_count(),
+        1,
+        "small.py must not have been opened before huge.py failed limit check"
+    );
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_handles_ready_notification_chatty_traffic_server_requests_and_graceful_exit() {
+    let (root, mut workspace) = python_project(
+        "chatty-graceful",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let sentinel = root.join("clean_exit.txt");
+    let server = format!(
+        r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+sentinel = {sentinel:?}
+asked_config = False
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b)
+    out.flush()
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+
+while True:
+    req = recv()
+    if req is None:
+        raise SystemExit(0)
+    method = req.get("method")
+    if method == "initialize":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":{{"capabilities":{{"textDocumentSync":1, "hoverProvider":True}}}}}})
+    elif method == "textDocument/didOpen":
+        # Flood >100 chatty notifications (exceeding sync_channel capacity 64)
+        # AND issue a server-to-client request on the first open.
+        for i in range(120):
+            send({{"jsonrpc":"2.0", "method":"textDocument/publishDiagnostics", "params":{{"uri":"file:///x", "diagnostics":[]}}}})
+        if not asked_config:
+            asked_config = True
+            send({{"jsonrpc":"2.0", "id":999, "method":"workspace/configuration", "params":{{"items":[{{"section":"a"}}]}}}})
+            while True:
+                reply = recv()
+                assert reply is not None
+                if reply.get("id") == 999:
+                    assert reply.get("result") == [None], reply
+                    break
+            send({{"jsonrpc":"2.0", "method":"custom/ready", "params":{{"ready":True}}}})
+    elif method == "textDocument/hover":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":{{"contents":"ok"}}}})
+    elif method == "shutdown":
+        if "params" in req:
+            send({{"jsonrpc":"2.0", "id":req["id"], "error":{{"code":-32602, "message":"params forbidden"}}}})
+            continue
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":None}})
+    elif method == "exit":
+        assert "params" not in req, req
+        time.sleep(0.05)
+        with open(sentinel, "w") as f:
+            f.write("graceful")
+        raise SystemExit(0)
+"#,
+        sentinel = sentinel.to_str().expect("utf8 path")
+    );
+
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", &server])
+        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(5),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    for idx in 0..4 {
+        workspace
+            .ingest(
+                &format!("extra_{idx}.py"),
+                python(),
+                &format!("def f_{idx}():\n    pass\n"),
+            )
+            .expect("ingest extra");
+    }
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("chatty sync and readyNotification must succeed without deadlock");
+    assert_eq!(batch.fields.len(), 1);
+    assert_eq!(batch.fields[0].value.as_ref(), "ok");
+
+    session.shutdown().expect("graceful shutdown without params: null");
+    assert_eq!(
+        fs::read_to_string(&sentinel).expect("server must write sentinel before SIGKILL"),
+        "graceful"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_resolves_excluded_language_target_and_ignores_deep_outside_uri_without_disk_fallback() {
+    let rust = Language::named("rust").expect("rust");
+    let (root, mut workspace) = python_project(
+        "excluded-uri-map",
+        &[("main.py", "def caller():\n    helper()\n    ghost()\n")],
+    );
+    let rust_source = "pub fn helper() -> u8 {\n    1\n}\n";
+    fs::write(root.join("lib.rs"), rust_source).expect("lib.rs");
+    workspace
+        .ingest("lib.rs", &rust, rust_source)
+        .expect("ingest rust");
+
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "definitionProvider":True}}})
+    elif method == "textDocument/definition":
+        line = req["params"]["position"]["line"]
+        if line == 1:
+            target = req["params"]["textDocument"]["uri"].replace("main.py", "lib.rs")
+            send({"jsonrpc":"2.0", "id":req["id"], "result":[{
+                "targetUri": target,
+                "targetRange": {"start":{"line":0,"character":0},"end":{"line":0,"character":15}},
+                "targetSelectionRange": {"start":{"line":0,"character":7},"end":{"line":0,"character":13}}
+            }]})
+        else:
+            deep = "file:///nonexistent_outside_root" + ("/a" * 100)
+            send({"jsonrpc":"2.0", "id":req["id"], "result":[{
+                "uri": deep,
+                "range": {"start":{"line":0,"character":0},"end":{"line":0,"character":5}}
+            }]})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+"#;
+
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_workspace_languages(["python"]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(2),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with excluded target");
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(batch.bindings.len(), 1);
+    assert_eq!(batch.bindings[0].target_file.as_ref(), "lib.rs");
+    assert_eq!(batch.bindings[0].name.as_ref(), "helper");
+    // ghost() definition (deep nonexistent outside URI) and caller() hover (null) are omitted.
+    assert_eq!(batch.omitted, 2);
+
+    // Editing the excluded file in memory makes it diverge from disk; its proposal must be omitted.
+    workspace
+        .update("lib.rs", &rust, "pub fn helper() -> u16 {\n    2\n}\n")
+        .expect("update excluded rust file in memory");
+    let stale_batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with stale excluded target");
+    assert_eq!(stale_batch.bindings.len(), 0);
+    assert_eq!(stale_batch.omitted, 3);
+
+    // An oversized excluded file on disk (length mismatch) must be rejected cleanly without unbounded read.
+    fs::write(root.join("lib.rs"), "x".repeat(256 * 1024)).expect("oversized disk lib.rs");
+    let oversized_batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with oversized excluded disk file");
+    assert_eq!(oversized_batch.bindings.len(), 0);
+    assert_eq!(oversized_batch.omitted, 3);
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_rejects_header_flood_plus_content_length_and_ignores_null_id_notifications() {
+    let (root, workspace) = python_project(
+        "hardening-framing",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+
+    // 1. Infinite header flood must fail fast on header limit, not hang until timeout.
+    let flood_script = r#"import sys
+out = sys.stdout.buffer
+for _ in range(10000):
+    try:
+        out.write(b"X-Pad: 1\r\n")
+        out.flush()
+    except BrokenPipeError:
+        break
+"#;
+    let flood_err = python_adapter(flood_script, 65536)
+        .session(&root)
+        .expect_err("header flood must fail fast");
+    assert!(flood_err.to_string().contains("header"), "{flood_err}");
+
+    // 2. Leading `+` on Content-Length must be rejected.
+    let plus_script = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+l = 0
+while True:
+    line = src.readline()
+    if not line or line in (b"\r\n", b"\n"): break
+    if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+req = json.loads(src.read(l))
+b = json.dumps({"jsonrpc":"2.0","id":req["id"],"result":{"capabilities":{"textDocumentSync":1}}}).encode()
+out.write(("Content-Length: +%d\r\n\r\n" % len(b)).encode() + b); out.flush()
+"#;
+    let plus_err = python_adapter(plus_script, 65536)
+        .session(&root)
+        .expect_err("leading plus Content-Length must be rejected");
+    assert!(plus_err.to_string().contains("Content-Length"), "{plus_err}");
+
+    // 3. Notification with `"id": null` must NOT trigger an unsolicited `-32601` error reply.
+    let reply_log = root.join("null_id_replies.txt");
+    let null_id_script = format!(
+        r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+log = open({log:?}, "w")
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    r = recv()
+    if not r: break
+    if "method" not in r:
+        log.write(json.dumps(r) + "\n"); log.flush()
+        continue
+    m = r.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0","id":None,"method":"window/logMessage","params":{{"type":3,"message":"hi"}}}})
+        send({{"jsonrpc":"2.0","id":r["id"],"result":{{"capabilities":{{"textDocumentSync":1}}}}}})
+    elif m == "shutdown":
+        send({{"jsonrpc":"2.0","id":r["id"],"result":None}})
+    elif m == "exit":
+        break
+"#,
+        log = reply_log.to_str().expect("utf8 path")
+    );
+    let mut session = python_adapter(&null_id_script, 65536)
+        .session(&root)
+        .expect("session");
+    session.sync(&workspace).expect("sync");
+    session.shutdown().expect("shutdown");
+    assert_eq!(
+        fs::read_to_string(&reply_log).expect("read log").trim(),
+        "",
+        "null-id notification must not trigger client reply"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn session_kills_stalled_child_immediately_on_read_timeout() {
+    let (root, workspace) = python_project(
+        "read-timeout-kill",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let pid_file = root.join("stalled.pid");
+    let script = format!(
+        r#"import json, os, sys, time
+open({pf:?}, "w").write(str(os.getpid()))
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    r = recv()
+    if not r: break
+    m = r.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0","id":r["id"],"result":{{"capabilities":{{"textDocumentSync":1,"hoverProvider":True}}}}}})
+    elif m == "textDocument/hover":
+        time.sleep(30)
+"#,
+        pf = pid_file.to_str().expect("utf8 path")
+    );
+    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &script]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(1),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let err = session
+        .collect(&workspace, "main.py")
+        .expect_err("stalled hover must time out");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+    let pid: u32 = fs::read_to_string(&pid_file)
+        .expect("pid file")
+        .trim()
+        .parse()
+        .expect("pid");
+    // Child must already be killed and reaped while `session` is still held in scope.
+    assert!(
+        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        "stalled child pid {pid} still alive after read timeout"
+    );
+    drop(session);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_times_out_stalled_outbound_write_and_poisons_session() {
+    let (root, mut workspace) = python_project(
+        "write-timeout",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+l = None
+while True:
+    line = src.readline()
+    if not line: raise SystemExit(0)
+    if line in (b"\r\n", b"\n"): break
+    if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+req = json.loads(src.read(l))
+if req.get("method") == "initialize":
+    send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1}}})
+# Stop reading stdin while keeping the pipe open so large writes block.
+time.sleep(30)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(1),
+        max_message_bytes: 2 * 1024 * 1024,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    // 512 KiB source exceeds OS stdin pipe buffer (~16-64 KiB Unix, ~4 KiB Windows).
+    let big = format!("def big():\n    return \"{}\"\n", "a".repeat(512 * 1024));
+    workspace.ingest("big.py", python(), &big).expect("big");
+
+    let err = session
+        .sync(&workspace)
+        .expect_err("stalled outbound write must time out");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+    let second = session
+        .sync(&workspace)
+        .expect_err("poisoned session must fail closed");
+    assert!(second.to_string().contains("poisoned"), "{second}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn session_revalidates_retargeted_symlink_before_sending_edit() {
+    use std::os::unix::fs::symlink;
+
+    let root = directory("retarget-symlink");
+    fs::create_dir_all(&root).expect("root");
+    fs::write(root.join("target_a.py"), "def alpha():\n    return 1\n").expect("a");
+    fs::write(root.join("target_b.py"), "def beta():\n    return 2\n").expect("b");
+    symlink(root.join("target_a.py"), root.join("active.py")).expect("symlink a");
+
+    let mut workspace = Workspace::new();
+    workspace
+        .ingest("active.py", python(), "def alpha():\n    return 1\n")
+        .expect("ingest active");
+
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+    let first = session.collect(&workspace, "active.py").expect("first collect");
+    assert_eq!(session.document_version("active.py"), Some(1));
+    assert!(first.fields[0].value.contains("open:target_a.py:v1"));
+
+    // Retarget symlink active.py -> target_b.py and edit active.py in memory.
+    fs::remove_file(root.join("active.py")).expect("unlink active");
+    symlink(root.join("target_b.py"), root.join("active.py")).expect("symlink b");
+    workspace
+        .update("active.py", python(), "def beta():\n    return 99\n")
+        .expect("update active");
+
+    let second = session
+        .collect(&workspace, "active.py")
+        .expect("retarget must close target_a and open target_b");
+    let log = second.fields[0].value.as_ref();
+    assert!(log.contains("close:target_a.py"), "missing close for A: {log}");
+    assert!(log.contains("open:target_b.py:v1"), "missing open for B: {log}");
+    assert!(
+        !log.contains("change:target_a.py"),
+        "must not send didChange to stale target_a URI: {log}"
+    );
+    assert_eq!(session.document_version("active.py"), Some(1));
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_ignores_server_request_matching_ready_notification() {
+    let (root, workspace) = python_project(
+        "ready-request-ignored",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1}}})
+    elif method == "textDocument/didOpen":
+        # Send a server REQUEST (with an "id"), not a notification.
+        send({"jsonrpc":"2.0", "id":77, "method":"custom/ready", "params":{"ready":True}})
+        time.sleep(5)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(1),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let err = session
+        .sync(&workspace)
+        .expect_err("server request with id must not satisfy readyNotification");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_observes_ready_notification_emitted_before_initialize_response() {
+    let (root, workspace) = python_project(
+        "early-ready",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "method":"custom/ready", "params":{"ready":True}})
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+    elif method == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"early-ok"}})
+    elif method == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif method == "exit":
+        raise SystemExit(0)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_secs(2),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("early readyNotification must not time out");
+    assert_eq!(batch.fields.len(), 1);
+    assert_eq!(batch.fields[0].value.as_ref(), "early-ok");
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+#[ignore = "requires rust-analyzer on PATH"]
+fn rust_analyzer_incremental_sync_is_declined_by_reusable_session() {
+    let root = directory("rust-analyzer-session");
+    fs::create_dir_all(root.join("src")).expect("src");
+    let project = serde_json::json!({
+        "sysroot": null,
+        "crates": [{
+            "root_module": "src/lib.rs",
+            "edition": "2021",
+            "deps": [],
+            "cfg": [],
+            "env": {},
+            "is_workspace_member": true
+        }]
+    });
+    fs::write(
+        root.join("rust-project.json"),
+        serde_json::to_vec(&project).expect("project JSON"),
+    )
+    .expect("project");
+    let initial = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
+    fs::write(root.join("src/lib.rs"), initial).expect("source");
+
+    let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
+    let provider = LspProvider::new(binary, "rust")
+        .with_workspace_languages(["rust"])
+        .with_capabilities(serde_json::json!({"experimental": {"serverStatusNotification": true}}))
+        .with_ready_notification(
+            "experimental/serverStatus",
+            "/params/quiescent",
+            serde_json::Value::Bool(true),
+        );
+    let adapter = LspAdapter::new(provider);
+    let err = adapter
+        .session(&root)
+        .expect_err("rust-analyzer advertises incremental sync (2) and must be declined until ranged edits are supported");
+    assert!(err.to_string().contains("textDocumentSync"), "{err}");
+
+    let _ = fs::remove_dir_all(&root);
+}
