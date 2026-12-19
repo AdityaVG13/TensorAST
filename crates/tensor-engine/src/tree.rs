@@ -567,7 +567,10 @@ impl<'l> Tree<'l> {
         self.body.included_ranges.as_slice() != [ranges::FULL_RANGE]
     }
 
-    pub(crate) fn parsed_whole_input(&self) -> bool {
+    /// Whether the original parse used the whole-input window. Unlike the
+    /// coordinates in [`Self::included_ranges`], this survives edits unchanged.
+    #[must_use]
+    pub fn parsed_whole_input(&self) -> bool {
         self.body.parsed_whole_input
     }
 
