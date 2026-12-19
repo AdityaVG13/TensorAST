@@ -49,10 +49,11 @@ From [`src/lib.rs`](src/lib.rs):
 - `LspSession`: caller-owned reusable server session (`provider`, `project`,
   `open_document_count`, `document_version`, `is_poisoned`, `sync`, `collect`,
   `ingest`, `shutdown`). Keeps one child process alive across workspace edits,
-  requires the server to advertise `textDocumentSync` support for open/close
-  and change (`1` or `2`), tracks open documents by `(source_digest,
-  source_len)` without duplicating source text, sends `textDocument/didOpen`,
-  full-text `textDocument/didChange` (monotonically incremented version), and
+  requires the server to advertise full `textDocumentSync` support (`1`, or
+  `{"openClose": true, "change": 1}`; incremental-only `2` is declined),
+  tracks open documents by `(source_digest, source_len)` without duplicating
+  source text, sends `textDocument/didOpen`, full-text
+  `textDocument/didChange` (monotonically incremented version), and
   `textDocument/didClose` without rereading unchanged files from disk, resets
   the per-call timeout on each operation, validates workspace paths, URI
   uniqueness, and outbound `max_message_bytes` before sending protocol traffic,
@@ -161,14 +162,17 @@ collection; `LspAdapter::session` spawns one child for the lifetime of the
 returned `LspSession` and resets the timeout deadline per call. Each `Client`
 runs one bounded reader thread (`sync_channel(64)`) that discards unsolicited
 notifications other than a configured `readyNotification` immediately after
-size validation, while `sync` drains pending messages and answers
-server-to-client requests so chatty notifications cannot grow memory without
-bound. If `readyNotification` is configured, initial semantic readiness is
-observed once on or before the first non-empty `sync`. `LspSession::shutdown`
-sends JSON-RPC 2.0 `shutdown` and `exit` (omitting `params`), closes stdin,
-and waits up to a bounded grace slice (`<= 1 s`, capped by `timeout`) via
-`try_wait()` before `Drop` falls back to `kill()` and `wait()`. No background
-daemon, watcher, global server registry or connection pool exists.
+size validation, and one bounded writer thread (`sync_channel(1)`) so outbound
+writes respect the call deadline (killing and reaping a stalled child on write
+timeout), while `sync` drains pending messages and answers server-to-client
+requests so chatty notifications cannot grow memory without bound. If
+`readyNotification` is configured, initial semantic readiness is observed once
+on or before the first non-empty `sync` (notifications only, never server
+requests with an `id`). `LspSession::shutdown` sends JSON-RPC 2.0 `shutdown`
+and `exit` (omitting `params`), closes stdin, and waits up to a bounded grace
+slice (`<= 1 s`, capped by `timeout`) via `try_wait()` before `Drop` falls
+back to `kill()` and `wait()`. No background daemon, watcher, global server
+registry or connection pool exists.
 
 The deadline covers protocol waits, not process spawn or filesystem work. Host
 supervision is still required for an absolute hard kill. External semantic
@@ -206,11 +210,16 @@ subprocess:
   (Unix)
 - `session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront`
 - `session_handles_ready_notification_chatty_traffic_server_requests_and_graceful_exit`
+- `session_resolves_excluded_language_target_and_ignores_deep_outside_uri_without_disk_fallback`
+- `session_observes_ready_notification_emitted_before_initialize_response`
+- `session_times_out_stalled_outbound_write_and_poisons_session`
+- `session_revalidates_retargeted_symlink_before_sending_edit` (Unix)
+- `session_ignores_server_request_matching_ready_notification`
 
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:
 `rust_analyzer_resolves_references_into_e3_bindings` (needs `rust-analyzer`),
-`rust_analyzer_reusable_session_tracks_in_memory_edits` (needs
+`rust_analyzer_incremental_sync_is_declined_by_reusable_session` (needs
 `rust-analyzer`), and `typescript_uses_the_same_lsp_evidence_engine` (needs
 `typescript-language-server`). A live run qualifies only its named server,
 host and fixture.
@@ -226,9 +235,10 @@ host and fixture.
   non-empty collection; use `LspAdapter::session` (`LspSession`) to keep the
   server alive across edits and send full-text `textDocument/didChange` updates
   (not LSP ranged incremental edits) without rereading disk.
-- `LspSession` requires the server to advertise `textDocumentSync` support for
-  open/close and change (`1` or `2`); servers without it are rejected at
-  session startup so stale disk state is never mistaken for in-memory edits.
+- `LspSession` requires the server to advertise full `textDocumentSync` support
+  (`1` or `{"openClose": true, "change": 1}`); incremental-only sync (`2`) and
+  servers without full sync are declined at session startup so stale disk state
+  is never mistaken for in-memory edits.
 - Each `LspProvider` carries one `languageId`. For polyglot workspaces, set
   `workspaceLanguages` (`LspProvider::with_workspace_languages`) to restrict
   which `File::language()` entries are synced to that server; when unset, all

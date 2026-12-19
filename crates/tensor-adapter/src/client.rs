@@ -5,8 +5,8 @@ use crate::{AdapterError, AdapterLimits, LspProvider, ReadyNotification};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, sync_channel};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
 /// Bounded capacity of the reader thread's message channel.
@@ -18,9 +18,14 @@ const SHUTDOWN_GRACE_MAX: Duration = Duration::from_secs(1);
 /// Poll interval while waiting for graceful child exit.
 const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+struct WriteJob {
+    frame: Vec<u8>,
+    ack: SyncSender<Result<(), (ErrorKind, Box<str>)>>,
+}
+
 pub(crate) struct Client {
     child: Child,
-    input: Option<ChildStdin>,
+    writer: Option<SyncSender<WriteJob>>,
     messages: Receiver<Result<Option<Value>, Box<str>>>,
     next_id: u64,
     language_id: Box<str>,
@@ -136,6 +141,21 @@ impl Client {
             .stdout
             .take()
             .ok_or_else(|| AdapterError::new("adapter stdout is unavailable"))?;
+        let (write_tx, write_rx) = sync_channel::<WriteJob>(1);
+        std::thread::spawn(move || {
+            let mut input = input;
+            while let Ok(job) = write_rx.recv() {
+                let result = input
+                    .write_all(&job.frame)
+                    .and_then(|()| input.flush())
+                    .map_err(|error| (error.kind(), error.to_string().into_boxed_str()));
+                let failed = result.is_err();
+                let _ = job.ack.send(result);
+                if failed {
+                    break;
+                }
+            }
+        });
         let (sender, messages) = sync_channel(CHANNEL_CAPACITY);
         let maximum = limits.max_message_bytes;
         let ready_filter = provider.ready_notification.clone();
@@ -156,7 +176,7 @@ impl Client {
         });
         Ok(Self {
             child,
-            input: Some(input),
+            writer: Some(write_tx),
             messages,
             next_id: 1,
             language_id: provider.language_id.clone(),
@@ -169,15 +189,60 @@ impl Client {
         })
     }
 
+    fn kill_and_reap(&mut self) {
+        self.writer = None;
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn write_framed(&mut self, body: &[u8]) -> Result<(), (Option<ErrorKind>, AdapterError)> {
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            self.kill_and_reap();
+            return Err((None, AdapterError::new("write message timed out")));
+        }
+        let Some(writer) = &self.writer else {
+            return Err((
+                Some(ErrorKind::BrokenPipe),
+                AdapterError::new("adapter stdin is closed"),
+            ));
+        };
+        let header = format!("Content-Length: {}\r\n\r\n", body.len());
+        let mut frame = Vec::with_capacity(header.len() + body.len());
+        frame.extend_from_slice(header.as_bytes());
+        frame.extend_from_slice(body);
+        let (ack_tx, ack_rx) = sync_channel(1);
+        if writer.send(WriteJob { frame, ack: ack_tx }).is_err() {
+            self.writer = None;
+            return Err((
+                Some(ErrorKind::BrokenPipe),
+                AdapterError::new("adapter stdin is closed"),
+            ));
+        }
+        match ack_rx.recv_timeout(remaining) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err((kind, reason))) => {
+                self.writer = None;
+                Err((Some(kind), AdapterError::new(format!("write message: {reason}"))))
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                self.kill_and_reap();
+                Err((None, AdapterError::new("write message timed out")))
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                self.writer = None;
+                Err((
+                    Some(ErrorKind::BrokenPipe),
+                    AdapterError::new("adapter stdin is closed"),
+                ))
+            }
+        }
+    }
+
     pub(crate) fn send_raw_bytes(&mut self, body: &[u8]) -> Result<(), AdapterError> {
-        let input = self
-            .input
-            .as_mut()
-            .ok_or_else(|| AdapterError::new("adapter stdin is closed"))?;
-        write!(input, "Content-Length: {}\r\n\r\n", body.len())
-            .and_then(|()| input.write_all(body))
-            .and_then(|()| input.flush())
-            .map_err(|error| AdapterError::new(format!("write message: {error}")))
+        self.write_framed(body).map_err(|(_, error)| error)
     }
 
     fn send(&mut self, message: &Value) -> Result<(), AdapterError> {
@@ -274,32 +339,25 @@ impl Client {
             &json!({"jsonrpc": "2.0", "method": "exit"}),
             self.max_message_bytes,
         )?;
-        let write_result = self.input.as_mut().map_or_else(
-            || Err(std::io::Error::new(ErrorKind::BrokenPipe, "stdin closed")),
-            |input| {
-                write!(input, "Content-Length: {}\r\n\r\n", body.len())
-                    .and_then(|()| input.write_all(&body))
-                    .and_then(|()| input.flush())
-            },
-        );
-        // Close stdin so the server observes EOF after `exit`.
-        self.input = None;
+        let write_result = self.write_framed(&body);
+        // Drop the writer sender so the writer thread closes child stdin (EOF).
+        self.writer = None;
         match write_result {
             Ok(()) => {
                 let _ = self.wait_for_graceful_exit();
                 Ok(())
             }
-            Err(error) if error.kind() == ErrorKind::BrokenPipe => {
+            Err((Some(ErrorKind::BrokenPipe), error)) => {
                 if self
                     .wait_for_graceful_exit()
                     .is_some_and(|status| status.success())
                 {
                     Ok(())
                 } else {
-                    Err(AdapterError::new(format!("write exit: {error}")))
+                    Err(error)
                 }
             }
-            Err(error) => Err(AdapterError::new(format!("write exit: {error}"))),
+            Err((_, error)) => Err(error),
         }
     }
 
@@ -438,7 +496,8 @@ impl Client {
 }
 
 fn matches_ready(ready: &ReadyNotification, message: &Value) -> bool {
-    message.get("method").and_then(Value::as_str) == Some(ready.method.as_ref())
+    message.get("id").is_none()
+        && message.get("method").and_then(Value::as_str) == Some(ready.method.as_ref())
         && message.pointer(&ready.value_pointer) == Some(&ready.expected)
 }
 
@@ -450,11 +509,7 @@ fn is_unsolicited_notification(message: &Value, ready: Option<&ReadyNotification
 
 impl Drop for Client {
     fn drop(&mut self) {
-        self.input = None;
-        if !matches!(self.child.try_wait(), Ok(Some(_))) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+        self.kill_and_reap();
     }
 }
 

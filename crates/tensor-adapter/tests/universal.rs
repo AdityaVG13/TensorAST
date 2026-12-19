@@ -579,8 +579,11 @@ fn session_rejects_unsupported_text_document_sync_and_timeout_overflow() {
     for caps in [
         "{}",
         "{\"textDocumentSync\": 0}",
+        "{\"textDocumentSync\": 2}",
+        "{\"textDocumentSync\": {\"change\": 1}}",
         "{\"textDocumentSync\": {\"openClose\": false, \"change\": 1}}",
         "{\"textDocumentSync\": {\"openClose\": true, \"change\": 0}}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 2}}",
     ] {
         let minimal = format!(
             r#"import json, sys
@@ -605,6 +608,41 @@ while True:
             .session(&root)
             .expect_err("must reject unsupported textDocumentSync");
         assert!(err.to_string().contains("textDocumentSync"), "{err}");
+    }
+
+    // Both numeric `1` and explicit `{"openClose": true, "change": 1}` must be accepted.
+    for caps in [
+        "{\"textDocumentSync\": 1}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 1}}",
+    ] {
+        let minimal = format!(
+            r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+caps = json.loads({caps:?})
+def send(v):
+    b = json.dumps(v).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = 0
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":{{"capabilities":caps}}}})
+    elif m == "shutdown":
+        send({{"jsonrpc":"2.0", "id":req["id"], "result":None}})
+    elif m == "exit":
+        raise SystemExit(0)
+"#
+        );
+        let session = python_adapter(&minimal, 65536)
+            .session(&root)
+            .expect("full sync capability must be accepted");
+        session.shutdown().expect("shutdown");
     }
 
     // Timeout overflow must return an error rather than panicking.
@@ -977,7 +1015,152 @@ while True:
     // ghost() definition (deep nonexistent outside URI) and caller() hover (null) are omitted.
     assert_eq!(batch.omitted, 2);
 
+    // Editing the excluded file in memory makes it diverge from disk; its proposal must be omitted.
+    workspace
+        .update("lib.rs", &rust, "pub fn helper() -> u16 {\n    2\n}\n")
+        .expect("update excluded rust file in memory");
+    let stale_batch = session
+        .collect(&workspace, "main.py")
+        .expect("collect with stale excluded target");
+    assert_eq!(stale_batch.bindings.len(), 0);
+    assert_eq!(stale_batch.omitted, 3);
+
     session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_times_out_stalled_outbound_write_and_poisons_session() {
+    let (root, mut workspace) = python_project(
+        "write-timeout",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+l = None
+while True:
+    line = src.readline()
+    if not line: raise SystemExit(0)
+    if line in (b"\r\n", b"\n"): break
+    if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+req = json.loads(src.read(l))
+if req.get("method") == "initialize":
+    send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1}}})
+# Stop reading stdin while keeping the pipe open so large writes block.
+time.sleep(30)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]);
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_millis(300),
+        max_message_bytes: 2 * 1024 * 1024,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    // 512 KiB source exceeds OS stdin pipe buffer (~16-64 KiB Unix, ~4 KiB Windows).
+    let big = format!("def big():\n    return \"{}\"\n", "a".repeat(512 * 1024));
+    workspace.ingest("big.py", python(), &big).expect("big");
+
+    let err = session
+        .sync(&workspace)
+        .expect_err("stalled outbound write must time out");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+    let second = session
+        .sync(&workspace)
+        .expect_err("poisoned session must fail closed");
+    assert!(second.to_string().contains("poisoned"), "{second}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn session_revalidates_retargeted_symlink_before_sending_edit() {
+    use std::os::unix::fs::symlink;
+
+    let root = directory("retarget-symlink");
+    fs::create_dir_all(&root).expect("root");
+    fs::write(root.join("target_a.py"), "def alpha():\n    return 1\n").expect("a");
+    fs::write(root.join("target_b.py"), "def beta():\n    return 2\n").expect("b");
+    symlink(root.join("target_a.py"), root.join("active.py")).expect("symlink a");
+
+    let mut workspace = Workspace::new();
+    workspace
+        .ingest("active.py", python(), "def alpha():\n    return 1\n")
+        .expect("ingest active");
+
+    let adapter = python_adapter(SESSION_SERVER, 65536);
+    let mut session = adapter.session(&root).expect("start session");
+    let first = session.collect(&workspace, "active.py").expect("first collect");
+    assert_eq!(session.document_version("active.py"), Some(1));
+    assert!(first.fields[0].value.contains("open:target_a.py:v1"));
+
+    // Retarget symlink active.py -> target_b.py and edit active.py in memory.
+    fs::remove_file(root.join("active.py")).expect("unlink active");
+    symlink(root.join("target_b.py"), root.join("active.py")).expect("symlink b");
+    workspace
+        .update("active.py", python(), "def beta():\n    return 99\n")
+        .expect("update active");
+
+    let second = session
+        .collect(&workspace, "active.py")
+        .expect("retarget must close target_a and open target_b");
+    let log = second.fields[0].value.as_ref();
+    assert!(log.contains("close:target_a.py"), "missing close for A: {log}");
+    assert!(log.contains("open:target_b.py:v1"), "missing open for B: {log}");
+    assert!(
+        !log.contains("change:target_a.py"),
+        "must not send didChange to stale target_a URI: {log}"
+    );
+    assert_eq!(session.document_version("active.py"), Some(1));
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_ignores_server_request_matching_ready_notification() {
+    let (root, workspace) = python_project(
+        "ready-request-ignored",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1}}})
+    elif method == "textDocument/didOpen":
+        # Send a server REQUEST (with an "id"), not a notification.
+        send({"jsonrpc":"2.0", "id":77, "method":"custom/ready", "params":{"ready":True}})
+        time.sleep(5)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+    let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
+        timeout: Duration::from_millis(300),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("start session");
+    let err = session
+        .sync(&workspace)
+        .expect_err("server request with id must not satisfy readyNotification");
+    assert!(err.to_string().contains("timed out"), "{err}");
+    assert!(session.is_poisoned());
+
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1031,7 +1214,7 @@ while True:
 
 #[test]
 #[ignore = "requires rust-analyzer on PATH"]
-fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
+fn rust_analyzer_incremental_sync_is_declined_by_reusable_session() {
     let root = directory("rust-analyzer-session");
     fs::create_dir_all(root.join("src")).expect("src");
     let project = serde_json::json!({
@@ -1053,7 +1236,6 @@ fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     let initial = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
     fs::write(root.join("src/lib.rs"), initial).expect("source");
 
-    let rust = Language::named("rust").expect("roster");
     let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
     let provider = LspProvider::new(binary, "rust")
         .with_workspace_languages(["rust"])
@@ -1064,33 +1246,10 @@ fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
             serde_json::Value::Bool(true),
         );
     let adapter = LspAdapter::new(provider);
-    let mut workspace = Workspace::new();
-    workspace
-        .ingest("src/lib.rs", &rust, initial)
-        .expect("ingest");
+    let err = adapter
+        .session(&root)
+        .expect_err("rust-analyzer advertises incremental sync (2) and must be declined until ranged edits are supported");
+    assert!(err.to_string().contains("textDocumentSync"), "{err}");
 
-    let mut session = adapter.session(&root).expect("start rust-analyzer session");
-    let first = session
-        .collect(&workspace, "src/lib.rs")
-        .expect("first collect");
-    assert!(!first.bindings.is_empty());
-    assert_eq!(session.document_version("src/lib.rs"), Some(1));
-
-    // In-memory edit only; disk file remains unchanged.
-    let edited = "// shifted\n\npub fn helper() -> u16 {\n    2\n}\n\npub fn caller() -> u16 {\n    helper()\n}\n";
-    workspace
-        .update("src/lib.rs", &rust, edited)
-        .expect("update in memory");
-    let second = session
-        .collect(&workspace, "src/lib.rs")
-        .expect("second collect after didChange");
-    assert!(!second.bindings.is_empty());
-    assert_eq!(session.document_version("src/lib.rs"), Some(2));
-    assert!(second
-        .fields
-        .iter()
-        .any(|field| field.name.as_ref() == "helper" && field.value.contains("u16")));
-
-    session.shutdown().expect("graceful rust-analyzer shutdown");
     let _ = fs::remove_dir_all(&root);
 }

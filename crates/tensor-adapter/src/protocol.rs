@@ -33,8 +33,10 @@ impl PositionEncoding {
     }
 }
 
-/// Validate that the server's `initialize` response advertises `textDocumentSync`
-/// support for `didOpen`/`didClose` and full/incremental `didChange` (kinds 1 or 2).
+/// Validate that the server's `initialize` response advertises full
+/// `textDocumentSync` support (`1`, or `{"openClose": true, "change": 1}`).
+/// Incremental-only sync (`2`) is declined because `LspSession` sends
+/// full-document `didChange` replacements without ranges.
 pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), AdapterError> {
     let Some(sync) = initialize.pointer("/capabilities/textDocumentSync") else {
         return Err(AdapterError::new(
@@ -43,24 +45,21 @@ pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), Adap
     };
     match sync {
         Value::Number(kind) => match kind.as_u64() {
-            Some(1 | 2) => Ok(()),
+            Some(1) => Ok(()),
             _ => Err(AdapterError::new(
-                "server textDocumentSync does not support didChange",
+                "server textDocumentSync must advertise full sync (1)",
             )),
         },
         Value::Object(options) => {
-            match options.get("openClose") {
-                None | Some(Value::Bool(true)) => {}
-                _ => {
-                    return Err(AdapterError::new(
-                        "server textDocumentSync disables openClose",
-                    ));
-                }
+            if options.get("openClose") != Some(&Value::Bool(true)) {
+                return Err(AdapterError::new(
+                    "server textDocumentSync must explicitly set openClose: true",
+                ));
             }
             match options.get("change").and_then(Value::as_u64) {
-                Some(1 | 2) => Ok(()),
+                Some(1) => Ok(()),
                 _ => Err(AdapterError::new(
-                    "server textDocumentSync does not support didChange",
+                    "server textDocumentSync must advertise full sync change: 1",
                 )),
             }
         }
@@ -563,8 +562,12 @@ mod tests {
         );
         assert!(
             validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 2}}))
-                .is_ok()
+                .is_err()
         );
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"change": 1}}
+        }))
+        .is_err());
         assert!(validate_text_document_sync(&serde_json::json!({
             "capabilities": {"textDocumentSync": {"openClose": false, "change": 1}}
         }))
@@ -574,9 +577,13 @@ mod tests {
         }))
         .is_err());
         assert!(validate_text_document_sync(&serde_json::json!({
-            "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
+            "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}}
         }))
         .is_ok());
+        assert!(validate_text_document_sync(&serde_json::json!({
+            "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
+        }))
+        .is_err());
     }
 
     #[test]

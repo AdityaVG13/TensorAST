@@ -18,7 +18,7 @@ use protocol::{
     source_text, uri_path, workspace_path,
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -368,6 +368,7 @@ impl LspAdapter {
             encoding,
             provider_name: &self.provider.name,
             uri_to_path: None,
+            excluded_paths: None,
         };
         collect_definitions(&mut client, &ctx, &references, &mut evidence)?;
         collect_signatures(&mut client, &ctx, &targets, &mut evidence)?;
@@ -398,9 +399,9 @@ impl LspAdapter {
     /// `textDocument/didChange`, and `textDocument/didClose` notifications
     /// without rereading every workspace file from disk on each edit.
     ///
-    /// The server must advertise `textDocumentSync` support for open/close and
-    /// full or incremental change notifications; otherwise session startup
-    /// fails closed so stale disk state is never mistaken for in-memory edits.
+    /// The server must advertise full `textDocumentSync` support (`1`, or
+    /// `{"openClose": true, "change": 1}`); otherwise session startup fails
+    /// closed so stale disk state is never mistaken for in-memory edits.
     ///
     /// Dropping the returned session kills and waits for the server process.
     ///
@@ -424,7 +425,7 @@ impl LspAdapter {
             client,
             encoding,
             documents: BTreeMap::new(),
-            excluded_uris: BTreeMap::new(),
+            excluded_paths: BTreeMap::new(),
             uri_to_path: BTreeMap::new(),
             ready: false,
             poisoned: false,
@@ -449,7 +450,7 @@ pub struct LspSession {
     client: Client,
     encoding: PositionEncoding,
     documents: BTreeMap<Box<str>, OpenDocument>,
-    excluded_uris: BTreeMap<Box<str>, Box<str>>,
+    excluded_paths: BTreeMap<Box<str>, PathBuf>,
     uri_to_path: BTreeMap<Box<str>, Box<str>>,
     ready: bool,
     poisoned: bool,
@@ -604,6 +605,7 @@ impl LspSession {
                 encoding: self.encoding,
                 provider_name: &self.provider.name,
                 uri_to_path: Some(&self.uri_to_path),
+                excluded_paths: Some(&self.excluded_paths),
             };
             collect_definitions(&mut self.client, &ctx, &references, &mut evidence)?;
             collect_signatures(&mut self.client, &ctx, &targets, &mut evidence)?;
@@ -655,51 +657,46 @@ impl LspSession {
     }
 
     fn plan_sync<'a>(&self, workspace: &'a Workspace) -> Result<SyncPlan<'a>, AdapterError> {
-        let mut removed = Vec::new();
-        let mut removed_paths = BTreeSet::new();
-        for (path, doc) in &self.documents {
-            let keep = workspace
-                .file(path)
-                .is_some_and(|file| self.provider.matches_workspace_language(file.language()));
-            if !keep {
-                let payload = encode_close(&doc.uri, self.limits.max_message_bytes)?;
-                removed_paths.insert(path.as_ref());
-                removed.push(ClosePlan {
-                    path: path.clone(),
-                    uri: doc.uri.clone(),
-                    payload,
-                });
+        let mut resolved_workspace = BTreeMap::new();
+        let mut next_uri_to_path: BTreeMap<Box<str>, Box<str>> = BTreeMap::new();
+        let mut next_excluded_paths = BTreeMap::new();
+        for (path, file) in workspace.files() {
+            let resolved = resolve_workspace_file(&self.project, path)?;
+            let uri: Box<str> = file_uri(&resolved)?.into();
+            if let Some(existing) = next_uri_to_path.get(&uri) {
+                return Err(AdapterError::new(format!(
+                    "duplicate canonical URI in workspace: {path} collides with {existing}"
+                )));
+            }
+            next_uri_to_path.insert(uri.clone(), path.into());
+            if self.provider.matches_workspace_language(file.language()) {
+                resolved_workspace.insert(path, (uri, file));
+            } else {
+                next_excluded_paths.insert(path.into(), resolved);
             }
         }
-        let mut seen_uris: BTreeMap<Box<str>, Box<str>> = self
-            .documents
-            .iter()
-            .filter(|(path, _)| !removed_paths.contains(path.as_ref()))
-            .map(|(path, doc)| (doc.uri.clone(), path.clone()))
-            .collect();
+        let mut removed = Vec::new();
         let mut opened = Vec::new();
         let mut changed = Vec::new();
-        let mut next_excluded_uris = BTreeMap::new();
-        for (path, file) in workspace.files() {
-            if !self.provider.matches_workspace_language(file.language()) {
-                let uri = if let Some(existing) = self.excluded_uris.get(path) {
-                    existing.clone()
-                } else {
-                    let resolved = resolve_workspace_file(&self.project, path)?;
-                    file_uri(&resolved)?.into()
-                };
-                if let Some(existing) = seen_uris.get(&uri) {
-                    return Err(AdapterError::new(format!(
-                        "duplicate canonical URI in workspace: {path} collides with {existing}"
-                    )));
+        for (path, doc) in &self.documents {
+            match resolved_workspace.get(path.as_ref()) {
+                Some((new_uri, _)) if *new_uri == doc.uri => {}
+                _ => {
+                    let payload = encode_close(&doc.uri, self.limits.max_message_bytes)?;
+                    removed.push(ClosePlan {
+                        path: path.clone(),
+                        uri: doc.uri.clone(),
+                        payload,
+                    });
                 }
-                seen_uris.insert(uri.clone(), path.into());
-                next_excluded_uris.insert(path.into(), uri);
-                continue;
             }
+        }
+        for (path, (uri, file)) in resolved_workspace {
             let digest = file.index().source_digest();
             let len = file.index().source_len();
-            if let Some(doc) = self.documents.get(path) {
+            if let Some(doc) = self.documents.get(path)
+                && doc.uri == uri
+            {
                 if doc.source_digest != digest || doc.source_len != len {
                     let next_version = doc
                         .version
@@ -720,20 +717,12 @@ impl LspSession {
                     });
                 }
             } else {
-                let resolved = resolve_workspace_file(&self.project, path)?;
-                let uri: Box<str> = file_uri(&resolved)?.into();
-                if let Some(existing) = seen_uris.get(&uri) {
-                    return Err(AdapterError::new(format!(
-                        "duplicate canonical URI in workspace: {path} collides with {existing}"
-                    )));
-                }
                 let payload = encode_open(
                     &uri,
                     &self.provider.language_id,
                     file.source(),
                     self.limits.max_message_bytes,
                 )?;
-                seen_uris.insert(uri.clone(), path.into());
                 opened.push(OpenPlan {
                     path,
                     uri,
@@ -747,7 +736,8 @@ impl LspSession {
             removed,
             opened,
             changed,
-            excluded_uris: next_excluded_uris,
+            uri_to_path: next_uri_to_path,
+            excluded_paths: next_excluded_paths,
         })
     }
 
@@ -764,7 +754,6 @@ impl LspSession {
         for item in plan.opened {
             self.client.send_raw_bytes(&item.payload)?;
             let path: Box<str> = item.path.into();
-            self.uri_to_path.insert(item.uri.clone(), path.clone());
             self.documents.insert(
                 path,
                 OpenDocument {
@@ -789,15 +778,8 @@ impl LspSession {
                 observed_ready = true;
             }
         }
-        for uri in self.excluded_uris.values() {
-            if !self.documents.values().any(|doc| doc.uri == *uri) {
-                self.uri_to_path.remove(uri);
-            }
-        }
-        for (path, uri) in &plan.excluded_uris {
-            self.uri_to_path.insert(uri.clone(), path.clone());
-        }
-        self.excluded_uris = plan.excluded_uris;
+        self.uri_to_path = plan.uri_to_path;
+        self.excluded_paths = plan.excluded_paths;
         if observed_ready {
             self.ready = true;
         }
@@ -835,7 +817,8 @@ struct SyncPlan<'a> {
     removed: Vec<ClosePlan>,
     opened: Vec<OpenPlan<'a>>,
     changed: Vec<ChangePlan<'a>>,
-    excluded_uris: BTreeMap<Box<str>, Box<str>>,
+    uri_to_path: BTreeMap<Box<str>, Box<str>>,
+    excluded_paths: BTreeMap<Box<str>, PathBuf>,
 }
 
 fn verify_disk_sync(workspace: &Workspace, project: &Path) -> Result<(), AdapterError> {
@@ -862,6 +845,7 @@ struct CollectionContext<'a> {
     encoding: PositionEncoding,
     provider_name: &'a str,
     uri_to_path: Option<&'a BTreeMap<Box<str>, Box<str>>>,
+    excluded_paths: Option<&'a BTreeMap<Box<str>, PathBuf>>,
 }
 
 fn collect_definitions(
@@ -957,6 +941,14 @@ fn decode_location(
         workspace_path(ctx.project, &target_path)?
     };
     let target_file = ctx.workspace.file(&target_name)?;
+    if let Some(excluded) = ctx.excluded_paths
+        && let Some(disk_path) = excluded.get(target_name.as_str())
+    {
+        let disk = std::fs::read(disk_path).ok()?;
+        if disk.as_slice() != target_file.source().as_bytes() {
+            return None;
+        }
+    }
     let target_source = target_file.source();
     let target_lines = LineIndex::new(target_source);
     let start = range
