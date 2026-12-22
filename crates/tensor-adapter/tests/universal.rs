@@ -1659,7 +1659,7 @@ while True:
     if m == "initialize":
         send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
     elif m == "textDocument/hover":
-        time.sleep(0.3)
+        time.sleep(0.85)
         send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"ok"}})
     elif m == "shutdown":
         send({"jsonrpc":"2.0", "id":req["id"], "result":None})
@@ -1670,11 +1670,11 @@ while True:
         LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]),
     )
     .with_limits(AdapterLimits {
-        timeout: Duration::from_millis(600),
+        timeout: Duration::from_secs(2),
         max_message_bytes: 65536,
     });
     let mut session = adapter.session(&root).expect("session");
-    // 3 sequential calls * 300ms = 900ms > 600ms single-call timeout; must succeed if deadline resets per call.
+    // 3 sequential calls * 850ms = 2550ms > 2000ms single-call timeout; must succeed if deadline resets per call.
     for _ in 0..3 {
         let batch = session.collect(&workspace, "main.py").expect("collect must reset deadline");
         assert_eq!(batch.fields[0].value.as_ref(), "ok");
