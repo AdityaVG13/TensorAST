@@ -49,17 +49,20 @@ From [`src/lib.rs`](src/lib.rs):
 - `LspSession`: caller-owned reusable server session (`provider`, `project`,
   `open_document_count`, `document_version`, `is_poisoned`, `sync`, `collect`,
   `ingest`, `shutdown`). Keeps one child process alive across workspace edits,
-  requires the server to advertise full `textDocumentSync` support (`1`, or
-  `{"openClose": true, "change": 1}`; incremental-only `2` is declined),
-  tracks open documents by `(source_digest, source_len)` without duplicating
-  source text, sends `textDocument/didOpen`, full-text
-  `textDocument/didChange` (monotonically incremented version), and
-  `textDocument/didClose` without rereading unchanged files from disk, resets
-  the per-call timeout on each operation, validates workspace paths, URI
-  uniqueness, and outbound `max_message_bytes` before sending protocol traffic,
-  drains incoming traffic and services server-to-client requests during `sync`,
-  and poisons itself on any protocol/transport failure so subsequent calls fail
-  closed.
+  requires the server to advertise `textDocumentSync` support for open/close
+  and full (`1`) or incremental (`2`) changes (explicit `"openClose": true` is
+  required for the object form), tracks open documents by `(source_digest,
+  source_len, end_position)` without duplicating source text, sends
+  `textDocument/didOpen`, full-document `textDocument/didChange` (unranged for
+  full sync, ranged `0:0..prev_end` for incremental sync, monotonically
+  incremented version), and `textDocument/didClose` without rereading unchanged
+  files from disk, resets the per-call timeout on each operation, validates
+  workspace paths upfront, skips individual duplicate-URI or oversized files as
+  uncollectable without blocking healthy files, drains incoming traffic and
+  services server-to-client requests during `sync` and outbound writes, omits
+  ordinary JSON-RPC error replies on `definition`/`hover` without poisoning,
+  and poisons/kills itself on transport/framing/timeout failure so subsequent
+  calls fail closed.
 - `EvidenceBatch { provider, frontier, source, bindings, fields, omitted }`:
   paired with `EvidenceBatch::apply(workspace) -> Result<EvidenceReport,
   AdapterError>`.
@@ -221,7 +224,7 @@ subprocess:
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:
 `rust_analyzer_resolves_references_into_e3_bindings` (needs `rust-analyzer`),
-`rust_analyzer_incremental_sync_is_declined_by_reusable_session` (needs
+`rust_analyzer_reusable_session_tracks_in_memory_edits` (needs
 `rust-analyzer`), and `typescript_uses_the_same_lsp_evidence_engine` (needs
 `typescript-language-server`). A live run qualifies only its named server,
 host and fixture.
@@ -235,12 +238,13 @@ host and fixture.
   source file.
 - One-shot `LspAdapter::collect` verifies workspace files against disk on each
   non-empty collection; use `LspAdapter::session` (`LspSession`) to keep the
-  server alive across edits and send full-text `textDocument/didChange` updates
-  (not LSP ranged incremental edits) without rereading disk.
-- `LspSession` requires the server to advertise full `textDocumentSync` support
-  (`1` or `{"openClose": true, "change": 1}`); incremental-only sync (`2`) and
-  servers without full sync are declined at session startup so stale disk state
-  is never mistaken for in-memory edits.
+  server alive across edits and send full-document `textDocument/didChange`
+  updates (unranged for full sync `1`, or ranged `0:0..prev_end` for
+  incremental sync `2`) without rereading disk.
+- `LspSession` requires the server to advertise `textDocumentSync` support for
+  open/close and full (`1`) or incremental (`2`) changes (explicit
+  `"openClose": true` for object form); servers without it are declined at
+  session startup so stale disk state is never mistaken for in-memory edits.
 - Each `LspProvider` carries one `languageId`. For polyglot workspaces, set
   `workspaceLanguages` (`LspProvider::with_workspace_languages`) to restrict
   which `File::language()` entries are synced to that server; when unset, all

@@ -33,11 +33,21 @@ impl PositionEncoding {
     }
 }
 
-/// Validate that the server's `initialize` response advertises full
-/// `textDocumentSync` support (`1`, or `{"openClose": true, "change": 1}`).
-/// Incremental-only sync (`2`) is declined because `LspSession` sends
-/// full-document `didChange` replacements without ranges.
-pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), AdapterError> {
+/// Document synchronization mode negotiated from server `capabilities.textDocumentSync`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TextDocumentSyncMode {
+    /// Full document replacement without `range` (`TextDocumentSyncKind::Full = 1`).
+    Full,
+    /// Full-document ranged replacement (`TextDocumentSyncKind::Incremental = 2`).
+    Incremental,
+}
+
+/// Validate that the server's `initialize` response advertises `textDocumentSync`
+/// support for open/close and full (`1`) or incremental (`2`) changes.
+/// For the object form (`TextDocumentSyncOptions`), `"openClose": true` is required.
+pub(crate) fn validate_text_document_sync(
+    initialize: &Value,
+) -> Result<TextDocumentSyncMode, AdapterError> {
     let Some(sync) = initialize.pointer("/capabilities/textDocumentSync") else {
         return Err(AdapterError::new(
             "server does not advertise textDocumentSync capability",
@@ -45,9 +55,10 @@ pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), Adap
     };
     match sync {
         Value::Number(kind) => match kind.as_u64() {
-            Some(1) => Ok(()),
+            Some(1) => Ok(TextDocumentSyncMode::Full),
+            Some(2) => Ok(TextDocumentSyncMode::Incremental),
             _ => Err(AdapterError::new(
-                "server textDocumentSync must advertise full sync (1)",
+                "server textDocumentSync must advertise full (1) or incremental (2) sync",
             )),
         },
         Value::Object(options) => {
@@ -57,9 +68,10 @@ pub(crate) fn validate_text_document_sync(initialize: &Value) -> Result<(), Adap
                 ));
             }
             match options.get("change").and_then(Value::as_u64) {
-                Some(1) => Ok(()),
+                Some(1) => Ok(TextDocumentSyncMode::Full),
+                Some(2) => Ok(TextDocumentSyncMode::Incremental),
                 _ => Err(AdapterError::new(
-                    "server textDocumentSync must advertise full sync change: 1",
+                    "server textDocumentSync must advertise full (1) or incremental (2) change",
                 )),
             }
         }
@@ -114,6 +126,13 @@ impl<'a> LineIndex<'a> {
             u32::try_from(character)
                 .map_err(|_| AdapterError::new("character exceeds LSP coordinates"))?,
         ))
+    }
+
+    pub(crate) fn end_position(
+        &self,
+        encoding: PositionEncoding,
+    ) -> Result<(u32, u32), AdapterError> {
+        self.offset_to_position(self.source.len(), encoding)
     }
 
     pub(crate) fn position_to_offset(
@@ -552,13 +571,13 @@ mod tests {
             validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 0}}))
                 .is_err()
         );
-        assert!(
-            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 1}}))
-                .is_ok()
+        assert_eq!(
+            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 1}})),
+            Ok(TextDocumentSyncMode::Full)
         );
-        assert!(
-            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 2}}))
-                .is_err()
+        assert_eq!(
+            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 2}})),
+            Ok(TextDocumentSyncMode::Incremental)
         );
         assert!(validate_text_document_sync(&serde_json::json!({
             "capabilities": {"textDocumentSync": {"change": 1}}
@@ -572,14 +591,18 @@ mod tests {
             "capabilities": {"textDocumentSync": {"openClose": true, "change": 0}}
         }))
         .is_err());
-        assert!(validate_text_document_sync(&serde_json::json!({
-            "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}}
-        }))
-        .is_ok());
-        assert!(validate_text_document_sync(&serde_json::json!({
-            "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
-        }))
-        .is_err());
+        assert_eq!(
+            validate_text_document_sync(&serde_json::json!({
+                "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}}
+            })),
+            Ok(TextDocumentSyncMode::Full)
+        );
+        assert_eq!(
+            validate_text_document_sync(&serde_json::json!({
+                "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
+            })),
+            Ok(TextDocumentSyncMode::Incremental)
+        );
     }
 
     #[test]

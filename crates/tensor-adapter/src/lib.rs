@@ -11,11 +11,11 @@
 mod client;
 mod protocol;
 
-use client::{Client, encode_change, encode_close, encode_open};
+use client::{Client, RequestOutcome, encode_change, encode_close, encode_open};
 use protocol::{
-    LineIndex, PositionEncoding, bound, canonical, decode_position, file_uri, hover_text,
-    locations, normalize_file_uri, ready_notification, required_text, resolve_workspace_file,
-    source_text, uri_path, workspace_path,
+    LineIndex, PositionEncoding, TextDocumentSyncMode, bound, canonical, decode_position, file_uri,
+    hover_text, locations, normalize_file_uri, ready_notification, required_text,
+    resolve_workspace_file, source_text, uri_path, workspace_path,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -355,7 +355,7 @@ impl LspAdapter {
         }
         verify_disk_sync(workspace, &project)?;
         let mut client = Client::spawn(&self.provider, &project, self.limits)?;
-        let encoding = client.initialize(&project, false)?;
+        let (encoding, _) = client.initialize(&project, false)?;
         let document_uri = file_uri(&document_path)?;
         client.open(&document_uri, source)?;
         client.wait_ready()?;
@@ -370,6 +370,7 @@ impl LspAdapter {
             provider_name: &self.provider.name,
             uri_to_path: None,
             excluded_paths: None,
+            excluded_baseline: None,
         };
         collect_definitions(&mut client, &ctx, &references, &mut evidence)?;
         collect_signatures(&mut client, &ctx, &targets, &mut evidence)?;
@@ -400,9 +401,11 @@ impl LspAdapter {
     /// `textDocument/didChange`, and `textDocument/didClose` notifications
     /// without rereading every workspace file from disk on each edit.
     ///
-    /// The server must advertise full `textDocumentSync` support (`1`, or
-    /// `{"openClose": true, "change": 1}`); otherwise session startup fails
-    /// closed so stale disk state is never mistaken for in-memory edits.
+    /// The server must advertise `textDocumentSync` support for open/close and
+    /// full (`1`) or incremental (`2`) change notifications (explicit
+    /// `"openClose": true` is required for the object form); otherwise session
+    /// startup fails closed so stale disk state is never mistaken for in-memory
+    /// edits.
     ///
     /// Dropping the returned session kills and waits for the server process.
     ///
@@ -418,41 +421,53 @@ impl LspAdapter {
         }
         let project = canonical(project)?;
         let mut client = Client::spawn(&self.provider, &project, self.limits)?;
-        let encoding = client.initialize(&project, true)?;
+        let (encoding, sync_mode) = client.initialize(&project, true)?;
+        let sync_mode = sync_mode.ok_or_else(|| {
+            AdapterError::new("server does not advertise textDocumentSync capability")
+        })?;
         Ok(LspSession {
             provider: self.provider.clone(),
             limits: self.limits,
             project,
             client,
             encoding,
+            sync_mode,
             documents: BTreeMap::new(),
             excluded_paths: BTreeMap::new(),
+            excluded_baseline: BTreeMap::new(),
             uri_to_path: BTreeMap::new(),
+            uncollectable: BTreeMap::new(),
             ready: false,
             poisoned: false,
         })
     }
 }
 
+type SourceFingerprint = ([u8; 32], u32);
+
 struct OpenDocument {
     uri: Box<str>,
     version: i32,
     source_digest: [u8; 32],
     source_len: u32,
+    end_position: (u32, u32),
 }
 
 /// One caller-owned reusable LSP session that synchronizes workspace edits via
-/// `didOpen`, full-text `didChange`, and `didClose` without restarting the
-/// server.
+/// `didOpen`, full-document `didChange` (unranged for full sync, ranged for
+/// incremental sync), and `didClose` without restarting the server.
 pub struct LspSession {
     provider: LspProvider,
     limits: AdapterLimits,
     project: PathBuf,
     client: Client,
     encoding: PositionEncoding,
+    sync_mode: TextDocumentSyncMode,
     documents: BTreeMap<Box<str>, OpenDocument>,
     excluded_paths: BTreeMap<Box<str>, PathBuf>,
+    excluded_baseline: BTreeMap<Box<str>, SourceFingerprint>,
     uri_to_path: BTreeMap<Box<str>, Box<str>>,
+    uncollectable: BTreeMap<Box<str>, Box<str>>,
     ready: bool,
     poisoned: bool,
 }
@@ -585,6 +600,9 @@ impl LspSession {
             omitted: 0,
         };
         let plan = self.plan_sync(workspace)?;
+        if let Some(reason) = plan.uncollectable.get(path) {
+            return Err(AdapterError::new(reason.clone()));
+        }
         self.client.reset_deadline(self.limits.timeout)?;
         let result = (|| {
             self.execute_sync(plan)?;
@@ -608,6 +626,7 @@ impl LspSession {
                 provider_name: &self.provider.name,
                 uri_to_path: Some(&self.uri_to_path),
                 excluded_paths: Some(&self.excluded_paths),
+                excluded_baseline: Some(&self.excluded_baseline),
             };
             collect_definitions(&mut self.client, &ctx, &references, &mut evidence)?;
             collect_signatures(&mut self.client, &ctx, &targets, &mut evidence)?;
@@ -659,78 +678,145 @@ impl LspSession {
         Ok(())
     }
 
-    fn plan_sync<'a>(&self, workspace: &'a Workspace) -> Result<SyncPlan<'a>, AdapterError> {
-        let mut resolved_workspace = BTreeMap::new();
-        let mut next_uri_to_path: BTreeMap<Box<str>, Box<str>> = BTreeMap::new();
-        let mut next_excluded_paths = BTreeMap::new();
+    fn is_symlink_path(&self, relative: &str) -> bool {
+        std::fs::symlink_metadata(self.project.join(relative))
+            .is_ok_and(|meta| meta.file_type().is_symlink())
+    }
+
+    fn resolve_workspace_entries<'a>(
+        &self,
+        workspace: &'a Workspace,
+    ) -> Result<ResolvedWorkspace<'a>, AdapterError> {
+        let mut active: BTreeMap<&'a str, (Box<str>, &'a tensor_index::File)> = BTreeMap::new();
+        let mut uri_to_path: BTreeMap<Box<str>, Box<str>> = BTreeMap::new();
+        let mut excluded_paths = BTreeMap::new();
+        let mut excluded_baseline = Vec::new();
+        let mut uncollectable: BTreeMap<Box<str>, Box<str>> = BTreeMap::new();
         for (path, file) in workspace.files() {
             let resolved = resolve_workspace_file(&self.project, path)?;
             let uri: Box<str> = file_uri(&resolved)?.into();
-            if let Some(existing) = next_uri_to_path.get(&uri) {
-                return Err(AdapterError::new(format!(
-                    "duplicate canonical URI in workspace: {path} collides with {existing}"
-                )));
-            }
-            next_uri_to_path.insert(uri.clone(), path.into());
-            if self.provider.matches_workspace_language(file.language()) {
-                resolved_workspace.insert(path, (uri, file));
+            if let Some(existing_path) = uri_to_path.get(&uri).cloned() {
+                let prefer_new = !self.documents.contains_key(existing_path.as_ref())
+                    && (self.documents.contains_key(path)
+                        || (self.is_symlink_path(existing_path.as_ref())
+                            && !self.is_symlink_path(path)));
+                if prefer_new {
+                    active.remove(existing_path.as_ref());
+                    excluded_paths.remove(existing_path.as_ref());
+                    uncollectable.insert(
+                        existing_path.clone(),
+                        format!(
+                            "duplicate canonical URI in workspace: {existing_path} collides with {path}"
+                        )
+                        .into(),
+                    );
+                    uri_to_path.insert(uri.clone(), path.into());
+                } else {
+                    uncollectable.insert(
+                        path.into(),
+                        format!(
+                            "duplicate canonical URI in workspace: {path} collides with {existing_path}"
+                        )
+                        .into(),
+                    );
+                    continue;
+                }
             } else {
-                next_excluded_paths.insert(path.into(), resolved);
+                uri_to_path.insert(uri.clone(), path.into());
+            }
+            if self.provider.matches_workspace_language(file.language()) {
+                active.insert(path, (uri, file));
+            } else {
+                excluded_paths.insert(path.into(), resolved);
+                excluded_baseline.push((
+                    path.into(),
+                    (file.index().source_digest(), file.index().source_len()),
+                ));
             }
         }
-        let mut removed = Vec::new();
+        Ok(ResolvedWorkspace {
+            active,
+            uri_to_path,
+            excluded_paths,
+            excluded_baseline,
+            uncollectable,
+        })
+    }
+
+    fn plan_sync<'a>(&self, workspace: &'a Workspace) -> Result<SyncPlan<'a>, AdapterError> {
+        let mut resolved = self.resolve_workspace_entries(workspace)?;
         let mut opened = Vec::new();
         let mut changed = Vec::new();
-        for (path, doc) in &self.documents {
-            match resolved_workspace.get(path.as_ref()) {
-                Some((new_uri, _)) if *new_uri == doc.uri => {}
-                _ => {
-                    let payload = encode_close(&doc.uri, self.limits.max_message_bytes)?;
-                    removed.push(ClosePlan {
-                        path: path.clone(),
-                        uri: doc.uri.clone(),
-                        payload,
-                    });
-                }
-            }
-        }
-        for (path, (uri, file)) in resolved_workspace {
+        let mut oversized_paths = BTreeMap::new();
+        for (path, (uri, file)) in &resolved.active {
             let digest = file.index().source_digest();
             let len = file.index().source_len();
-            if let Some(doc) = self.documents.get(path)
-                && doc.uri == uri
+            if let Some(doc) = self.documents.get(*path)
+                && doc.uri == *uri
             {
                 if doc.source_digest != digest || doc.source_len != len {
                     let next_version = doc
                         .version
                         .checked_add(1)
                         .ok_or_else(|| AdapterError::new("document version overflow"))?;
-                    let payload = encode_change(
+                    let end_position = LineIndex::new(file.source()).end_position(self.encoding)?;
+                    match encode_change(
                         &doc.uri,
                         next_version,
                         file.source(),
+                        self.sync_mode,
+                        doc.end_position,
                         self.limits.max_message_bytes,
-                    )?;
-                    changed.push(ChangePlan {
-                        path,
-                        version: next_version,
-                        source_digest: digest,
-                        source_len: len,
-                        payload,
-                    });
+                    ) {
+                        Ok(payload) => changed.push(ChangePlan {
+                            path,
+                            version: next_version,
+                            source_digest: digest,
+                            source_len: len,
+                            end_position,
+                            payload,
+                        }),
+                        Err(error) => {
+                            resolved.uncollectable.insert((*path).into(), error.0.clone());
+                            oversized_paths.insert(*path, error.0);
+                        }
+                    }
                 }
             } else {
-                let payload = encode_open(
-                    &uri,
+                let end_position = LineIndex::new(file.source()).end_position(self.encoding)?;
+                match encode_open(
+                    uri,
                     &self.provider.language_id,
                     file.source(),
                     self.limits.max_message_bytes,
-                )?;
-                opened.push(OpenPlan {
-                    path,
-                    uri,
-                    source_digest: digest,
-                    source_len: len,
+                ) {
+                    Ok(payload) => opened.push(OpenPlan {
+                        path,
+                        uri: uri.clone(),
+                        source_digest: digest,
+                        source_len: len,
+                        end_position,
+                        payload,
+                    }),
+                    Err(error) => {
+                        resolved.uncollectable.insert((*path).into(), error.0.clone());
+                        oversized_paths.insert(*path, error.0);
+                    }
+                }
+            }
+        }
+        let mut removed = Vec::new();
+        for (path, doc) in &self.documents {
+            let keep = !oversized_paths.contains_key(path.as_ref())
+                && resolved
+                    .active
+                    .get(path.as_ref())
+                    .is_some_and(|(new_uri, _)| *new_uri == doc.uri);
+            if !keep {
+                let payload = encode_close(&doc.uri, self.limits.max_message_bytes)?;
+                removed.push(ClosePlan {
+                    path: path.clone(),
+                    uri: doc.uri.clone(),
                     payload,
                 });
             }
@@ -739,8 +825,10 @@ impl LspSession {
             removed,
             opened,
             changed,
-            uri_to_path: next_uri_to_path,
-            excluded_paths: next_excluded_paths,
+            uri_to_path: resolved.uri_to_path,
+            excluded_paths: resolved.excluded_paths,
+            excluded_baseline: resolved.excluded_baseline,
+            uncollectable: resolved.uncollectable,
         })
     }
 
@@ -764,6 +852,7 @@ impl LspSession {
                     version: 1,
                     source_digest: item.source_digest,
                     source_len: item.source_len,
+                    end_position: item.end_position,
                 },
             );
             if self.client.drain_pending()? {
@@ -776,6 +865,7 @@ impl LspSession {
                 doc.version = item.version;
                 doc.source_digest = item.source_digest;
                 doc.source_len = item.source_len;
+                doc.end_position = item.end_position;
             }
             if self.client.drain_pending()? {
                 observed_ready = true;
@@ -783,6 +873,10 @@ impl LspSession {
         }
         self.uri_to_path = plan.uri_to_path;
         self.excluded_paths = plan.excluded_paths;
+        for (path, baseline) in plan.excluded_baseline {
+            self.excluded_baseline.entry(path).or_insert(baseline);
+        }
+        self.uncollectable = plan.uncollectable;
         if observed_ready {
             self.ready = true;
         }
@@ -805,6 +899,7 @@ struct OpenPlan<'a> {
     uri: Box<str>,
     source_digest: [u8; 32],
     source_len: u32,
+    end_position: (u32, u32),
     payload: Vec<u8>,
 }
 
@@ -813,7 +908,16 @@ struct ChangePlan<'a> {
     version: i32,
     source_digest: [u8; 32],
     source_len: u32,
+    end_position: (u32, u32),
     payload: Vec<u8>,
+}
+
+struct ResolvedWorkspace<'a> {
+    active: BTreeMap<&'a str, (Box<str>, &'a tensor_index::File)>,
+    uri_to_path: BTreeMap<Box<str>, Box<str>>,
+    excluded_paths: BTreeMap<Box<str>, PathBuf>,
+    excluded_baseline: Vec<(Box<str>, SourceFingerprint)>,
+    uncollectable: BTreeMap<Box<str>, Box<str>>,
 }
 
 struct SyncPlan<'a> {
@@ -822,6 +926,8 @@ struct SyncPlan<'a> {
     changed: Vec<ChangePlan<'a>>,
     uri_to_path: BTreeMap<Box<str>, Box<str>>,
     excluded_paths: BTreeMap<Box<str>, PathBuf>,
+    excluded_baseline: Vec<(Box<str>, SourceFingerprint)>,
+    uncollectable: BTreeMap<Box<str>, Box<str>>,
 }
 
 fn verify_disk_sync(workspace: &Workspace, project: &Path) -> Result<(), AdapterError> {
@@ -849,6 +955,7 @@ struct CollectionContext<'a> {
     provider_name: &'a str,
     uri_to_path: Option<&'a BTreeMap<Box<str>, Box<str>>>,
     excluded_paths: Option<&'a BTreeMap<Box<str>, PathBuf>>,
+    excluded_baseline: Option<&'a BTreeMap<Box<str>, SourceFingerprint>>,
 }
 
 fn collect_definitions(
@@ -861,7 +968,10 @@ fn collect_definitions(
     for span in references {
         let name = source_text(ctx.source, span, "reference")?;
         let position = ctx.lines.offset_to_position(span.start, ctx.encoding)?;
-        let result = client.definition(ctx.document_uri, position)?;
+        let RequestOutcome::Result(result) = client.definition(ctx.document_uri, position)? else {
+            evidence.omitted += 1;
+            continue;
+        };
         let Some(locations) = locations(&result) else {
             evidence.omitted += 1;
             continue;
@@ -903,7 +1013,10 @@ fn collect_signatures(
     for span in targets {
         let name = source_text(ctx.source, span, "definition")?;
         let position = ctx.lines.offset_to_position(span.start, ctx.encoding)?;
-        let result = client.hover(ctx.document_uri, position)?;
+        let RequestOutcome::Result(result) = client.hover(ctx.document_uri, position)? else {
+            evidence.omitted += 1;
+            continue;
+        };
         let text = hover_text(&result).map(|text| bound(&text, 256));
         if let Some(text) = text.filter(|text| !text.is_empty()) {
             evidence.fields.push(ExternalField {
@@ -984,7 +1097,15 @@ fn decode_location(
         let fresh = if let Some(&cached) = excluded_fresh_cache.get(target_name.as_str()) {
             cached
         } else {
-            let matches = verify_excluded_disk_file(disk_path, target_file.source());
+            let current = (
+                target_file.index().source_digest(),
+                target_file.index().source_len(),
+            );
+            let baseline_ok = ctx
+                .excluded_baseline
+                .and_then(|map| map.get(target_name.as_str()))
+                .is_some_and(|baseline| *baseline == current);
+            let matches = baseline_ok && verify_excluded_disk_file(disk_path, target_file.source());
             excluded_fresh_cache.insert(target_name.as_str().into(), matches);
             matches
         };

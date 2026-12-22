@@ -1,8 +1,11 @@
 //! Bounded JSON-RPC 2.0 LSP child-process transport.
 
-use crate::protocol::{PositionEncoding, file_uri, merge_objects, validate_text_document_sync};
+use crate::protocol::{
+    PositionEncoding, TextDocumentSyncMode, file_uri, merge_objects, validate_text_document_sync,
+};
 use crate::{AdapterError, AdapterLimits, LspProvider, ReadyNotification};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -11,6 +14,12 @@ use std::time::{Duration, Instant};
 
 /// Bounded capacity of the reader thread's message channel.
 const CHANNEL_CAPACITY: usize = 64;
+
+/// Maximum number of inbound messages buffered while an outbound write waits for ack.
+const MAX_PENDING_INBOUND: usize = 4096;
+
+/// Short poll slice used by `write_framed` to interleave inbound draining with write acks.
+const WRITE_POLL_SLICE: Duration = Duration::from_millis(5);
 
 /// Maximum number of header lines accepted before the blank header separator.
 const MAX_HEADER_LINES: usize = 64;
@@ -24,6 +33,16 @@ const SHUTDOWN_GRACE_MAX: Duration = Duration::from_secs(1);
 /// Poll interval while waiting for graceful child exit.
 const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+type ReaderMessage = Result<Option<(Value, usize)>, Box<str>>;
+
+/// Result of a JSON-RPC 2.0 request when the transport succeeded.
+pub(crate) enum RequestOutcome {
+    /// Server returned a JSON-RPC `result` value.
+    Result(Value),
+    /// Server returned a JSON-RPC `error` object (transport remains healthy).
+    RpcError(Box<str>),
+}
+
 struct WriteJob {
     frame: Vec<u8>,
     ack: SyncSender<Result<(), (ErrorKind, Box<str>)>>,
@@ -32,7 +51,9 @@ struct WriteJob {
 pub(crate) struct Client {
     child: Child,
     writer: Option<SyncSender<WriteJob>>,
-    messages: Receiver<Result<Option<Value>, Box<str>>>,
+    messages: Receiver<ReaderMessage>,
+    pending_inbound: VecDeque<ReaderMessage>,
+    pending_inbound_bytes: usize,
     next_id: u64,
     language_id: Box<str>,
     initialization_options: Option<Value>,
@@ -88,15 +109,27 @@ pub(crate) fn encode_change(
     uri: &str,
     version: i32,
     source: &str,
+    sync_mode: TextDocumentSyncMode,
+    prev_end: (u32, u32),
     max_message_bytes: usize,
 ) -> Result<Vec<u8>, AdapterError> {
+    let change = match sync_mode {
+        TextDocumentSyncMode::Full => json!({"text": source}),
+        TextDocumentSyncMode::Incremental => json!({
+            "range": {
+                "start": {"line": 0, "character": 0},
+                "end": {"line": prev_end.0, "character": prev_end.1},
+            },
+            "text": source,
+        }),
+    };
     encode_message(
         &json!({
             "jsonrpc": "2.0",
             "method": "textDocument/didChange",
             "params": {
                 "textDocument": {"uri": uri, "version": version},
-                "contentChanges": [{"text": source}],
+                "contentChanges": [change],
             },
         }),
         max_message_bytes,
@@ -169,7 +202,7 @@ impl Client {
             let mut reader = BufReader::new(output);
             loop {
                 let message = read_message(&mut reader, maximum).map_err(|error| error.0);
-                if let Ok(Some(ref value)) = message
+                if let Ok(Some((ref value, _))) = message
                     && is_unsolicited_notification(value, ready_filter.as_ref())
                 {
                     continue;
@@ -184,6 +217,8 @@ impl Client {
             child,
             writer: Some(write_tx),
             messages,
+            pending_inbound: VecDeque::new(),
+            pending_inbound_bytes: 0,
             next_id: 1,
             language_id: provider.language_id.clone(),
             initialization_options: provider.initialization_options.clone(),
@@ -201,6 +236,49 @@ impl Client {
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
+    }
+
+    fn drain_channel_into_pending(&mut self) -> Result<(), AdapterError> {
+        let max_pending_bytes = self
+            .max_message_bytes
+            .saturating_mul(8)
+            .max(8 * 1024 * 1024);
+        loop {
+            match self.messages.try_recv() {
+                Ok(message) => {
+                    let body_len = match &message {
+                        Ok(Some((value, len))) => {
+                            if let Some(ready) = &self.ready_notification
+                                && matches_ready(ready, value)
+                            {
+                                self.observed_ready = true;
+                            }
+                            *len
+                        }
+                        _ => 0,
+                    };
+                    if self.pending_inbound.len() >= MAX_PENDING_INBOUND
+                        || self.pending_inbound_bytes.saturating_add(body_len) > max_pending_bytes
+                    {
+                        self.kill_and_reap();
+                        return Err(AdapterError::new(
+                            "inbound message queue exceeds configured limit",
+                        ));
+                    }
+                    self.pending_inbound_bytes = self.pending_inbound_bytes.saturating_add(body_len);
+                    self.pending_inbound.push_back(message);
+                }
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return Ok(()),
+            }
+        }
+    }
+
+    fn pop_pending(&mut self) -> Option<ReaderMessage> {
+        let item = self.pending_inbound.pop_front()?;
+        if let Ok(Some((_, len))) = &item {
+            self.pending_inbound_bytes = self.pending_inbound_bytes.saturating_sub(*len);
+        }
+        Some(item)
     }
 
     fn write_framed(&mut self, body: &[u8]) -> Result<(), (Option<ErrorKind>, AdapterError)> {
@@ -227,22 +305,34 @@ impl Client {
                 AdapterError::new("adapter stdin is closed"),
             ));
         }
-        match ack_rx.recv_timeout(remaining) {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err((kind, reason))) => {
-                self.writer = None;
-                Err((Some(kind), AdapterError::new(format!("write message: {reason}"))))
-            }
-            Err(RecvTimeoutError::Timeout) => {
+        loop {
+            let remaining = self.deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
                 self.kill_and_reap();
-                Err((None, AdapterError::new("write message timed out")))
+                return Err((None, AdapterError::new("write message timed out")));
             }
-            Err(RecvTimeoutError::Disconnected) => {
-                self.writer = None;
-                Err((
-                    Some(ErrorKind::BrokenPipe),
-                    AdapterError::new("adapter stdin is closed"),
-                ))
+            let slice = remaining.min(WRITE_POLL_SLICE);
+            match ack_rx.recv_timeout(slice) {
+                Ok(Ok(())) => return Ok(()),
+                Ok(Err((kind, reason))) => {
+                    self.writer = None;
+                    return Err((
+                        Some(kind),
+                        AdapterError::new(format!("write message: {reason}")),
+                    ));
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Err(error) = self.drain_channel_into_pending() {
+                        return Err((None, error));
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.writer = None;
+                    return Err((
+                        Some(ErrorKind::BrokenPipe),
+                        AdapterError::new("adapter stdin is closed"),
+                    ));
+                }
             }
         }
     }
@@ -257,6 +347,19 @@ impl Client {
     }
 
     fn request(&mut self, method: &str, params: Option<&Value>) -> Result<Value, AdapterError> {
+        match self.request_outcome(method, params)? {
+            RequestOutcome::Result(value) => Ok(value),
+            RequestOutcome::RpcError(error) => {
+                Err(AdapterError::new(format!("{method} failed: {error}")))
+            }
+        }
+    }
+
+    fn request_outcome(
+        &mut self,
+        method: &str,
+        params: Option<&Value>,
+    ) -> Result<RequestOutcome, AdapterError> {
         let id = self.next_id;
         self.next_id = self
             .next_id
@@ -291,9 +394,11 @@ impl Client {
                 }
             }
             if let Some(error) = message.get("error") {
-                return Err(AdapterError::new(format!("{method} failed: {error}")));
+                return Ok(RequestOutcome::RpcError(error.to_string().into_boxed_str()));
             }
-            return Ok(message.get("result").cloned().unwrap_or(Value::Null));
+            return Ok(RequestOutcome::Result(
+                message.get("result").cloned().unwrap_or(Value::Null),
+            ));
         }
     }
 
@@ -301,7 +406,7 @@ impl Client {
         &mut self,
         root: &Path,
         require_sync: bool,
-    ) -> Result<PositionEncoding, AdapterError> {
+    ) -> Result<(PositionEncoding, Option<TextDocumentSyncMode>), AdapterError> {
         let root = file_uri(root)?;
         let mut capabilities = json!({
             "general": {"positionEncodings": ["utf-32", "utf-16", "utf-8"]},
@@ -325,11 +430,13 @@ impl Client {
             })),
         )?;
         let encoding = PositionEncoding::negotiate(&result)?;
-        if require_sync {
-            validate_text_document_sync(&result)?;
-        }
+        let sync_mode = if require_sync {
+            Some(validate_text_document_sync(&result)?)
+        } else {
+            None
+        };
         self.send(&json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}))?;
-        Ok(encoding)
+        Ok((encoding, sync_mode))
     }
 
     pub(crate) fn reset_deadline(&mut self, timeout: Duration) -> Result<(), AdapterError> {
@@ -392,8 +499,8 @@ impl Client {
         &mut self,
         uri: &str,
         position: (u32, u32),
-    ) -> Result<Value, AdapterError> {
-        self.request(
+    ) -> Result<RequestOutcome, AdapterError> {
+        self.request_outcome(
             "textDocument/definition",
             Some(&json!({
                 "textDocument": {"uri": uri},
@@ -402,8 +509,12 @@ impl Client {
         )
     }
 
-    pub(crate) fn hover(&mut self, uri: &str, position: (u32, u32)) -> Result<Value, AdapterError> {
-        self.request(
+    pub(crate) fn hover(
+        &mut self,
+        uri: &str,
+        position: (u32, u32),
+    ) -> Result<RequestOutcome, AdapterError> {
+        self.request_outcome(
             "textDocument/hover",
             Some(&json!({
                 "textDocument": {"uri": uri},
@@ -438,8 +549,13 @@ impl Client {
                 self.kill_and_reap();
                 return Err(AdapterError::new("draining adapter messages timed out"));
             }
-            match self.messages.try_recv() {
-                Ok(Ok(Some(message))) => {
+            let next = if let Some(item) = self.pop_pending() {
+                Ok(item)
+            } else {
+                self.messages.try_recv()
+            };
+            match next {
+                Ok(Ok(Some((message, _)))) => {
                     if let Some(ready) = &self.ready_notification
                         && matches_ready(ready, &message)
                     {
@@ -494,8 +610,13 @@ impl Client {
             self.kill_and_reap();
             return Err(AdapterError::new(format!("{waiting} timed out")));
         }
-        match self.messages.recv_timeout(remaining) {
-            Ok(Ok(Some(message))) => {
+        let next = if let Some(item) = self.pop_pending() {
+            Ok(item)
+        } else {
+            self.messages.recv_timeout(remaining)
+        };
+        match next {
+            Ok(Ok(Some((message, _)))) => {
                 if let Some(ready) = &self.ready_notification
                     && matches_ready(ready, &message)
                 {
@@ -538,7 +659,10 @@ impl Drop for Client {
     }
 }
 
-fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Value>, AdapterError> {
+fn read_message(
+    reader: &mut impl BufRead,
+    maximum: usize,
+) -> Result<Option<(Value, usize)>, AdapterError> {
     let mut length = None;
     let mut header_lines = 0_usize;
     let mut header_bytes = 0_usize;
@@ -606,6 +730,6 @@ fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Valu
         .read_exact(&mut body)
         .map_err(|error| AdapterError::new(format!("read message body: {error}")))?;
     serde_json::from_slice(&body)
-        .map(Some)
+        .map(|value| Some((value, length)))
         .map_err(|error| AdapterError::new(format!("decode adapter message: {error}")))
 }

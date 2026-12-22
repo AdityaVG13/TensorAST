@@ -579,11 +579,9 @@ fn session_rejects_unsupported_text_document_sync_and_timeout_overflow() {
     for caps in [
         "{}",
         "{\"textDocumentSync\": 0}",
-        "{\"textDocumentSync\": 2}",
         "{\"textDocumentSync\": {\"change\": 1}}",
         "{\"textDocumentSync\": {\"openClose\": false, \"change\": 1}}",
         "{\"textDocumentSync\": {\"openClose\": true, \"change\": 0}}",
-        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 2}}",
     ] {
         let minimal = format!(
             r#"import json, sys
@@ -610,10 +608,12 @@ while True:
         assert!(err.to_string().contains("textDocumentSync"), "{err}");
     }
 
-    // Both numeric `1` and explicit `{"openClose": true, "change": 1}` must be accepted.
+    // Numeric 1/2 and explicit {"openClose": true, "change": 1|2} must be accepted.
     for caps in [
         "{\"textDocumentSync\": 1}",
+        "{\"textDocumentSync\": 2}",
         "{\"textDocumentSync\": {\"openClose\": true, \"change\": 1}}",
+        "{\"textDocumentSync\": {\"openClose\": true, \"change\": 2}}",
     ] {
         let minimal = format!(
             r#"import json, sys
@@ -764,16 +764,29 @@ fn session_rejects_symlinks_dangling_escapes_eacces_self_and_duplicate_uris() {
         assert!(!session.is_poisoned(), "rejected {bad_path} with {err}");
     }
 
-    // Duplicate canonical URI (`lib.py` + `alias.py` -> same file) must fail before sending didOpen.
+    // Duplicate canonical URI (`lib.py` + `alias.py` -> same file) skips the alias without blocking healthy files.
     workspace
         .ingest("alias.py", python(), "def helper():\n    return 1\n")
         .expect("ingest alias");
-    let dup_err = session
+    session
         .sync(&workspace)
-        .expect_err("duplicate canonical URI must be rejected");
-    assert!(dup_err.to_string().contains("duplicate canonical URI"), "{dup_err}");
+        .expect("sync must skip duplicate alias without failing healthy files");
     assert!(!session.is_poisoned());
-    assert_eq!(session.open_document_count(), 0);
+    assert_eq!(session.open_document_count(), 1);
+    assert_eq!(session.document_version("lib.py"), Some(1));
+    assert_eq!(session.document_version("alias.py"), None);
+    let lib_batch = session
+        .collect(&workspace, "lib.py")
+        .expect("healthy target remains collectable");
+    assert_eq!(lib_batch.fields.len(), 1);
+    let dup_err = session
+        .collect(&workspace, "alias.py")
+        .expect_err("collecting duplicate alias must fail cleanly");
+    assert!(
+        dup_err.to_string().contains("duplicate canonical URI"),
+        "{dup_err}"
+    );
+    assert!(!session.is_poisoned());
 
     // Restore permissions before cleanup.
     let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o755));
@@ -826,7 +839,7 @@ fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront
     assert!(excluded.to_string().contains("workspaceLanguages"), "{excluded}");
     assert!(!session.is_poisoned());
 
-    // Outbound max_message_bytes check happens in plan_sync before sending any didOpen.
+    // Outbound max_message_bytes skips only huge.py so small.py and main.py remain usable.
     workspace
         .ingest("small.py", python(), "def small():\n    pass\n")
         .expect("small");
@@ -835,16 +848,22 @@ fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront
         "x".repeat(max_message_bytes + 256)
     );
     workspace.ingest("huge.py", python(), &huge).expect("huge");
-    let limit_err = session
+    session
         .sync(&workspace)
-        .expect_err("oversized outbound message must fail upfront");
+        .expect("sync must skip oversized file without blocking healthy files");
+    assert!(!session.is_poisoned());
+    assert_eq!(session.open_document_count(), 2);
+    assert_eq!(session.document_version("small.py"), Some(1));
+    assert_eq!(session.document_version("huge.py"), None);
+    let small_batch = session
+        .collect(&workspace, "small.py")
+        .expect("healthy small.py remains collectable");
+    assert_eq!(small_batch.fields.len(), 1);
+    let limit_err = session
+        .collect(&workspace, "huge.py")
+        .expect_err("collecting oversized huge.py must fail cleanly");
     assert!(limit_err.to_string().contains("limit"), "{limit_err}");
-    assert!(!session.is_poisoned(), "pre-send limit check must not poison session");
-    assert_eq!(
-        session.open_document_count(),
-        1,
-        "small.py must not have been opened before huge.py failed limit check"
-    );
+    assert!(!session.is_poisoned(), "oversized file error must not poison session");
 
     session.shutdown().expect("shutdown");
     let _ = fs::remove_dir_all(&root);
@@ -1367,8 +1386,450 @@ while True:
 }
 
 #[test]
+fn session_sends_ranged_full_document_did_change_for_incremental_sync_servers() {
+    let (root, mut workspace) = python_project(
+        "inc-sync",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+ranges = []
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{
+            "textDocumentSync":{"openClose":True, "change":2}, "hoverProvider":True}}})
+    elif m == "textDocument/didChange":
+        chg = req["params"]["contentChanges"][0]
+        assert "range" in chg, chg
+        ranges.append(chg["range"])
+    elif m == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":json.dumps(ranges)}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = python_adapter(server, 65536)
+        .session(&root)
+        .expect("incremental sync session");
+    session.sync(&workspace).expect("initial sync");
+    workspace
+        .update("main.py", python(), "def caller():\n    return 42\n")
+        .expect("edit");
+    let batch = session.collect(&workspace, "main.py").expect("collect");
+    assert_eq!(session.document_version("main.py"), Some(2));
+    // Initial source "def caller():\n    pass\n" ends at line 2, char 0.
+    let parsed: serde_json::Value =
+        serde_json::from_str(&batch.fields[0].value).expect("valid JSON range log");
+    assert_eq!(
+        parsed,
+        serde_json::json!([{"start": {"line": 0, "character": 0}, "end": {"line": 2, "character": 0}}])
+    );
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_omits_excluded_target_after_disk_and_workspace_swap() {
+    let rust = Language::named("rust").expect("rust");
+    let (root, mut workspace) = python_project(
+        "excluded-swap",
+        &[("main.py", "def caller():\n    helper()\n")],
+    );
+    let lib_a = "pub fn helper() -> u8 {\n    1\n}\n";
+    let lib_b = "// shifted\npub fn helper() -> u8 {\n    2\n}\n";
+    fs::write(root.join("lib_a.rs"), lib_a).expect("lib_a");
+    fs::write(root.join("lib_b.rs"), lib_b).expect("lib_b");
+    workspace.ingest("lib_a.rs", &rust, lib_a).expect("ingest a");
+    workspace.ingest("lib_b.rs", &rust, lib_b).expect("ingest b");
+
+    // Server caches lib_a.rs at startup (line 0) and always answers with that cached line.
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "definitionProvider":True}}})
+    elif m == "textDocument/definition":
+        target = req["params"]["textDocument"]["uri"].replace("main.py", "lib_a.rs")
+        send({"jsonrpc":"2.0", "id":req["id"], "result":[{
+            "targetUri": target,
+            "targetRange": {"start":{"line":0,"character":0},"end":{"line":0,"character":15}},
+            "targetSelectionRange": {"start":{"line":0,"character":7},"end":{"line":0,"character":13}}
+        }]})
+    elif m == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let provider = LspProvider::new(INTERPRETER, "python")
+        .with_arguments(["-u", "-c", server])
+        .with_workspace_languages(["python"]);
+    let mut session = LspAdapter::new(provider).session(&root).expect("session");
+    let first = session.collect(&workspace, "main.py").expect("first collect");
+    assert_eq!(first.bindings.len(), 1);
+    assert_eq!(first.bindings[0].target_file.as_ref(), "lib_a.rs");
+
+    // Swap lib_a.rs and lib_b.rs BOTH on disk AND in Workspace (same name `helper`, different file content!).
+    let lib_a_swapped = "pub fn helper() -> u8 {\n    2\n}\n";
+    fs::write(root.join("lib_a.rs"), lib_a_swapped).expect("write swapped a");
+    workspace
+        .update("lib_a.rs", &rust, lib_a_swapped)
+        .expect("update a");
+    let second = session.collect(&workspace, "main.py").expect("second collect");
+    assert_eq!(
+        second.bindings.len(),
+        0,
+        "excluded target modified after session baseline must be omitted"
+    );
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_omits_rpc_error_on_definition_and_hover_without_poisoning() {
+    let (root, workspace) = python_project(
+        "rpc-error-nonpoison",
+        &[
+            ("lib.py", "def helper():\n    return 1\n"),
+            ("main.py", "def caller():\n    return helper()\n"),
+        ],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+calls = 0
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "definitionProvider":True, "hoverProvider":True}}})
+    elif m == "textDocument/definition":
+        calls += 1
+        if calls == 1:
+            send({"jsonrpc":"2.0", "id":req["id"], "error":{"code":-32801, "message":"content modified"}})
+        else:
+            target = req["params"]["textDocument"]["uri"].replace("main.py", "lib.py")
+            send({"jsonrpc":"2.0", "id":req["id"], "result":[{"uri":target, "range":{"start":{"line":0,"character":4},"end":{"line":0,"character":10}}}]})
+    elif m == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"sig"}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = python_adapter(server, 65536).session(&root).expect("session");
+    let first = session.collect(&workspace, "main.py").expect("first collect");
+    assert_eq!(first.bindings.len(), 0);
+    assert!(first.omitted >= 1);
+    assert!(!session.is_poisoned(), "RPC error must not poison session");
+
+    let second = session.collect(&workspace, "main.py").expect("second collect");
+    assert_eq!(second.bindings.len(), 1);
+    assert_eq!(second.bindings[0].target_file.as_ref(), "lib.py");
+    assert!(!session.is_poisoned());
+
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn session_and_oneshot_drain_inbound_requests_during_large_writes() {
+    let (root, mut workspace) = python_project(
+        "write-drain-burst",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let big = format!("def big():\n    return \"{}\"\n", "a".repeat(200 * 1024));
+    fs::write(root.join("big.py"), &big).expect("big.py");
+    workspace.ingest("big.py", python(), &big).expect("ingest big");
+
+    // 1. LspSession with 200 KB second file + 600 burst server requests before reading stdin.
+    let session_server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+while True:
+    req = recv()
+    if not req: raise SystemExit(0)
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+        # Burst 600 server requests right after initialize before reading the 200 KB didOpen!
+        for i in range(600):
+            send({"jsonrpc":"2.0", "id":1000+i, "method":"window/workDoneProgress/create", "params":{"token":str(i)}})
+    elif m == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"burst-ok"}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = LspAdapter::new(
+        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", session_server]),
+    )
+    .with_limits(AdapterLimits {
+        timeout: Duration::from_secs(5),
+        max_message_bytes: 1024 * 1024,
+    })
+    .session(&root)
+    .expect("session");
+    let batch = session
+        .collect(&workspace, "main.py")
+        .expect("600 burst requests + 200KB write must not deadlock");
+    assert_eq!(batch.fields[0].value.as_ref(), "burst-ok");
+    session.shutdown().expect("shutdown");
+
+    // 2. One-shot LspAdapter::collect with 3,000 burst server requests before reading didOpen.
+    let oneshot_server = session_server.replace("range(600)", "range(3000)");
+    let oneshot_adapter = LspAdapter::new(
+        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &oneshot_server]),
+    )
+    .with_limits(AdapterLimits {
+        timeout: Duration::from_secs(5),
+        max_message_bytes: 1024 * 1024,
+    });
+    let oneshot_batch = oneshot_adapter
+        .collect(&workspace, &root, "big.py")
+        .expect("3000 burst requests on one-shot collect must not deadlock");
+    assert_eq!(oneshot_batch.fields[0].value.as_ref(), "burst-ok");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mutation_kill_per_call_deadline_reset() {
+    let (root, workspace) = python_project(
+        "deadline-reset",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys, time
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+    elif m == "textDocument/hover":
+        time.sleep(0.3)
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"ok"}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let adapter = LspAdapter::new(
+        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]),
+    )
+    .with_limits(AdapterLimits {
+        timeout: Duration::from_millis(600),
+        max_message_bytes: 65536,
+    });
+    let mut session = adapter.session(&root).expect("session");
+    // 3 sequential calls * 300ms = 900ms > 600ms single-call timeout; must succeed if deadline resets per call.
+    for _ in 0..3 {
+        let batch = session.collect(&workspace, "main.py").expect("collect must reset deadline");
+        assert_eq!(batch.fields[0].value.as_ref(), "ok");
+    }
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mutation_kill_drain_between_did_open_messages() {
+    let (root, workspace) = python_project(
+        "drain-between-opens",
+        &[
+            ("a.py", "def alpha():\n    pass\n"),
+            ("b.py", "def beta():\n    pass\n"),
+        ],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+opens = 0
+queued = []
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+def recv():
+    l = None
+    while True:
+        line = src.readline()
+        if not line: return None
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    return json.loads(src.read(l))
+while True:
+    req = queued.pop(0) if queued else recv()
+    if not req: raise SystemExit(0)
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+    elif m == "textDocument/didOpen":
+        opens += 1
+        if opens == 1:
+            send({"jsonrpc":"2.0", "id":501, "method":"workspace/configuration", "params":{"items":[{"section":"py"}]}})
+            while True:
+                msg = recv()
+                assert msg is not None
+                if msg.get("id") == 501:
+                    assert msg.get("result") == [None], msg
+                    break
+                queued.append(msg)
+    elif m == "textDocument/hover":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"drained"}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = python_adapter(server, 65536).session(&root).expect("session");
+    let batch = session.collect(&workspace, "a.py").expect("drain between didOpen");
+    assert_eq!(batch.fields[0].value.as_ref(), "drained");
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mutation_kill_reader_filters_unsolicited_notifications() {
+    let (root, workspace) = python_project(
+        "reader-filter-flood",
+        &[("main.py", "def caller():\n    pass\n")],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        for i in range(200):
+            send({"jsonrpc":"2.0", "method":"window/logMessage", "params":{"type":3, "message":"flood " + str(i)}})
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"textDocumentSync":1, "hoverProvider":True}}})
+    elif m == "textDocument/hover":
+        for i in range(200):
+            send({"jsonrpc":"2.0", "method":"window/logMessage", "params":{"type":3, "message":"hover " + str(i)}})
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"contents":"filtered"}})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = python_adapter(server, 65536).session(&root).expect("session");
+    let batch = session.collect(&workspace, "main.py").expect("collect after 400 notifications");
+    assert_eq!(batch.fields[0].value.as_ref(), "filtered");
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mutation_kill_utf16_location_after_astral_emoji() {
+    // Target line has `"😀"` (4 UTF-8 bytes, 2 UTF-16 units) before `def target()` on the same line:
+    // `x = "😀"; def target(): pass\n`
+    // UTF-16 columns: `x = "` (5) + `😀` (2) + `"; def ` (7) = 14..20 (`target`).
+    let (root, workspace) = python_project(
+        "utf16-astral-target",
+        &[
+            ("lib.py", "x = \"😀\"; def target(): pass\n"),
+            ("main.py", "target()\n"),
+        ],
+    );
+    let server = r#"import json, sys
+src, out = sys.stdin.buffer, sys.stdout.buffer
+def send(v):
+    b = json.dumps(v, separators=(",", ":")).encode()
+    out.write(("Content-Length: %d\r\n\r\n" % len(b)).encode() + b); out.flush()
+while True:
+    l = None
+    while True:
+        line = src.readline()
+        if not line: raise SystemExit(0)
+        if line in (b"\r\n", b"\n"): break
+        if line.lower().startswith(b"content-length:"): l = int(line.split(b":", 1)[1])
+    req = json.loads(src.read(l))
+    m = req.get("method")
+    if m == "initialize":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":{"capabilities":{"positionEncoding":"utf-16", "textDocumentSync":1, "definitionProvider":True}}})
+    elif m == "textDocument/definition":
+        target = req["params"]["textDocument"]["uri"].replace("main.py", "lib.py")
+        send({"jsonrpc":"2.0", "id":req["id"], "result":[{"uri":target, "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":20}}}]})
+    elif m == "shutdown":
+        send({"jsonrpc":"2.0", "id":req["id"], "result":None})
+    elif m == "exit":
+        raise SystemExit(0)
+"#;
+    let mut session = python_adapter(server, 65536).session(&root).expect("session");
+    let batch = session.collect(&workspace, "main.py").expect("collect utf16 astral target");
+    assert_eq!(batch.bindings.len(), 1);
+    assert_eq!(batch.bindings[0].target_file.as_ref(), "lib.py");
+    assert_eq!(batch.bindings[0].name.as_ref(), "target");
+    assert_eq!(
+        &workspace.file("lib.py").expect("lib").source()[batch.bindings[0].target_span.clone()],
+        "target"
+    );
+    session.shutdown().expect("shutdown");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 #[ignore = "requires rust-analyzer on PATH"]
-fn rust_analyzer_incremental_sync_is_declined_by_reusable_session() {
+fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     let root = directory("rust-analyzer-session");
     fs::create_dir_all(root.join("src")).expect("src");
     let project = serde_json::json!({
@@ -1390,6 +1851,7 @@ fn rust_analyzer_incremental_sync_is_declined_by_reusable_session() {
     let initial = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
     fs::write(root.join("src/lib.rs"), initial).expect("source");
 
+    let rust = Language::named("rust").expect("roster");
     let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
     let provider = LspProvider::new(binary, "rust")
         .with_workspace_languages(["rust"])
@@ -1400,10 +1862,35 @@ fn rust_analyzer_incremental_sync_is_declined_by_reusable_session() {
             serde_json::Value::Bool(true),
         );
     let adapter = LspAdapter::new(provider);
-    let err = adapter
-        .session(&root)
-        .expect_err("rust-analyzer advertises incremental sync (2) and must be declined until ranged edits are supported");
-    assert!(err.to_string().contains("textDocumentSync"), "{err}");
+    let mut workspace = Workspace::new();
+    workspace
+        .ingest("src/lib.rs", &rust, initial)
+        .expect("ingest");
 
+    let mut session = adapter.session(&root).expect("start rust-analyzer session");
+    let first = session
+        .collect(&workspace, "src/lib.rs")
+        .expect("first collect");
+    assert!(!first.bindings.is_empty());
+    let first_span = first.bindings[0].target_span.clone();
+    assert_eq!(session.document_version("src/lib.rs"), Some(1));
+
+    // In-memory edit only (incremental ranged didChange); disk file remains unchanged.
+    let edited = "// shifted down\n\npub fn helper() -> u16 {\n    2\n}\n\npub fn caller() -> u16 {\n    helper()\n}\n";
+    workspace
+        .update("src/lib.rs", &rust, edited)
+        .expect("update in memory");
+    let second = session
+        .collect(&workspace, "src/lib.rs")
+        .expect("second collect after incremental ranged didChange");
+    assert!(!second.bindings.is_empty());
+    assert_ne!(second.bindings[0].target_span, first_span);
+    assert_eq!(session.document_version("src/lib.rs"), Some(2));
+    assert!(second
+        .fields
+        .iter()
+        .any(|field| field.name.as_ref() == "helper" && field.value.contains("u16")));
+
+    session.shutdown().expect("graceful rust-analyzer shutdown");
     let _ = fs::remove_dir_all(&root);
 }
