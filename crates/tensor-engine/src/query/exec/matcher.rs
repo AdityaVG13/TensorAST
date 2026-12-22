@@ -18,7 +18,7 @@ impl Matcher<'_, '_, '_> {
         }
         let siblings = self.nodes[index]
             .parent
-            .map(|parent| self.nodes[parent].children.as_slice());
+            .map(|parent| self.children(parent));
         if (matches!(step.expr, Expr::Group(_))
             || matches!(
                 step.quant,
@@ -115,7 +115,7 @@ impl Matcher<'_, '_, '_> {
                             &|step, siblings, position| self.one(step, siblings, position),
                         )
                     } else {
-                        self.sequence(children, &self.nodes[index].children, 0, index, false)
+                        self.sequence(children, self.children(index), 0, index, false)
                     };
                     for m in &mut matches {
                         if !self.charge(index, 1) {
@@ -169,23 +169,51 @@ impl Matcher<'_, '_, '_> {
         }
         let mut active = first;
         let mut complete = Vec::new();
-        while let Some(matched) = active.pop() {
+        while let Some(mut matched) = active.pop() {
             let index = siblings.get(position).copied().unwrap_or(0);
             if !self.charge(index, 1) {
                 return Vec::new();
             }
             let next = self.atom(step, siblings, matched.next);
+            if next.is_empty() {
+                if self.control.is_some() && !self.charge(index, matched.captures.len() + 1) {
+                    return Vec::new();
+                }
+                if let Some(&last) = siblings.get(matched.next.saturating_sub(1)) {
+                    matched.finish = self.nodes[last].exit;
+                }
+                complete.push(matched);
+                continue;
+            }
             let Some(mut prefix) = self.copy(index, &matched) else {
                 return Vec::new();
             };
-            prefix.provisional |= !next.is_empty();
+            prefix.provisional = true;
             if let Some(&last) = siblings.get(prefix.next.saturating_sub(1)) {
                 prefix.finish = self.nodes[last].exit;
             }
             complete.push(prefix);
-            for tail in next {
-                let Some(mut joined) = self.copy(index, &matched) else {
-                    return Vec::new();
+            let mut tails = next.into_iter();
+            while let Some(tail) = tails.next() {
+                let mut joined = if tails.len() == 0 {
+                    if self.control.is_some() && !self.charge(index, matched.captures.len() + 1) {
+                        return Vec::new();
+                    }
+                    std::mem::replace(
+                        &mut matched,
+                        Found {
+                            captures: Vec::new(),
+                            first: 0,
+                            next: 0,
+                            finish: 0,
+                            provisional: false,
+                        },
+                    )
+                } else {
+                    let Some(copied) = self.copy(index, &matched) else {
+                        return Vec::new();
+                    };
+                    copied
                 };
                 for capture in tail.captures {
                     if !self.charge(index, 1) {
@@ -259,6 +287,317 @@ impl Matcher<'_, '_, '_> {
         self.sequence_inner(sequence, siblings, from, origin, only_first, only_first)
     }
 
+    fn step_can_match_empty(step: &Step) -> bool {
+        if matches!(
+            step.quant,
+            CaptureQuantifier::ZeroOrOne | CaptureQuantifier::ZeroOrMore
+        ) {
+            return true;
+        }
+        match &step.expr {
+            Expr::Node(..) => false,
+            Expr::Group(seq) => seq.steps.iter().all(Self::step_can_match_empty),
+            Expr::Alternation(arms) => arms.iter().any(Self::step_can_match_empty),
+        }
+    }
+
+    fn step_may_match_node(&self, step: &Step, node: crate::NodeRef<'_, '_>) -> bool {
+        if Self::step_can_match_empty(step) {
+            return true;
+        }
+        if step.field.is_some_and(|field| node.field_id() != field) {
+            return false;
+        }
+        match &step.expr {
+            Expr::Node(selector, _, _) => self.selector(selector, node),
+            Expr::Alternation(arms) => arms.iter().any(|arm| self.step_may_match_node(arm, node)),
+            Expr::Group(seq) => {
+                for inner in &seq.steps {
+                    if self.step_may_match_node(inner, node) {
+                        return true;
+                    }
+                    if !Self::step_can_match_empty(inner) {
+                        return false;
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn one_before_anchored(
+        &self,
+        step: &Step,
+        next_step: &Step,
+        siblings: &[usize],
+        position: usize,
+        continuations: &mut std::collections::BTreeSet<usize>,
+    ) -> Vec<Found> {
+        if let Expr::Node(selector, children, negated) = &step.expr
+            && children.steps.is_empty()
+        {
+            let Some(&first_idx) = siblings.get(position) else {
+                return Vec::new();
+            };
+            if step
+                .field
+                .is_some_and(|field| self.nodes[first_idx].node.field_id() != field)
+                || !self.accepts_node(first_idx, selector, negated)
+            {
+                return Vec::new();
+            }
+            let mut complete = Vec::new();
+            let mut captures = Vec::new();
+            let mut cur_pos = position;
+            loop {
+                let cur_idx = siblings[cur_pos];
+                for &capture in &step.captures {
+                    captures.push((cur_idx, capture));
+                }
+                let next_pos = cur_pos + 1;
+                let has_next = siblings.get(next_pos).is_some_and(|&sib_idx| {
+                    step.field
+                        .is_none_or(|field| self.nodes[sib_idx].node.field_id() == field)
+                        && self.accepts_node(sib_idx, selector, negated)
+                });
+                let skip_prefix = siblings.get(next_pos).is_some_and(|&sib_idx| {
+                    let sib = self.nodes[sib_idx].node;
+                    sib.is_named() && !self.step_may_match_node(next_step, sib)
+                });
+                if !has_next {
+                    if skip_prefix {
+                        continuations.insert(next_pos);
+                    } else {
+                        complete.push(Found {
+                            captures,
+                            first: first_idx,
+                            next: next_pos,
+                            finish: self.nodes[cur_idx].exit,
+                            provisional: false,
+                        });
+                    }
+                    break;
+                }
+                if skip_prefix {
+                    continuations.insert(next_pos);
+                } else {
+                    complete.push(Found {
+                        captures: captures.clone(),
+                        first: first_idx,
+                        next: next_pos,
+                        finish: self.nodes[cur_idx].exit,
+                        provisional: true,
+                    });
+                }
+                cur_pos = next_pos;
+            }
+            complete.reverse();
+            return complete;
+        }
+        let mut active = self.atom(step, siblings, position);
+        if active.is_empty() {
+            return active;
+        }
+        let mut complete = Vec::new();
+        while let Some(mut matched) = active.pop() {
+            let next = self.atom(step, siblings, matched.next);
+            let skip_prefix = siblings.get(matched.next).is_some_and(|&sib_idx| {
+                let sib = self.nodes[sib_idx].node;
+                sib.is_named() && !self.step_may_match_node(next_step, sib)
+            });
+            if next.is_empty() {
+                if skip_prefix {
+                    continuations.insert(matched.next);
+                } else {
+                    if let Some(&last) = siblings.get(matched.next.saturating_sub(1)) {
+                        matched.finish = self.nodes[last].exit;
+                    }
+                    complete.push(matched);
+                }
+                continue;
+            }
+            if skip_prefix {
+                continuations.insert(matched.next);
+            } else {
+                let mut prefix = matched.clone();
+                prefix.provisional = true;
+                if let Some(&last) = siblings.get(prefix.next.saturating_sub(1)) {
+                    prefix.finish = self.nodes[last].exit;
+                }
+                complete.push(prefix);
+            }
+            let mut tails = next.into_iter();
+            while let Some(tail) = tails.next() {
+                let mut joined = if tails.len() == 0 {
+                    std::mem::replace(
+                        &mut matched,
+                        Found {
+                            captures: Vec::new(),
+                            first: 0,
+                            next: 0,
+                            finish: 0,
+                            provisional: false,
+                        },
+                    )
+                } else {
+                    matched.clone()
+                };
+                joined.captures.extend(tail.captures);
+                joined.next = tail.next;
+                joined.finish = tail.finish;
+                active.push(joined);
+            }
+        }
+        complete.reverse();
+        complete
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn sequence_single_step(
+        &self,
+        sequence: &Sequence,
+        siblings: &[usize],
+        from: usize,
+        origin: usize,
+        only_first: bool,
+        need_next: bool,
+    ) -> Vec<Found> {
+        let step = &sequence.steps[0];
+        let nullable = matches!(
+            step.quant,
+            CaptureQuantifier::ZeroOrOne | CaptureQuantifier::ZeroOrMore
+        );
+        let required = usize::from(!nullable && Self::step_requires_sibling(step));
+        if siblings.len().saturating_sub(from) < required {
+            return Vec::new();
+        }
+        let atom = super::model::effective_top(step);
+        let commit_body = step.quant == CaptureQuantifier::One
+            && matches!(&atom.expr, Expr::Node(_, children, _) if !children.steps.is_empty())
+            && !Self::step_has_captures_static(step);
+        let is_repeated = repeated(step);
+        let simple_leaf = if step.quant == CaptureQuantifier::One
+            && let Expr::Node(selector, children, negated) = &step.expr
+            && children.steps.is_empty()
+        {
+            Some((selector, negated))
+        } else {
+            None
+        };
+        let mut continuations: Option<std::collections::BTreeSet<usize>> = None;
+        let mut out = Vec::new();
+        let mut position = from;
+        while position < siblings.len() && siblings.len().saturating_sub(position) >= required {
+            if only_first && position != from {
+                break;
+            }
+            if is_repeated
+                && continuations
+                    .as_ref()
+                    .is_some_and(|set| set.contains(&position))
+            {
+                position += 1;
+                continue;
+            }
+            if step.anchor
+                && siblings[from..position]
+                    .iter()
+                    .any(|&i| self.nodes[i].node.is_named())
+            {
+                break;
+            }
+            if let Some((selector, negated)) = simple_leaf {
+                let sib_idx = siblings[position];
+                if step
+                    .field
+                    .is_none_or(|field| self.nodes[sib_idx].node.field_id() == field)
+                    && self.accepts_node(sib_idx, selector, negated)
+                    && (!sequence.trailing_anchor
+                        || !siblings[position + 1..]
+                            .iter()
+                            .any(|&i| self.nodes[i].node.is_named()))
+                {
+                    let mut captures = Vec::with_capacity(step.captures.len());
+                    for &capture in &step.captures {
+                        captures.push((sib_idx, capture));
+                    }
+                    out.push(Found {
+                        captures,
+                        first: sib_idx,
+                        next: position + 1,
+                        finish: (sib_idx * 2).max(origin * 2),
+                        provisional: false,
+                    });
+                }
+                position += 1;
+                continue;
+            }
+            for mut head in self.one(step, siblings, position) {
+                if is_repeated {
+                    continuations.get_or_insert_with(Default::default).insert(head.next);
+                    if !self.prefixes.get() && !self.atom(step, siblings, head.next).is_empty() {
+                        continue;
+                    }
+                }
+                if sequence.trailing_anchor
+                    && siblings[head.next..]
+                        .iter()
+                        .any(|&i| self.nodes[i].node.is_named())
+                {
+                    continue;
+                }
+                let waiting = self.waiting_death(
+                    sequence,
+                    0,
+                    siblings,
+                    position,
+                    head.next,
+                    head.captures.is_empty() && !only_first,
+                );
+                head.finish = head.finish.max(origin * 2);
+                if let Some(death) = waiting {
+                    head.finish = head.finish.max(death);
+                }
+                out.push(head);
+            }
+            if commit_body
+                && let Expr::Node(selector, _, negated) = &atom.expr
+                && atom
+                    .field
+                    .is_none_or(|field| self.nodes[siblings[position]].node.field_id() == field)
+                && self.accepts_node(siblings[position], selector, negated)
+            {
+                break;
+            }
+            position += 1;
+        }
+        if nullable
+            && out.is_empty()
+            && (!sequence.trailing_anchor
+                || !siblings[from..]
+                    .iter()
+                    .any(|&i| self.nodes[i].node.is_named()))
+        {
+            let finish = match siblings.last() {
+                Some(&last) if from >= siblings.len() => {
+                    self.nodes[last].exit + usize::from(self.has_next_sibling(last))
+                }
+                Some(&last) => last * 2,
+                None => origin * 2,
+            };
+            out.push(Found {
+                captures: Vec::new(),
+                first: origin,
+                next: from,
+                finish,
+                provisional: false,
+            });
+        }
+        dedup_sequence_out(&mut out, need_next, only_first);
+        out
+    }
+
     #[allow(clippy::too_many_lines)]
     fn sequence_inner(
         &self,
@@ -294,16 +633,36 @@ impl Matcher<'_, '_, '_> {
             phase: SeqPhase,
         }
 
+        const STACK_CAP: usize = 16;
+
+        if self.control.is_none() && sequence.steps.len() == 1 {
+            return self.sequence_single_step(sequence, siblings, from, origin, only_first, need_next);
+        }
+
         let root_need_next = need_next;
         let root_only_first = only_first;
         let step_count = sequence.steps.len();
-        let mut remaining_required = vec![0_usize; step_count + 1];
-        let mut suffix_captures = vec![false; step_count + 1];
+        let mut req_stack = [0_usize; STACK_CAP];
+        let mut cap_stack = [false; STACK_CAP];
+        let mut req_heap = Vec::new();
+        let mut cap_heap = Vec::new();
+        let (remaining_required, suffix_captures): (&mut [usize], &mut [bool]) =
+            if step_count < STACK_CAP {
+                (&mut req_stack[..=step_count], &mut cap_stack[..=step_count])
+            } else {
+                req_heap.resize(step_count + 1, 0);
+                cap_heap.resize(step_count + 1, false);
+                (&mut req_heap[..], &mut cap_heap[..])
+            };
         for i in (0..step_count).rev() {
             remaining_required[i] =
                 remaining_required[i + 1] + usize::from(Self::step_requires_sibling(&sequence.steps[i]));
             suffix_captures[i] =
                 suffix_captures[i + 1] || Self::step_has_captures_static(&sequence.steps[i]);
+        }
+        if siblings.len().saturating_sub(from) < remaining_required[0] {
+            let _ = self.charge(origin, 1);
+            return Vec::new();
         }
 
         let mut memo: std::collections::HashMap<(usize, usize, bool), Vec<Found>> =
@@ -398,7 +757,11 @@ impl Matcher<'_, '_, '_> {
                         return Vec::new();
                     }
                     dedup_sequence_out(&mut frame.out, need_next, need_first);
-                    if frame.out.len() <= 4096 && memo.len() < 65_536 {
+                    if !frames.is_empty()
+                        && step_count > 1
+                        && frame.out.len() <= 4096
+                        && memo.len() < 65_536
+                    {
                         memo.insert(
                             (frame.step_index, frame.from, frame.only_first),
                             frame.out.clone(),
@@ -411,13 +774,28 @@ impl Matcher<'_, '_, '_> {
                     mut pending_head,
                 } => {
                     'positions: loop {
-                        let mut heads = if let Some((heads, head)) = pending_head.take() {
-                            let tails = child_result.take().unwrap_or_default();
-                            for tail in tails {
+                        let mut heads = if let Some((heads, mut head)) = pending_head.take() {
+                            let mut tails = child_result.take().unwrap_or_default().into_iter();
+                            while let Some(tail) = tails.next() {
+                                let head_owned = if tails.len() == 0 {
+                                    Some(std::mem::replace(
+                                        &mut head,
+                                        Found {
+                                            captures: Vec::new(),
+                                            first: 0,
+                                            next: 0,
+                                            finish: 0,
+                                            provisional: false,
+                                        },
+                                    ))
+                                } else {
+                                    None
+                                };
                                 let Some(joined) = self.join_sequence_tail(
                                     &cx,
                                     position,
                                     &head,
+                                    head_owned,
                                     tail,
                                     &mut frame.consuming_entries,
                                 ) else {
@@ -450,7 +828,24 @@ impl Matcher<'_, '_, '_> {
                             {
                                 break 'positions;
                             }
-                            self.one(step, siblings, position).into_iter()
+                            if self.control.is_none()
+                                && !self.prefixes.get()
+                                && repeated(step)
+                                && frame.step_index + 1 < step_count
+                                && sequence.steps[frame.step_index + 1].anchor
+                                && !Self::step_can_match_empty(&sequence.steps[frame.step_index + 1])
+                            {
+                                self.one_before_anchored(
+                                    step,
+                                    &sequence.steps[frame.step_index + 1],
+                                    siblings,
+                                    position,
+                                    &mut frame.continuations,
+                                )
+                                .into_iter()
+                            } else {
+                                self.one(step, siblings, position).into_iter()
+                            }
                         };
                         while let Some(next_head) = heads.next() {
                             if !self.charge(origin, 1) {
@@ -500,7 +895,11 @@ impl Matcher<'_, '_, '_> {
                         pending = Some((child_from, child_step, child_only_first));
                     } else {
                         dedup_sequence_out(&mut frame.out, need_next, need_first);
-                        if frame.out.len() <= 4096 && memo.len() < 65_536 {
+                        if !frames.is_empty()
+                            && step_count > 1
+                            && frame.out.len() <= 4096
+                            && memo.len() < 65_536
+                        {
                             memo.insert(
                                 (frame.step_index, frame.from, frame.only_first),
                                 frame.out.clone(),
@@ -540,10 +939,12 @@ impl Matcher<'_, '_, '_> {
         &self,
         cx: &SeqCursor<'_>,
         position: usize,
-        head: &Found,
+        head_ref: &Found,
+        head_owned: Option<Found>,
         tail: Found,
         consuming_entries: &mut Vec<usize>,
     ) -> Option<Found> {
+        let head = head_owned.as_ref().unwrap_or(head_ref);
         let step = &cx.sequence.steps[cx.step_index];
         let interior_nullable = matches!(
             step.quant,
@@ -561,7 +962,14 @@ impl Matcher<'_, '_, '_> {
         } else {
             None
         };
-        let mut joined = self.copy(cx.origin, head)?;
+        let mut joined = if let Some(owned) = head_owned {
+            if self.control.is_some() && !self.charge(cx.origin, owned.captures.len() + 1) {
+                return None;
+            }
+            owned
+        } else {
+            self.copy(cx.origin, head_ref)?
+        };
         for capture in tail.captures {
             if !self.charge(cx.origin, 1) {
                 return None;
@@ -724,7 +1132,7 @@ impl Matcher<'_, '_, '_> {
             .copied()
             .collect();
         let node = self.nodes[entry].node;
-        let children = &self.nodes[entry].children;
+        let children = self.children(entry);
         let mut death = None;
         for (index, other) in alternatives.iter().enumerate() {
             if !self.charge(entry, 1) {
@@ -828,7 +1236,7 @@ mod tests {
             .expect("a sym");
         let tree = parse(&language, b"a a a");
         let nodes = entries(tree.root(), None);
-        let matcher = Matcher::new(&query, None, &nodes, None, false);
+        let matcher = Matcher::new(&query, None, &nodes.entries, &nodes.children, None, false);
         let seq = Sequence {
             steps: vec![
                 Step {
@@ -850,7 +1258,7 @@ mod tests {
             ],
             trailing_anchor: false,
         };
-        let found = matcher.sequence(&seq, &nodes[0].children, 0, 0, false);
+        let found = matcher.sequence(&seq, nodes.children(0), 0, 0, false);
         let finishes: Vec<usize> = found.iter().map(|m| m.finish).collect();
         // Siblings at node indices [1, 2, 3]: pairs (1,2) -> finish 4, (1,3) -> finish 6, (2,3) -> finish 6.
         // Distinct `m.finish` values (4 and 6) must NOT be collapsed.

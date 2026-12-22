@@ -287,7 +287,7 @@ fn prepare_waiter_advance<'a>(
     let Some(pp) = pparent_opt else {
         return Some(WaiterPrep::Skip);
     };
-    let siblings = matcher.nodes[pp].children.as_slice();
+    let siblings = matcher.children(pp);
     if wstep >= state.active[cur].seq.steps.len() {
         return Some(WaiterPrep::Skip);
     }

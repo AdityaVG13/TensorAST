@@ -8,6 +8,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use tensor_digest::Hasher;
 use tensor_identity::wire::{
     Cursor, count, put_bytes, put_span, put_str, put_u8, put_u16, put_u32, put_u128,
 };
@@ -73,21 +74,107 @@ impl From<io::Error> for OpenError {
     }
 }
 
+struct BufferedHasher {
+    hasher: Hasher,
+    buf: [u8; 512],
+    used: usize,
+}
+
+impl BufferedHasher {
+    const fn new() -> Self {
+        Self {
+            hasher: Hasher::new(),
+            buf: [0; 512],
+            used: 0,
+        }
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        if bytes.len() <= self.buf.len() - self.used {
+            self.buf[self.used..self.used + bytes.len()].copy_from_slice(bytes);
+            self.used += bytes.len();
+            return;
+        }
+        if self.used > 0 {
+            self.hasher.update(&self.buf[..self.used]);
+            self.used = 0;
+        }
+        if bytes.len() >= self.buf.len() {
+            self.hasher.update(bytes);
+        } else {
+            self.buf[..bytes.len()].copy_from_slice(bytes);
+            self.used = bytes.len();
+        }
+    }
+
+    fn flush(&mut self) {
+        if self.used > 0 {
+            self.hasher.update(&self.buf[..self.used]);
+            self.used = 0;
+        }
+    }
+
+    fn finish(mut self) -> [u8; 32] {
+        self.flush();
+        self.hasher.finish()
+    }
+}
+
+#[inline]
+fn hash_u8(h: &mut BufferedHasher, value: u8) {
+    h.write(&[value]);
+}
+
+#[inline]
+fn hash_u16(h: &mut BufferedHasher, value: u16) {
+    h.write(&value.to_le_bytes());
+}
+
+#[inline]
+fn hash_u32(h: &mut BufferedHasher, value: u32) {
+    h.write(&value.to_le_bytes());
+}
+
+#[inline]
+fn hash_u128(h: &mut BufferedHasher, value: u128) {
+    h.write(&value.to_le_bytes());
+}
+
+#[inline]
+fn hash_bytes(h: &mut BufferedHasher, value: &[u8]) {
+    hash_u32(h, count(value.len()));
+    h.write(value);
+}
+
+#[inline]
+fn hash_str(h: &mut BufferedHasher, value: &str) {
+    hash_bytes(h, value.as_bytes());
+}
+
+#[inline]
+fn hash_span(h: &mut BufferedHasher, span: &core::ops::Range<usize>) {
+    let mut tmp = [0u8; 16];
+    tmp[..8].copy_from_slice(&(span.start as u64).to_le_bytes());
+    tmp[8..].copy_from_slice(&(span.end as u64).to_le_bytes());
+    h.write(&tmp);
+}
+
 impl File {
-    /// Canonical bytes of this file without its path.
-    #[must_use]
-    pub fn content_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        put_str(&mut out, &self.language);
-        put_bytes(&mut out, &self.index.encode());
-        put_u32(&mut out, count(self.bindings.len()));
+    fn hash_content(&self, h: &mut BufferedHasher) {
+        hash_str(h, &self.language);
+        let index_len = self.index.encoded_len();
+        hash_u32(h, count(index_len));
+        h.flush();
+        self.index.hash_canonical(&mut h.hasher);
+        hash_u32(h, count(self.bindings.len()));
         for binding in &self.bindings {
-            put_str(&mut out, binding.adapter());
-            put_str(&mut out, binding.name());
-            put_span(&mut out, &binding.span());
-            put_u128(&mut out, binding.target().bits());
-            put_u8(
-                &mut out,
+            hash_str(h, binding.adapter());
+            hash_str(h, binding.name());
+            hash_span(h, &binding.span());
+            hash_u128(h, binding.target().bits());
+            hash_u8(
+                h,
                 match binding.family() {
                     None => 0,
                     Some(Family::Bind) => 1,
@@ -95,22 +182,69 @@ impl File {
                 },
             );
         }
-        put_u32(&mut out, count(self.fields.len()));
+        hash_u32(h, count(self.fields.len()));
         for field in &self.fields {
-            put_str(&mut out, field.adapter());
-            put_str(&mut out, field.name());
-            put_span(&mut out, &field.span());
-            put_u128(&mut out, field.target().bits());
-            put_str(&mut out, field.key());
-            put_str(&mut out, field.value());
+            hash_str(h, field.adapter());
+            hash_str(h, field.name());
+            hash_span(h, &field.span());
+            hash_u128(h, field.target().bits());
+            hash_str(h, field.key());
+            hash_str(h, field.value());
         }
+    }
+
+    fn append_content_bytes(&self, out: &mut Vec<u8>) {
+        put_str(out, &self.language);
+        put_bytes(out, &self.index.encode());
+        put_u32(out, count(self.bindings.len()));
+        for binding in &self.bindings {
+            put_str(out, binding.adapter());
+            put_str(out, binding.name());
+            put_span(out, &binding.span());
+            put_u128(out, binding.target().bits());
+            put_u8(
+                out,
+                match binding.family() {
+                    None => 0,
+                    Some(Family::Bind) => 1,
+                    Some(Family::Invoke) => 2,
+                },
+            );
+        }
+        put_u32(out, count(self.fields.len()));
+        for field in &self.fields {
+            put_str(out, field.adapter());
+            put_str(out, field.name());
+            put_span(out, &field.span());
+            put_u128(out, field.target().bits());
+            put_str(out, field.key());
+            put_str(out, field.value());
+        }
+    }
+
+    /// Canonical bytes of this file without its path.
+    #[must_use]
+    pub fn content_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(
+            4 + self.language.len()
+                + 4
+                + self.index.encoded_len()
+                + 8
+                + self.bindings.len() * 48
+                + self.fields.len() * 64,
+        );
+        self.append_content_bytes(&mut out);
         out
     }
 
     /// Content digest of [`Self::content_bytes`], cached after first use.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        *self.digest.get_or_init(|| sha256(&self.content_bytes()))
+        *self.digest.get_or_init(|| {
+            let mut hasher = BufferedHasher::new();
+            self.hash_content(&mut hasher);
+            hasher.finish()
+        })
     }
 }
 
@@ -118,14 +252,29 @@ impl Workspace {
     /// Canonical workspace bytes.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let estimated: usize = 12
+            + self
+                .files
+                .iter()
+                .map(|(path, file)| {
+                    4 + path.len()
+                        + 4
+                        + file.language.len()
+                        + 4
+                        + file.index.encoded_len()
+                        + 8
+                        + file.bindings.len() * 48
+                        + file.fields.len() * 64
+                })
+                .sum::<usize>();
+        let mut out = Vec::with_capacity(estimated);
         out.extend_from_slice(MAGIC);
         put_u16(&mut out, VERSION);
         put_u16(&mut out, 0);
         put_u32(&mut out, count(self.files.len()));
         for (path, file) in &self.files {
             put_str(&mut out, path);
-            out.extend_from_slice(&file.content_bytes());
+            file.append_content_bytes(&mut out);
         }
         out
     }
@@ -133,7 +282,18 @@ impl Workspace {
     /// Digest of the canonical bytes, computed once per mutation.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        *self.digest.get_or_init(|| sha256(&self.bytes()))
+        *self.digest.get_or_init(|| {
+            let mut hasher = BufferedHasher::new();
+            hasher.write(MAGIC);
+            hash_u16(&mut hasher, VERSION);
+            hash_u16(&mut hasher, 0);
+            hash_u32(&mut hasher, count(self.files.len()));
+            for (path, file) in &self.files {
+                hash_str(&mut hasher, path);
+                file.hash_content(&mut hasher);
+            }
+            hasher.finish()
+        })
     }
 
     /// Write the canonical snapshot through the shared immutable byte vault.

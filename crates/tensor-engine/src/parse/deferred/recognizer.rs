@@ -62,6 +62,46 @@ struct ReduceInfo<'a> {
     held: Held,
 }
 
+enum TrailingExtras {
+    Empty,
+    Inline { len: u8, items: [State; 4] },
+    Heap(Vec<State>),
+}
+
+impl TrailingExtras {
+    fn push(&mut self, state: State) {
+        match self {
+            Self::Empty => {
+                *self = Self::Inline {
+                    len: 1,
+                    items: [state; 4],
+                };
+            }
+            Self::Inline { len, items } => {
+                let idx = usize::from(*len);
+                if idx < items.len() {
+                    items[idx] = state;
+                    *len += 1;
+                } else {
+                    let mut v = Vec::with_capacity(8);
+                    v.extend_from_slice(items);
+                    v.push(state);
+                    *self = Self::Heap(v);
+                }
+            }
+            Self::Heap(v) => v.push(state),
+        }
+    }
+
+    fn as_slice(&self) -> &[State] {
+        match self {
+            Self::Empty => &[],
+            Self::Inline { len, items } => &items[..usize::from(*len)],
+            Self::Heap(v) => v,
+        }
+    }
+}
+
 impl Candidate {
     fn apply(
         &mut self,
@@ -360,7 +400,7 @@ impl Candidate {
         self.record_reduce_walk(language, info);
         self.mark(start, before_score, lead, roots);
         self.record_reduce_cover(cache, info, start, before_score, roots, lead)?;
-        self.push_trailing_extras(cache, &trailing, info.state, control)
+        self.push_trailing_extras(cache, trailing.as_slice(), info.state, control)
     }
 
     fn record_reduce_cover(
@@ -396,10 +436,10 @@ impl Candidate {
         &self,
         cache: &Cache,
         control: Option<&dyn Control>,
-    ) -> Option<(Option<u32>, Vec<State>)> {
+    ) -> Option<(Option<u32>, TrailingExtras)> {
         let mut shape = self.shape;
         // Trailing extras stay outside the real reduction's handle.
-        let mut trailing = Vec::new();
+        let mut trailing = TrailingExtras::Empty;
         while let Some((parent, extra)) = cache.shapes.get(shape) {
             if !extra.extra {
                 break;
@@ -641,29 +681,68 @@ pub(super) fn choose(
         cursor: start,
         caller: head,
     };
-    let shape = cache
-        .recognizers
-        .build_shape(probe.context(), caller.len(), start.pos, control)
-        .ok()?;
-    let mut outcome = recognize(language, cache, probe, key, shape, control)?;
-    if outcome.rejected
-        && let Some(states) = probe.failed_context()
-    {
+    let has_valid = validate_context(probe.context(), caller.len(), start.pos, control)?;
+    let mut outcome = if let Some(cached) = cache.recognizers.recall(key, has_valid, control) {
+        cached
+    } else {
+        if control.is_some_and(|c| c.failure().is_some()) {
+            return None;
+        }
+        let shape = if has_valid {
+            let states = probe.context()?;
+            cache
+                .recognizers
+                .build_validated_shape(states, start.pos, control)
+                .ok()?
+        } else {
+            None
+        };
+        recognize_miss(language, cache, probe, key, shape, control)?
+    };
+    if outcome.rejected && probe.failed_context().is_some() {
         if !probe.certain() || !crate::control::checkpoint(control, Phase::Recognize, start.pos) {
             return None;
         }
-        if let Some(shape) = cache
-            .recognizers
-            .build_shape(Some(states), caller.len(), start.pos, control)
-            .ok()?
-        {
-            outcome = recognize(language, cache, probe, key, Some(shape), control)?;
+        if validate_context(probe.failed_context(), caller.len(), start.pos, control)? {
+            if let Some(cached) = cache.recognizers.recall(key, true, control) {
+                outcome = cached;
+            } else {
+                if control.is_some_and(|c| c.failure().is_some()) {
+                    return None;
+                }
+                let states = probe.failed_context()?;
+                if let Some(shape) = cache
+                    .recognizers
+                    .build_validated_shape(states, start.pos, control)
+                    .ok()?
+                {
+                    outcome = recognize_miss(language, cache, probe, key, Some(shape), control)?;
+                }
+            }
         }
     }
     cache.apply_returns(language, probe, start, outcome, control)
 }
 
-fn recognize(
+fn validate_context(
+    ctx: Option<&[State]>,
+    caller_len: usize,
+    pos: u32,
+    control: Option<&dyn Control>,
+) -> Option<bool> {
+    let Some(s) = ctx else {
+        return Some(false);
+    };
+    if s.is_empty() {
+        return Some(false);
+    }
+    if !permit(control, Phase::Recognize, pos, s.len()) {
+        return None;
+    }
+    Some(s.iter().filter(|s| !s.extra).count() == caller_len)
+}
+
+fn recognize_miss(
     language: &Language,
     cache: &mut DecisionCache,
     probe: &mut impl Probe,
@@ -677,9 +756,6 @@ fn recognize(
         caller: head,
     } = key;
     let geometry = shape.is_some();
-    if let Some(outcome) = cache.recognizers.recall(key, geometry, control) {
-        return Some(outcome);
-    }
     let root = Work::new(
         language,
         decision,
@@ -691,17 +767,23 @@ fn recognize(
         &mut cache.recognizers,
     )?;
     cache.recognizers.outcomes.insert((key, geometry), PENDING);
-    let mut work = vec![root];
-    loop {
-        let byte = work
-            .last()?
+    let mut work = std::mem::take(&mut cache.recognizers.work_stack);
+    work.clear();
+    work.push(root);
+    let result = loop {
+        let Some(last) = work.last() else {
+            break None;
+        };
+        let byte = last
             .candidates
-            .get(work.last()?.index)
+            .get(last.index)
             .map_or(start.pos, |candidate| candidate.cursor.pos);
         if !probe.certain() || !permit(control, Phase::Recognize, byte, 1) {
-            return None;
+            break None;
         }
-        let frame = work.last_mut()?;
+        let Some(frame) = work.last_mut() else {
+            break None;
+        };
         let finished = if frame.candidates.is_empty() {
             Some(None)
         } else if frame.index == 0 && frame.failed.is_none() {
@@ -710,18 +792,359 @@ fn recognize(
             None
         };
         if control.is_some_and(|c| c.failure().is_some()) {
-            return None;
+            break None;
         }
         if let Some(winner) = finished {
-            match cache.finish_work_frame(language, &mut work, winner, probe, control)? {
+            let Some(outcome) = cache.finish_work_frame(language, &mut work, winner, probe, control)
+            else {
+                break None;
+            };
+            match outcome {
                 return_order::FrameOutcome::Continue => continue,
-                return_order::FrameOutcome::Done(outcome) => return Some(outcome),
+                return_order::FrameOutcome::Done(outcome) => break Some(outcome),
             }
         }
         if frame.index == frame.candidates.len() {
-            frame.finish_round(language, &mut cache.recognizers, byte, control)?;
+            if frame
+                .finish_round(language, &mut cache.recognizers, byte, control)
+                .is_none()
+            {
+                break None;
+            }
             continue;
         }
-        Work::step_work(&mut work, language, cache, probe, control)?;
+        if Work::step_work(&mut work, language, cache, probe, control).is_none() {
+            break None;
+        }
+    };
+    work.clear();
+    cache.recognizers.work_stack = work;
+    result
+}
+
+#[cfg(all(test, feature = "compiler"))]
+#[allow(clippy::expect_used, clippy::panic, clippy::too_many_lines)]
+mod tests {
+    use super::*;
+    use crate::control::{Invocation, RefusalKind};
+    use crate::lexer::{self, Token};
+    use crate::parse::deferred::{ProbeToken, choose_with_probe};
+
+    struct SliceProbe<'a> {
+        language: &'a Language,
+        source: &'a [u8],
+        context: &'a [State],
+        initial: Token,
+    }
+
+    impl Probe for SliceProbe<'_> {
+        fn token(&mut self, state: StateId, from: ProbeCursor) -> Option<ProbeToken> {
+            let (mode, _) = self.language.table.modes(state)?;
+            let token = lexer::next_token(&self.language.lexer, mode, self.source, from.pos)?;
+            Some(ProbeToken {
+                token,
+                after: ProbeCursor {
+                    pos: token.end,
+                    snapshot: from.snapshot,
+                },
+                extras: 0,
+            })
+        }
+
+        fn context(&self) -> Option<&[State]> {
+            Some(self.context)
+        }
+
+        fn initial(&self) -> Option<Token> {
+            Some(self.initial)
+        }
+    }
+
+    fn make_state(state: StateId, symbol: SymbolId, extra: bool) -> State {
+        State {
+            state,
+            symbol,
+            extra,
+            start: 0,
+            end: 1,
+            cost: u32::from(!extra),
+            has_error: false,
+            empty_end: None,
+        }
+    }
+
+    #[test]
+    fn recognizer_miss_and_hit_charge_once_under_finite_fuel() {
+        // Recursive nested prefix after a reduce/reduce conflict forces a
+        // runtime Recognizers decision (`plan.recognizer.is_some()`).
+        let grammar = r#"{
+            "name": "recognizer_fuel_parity",
+            "extras": [{ "type": "PATTERN", "value": "[ \\t\\n]+" }],
+            "conflicts": [["left_head", "right_head"]],
+            "rules": {
+                "root": {
+                    "type": "CHOICE",
+                    "members": [
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                { "type": "SYMBOL", "name": "left_head" },
+                                { "type": "SYMBOL", "name": "mid_a" },
+                                { "type": "STRING", "value": "a" }
+                            ]
+                        },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                { "type": "SYMBOL", "name": "right_head" },
+                                { "type": "SYMBOL", "name": "mid_b" },
+                                { "type": "STRING", "value": "b" }
+                            ]
+                        }
+                    ]
+                },
+                "left_head": { "type": "STRING", "value": "x" },
+                "right_head": { "type": "STRING", "value": "x" },
+                "mid_a": {
+                    "type": "CHOICE",
+                    "members": [
+                        { "type": "STRING", "value": "y" },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                { "type": "STRING", "value": "(" },
+                                { "type": "SYMBOL", "name": "mid_a" },
+                                { "type": "STRING", "value": ")" }
+                            ]
+                        }
+                    ]
+                },
+                "mid_b": {
+                    "type": "CHOICE",
+                    "members": [
+                        { "type": "STRING", "value": "y" },
+                        {
+                            "type": "SEQ",
+                            "members": [
+                                { "type": "STRING", "value": "(" },
+                                { "type": "SYMBOL", "name": "mid_b" },
+                                { "type": "STRING", "value": ")" }
+                            ]
+                        }
+                    ]
+                }
+            }
+        }"#;
+        let language = crate::compile::compile_grammar_json(grammar, None).expect("compile");
+        let source = b"x ( ( y ) ) a";
+
+        // Shift the opening "x" from the start state to reach the conflict state.
+        let start_state = language.table.start();
+        let (start_mode, _) = language.table.modes(start_state).expect("start mode");
+        let x_tok = lexer::next_token(&language.lexer, start_mode, source, 0).expect("lex x");
+        let &[Action::Shift {
+            state: after_x,
+            extra: false,
+        }] = language.table.actions(start_state, x_tok.symbol)
+        else {
+            panic!("expected shift on x");
+        };
+        let (after_x_mode, _) = language.table.modes(after_x).expect("after_x mode");
+        let look = lexer::next_token(&language.lexer, after_x_mode, source, x_tok.end)
+            .expect("lex lookahead");
+        let &[Action::Deferred { decision }] = language.table.actions(after_x, look.symbol) else {
+            panic!("expected deferred action after x");
+        };
+        assert!(
+            language
+                .deferred
+                .plans
+                .get(decision as usize)
+                .expect("plan")
+                .recognizer
+                .is_some(),
+            "expected Mechanism::Recognizers plan"
+        );
+
+        let caller = [start_state, after_x];
+        let start = ProbeCursor {
+            pos: x_tok.end,
+            snapshot: 0,
+        };
+        let base_context = vec![
+            make_state(start_state, crate::language::END, false),
+            make_state(after_x, x_tok.symbol, false),
+        ];
+
+        // 1. Cold miss: measure exact fuel and verify exact boundary (succeeds at N, refuses at N-1).
+        let mut cache = DecisionCache::default();
+        let inv_miss = Invocation::unlimited();
+        let probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        let expected = choose_with_probe(
+            &language,
+            decision,
+            &mut cache,
+            probe,
+            start,
+            &caller,
+            Some(&inv_miss),
+        )
+        .expect("cold miss succeeds");
+        let miss_work = inv_miss.work();
+        assert!(miss_work > 0);
+
+        let mut exact_cache = DecisionCache::default();
+        let exact_inv = Invocation::new(miss_work);
+        let exact_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        assert_eq!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut exact_cache,
+                exact_probe,
+                start,
+                &caller,
+                Some(&exact_inv),
+            ),
+            Some(expected)
+        );
+        assert!(exact_inv.failure().is_none());
+
+        let mut short_cache = DecisionCache::default();
+        let short_inv = Invocation::new(miss_work - 1);
+        let short_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        assert!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut short_cache,
+                short_probe,
+                start,
+                &caller,
+                Some(&short_inv),
+            )
+            .is_none()
+        );
+        assert_eq!(
+            short_inv.failure().expect("fuel refusal").kind,
+            RefusalKind::Fuel
+        );
+
+        // 2. Warm cache hit on the populated `cache`: single lookup, exact fuel boundary,
+        //    and strictly cheaper than the cold miss.
+        let inv_hit = Invocation::unlimited();
+        let hit_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        assert_eq!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut cache,
+                hit_probe,
+                start,
+                &caller,
+                Some(&inv_hit),
+            ),
+            Some(expected)
+        );
+        let hit_work = inv_hit.work();
+        assert!(hit_work < miss_work);
+        assert_eq!(hit_work, 1 + base_context.len() as u64);
+
+        let exact_hit = Invocation::new(hit_work);
+        let exact_hit_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        assert_eq!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut cache,
+                exact_hit_probe,
+                start,
+                &caller,
+                Some(&exact_hit),
+            ),
+            Some(expected)
+        );
+        assert!(exact_hit.failure().is_none());
+
+        let short_hit = Invocation::new(hit_work - 1);
+        let short_hit_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &base_context,
+            initial: look,
+        };
+        assert!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut cache,
+                short_hit_probe,
+                start,
+                &caller,
+                Some(&short_hit),
+            )
+            .is_none()
+        );
+        assert_eq!(
+            short_hit.failure().expect("hit fuel refusal").kind,
+            RefusalKind::Fuel
+        );
+
+        // 3. No double-charge on cold miss: adding K extra entries to `context` adds
+        //    exactly 2*K work (K in `validate_context` + K in `build_validated_shape`),
+        //    not 3*K.
+        let extra_count = 10usize;
+        let mut padded_context = Vec::with_capacity(base_context.len() + extra_count);
+        padded_context.push(base_context[0]);
+        for _ in 0..extra_count {
+            padded_context.push(make_state(start_state, x_tok.symbol, true));
+        }
+        padded_context.push(base_context[1]);
+        let mut padded_cache = DecisionCache::default();
+        let padded_inv = Invocation::unlimited();
+        let padded_probe = SliceProbe {
+            language: &language,
+            source,
+            context: &padded_context,
+            initial: look,
+        };
+        assert_eq!(
+            choose_with_probe(
+                &language,
+                decision,
+                &mut padded_cache,
+                padded_probe,
+                start,
+                &caller,
+                Some(&padded_inv),
+            ),
+            Some(expected)
+        );
+        assert_eq!(padded_inv.work() - miss_work, (extra_count * 2) as u64);
     }
 }

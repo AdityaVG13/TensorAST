@@ -1,19 +1,20 @@
 //! Paired regions and FIFO line-delimited regions.
 //! All spelling, interpolation and indentation policy comes from scanner data.
 use super::geometry::{any_break, indent_byte};
+use super::model::SmallBytes;
 use super::{DEPTH, Effect, HeredocPhase, Matched, Phase, ScanState, ScannerConfig, Work, word};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Region {
-    pub prefixes: Vec<Box<[u8]>>,
-    pub quotes: Box<[u8]>,
-    pub pairs: Box<[u8]>,
-    pub raw: Box<[u8]>,
-    pub words: Box<[u8]>,
-    pub stops: Vec<Box<[u8]>>,
+    pub prefixes: Vec<SmallBytes>,
+    pub quotes: SmallBytes,
+    pub pairs: SmallBytes,
+    pub raw: SmallBytes,
+    pub words: SmallBytes,
+    pub stops: Vec<SmallBytes>,
     pub escape: Option<u8>,
-    pub suffix: Box<[u8]>,
-    pub reject: Box<[u8]>,
+    pub suffix: SmallBytes,
+    pub reject: SmallBytes,
     /// A nonempty content run that reaches EOF is no token.
     pub eof_fails: bool,
 }
@@ -30,14 +31,14 @@ pub(super) struct RegionFrame {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Heredoc {
-    pub prefixes: Vec<Box<[u8]>>,
-    pub quotes: Box<[u8]>,
-    pub raw_quotes: Box<[u8]>,
-    pub name_class: Box<[u8]>,
+    pub prefixes: Vec<SmallBytes>,
+    pub quotes: SmallBytes,
+    pub raw_quotes: SmallBytes,
+    pub name_class: SmallBytes,
     pub empty_name: bool,
-    pub modifiers: Box<[u8]>,
+    pub modifiers: SmallBytes,
     pub indent: u8,
-    pub stops: Vec<Box<[u8]>>,
+    pub stops: Vec<SmallBytes>,
     pub escape: Option<u8>,
     /// The break opening the body, and one LF or lone CR opening a resumed
     /// content run, stay out of the token (bash oracle: `${v}\nb` content
@@ -46,7 +47,7 @@ pub(super) struct Heredoc {
     /// The unopened body still skips its opening CRLF.
     pub skip_break: bool,
     pub trim_break: bool,
-    pub end_follow: Box<[u8]>,
+    pub end_follow: SmallBytes,
     /// A complete label closes before any following byte on the same line.
     pub end_at_label: bool,
     /// EOF right after the label also ends the body.

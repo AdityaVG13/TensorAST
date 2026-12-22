@@ -22,7 +22,7 @@ fn name_end(tags: &Tags, src: &[u8], mut pos: usize, work: Work<'_>) -> Option<u
 fn span_text(src: &[u8], span: Span) -> Option<&[u8]> {
     src.get(span.start as usize..span.end as usize)
 }
-fn member(names: &[Box<[u8]>], text: &[u8], pos: usize, work: Work<'_>) -> bool {
+fn member(names: &[super::model::SmallBytes], text: &[u8], pos: usize, work: Work<'_>) -> bool {
     work.rows(names, pos)
         .any(|name| work.equal(text, name, pos, true))
 }
@@ -35,7 +35,7 @@ pub(super) fn tag(
     config: &ScannerConfig,
     state: &ScanState,
     action: TagAction,
-    names: &[Box<[u8]>],
+    names: &[super::model::SmallBytes],
     src: &[u8],
     padding: Range<usize>,
     work: Work<'_>,

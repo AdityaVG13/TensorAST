@@ -16,10 +16,9 @@ Who calls it:
 - `tensor-measure` times repeated `Calls` views for diagnostics.
 
 Cargo dependencies: `tensor-digest` (rule/result digests), `tensor-identity`
-(`Grade`, `Channel`, `OrbitId`), `tensor-index` (`Workspace` and its
-definitions), `tensor-relation` (`RelationStore`, `BIND`, `INVOKE`) and
-`tensor-receipt` (`Receipt`). `tensor-syntax` is a dev-dependency used only by
-the tests to build real workspaces.
+(`Grade`, `Channel`, `Family`, `OrbitId`), `tensor-index` (`Workspace` and its
+definitions) and `tensor-receipt` (`Receipt`). `tensor-syntax` is a
+dev-dependency used only by the tests to build real workspaces.
 
 ## Module map
 
@@ -123,8 +122,8 @@ Every operation is a synchronous, caller-owned call: no thread, timer, watcher,
 server or background task exists. Budgets (`Budget`, `Fuel`) bound result
 shape, not CPU time; the caller owns any outer deadline. `Lens::plan` does no
 view construction, so a refusal or grade question can be answered without
-materializing nodes or edges. Each `materialize` builds its own
-`RelationStore` from the workspace; nothing is retained between calls.
+materializing nodes or edges. Each `materialize` reads directly from the
+workspace for matched definitions and retains nothing between calls.
 
 ## Unsafe boundary
 

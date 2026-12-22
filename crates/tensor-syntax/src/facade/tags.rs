@@ -384,17 +384,21 @@ impl TagsContext {
 /// `A`/`B`/`s.rb` in `corpora/engine-tags-v1/README.md`).
 struct Locals {
     scopes: Vec<Range<usize>>,
+    prefix_max_end: Vec<usize>,
     parents: Vec<Option<usize>>,
-    definitions: Vec<(Range<usize>, Option<usize>, Box<str>)>,
-    references: Vec<Range<usize>>,
+    def_ranges: std::collections::HashSet<Range<usize>>,
+    ref_ranges: std::collections::HashSet<Range<usize>>,
+    defs_by_scope: std::collections::HashMap<Option<usize>, std::collections::HashSet<Box<str>>>,
 }
 
 impl Locals {
     fn build(query: &Query, root: Node<'_>, src: &[u8]) -> Self {
         let mut scopes = Vec::new();
         let mut definitions = Vec::new();
-        let mut references = Vec::new();
-        for found in QueryCursor::new().matches(query, root, src).cloned() {
+        let mut ref_ranges = std::collections::HashSet::new();
+        let mut cursor = QueryCursor::new();
+        let mut matches = cursor.matches(query, root, src);
+        while let Some(found) = matches.next() {
             for capture in found.captures {
                 let range = capture.node.canonical_range();
                 match query.capture_name(capture.index) {
@@ -403,51 +407,53 @@ impl Locals {
                         let text = String::from_utf8_lossy(
                             src.get(range.start..range.end).unwrap_or_default(),
                         );
-                        definitions.push((range, None, text.into()));
+                        definitions.push((range, text.into()));
                     }
-                    Some("local.reference") => references.push(range),
+                    Some("local.reference") => {
+                        ref_ranges.insert(range);
+                    }
                     _ => {}
                 }
             }
         }
         scopes.sort_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
         scopes.dedup();
-        let parents = (0..scopes.len())
-            .map(|index| {
-                let (start, end) = (scopes[index].start, scopes[index].end);
-                (0..scopes.len())
-                    .filter(|other| *other != index)
-                    .filter(|other| scopes[*other].start <= start && end <= scopes[*other].end)
-                    .min_by_key(|other| scopes[*other].end - scopes[*other].start)
-            })
-            .collect();
-        let mut locals = Self {
-            scopes,
-            parents,
-            definitions,
-            references,
-        };
-        for (range, owner, _) in &mut locals.definitions {
-            *owner = innermost_scope(&locals.scopes, range);
+        let (prefix_max_end, parents) = build_scope_parents(&scopes);
+        let mut def_ranges = std::collections::HashSet::with_capacity(definitions.len());
+        let mut defs_by_scope: std::collections::HashMap<
+            Option<usize>,
+            std::collections::HashSet<Box<str>>,
+        > = std::collections::HashMap::new();
+        for (range, name) in definitions {
+            let owner = innermost_scope(&scopes, &prefix_max_end, &range);
+            def_ranges.insert(range);
+            defs_by_scope.entry(owner).or_default().insert(name);
         }
-        locals
+        Self {
+            scopes,
+            prefix_max_end,
+            parents,
+            def_ranges,
+            ref_ranges,
+            defs_by_scope,
+        }
     }
 
     /// Whether the node at `range` is a local variable: a definition, or a
     /// reference that resolves to one.
     fn is_local(&self, range: &Range<usize>, text: &str) -> bool {
-        if self.definitions.iter().any(|(at, _, _)| at == range) {
+        if self.def_ranges.contains(range) {
             return true;
         }
-        if !self.references.iter().any(|at| at == range) {
+        if !self.ref_ranges.contains(range) {
             return false;
         }
-        let mut scope = innermost_scope(&self.scopes, range);
+        let mut scope = innermost_scope(&self.scopes, &self.prefix_max_end, range);
         loop {
             if self
-                .definitions
-                .iter()
-                .any(|(_, owner, name)| *owner == scope && &**name == text)
+                .defs_by_scope
+                .get(&scope)
+                .is_some_and(|names| names.contains(text))
             {
                 return true;
             }
@@ -477,12 +483,15 @@ pub(super) fn collect(config: &TagsConfiguration, root: Node<'_>, src: &[u8]) ->
     // moonbit `half_call.mbt`, whose `///|` comment yields `|` under a
     // `structure` root and nothing here.
     let repaired = root.is_error();
-    for found in QueryCursor::new().matches(&config.query, root, src).cloned() {
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(&config.query, root, src);
+    let mut docs = Vec::new();
+    while let Some(found) = matches.next() {
         let rules = config.patterns.get(found.pattern_index);
         let mut role = None;
         let mut name = None;
         let mut ignored = false;
-        let mut docs = Vec::new();
+        docs.clear();
         for capture in found.captures {
             let index = capture.index;
             if let Some(named) = config.roles.get(index as usize).copied().flatten() {
@@ -508,7 +517,7 @@ pub(super) fn collect(config: &TagsConfiguration, root: Node<'_>, src: &[u8]) ->
         let docs = if repaired {
             None
         } else {
-            rules.and_then(|rules| docs_of(rules, &found, &docs, src, &starts))
+            rules.and_then(|rules| docs_of(rules, found, &docs, src, &starts))
         };
         if let Some(rule) = rules
             .map(|rules| rules.local)
@@ -601,13 +610,61 @@ pub(super) fn collect(config: &TagsConfiguration, root: Node<'_>, src: &[u8]) ->
     out
 }
 
-fn innermost_scope(scopes: &[Range<usize>], range: &Range<usize>) -> Option<usize> {
-    (0..scopes.len())
-        .filter(|index| {
-            let scope = &scopes[*index];
-            scope.start <= range.start && range.end <= scope.end
-        })
-        .min_by_key(|index| scopes[*index].end - scopes[*index].start)
+/// Precompute prefix-maximum end offsets and tightest enclosing parent scopes
+/// (lowest index wins equal-length ties).
+///
+/// Early exit on `prefix_max_end[cand] < scope.end` is fast on disjoint or
+/// shallowly-nested scopes, though worst-case quadratic when scopes are deeply
+/// nested or enclosed by a file-wide scope that keeps `prefix_max_end` high.
+fn build_scope_parents(scopes: &[Range<usize>]) -> (Vec<usize>, Vec<Option<usize>>) {
+    let mut prefix_max_end = Vec::with_capacity(scopes.len());
+    let mut running_max = 0usize;
+    for scope in scopes {
+        running_max = running_max.max(scope.end);
+        prefix_max_end.push(running_max);
+    }
+    let mut parents = vec![None; scopes.len()];
+    for (index, scope) in scopes.iter().enumerate() {
+        let mut best: Option<usize> = None;
+        for cand in (0..index).rev() {
+            if prefix_max_end[cand] < scope.end {
+                break;
+            }
+            if scopes[cand].start <= scope.start && scope.end <= scopes[cand].end {
+                let cand_len = scopes[cand].end - scopes[cand].start;
+                if best.is_none_or(|b| cand_len <= scopes[b].end - scopes[b].start) {
+                    best = Some(cand);
+                }
+            }
+        }
+        parents[index] = best;
+    }
+    (prefix_max_end, parents)
+}
+
+/// Find the tightest scope containing `range` (lowest index wins equal-length
+/// ties). Fast on disjoint or shallowly-nested scopes via sorted starts and
+/// `prefix_max_end` early exit; worst-case linear per lookup if an outer
+/// file-wide scope defeats the early exit.
+fn innermost_scope(
+    scopes: &[Range<usize>],
+    prefix_max_end: &[usize],
+    range: &Range<usize>,
+) -> Option<usize> {
+    let limit = scopes.partition_point(|scope| scope.start <= range.start);
+    let mut best: Option<usize> = None;
+    for index in (0..limit).rev() {
+        if prefix_max_end[index] < range.end {
+            break;
+        }
+        if range.end <= scopes[index].end {
+            let len = scopes[index].end - scopes[index].start;
+            if best.is_none_or(|b| len <= scopes[b].end - scopes[b].start) {
+                best = Some(index);
+            }
+        }
+    }
+    best
 }
 
 struct Entry {
@@ -650,18 +707,19 @@ fn docs_of(
     if !adjacent {
         return None;
     }
-    let mut parts = Vec::with_capacity(docs.len());
-    for (index, doc) in docs {
+    let mut out = String::new();
+    for (i, (index, doc)) in docs.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
         let range = doc.canonical_range();
         let text = String::from_utf8_lossy(src.get(range).unwrap_or_default());
-        let text = rules
-            .strips
-            .iter()
-            .find(|(capture, _)| capture == index)
-            .map_or_else(|| text.to_string(), |(_, strip)| strip.apply(&text));
-        parts.push(text);
+        match rules.strips.iter().find(|(capture, _)| capture == index) {
+            Some((_, strip)) => out.push_str(&strip.apply(&text)),
+            None => out.push_str(&text),
+        }
     }
-    (!parts.is_empty()).then(|| parts.join("\n"))
+    Some(out)
 }
 
 /// Zero-based row of a byte offset in the canonical view.
@@ -706,9 +764,45 @@ fn utf16_columns(
     let start = starts.get(row).copied().unwrap_or(0).min(src.len());
     let units = |byte: usize| {
         let to = byte.clamp(start, src.len());
-        String::from_utf8_lossy(&src[start..to])
-            .encode_utf16()
-            .count()
+        let slice = &src[start..to];
+        if slice.is_ascii() {
+            return slice.len();
+        }
+        match core::str::from_utf8(slice) {
+            Ok(valid) => valid.encode_utf16().count(),
+            Err(_) => String::from_utf8_lossy(slice).encode_utf16().count(),
+        }
     };
     units(name_range.start)..units(name_range.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_scope_parents, innermost_scope};
+
+    #[test]
+    fn partially_overlapping_scopes_select_tightest_parent() {
+        // Sorted by (start ASC, end DESC): 3..9 (len 6), 4..15 (len 11), 5..8 (len 3).
+        let scopes = vec![3..9, 4..15, 5..8];
+        let (prefix_max_end, parents) = build_scope_parents(&scopes);
+        assert_eq!(parents, vec![None, None, Some(0)]);
+        assert_eq!(innermost_scope(&scopes, &prefix_max_end, &(6..7)), Some(2));
+        assert_eq!(innermost_scope(&scopes, &prefix_max_end, &(8..9)), Some(0));
+        assert_eq!(innermost_scope(&scopes, &prefix_max_end, &(10..12)), Some(1));
+    }
+
+    #[test]
+    fn equal_length_scopes_preserve_lowest_index_tie_breaking() {
+        // Two equal-length scopes both covering 5..8: 2..10 (len 8) and 4..12 (len 8).
+        let scopes = vec![2..10, 4..12];
+        let (prefix_max_end, parents) = build_scope_parents(&scopes);
+        assert_eq!(parents, vec![None, None]);
+        assert_eq!(innermost_scope(&scopes, &prefix_max_end, &(5..8)), Some(0));
+
+        // Two equal-span scopes: lowest index wins both parent and innermost_scope.
+        let dup_scopes = vec![1..10, 1..10, 3..6];
+        let (dup_max, dup_parents) = build_scope_parents(&dup_scopes);
+        assert_eq!(dup_parents, vec![None, Some(0), Some(0)]);
+        assert_eq!(innermost_scope(&dup_scopes, &dup_max, &(2..9)), Some(0));
+    }
 }

@@ -13,10 +13,25 @@ use crate::control::Control;
 
 pub(super) struct Entry<'t, 'l> {
     pub(super) node: NodeRef<'t, 'l>,
-    pub(super) children: Vec<usize>,
+    pub(super) children_start: u32,
+    pub(super) children_end: u32,
     pub(super) parent: Option<usize>,
     pub(super) position: usize,
     pub(super) exit: usize,
+}
+
+#[cfg(all(test, feature = "compiler"))]
+pub(super) struct NodeTable<'t, 'l> {
+    pub(super) entries: Vec<Entry<'t, 'l>>,
+    pub(super) children: Vec<usize>,
+}
+
+#[cfg(all(test, feature = "compiler"))]
+impl NodeTable<'_, '_> {
+    pub(super) fn children(&self, index: usize) -> &[usize] {
+        let e = &self.entries[index];
+        &self.children[e.children_start as usize..e.children_end as usize]
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -52,6 +67,7 @@ pub(super) struct Completed<'t, 'l> {
 pub(super) struct Region<'a, 't, 'l> {
     pub(super) root: NodeRef<'t, 'l>,
     pub(super) nodes: &'a [Entry<'t, 'l>],
+    pub(super) children: &'a [usize],
     pub(super) execution_root: bool,
     pub(super) fixed_roots: bool,
 }
@@ -147,6 +163,7 @@ pub(super) struct Matcher<'a, 't, 'l> {
     pub(super) query: &'a Query,
     pub(super) control: Option<&'a dyn Control>,
     pub(super) nodes: &'a [Entry<'t, 'l>],
+    pub(super) children_buf: &'a [usize],
     pub(super) prefixes: std::cell::Cell<bool>,
     pub(super) budget: Option<usize>,
     pub(super) capture_mode: bool,
@@ -161,6 +178,7 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
         query: &'a Query,
         control: Option<&'a dyn Control>,
         nodes: &'a [Entry<'t, 'l>],
+        children_buf: &'a [usize],
         budget: Option<usize>,
         capture_mode: bool,
     ) -> Self {
@@ -168,6 +186,7 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
             query,
             control,
             nodes,
+            children_buf,
             prefixes: std::cell::Cell::new(false),
             budget,
             capture_mode,
@@ -176,6 +195,12 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
             next_global: std::cell::Cell::new(0),
             ancestors: std::cell::RefCell::new(Vec::new()),
         }
+    }
+
+    #[inline]
+    pub(super) fn children(&self, index: usize) -> &'a [usize] {
+        let e = &self.nodes[index];
+        &self.children_buf[e.children_start as usize..e.children_end as usize]
     }
 
     pub(super) fn note_pressure(&self) {
@@ -196,7 +221,7 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
         let Some(grand) = self.nodes[parent].parent else {
             return false;
         };
-        self.nodes[grand].children.last() != Some(&parent)
+        self.children(grand).last() != Some(&parent)
     }
 
     /// The list budget as a count; unbounded runs never reach it.
@@ -232,7 +257,7 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
         if !self.charge(index, 1) {
             return None;
         }
-        let mut captures = Vec::new();
+        let mut captures = Vec::with_capacity(found.captures.len());
         for &capture in &found.captures {
             if !self.charge(index, 1) {
                 return None;
@@ -375,31 +400,66 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
     }
 }
 
-pub(super) fn entries<'t, 'l>(
+pub(super) fn entries_into<'t, 'l>(
     root: NodeRef<'t, 'l>,
     control: Option<&dyn Control>,
-) -> Vec<Entry<'t, 'l>> {
-    let mut out: Vec<Entry<'t, 'l>> = Vec::new();
-    let mut stack = vec![(root, None::<usize>)];
+    out: &mut Vec<Entry<'t, 'l>>,
+    children: &mut Vec<usize>,
+    stack: &mut Vec<(NodeRef<'t, 'l>, Option<usize>)>,
+) {
+    out.clear();
+    children.clear();
+    stack.clear();
+    stack.push((root, None));
     while let Some((node, parent)) = stack.pop() {
         if !charge(control, node.start_byte(), 1) {
-            return Vec::new();
+            out.clear();
+            children.clear();
+            return;
         }
         let index = out.len();
-        let position = parent.map_or(0, |parent| out[parent].children.len());
-        if let Some(parent) = parent {
-            out[parent].children.push(index);
+        let position = if let Some(parent) = parent {
+            let pe = &mut out[parent];
+            let pos = (pe.children_end - pe.children_start) as usize;
+            children[pe.children_start as usize + pos] = index;
+            pe.children_end += 1;
+            pos
+        } else {
+            0
+        };
+        let count = node.child_count();
+        let Ok(children_start) = u32::try_from(children.len()) else {
+            out.clear();
+            children.clear();
+            return;
+        };
+        if count != 0 {
+            let Some(new_len) = children.len().checked_add(count as usize) else {
+                out.clear();
+                children.clear();
+                return;
+            };
+            if u32::try_from(new_len).is_err() || !charge(control, node.start_byte(), count as usize)
+            {
+                out.clear();
+                children.clear();
+                return;
+            }
+            children.resize(new_len, 0);
         }
         out.push(Entry {
             node,
-            children: Vec::new(),
+            children_start,
+            children_end: children_start,
             parent,
             position,
             exit: index * 2 + 1,
         });
-        for i in (0..node.child_count()).rev() {
-            if !charge(control, node.start_byte(), 1) {
-                return Vec::new();
+        for i in (0..count).rev() {
+            if !charge(control, node.start_byte(), 0) {
+                out.clear();
+                children.clear();
+                return;
             }
             if let Some(child) = node.child(i) {
                 stack.push((child, Some(index)));
@@ -408,13 +468,31 @@ pub(super) fn entries<'t, 'l>(
     }
     for i in (0..out.len()).rev() {
         if !charge(control, out[i].node.start_byte(), 1) {
-            return Vec::new();
+            out.clear();
+            children.clear();
+            return;
         }
-        if let Some(&last) = out[i].children.last() {
+        let end = out[i].children_end as usize;
+        if end > out[i].children_start as usize {
+            let last = children[end - 1];
             out[i].exit = out[last].exit;
         }
     }
-    out
+}
+
+#[cfg(all(test, feature = "compiler"))]
+pub(super) fn entries<'t, 'l>(
+    root: NodeRef<'t, 'l>,
+    control: Option<&dyn Control>,
+) -> NodeTable<'t, 'l> {
+    let mut out = Vec::new();
+    let mut children = Vec::new();
+    let mut stack = Vec::new();
+    entries_into(root, control, &mut out, &mut children, &mut stack);
+    NodeTable {
+        entries: out,
+        children,
+    }
 }
 
 pub(super) fn accepts_selector(
@@ -431,12 +509,17 @@ pub(super) fn accepts_selector(
             .kinds
             .get(usize::from(id))
             .is_some_and(|(name, named)| {
-                text::equal(
-                    name.as_bytes(),
-                    node.kind().as_bytes(),
-                    control,
-                    node.start_byte(),
-                ) && *named == node.is_named()
+                *named == node.is_named()
+                    && if control.is_none() {
+                        name.as_bytes() == node.kind().as_bytes()
+                    } else {
+                        text::equal(
+                            name.as_bytes(),
+                            node.kind().as_bytes(),
+                            control,
+                            node.start_byte(),
+                        )
+                    }
             })
     };
     match selector {

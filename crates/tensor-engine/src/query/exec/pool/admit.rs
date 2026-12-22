@@ -157,7 +157,7 @@ fn linear_children(matcher: &Matcher<'_, '_, '_>, parent: usize, seq: &Sequence)
             return false;
         }
         let mut found = None;
-        for &pos in &matcher.nodes[parent].children {
+        for &pos in matcher.children(parent) {
             if !matcher.charge(pos, 1) {
                 return false;
             }

@@ -165,7 +165,7 @@ impl Matcher<'_, '_, '_> {
         }
         let cx = LiveSeqCtx {
             sequence,
-            siblings: &self.nodes[origin].children,
+            siblings: self.children(origin),
             origin,
             captured_root,
         };
