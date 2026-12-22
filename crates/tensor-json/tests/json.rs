@@ -164,30 +164,123 @@ fn rfc6901_pointer_and_json_macro_behave_accurately() {
     assert_eq!(Number::from_f64(f64::INFINITY), None);
 }
 
+/// Every step on a [`Map`] agrees with the same step on a plain list of pairs,
+/// on both sides of the 16-entry index threshold.
 #[test]
-fn round_trips_real_repository_grammar_and_origins() {
-    let grammar_text = include_str!("../../../grammars/rust/grammar.json");
-    let grammar = from_str(grammar_text).expect("rust grammar.json");
-    let encoded = to_string(&grammar);
-    let reparsed = from_str(&encoded).expect("reparse rust grammar.json");
-    assert_eq!(reparsed, grammar);
-    let orig_keys: Vec<&str> = grammar["rules"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    let round_keys: Vec<&str> = reparsed["rules"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(orig_keys, round_keys);
+fn map_matches_an_ordered_list_of_pairs_through_random_edits() {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut next = move |bound: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % bound
+    };
+    for history in 0..300_u64 {
+        let keys = [5, 17, 18, 25, 60][usize::try_from(history % 5).unwrap()];
+        let mut map = if history % 2 == 0 {
+            Map::new()
+        } else {
+            Map::with_capacity(20)
+        };
+        let mut list: Vec<(String, Value)> = Vec::new();
+        for step in 0..150 {
+            let key = format!("k{}", next(keys));
+            let value = Value::from(next(1000));
+            let at = list.iter().position(|(known, _)| *known == key);
+            match next(20) {
+                0..=8 => {
+                    let expected = at.map(|at| std::mem::replace(&mut list[at].1, value.clone()));
+                    if at.is_none() {
+                        list.push((key.clone(), value.clone()));
+                    }
+                    assert_eq!(map.insert(key, value), expected);
+                }
+                9..=14 => {
+                    let expected = at.map(|at| list.remove(at).1);
+                    assert_eq!(map.remove(&key), expected);
+                }
+                15..=17 => {
+                    let mut object = Value::Object(std::mem::take(&mut map));
+                    object[key.as_str()] = value.clone();
+                    let Value::Object(inner) = &mut object else {
+                        unreachable!("still an object")
+                    };
+                    map = std::mem::take(inner);
+                    match at {
+                        Some(at) => list[at].1 = value,
+                        None => list.push((key, value)),
+                    }
+                }
+                18 => {
+                    if next(4) == 0 {
+                        map.clear();
+                        list.clear();
+                    }
+                }
+                _ => map = map.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            }
+            assert_eq!(map.len(), list.len(), "history {history} step {step}");
+            assert!(map.iter().eq(list.iter().map(|(k, v)| (k, v))), "history {history} step {step}");
+            for index in 0..keys {
+                let key = format!("k{index}");
+                let expected = list.iter().find(|(known, _)| *known == key).map(|(_, v)| v);
+                assert_eq!(map.get(&key), expected, "history {history} step {step} {key}");
+            }
+        }
+    }
+}
 
-    let origins_text = include_str!("../../../grammars/origins.json");
-    let origins = from_str(origins_text).expect("origins.json");
-    assert_eq!(from_str(&to_string(&origins)).expect("reparse"), origins);
+#[test]
+fn values_stay_compact_and_limits_apply_at_their_exact_boundary() {
+    assert!(size_of::<Value>() <= 5 * size_of::<usize>());
+
+    let limits = |max_bytes, max_depth, max_values| Limits {
+        max_bytes,
+        max_depth,
+        max_values,
+    };
+    let text = "[[1,2]]";
+    for (given, expected) in [
+        (limits(7, 2, 4), None),
+        (limits(6, 2, 4), Some(ErrorKind::MaxBytes)),
+        (limits(7, 1, 4), Some(ErrorKind::MaxDepth)),
+        (limits(7, 2, 3), Some(ErrorKind::MaxValues)),
+    ] {
+        let parsed = from_str_with_limits(text, given);
+        assert_eq!(parsed.err().map(|error| error.kind()), expected, "{given:?}");
+        let parsed = from_slice_with_limits(text.as_bytes(), given);
+        assert_eq!(parsed.err().map(|error| error.kind()), expected, "{given:?}");
+    }
+
+    let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+    for given in [Limits::default(), Limits::depth_only()] {
+        assert!(from_str_with_limits(&nested(128), given).is_ok());
+        let error = from_str_with_limits(&nested(129), given).expect_err("too deep");
+        assert_eq!(error.kind(), ErrorKind::MaxDepth);
+    }
+    assert_eq!(Limits::depth_only().max_bytes, usize::MAX);
+    assert_eq!(Limits::depth_only().max_values, usize::MAX);
+
+    assert_eq!(
+        Limits::default(),
+        limits(64 * 1024 * 1024, 128, 4_000_000),
+        "documented defaults"
+    );
+
+    assert_eq!(from_str("9223372036854775807").unwrap().as_i64(), Some(i64::MAX));
+    assert_eq!(from_str("9223372036854775808").unwrap().as_i64(), None);
+    let past_low = from_str(r#""\uD83D\uE000""#).expect_err("not a low surrogate");
+    assert_eq!(past_low.kind(), ErrorKind::InvalidEscape);
+    for (number, plain) in [(1e20, true), (1e21, false), (1e-6, true), (9e-7, false)] {
+        let written = to_string(&json!(number));
+        assert_eq!(!written.contains('e'), plain, "{written}");
+    }
+
+    for control in 0..0x20_u8 {
+        let written = to_string(&Value::from(char::from(control).to_string()));
+        assert!(written.bytes().all(|byte| byte >= 0x20), "{control:#x} written raw");
+        assert_eq!(from_str(&written).unwrap(), char::from(control).to_string().as_str());
+    }
 }
 
 #[test]

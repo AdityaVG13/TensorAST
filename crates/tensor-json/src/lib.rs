@@ -16,6 +16,9 @@ pub use write::{to_string, to_vec, write_fmt, write_string};
 
 use std::fmt;
 
+/// Default container nesting ceiling.
+const DEFAULT_MAX_DEPTH: usize = 128;
+
 /// Bounds enforced directly inside parsing before allocating child containers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -31,13 +34,23 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             max_bytes: 64 * 1024 * 1024,
-            max_depth: 128,
+            max_depth: DEFAULT_MAX_DEPTH,
             max_values: 4_000_000,
         }
     }
 }
 
 impl Limits {
+    /// The default depth ceiling with no byte or value ceiling, for input whose
+    /// size the caller already bounds or accepts.
+    #[must_use]
+    pub const fn depth_only() -> Self {
+        Self {
+            max_depth: DEFAULT_MAX_DEPTH,
+            ..Self::unlimited()
+        }
+    }
+
     /// Limits that effectively disable byte, depth, and value ceilings.
     #[must_use]
     pub const fn unlimited() -> Self {

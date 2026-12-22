@@ -302,7 +302,7 @@ fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Valu
     reader
         .read_exact(&mut body)
         .map_err(|error| AdapterError::new(format!("read message body: {error}")))?;
-    from_slice_with_limits(&body, Limits { max_bytes: maximum, ..Limits::default() })
+    from_slice_with_limits(&body, Limits { max_bytes: maximum, ..Limits::depth_only() })
         .map(Some)
         .map_err(|error| AdapterError::new(format!("decode adapter message: {error}")))
 }

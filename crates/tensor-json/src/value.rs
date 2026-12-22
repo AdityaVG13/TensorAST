@@ -156,7 +156,9 @@ impl fmt::Display for Number {
 #[derive(Default)]
 pub struct Map {
     entries: Vec<(String, Value)>,
-    index: Option<HashMap<String, usize>>,
+    // Boxed so that small objects, and every `Value`, stay compact.
+    #[allow(clippy::box_collection)]
+    index: Option<Box<HashMap<String, usize>>>,
 }
 
 impl Map {
@@ -172,7 +174,8 @@ impl Map {
     /// Create an empty map with room for at least `capacity` entries.
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
-        let index = (capacity > MAP_INDEX_THRESHOLD).then(|| HashMap::with_capacity(capacity));
+        let index =
+            (capacity > MAP_INDEX_THRESHOLD).then(|| Box::new(HashMap::with_capacity(capacity)));
         Self {
             entries: Vec::with_capacity(capacity),
             index,
@@ -232,7 +235,7 @@ impl Map {
             for (pos, (key, _)) in self.entries.iter().enumerate() {
                 index.insert(key.clone(), pos);
             }
-            self.index = Some(index);
+            self.index = Some(Box::new(index));
         }
     }
 
@@ -276,9 +279,9 @@ impl Map {
         let (_, value) = self.entries.remove(pos);
         if let Some(index) = &mut self.index {
             index.remove(key);
-            for (idx, (k, _)) in self.entries.iter().enumerate().skip(pos) {
-                if let Some(slot) = index.get_mut(k) {
-                    *slot = idx;
+            for slot in index.values_mut() {
+                if *slot > pos {
+                    *slot -= 1;
                 }
             }
         }

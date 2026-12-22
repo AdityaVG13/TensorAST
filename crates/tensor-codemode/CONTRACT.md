@@ -114,7 +114,9 @@ Core JSON ops, all on the process-global handle registry:
 `UnknownSession`, `InvalidRequest`, `InvalidField`.
 
 JSON results are `{"ok":true,...}` or `{"ok":false,"error":"<message>"}`, where
-the message is the structured error's `Display` text. A JSON decode failure is
+the message is the structured error's `Display` text. Object keys follow
+insertion order, not sorted order. Requests nest at most 128 containers deep;
+their size and value count are the host's to bound. A JSON decode failure is
 an error result, not a process panic. Closing or using an unknown handle fails;
 cross-session capsule use fails; a stale or conflicting commit is never
 automatically merged or retried. Heap allocation failure, process termination

@@ -49,7 +49,8 @@ Cargo dependencies: none (`std` only).
   keys replace their value in place at the first-seen index. Object equality
   (`PartialEq`) is order-independent per RFC 8259.
 - Small objects (`<= 16` entries) allocate no hash map; larger objects build a
-  `HashMap<String, usize>` index lazily for O(1) lookup and replacement.
+  boxed `HashMap<String, usize>` index lazily for O(1) lookup and replacement.
+  `remove` is O(n), because it preserves order.
 - `Number` stores only finite values; `NaN` and infinities are rejected by
   parsing and `Number::from_f64`. `Float(1.0)` serializes as `1.0` so it
   round-trips as a float rather than an integer, and extreme finite floats
@@ -72,7 +73,8 @@ Map iteration and serialization always follow insertion order.
 
 All calls are synchronous and caller-owned. No threads, I/O, clocks, or global
 mutable state exist. Default `Limits` cap inputs at `64 MiB`, depth `128`, and
-`4,000,000` values; callers may tighten limits or opt into `Limits::unlimited()`.
+`4,000,000` values; callers may tighten limits, keep only the depth cap with
+`Limits::depth_only()`, or opt into `Limits::unlimited()`.
 
 ## Unsafe boundary
 
@@ -87,8 +89,10 @@ None.
 `crates/tensor-json/tests/json.rs` covers RFC 8259 parsing and rejection cases,
 escape and surrogate decoding, numeric edge cases (`-0`, `u64::MAX`,
 `i64::MIN`, overflow), small and large order-preserving `Map` operations and
-order-independent equality, `Limits` enforcement, RFC 6901 JSON pointers,
-`json!` macro forms, and round-trip parsing of real repository grammar data.
+order-independent equality, random `Map` edits against an ordered list, exact
+`Limits` boundaries, RFC 6901 JSON pointers and `json!` macro forms. The tests
+read no file outside the crate, so the packaged SDK can run them. Round trips
+of repository grammar data live in `crates/tensor-engine/tests/grammar.rs`.
 
 ## Status and limits
 
