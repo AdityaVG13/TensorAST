@@ -229,7 +229,7 @@ fn settle_terminal_pause(
 
 fn count_named_children(matcher: &Matcher<'_, '_, '_>, parent: usize) -> Option<usize> {
     let mut named = 0usize;
-    for &node in &matcher.nodes[parent].children {
+    for &node in matcher.children(parent) {
         if !matcher.charge(parent, 1) {
             return None;
         }
@@ -471,7 +471,7 @@ pub(super) fn commit(
         if waiter.seq.trailing_anchor
             && matcher.any(
                 waiter.parent,
-                matcher.nodes[waiter.parent].children[waiter.found.next..].iter(),
+                matcher.children(waiter.parent)[waiter.found.next..].iter(),
                 |&node| matcher.nodes[node].node.is_named(),
             )
         {

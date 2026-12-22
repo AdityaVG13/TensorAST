@@ -430,6 +430,7 @@ dependencies = [
 name = "tensor-index"
 version = "0.1.0"
 dependencies = [
+ "tensor-digest",
  "tensor-identity",
  "tensor-syntax",
  "tensor-vault",
@@ -443,7 +444,6 @@ dependencies = [
  "tensor-identity",
  "tensor-index",
  "tensor-receipt",
- "tensor-relation",
  "tensor-syntax",
 ]
 

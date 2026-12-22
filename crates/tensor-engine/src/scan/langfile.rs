@@ -4,17 +4,17 @@ mod context;
 use super::{
     BlockPhase, Context, Delimiter, Entry, Guard, Heredoc, HeredocPhase, HoldAction,
     LayoutAction, LineBoundary, Lookahead, Phase, Position, Primitive, Quotes, Region,
-    ScannerConfig, Skip, StackOp, TagAction, Tags,
+    ScannerConfig, Skip, StackOp, TagAction, Tags, model::SmallBytes,
 };
 #[cfg(feature = "compiler")]
 use crate::langfile::wire::Writer;
 use crate::langfile::{Result, compact::Bytes, lexer as lex_file, require, wire::Reader};
 
 #[cfg(feature = "compiler")]
-fn strings(w: &mut Writer, values: &[Box<[u8]>]) {
+fn strings(w: &mut Writer, values: &[SmallBytes]) {
     w.list(values, |w, value| w.bytes(value));
 }
-fn read_strings(r: &mut Reader<'_>) -> Result<Vec<Box<[u8]>>> {
+fn read_strings(r: &mut Reader<'_>) -> Result<Vec<SmallBytes>> {
     r.list(8, |r| Ok(r.bytes()?.into()))
 }
 #[cfg(feature = "compiler")]
@@ -559,7 +559,7 @@ fn decode_heredocs(r: &mut Reader<'_>) -> Result<Vec<Heredoc>> {
             end_eof: false,
             end_indent: false,
             escape_text: false,
-            name_class: Box::default(),
+            name_class: SmallBytes::default(),
             empty_name: false,
             literal_indent_stops: false,
             content_at_eof: false,
@@ -718,7 +718,7 @@ fn decode_entry_lookahead(r: &mut Reader<'_>, flags: u8) -> Result<Option<Lookah
         nest: if flags & 4 != 0 {
             r.bytes()?.into()
         } else {
-            Box::default()
+            SmallBytes::default()
         },
         indent: if flags & 128 != 0 { r.u16()? } else { 0 },
         stop_prefixes: if flags & 128 != 0 {
@@ -904,7 +904,7 @@ pub(crate) fn feed_identity(c: &ScannerConfig, h: &mut crate::langfile::Identity
     }
 }
 
-fn feed_strings(h: &mut crate::langfile::IdentityHasher, values: &[Box<[u8]>]) {
+fn feed_strings(h: &mut crate::langfile::IdentityHasher, values: &[SmallBytes]) {
     h.usizele(values.len());
     for v in values {
         h.blob(v);
@@ -1141,7 +1141,7 @@ fn feed_terminator_identity(h: &mut crate::langfile::IdentityHasher, p: &Primiti
     }
 }
 
-type BytePair = (Box<[u8]>, Box<[u8]>);
+type BytePair = (SmallBytes, SmallBytes);
 
 fn feed_byte_pairs(h: &mut crate::langfile::IdentityHasher, pairs: &[BytePair]) {
     h.usizele(pairs.len());

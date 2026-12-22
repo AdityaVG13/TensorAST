@@ -9,7 +9,8 @@ use crate::reference::Reference;
 use crate::relation::{Family, Relation};
 use core::fmt::Write as _;
 use core::ops::Range;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use tensor_syntax::{Tag, TagsError, Tree};
 
 /// Why an index could not be built.
@@ -92,19 +93,19 @@ pub struct Index {
     pub(crate) ambiguities: Vec<Ambiguity>,
 }
 
-struct RawDef {
+struct RawDef<'a> {
     kind: Box<str>,
-    name: Box<str>,
+    name: &'a str,
     name_span: Range<usize>,
     span: Range<usize>,
     parent: Option<usize>,
-    scope: Box<str>,
-    address: Box<str>,
+    scope: Arc<str>,
+    address: Arc<str>,
 }
 
-struct RawRef {
+struct RawRef<'a> {
     kind: Box<str>,
-    name: Box<str>,
+    name: &'a str,
     span: Range<usize>,
     name_span: Range<usize>,
 }
@@ -135,7 +136,7 @@ impl EditState {
     fn apply_renames(
         &mut self,
         old_orbits: &[Orbit],
-        defs: &[RawDef],
+        defs: &[RawDef<'_>],
         renames: &[Rename],
     ) -> Result<(), BuildError> {
         for rename in renames {
@@ -160,7 +161,7 @@ impl EditState {
     fn apply_splits(
         &mut self,
         old_orbits: &[Orbit],
-        defs: &[RawDef],
+        defs: &[RawDef<'_>],
         splits: &[Split],
     ) -> Result<(), BuildError> {
         for split in splits {
@@ -195,7 +196,7 @@ impl EditState {
     fn apply_merges(
         &mut self,
         old_orbits: &[Orbit],
-        defs: &[RawDef],
+        defs: &[RawDef<'_>],
         merges: &[Merge],
     ) -> Result<(), BuildError> {
         for merge in merges {
@@ -231,12 +232,12 @@ impl EditState {
         Ok(())
     }
 
-    fn assign_phase<'a, K: Ord>(
+    fn assign_phase<'a, 's, K: Ord>(
         &mut self,
-        ctx: &mut PhaseContext<'a, '_>,
+        ctx: &mut PhaseContext<'a, 's, '_>,
         map: &BTreeMap<K, Vec<usize>>,
         event: Event,
-        key: impl Fn(&'a RawDef) -> K,
+        key: impl Fn(&'a RawDef<'s>) -> K,
     ) {
         for (index, def) in ctx.defs.iter().enumerate() {
             if self.forced_birth.contains(&index) || self.matched[index].is_some() {
@@ -259,8 +260,8 @@ impl EditState {
                 }
                 [] => {}
                 many => ctx.ambiguities.push(Ambiguity::new(
-                    ctx.interner.intern(&def.name),
-                    ctx.interner.intern(&def.scope),
+                    ctx.interner.intern(def.name),
+                    Arc::clone(&def.scope),
                     def.span.start..def.span.end,
                     many.iter().map(|&i| ctx.old.orbits[i].id()).collect(),
                 )),
@@ -269,8 +270,8 @@ impl EditState {
     }
 }
 
-struct PhaseContext<'a, 'b> {
-    defs: &'a [RawDef],
+struct PhaseContext<'a, 's, 'b> {
+    defs: &'a [RawDef<'s>],
     old: &'a Index,
     ambiguities: &'b mut Vec<Ambiguity>,
     interner: &'b mut Interner,
@@ -284,11 +285,11 @@ impl Index {
     /// Returns [`BuildError::Tags`] if the language has no usable tags pack.
     pub fn build(file: &str, tree: &Tree, source: &[u8]) -> Result<Self, BuildError> {
         let tags = tree.tags()?;
-        let (defs, refs) = split(tags, source);
         let mut interner = Interner::default();
+        let (defs, refs) = split(tags, source, &mut interner);
         let orbits = births(file, &defs, &mut interner);
-        let references = collect_references(&defs, &refs, &mut interner);
-        let (relations, ambiguities) = resolve_references(&defs, &refs, &orbits, &mut interner);
+        let (references, relations, ambiguities) =
+            collect_and_resolve_references(&defs, &refs, &orbits, &mut interner);
         let worldlines = orbits
             .iter()
             .map(|orbit| Worldline::new(orbit.id(), vec![Event::Birth]))
@@ -369,8 +370,8 @@ impl Index {
             return Err(BuildError::LanguageMismatch);
         }
         let tags = tree.tags()?;
-        let (defs, refs) = split(tags, source);
         let mut interner = Interner::default();
+        let (defs, refs) = split(tags, source, &mut interner);
         let mut orbits = births(file, &defs, &mut interner);
         let mut ambiguities = Vec::new();
         let mut state = EditState::new(defs.len());
@@ -390,13 +391,13 @@ impl Index {
             interner: &mut interner,
         };
         state.assign_phase(&mut phase_ctx, &exact, Event::Continue, |def| {
-            (def.kind.as_ref(), def.scope.as_ref(), def.name.as_ref())
+            (def.kind.as_ref(), def.scope.as_ref(), def.name)
         });
         if renames.is_empty() && splits.is_empty() && merges.is_empty() {
             detect_rename_ambiguity(&defs, old, &state, phase_ctx.ambiguities, phase_ctx.interner);
         }
         state.assign_phase(&mut phase_ctx, &moved, Event::Move, |def| {
-            (def.kind.as_ref(), def.name.as_ref())
+            (def.kind.as_ref(), def.name)
         });
 
         let histories = old.histories();
@@ -429,9 +430,8 @@ impl Index {
             &mut retired,
         );
 
-        let references = collect_references(&defs, &refs, &mut interner);
-        let (relations, ref_ambiguities) =
-            resolve_references(&defs, &refs, &orbits, &mut interner);
+        let (references, relations, ref_ambiguities) =
+            collect_and_resolve_references(&defs, &refs, &orbits, &mut interner);
         ambiguities.extend(ref_ambiguities);
         Ok(Self {
             language: language.into(),
@@ -558,7 +558,7 @@ fn old_lookup_tables(old_orbits: &[Orbit]) -> (ExactLookup<'_>, MovedLookup<'_>)
 }
 
 fn detect_rename_ambiguity(
-    defs: &[RawDef],
+    defs: &[RawDef<'_>],
     old: &Index,
     state: &EditState,
     ambiguities: &mut Vec<Ambiguity>,
@@ -582,8 +582,8 @@ fn detect_rename_ambiguity(
     }
     let def = &defs[new_index];
     ambiguities.push(Ambiguity::new(
-        interner.intern(&def.name),
-        interner.intern(&def.scope),
+        interner.intern(def.name),
+        Arc::clone(&def.scope),
         def.span.start..def.span.end,
         old_candidates,
     ));
@@ -592,7 +592,7 @@ fn detect_rename_ambiguity(
 fn finalize_orbits_and_worldlines(
     file: &str,
     old: &Index,
-    defs: &[RawDef],
+    defs: &[RawDef<'_>],
     matched: &[Option<(usize, Event)>],
     histories: &BTreeMap<OrbitId, &[Event]>,
     orbits: &mut [Orbit],
@@ -648,7 +648,12 @@ fn retire_unmatched(
     }
 }
 
-fn split(tags: Vec<Tag>, source: &[u8]) -> (Vec<RawDef>, Vec<RawRef>) {
+fn split<'a>(
+    tags: Vec<Tag>,
+    source: &'a [u8],
+    interner: &mut Interner,
+) -> (Vec<RawDef<'a>>, Vec<RawRef<'a>>) {
+    let root = interner.intern("#root");
     let mut defs = Vec::new();
     let mut refs = Vec::new();
     for tag in tags {
@@ -659,33 +664,49 @@ fn split(tags: Vec<Tag>, source: &[u8]) -> (Vec<RawDef>, Vec<RawRef>) {
             continue;
         }
         if tag.is_definition {
-            let candidate = RawDef {
+            defs.push(RawDef {
                 kind: tag.syntax_type,
-                name: name.into(),
+                name,
                 name_span: tag.name_range,
                 span: tag.range,
                 parent: None,
-                scope: "#root".into(),
-                address: "#root".into(),
-            };
-            if !defs.iter().any(|def: &RawDef| {
-                def.span == candidate.span
-                    && def.kind == candidate.kind
-                    && def.name == candidate.name
-            }) {
-                defs.push(candidate);
-            }
+                scope: Arc::clone(&root),
+                address: Arc::clone(&root),
+            });
         } else {
             refs.push(RawRef {
                 kind: tag.syntax_type,
-                name: name.into(),
+                name,
                 span: tag.range,
                 name_span: tag.name_range,
             });
         }
     }
     defs.sort_by_key(|def| (def.span.start, def.span.end));
-    assign_scopes(&mut defs);
+    // Stable sort keeps equal-span definitions adjacent in original order.
+    // Deduplicating within each equal-span run is linear on typical files where
+    // spans are mostly distinct, though worst-case quadratic if many distinct
+    // definitions share the exact same span.
+    let mut write = 0;
+    let mut run_start = 0;
+    for read in 0..defs.len() {
+        if read > 0 && defs[read].span != defs[write - 1].span {
+            run_start = write;
+        }
+        let dup = defs[run_start..write].iter().any(|prev| {
+            prev.span == defs[read].span
+                && prev.kind == defs[read].kind
+                && prev.name == defs[read].name
+        });
+        if !dup {
+            if write != read {
+                defs.swap(write, read);
+            }
+            write += 1;
+        }
+    }
+    defs.truncate(write);
+    assign_scopes(&mut defs, interner, &root);
     (defs, refs)
 }
 
@@ -697,55 +718,80 @@ fn text<'a>(source: &'a [u8], range: &Range<usize>) -> Option<&'a str> {
     core::str::from_utf8(&source[range.start..end]).ok()
 }
 
-fn assign_scopes(defs: &mut [RawDef]) {
-    for index in 0..defs.len() {
+fn assign_scopes(defs: &mut [RawDef<'_>], interner: &mut Interner, root: &Arc<str>) {
+    let n = defs.len();
+    if n == 0 {
+        return;
+    }
+    // Sort indices by (span.start ASC, span.end DESC) so every strictly wider
+    // containing span precedes any inner span. Pruning `active` to spans with
+    // `end >= inner.start` stays small on shallowly-nested files, though
+    // worst-case quadratic under deep nesting or many overlapping spans.
+    let mut by_start_wide: Vec<usize> = (0..n).collect();
+    by_start_wide.sort_by_key(|&i| (defs[i].span.start, core::cmp::Reverse(defs[i].span.end)));
+    let mut active: Vec<usize> = Vec::new();
+    for &index in &by_start_wide {
+        let inner = &defs[index].span;
+        let inner_len = inner.end - inner.start;
+        active.retain(|&other| defs[other].span.end >= inner.start);
         let mut best: Option<usize> = None;
-        for other in 0..defs.len() {
-            if other == index {
-                continue;
-            }
+        for &other in &active {
             let outer = &defs[other].span;
-            let inner = &defs[index].span;
-            let contains = outer.start <= inner.start && inner.end <= outer.end;
-            let wider = outer.end - outer.start > inner.end - inner.start;
-            if contains && wider {
-                let better = best.is_none_or(|current| {
-                    let a = &defs[other].span;
-                    let b = &defs[current].span;
-                    (a.end - a.start, a.start) < (b.end - b.start, b.start)
-                });
-                if better {
-                    best = Some(other);
+            if outer.start <= inner.start && inner.end <= outer.end {
+                let outer_len = outer.end - outer.start;
+                if outer_len > inner_len {
+                    let better = best.is_none_or(|current| {
+                        let b = &defs[current].span;
+                        (outer_len, outer.start) < (b.end - b.start, b.start)
+                    });
+                    if better {
+                        best = Some(other);
+                    }
                 }
             }
         }
         defs[index].parent = best;
+        active.push(index);
     }
-    let mut order: Vec<usize> = (0..defs.len()).collect();
+
+    // Compute per-parent ordinals in a single linear pass over `defs` (already
+    // sorted by `span.start` ASC). Slot 0 represents `parent == None`; slot
+    // `p + 1` represents `parent == Some(p)`.
+    let mut ordinals = vec![0usize; n];
+    let mut parent_state: Vec<(usize, usize, usize)> = vec![(0, 0, 0); n + 1];
+    for (index, def) in defs.iter().enumerate() {
+        let slot = def.parent.map_or(0, |p| p + 1);
+        let (last_start, count_before, total) = &mut parent_state[slot];
+        if *total == 0 {
+            *last_start = def.span.start;
+            *count_before = 0;
+        } else if def.span.start > *last_start {
+            *last_start = def.span.start;
+            *count_before = *total;
+        }
+        ordinals[index] = *count_before;
+        *total += 1;
+    }
+
+    let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&index| core::cmp::Reverse(defs[index].span.end - defs[index].span.start));
     for &index in &order {
-        let scope: Box<str> = defs[index]
+        let scope = defs[index]
             .parent
-            .map_or_else(|| "#root".into(), |parent| defs[parent].address.clone());
+            .map_or_else(|| Arc::clone(root), |parent| Arc::clone(&defs[parent].address));
         defs[index].scope = scope;
     }
+    let mut addr_buf = String::new();
     for &index in &order {
-        let ordinal = defs
-            .iter()
-            .enumerate()
-            .filter(|(_, other)| {
-                other.parent == defs[index].parent && other.span.start < defs[index].span.start
-            })
-            .count();
-        let address: Box<str> =
-            format!("{}/{}-{}", defs[index].scope, defs[index].kind, ordinal).into();
-        defs[index].address = address;
+        addr_buf.clear();
+        let _ = write!(addr_buf, "{}/{}-{}", defs[index].scope, defs[index].kind, ordinals[index]);
+        defs[index].address = interner.intern(&addr_buf);
     }
 }
 
 fn unique_birth_id(
     file: &str,
-    def: &RawDef,
+    def: &RawDef<'_>,
     mut id: OrbitId,
     seen: &mut BTreeSet<OrbitId>,
 ) -> OrbitId {
@@ -755,23 +801,23 @@ fn unique_birth_id(
         attempt = attempt.saturating_add(1);
         attempt_buf.clear();
         let _ = write!(attempt_buf, "{attempt}");
-        id = OrbitId::birth(&[file, &def.address, &def.kind, &def.name, &attempt_buf]);
+        id = OrbitId::birth(&[file, &def.address, &def.kind, def.name, &attempt_buf]);
     }
     id
 }
 
-fn births(file: &str, defs: &[RawDef], interner: &mut Interner) -> Vec<Orbit> {
+fn births(file: &str, defs: &[RawDef<'_>], interner: &mut Interner) -> Vec<Orbit> {
     let mut orbits = Vec::with_capacity(defs.len());
     let mut seen = BTreeSet::new();
     for def in defs {
-        let initial = OrbitId::birth(&[file, &def.address, &def.kind, &def.name]);
+        let initial = OrbitId::birth(&[file, &def.address, &def.kind, def.name]);
         let id = unique_birth_id(file, def, initial, &mut seen);
         orbits.push(Orbit::new(
             id,
             interner.intern(&def.kind),
-            interner.intern(&def.name),
-            interner.intern(&def.scope),
-            interner.intern(&def.address),
+            interner.intern(def.name),
+            Arc::clone(&def.scope),
+            Arc::clone(&def.address),
             (def.name_span.start..def.name_span.end, def.span.start..def.span.end),
             Evidence::scoped(def.span.start..def.span.end),
         ));
@@ -779,18 +825,39 @@ fn births(file: &str, defs: &[RawDef], interner: &mut Interner) -> Vec<Orbit> {
     orbits
 }
 
-fn unique_target(defs: &[RawDef], span: &Range<usize>) -> Option<usize> {
+fn unique_target(defs: &[RawDef<'_>], span: &Range<usize>) -> Option<usize> {
     let mut targets = defs.iter().enumerate().filter(|(_, def)| def.span == *span);
     let first = targets.next().map(|(index, _)| index)?;
     targets.next().is_none().then_some(first)
 }
 
-fn containing(defs: &[RawDef], span: &Range<usize>) -> Option<usize> {
-    defs.iter()
-        .enumerate()
-        .filter(|(_, def)| def.span.start <= span.start && span.end <= def.span.end)
-        .min_by_key(|(_, def)| (def.span.end - def.span.start, def.span.start))
-        .map(|(index, _)| index)
+/// Find the tightest containing definition for `span`, breaking equal-`(len, start)`
+/// ties in favor of the lowest index.
+///
+/// Binary-searching `span.start` and exiting early on `max_end[index] < span.end`
+/// is fast on disjoint or shallowly-nested definitions, though worst-case linear
+/// per lookup (quadratic overall) when a file-wide enclosing definition keeps
+/// `max_end` high.
+fn containing_fast(defs: &[RawDef<'_>], max_end: &[usize], span: &Range<usize>) -> Option<usize> {
+    let limit = defs.partition_point(|def| def.span.start <= span.start);
+    let mut best: Option<usize> = None;
+    for index in (0..limit).rev() {
+        if max_end[index] < span.end {
+            break;
+        }
+        let def = &defs[index];
+        if def.span.end >= span.end {
+            let better = best.is_none_or(|current| {
+                let a = &def.span;
+                let b = &defs[current].span;
+                (a.end - a.start, a.start) <= (b.end - b.start, b.start)
+            });
+            if better {
+                best = Some(index);
+            }
+        }
+    }
+    best
 }
 
 fn is_ancestor(scope: &str, candidate: &str) -> bool {
@@ -800,79 +867,96 @@ fn is_ancestor(scope: &str, candidate: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn collect_references(
-    defs: &[RawDef],
-    refs: &[RawRef],
-    interner: &mut Interner,
-) -> Vec<Reference> {
-    refs.iter()
-        .map(|reference| {
-            let scope = containing(defs, &reference.span)
-                .and_then(|index| defs.get(index))
-                .map_or("#root", |def| def.address.as_ref());
-            Reference::new(
-                interner.intern(&reference.kind),
-                interner.intern(&reference.name),
-                interner.intern(scope),
-                reference.span.start..reference.span.end,
-                reference.name_span.start..reference.name_span.end,
-            )
-        })
-        .collect()
-}
-
-fn resolve_references(
-    defs: &[RawDef],
-    refs: &[RawRef],
+fn collect_and_resolve_references(
+    defs: &[RawDef<'_>],
+    refs: &[RawRef<'_>],
     orbits: &[Orbit],
     interner: &mut Interner,
-) -> (Vec<Relation>, Vec<Ambiguity>) {
+) -> (Vec<Reference>, Vec<Relation>, Vec<Ambiguity>) {
+    let root = interner.intern("#root");
+    let mut max_end = Vec::with_capacity(defs.len());
+    let mut running_max = 0usize;
+    for def in defs {
+        running_max = running_max.max(def.span.end);
+        max_end.push(running_max);
+    }
+    let mut defs_by_name: HashMap<&str, Vec<usize>> = HashMap::with_capacity(defs.len());
+    for (index, def) in defs.iter().enumerate() {
+        defs_by_name.entry(def.name).or_default().push(index);
+    }
+
+    let mut references = Vec::with_capacity(refs.len());
     let mut relations = Vec::new();
     let mut ambiguities = Vec::new();
+    let mut extra_ambig: Vec<usize> = Vec::new();
     for reference in refs {
-        let containing_index = containing(defs, &reference.span);
-        let scope = containing_index
-            .and_then(|index| defs.get(index))
-            .map_or("#root", |def| def.address.as_ref());
-        let mut candidates: Vec<usize> = defs
-            .iter()
-            .enumerate()
-            .filter(|(_, def)| def.name == reference.name && is_ancestor(scope, &def.scope))
-            .map(|(index, _)| index)
-            .collect();
-        if candidates.is_empty() {
+        let containing_index = containing_fast(defs, &max_end, &reference.span);
+        let scope_arc = containing_index.map_or_else(
+            || Arc::clone(&root),
+            |index| Arc::clone(&defs[index].address),
+        );
+        let name_arc = interner.intern(reference.name);
+        references.push(Reference::new(
+            interner.intern(&reference.kind),
+            Arc::clone(&name_arc),
+            Arc::clone(&scope_arc),
+            reference.span.start..reference.span.end,
+            reference.name_span.start..reference.name_span.end,
+        ));
+        let Some(named_defs) = defs_by_name.get(reference.name) else {
             continue;
-        }
-        candidates.sort_by_key(|&index| core::cmp::Reverse(defs[index].scope.len()));
-        let nearest = defs[candidates[0]].scope.as_ref();
-        candidates.retain(|&index| defs[index].scope.as_ref() == nearest);
-        match candidates.as_slice() {
-            [target_index] => {
-                let target = orbits[*target_index].id();
-                let family = if reference.kind.as_ref() == "call" {
-                    Family::Invoke
-                } else {
-                    Family::Bind
-                };
-                let source = containing_index.map(|index| orbits[index].id());
-                relations.push(Relation::new(
-                    family,
-                    target,
-                    source,
-                    interner.intern(&reference.name),
-                    reference.span.start..reference.span.end,
-                    reference.name_span.start..reference.name_span.end,
-                    Evidence::scoped(reference.name_span.start..reference.name_span.end),
-                ));
+        };
+        let scope_str = scope_arc.as_ref();
+        let mut best_len = 0usize;
+        let mut best_scope = "";
+        let mut first_target: Option<usize> = None;
+        extra_ambig.clear();
+        for &def_idx in named_defs {
+            let def_scope = defs[def_idx].scope.as_ref();
+            if !is_ancestor(scope_str, def_scope) {
+                continue;
             }
-            many if many.len() > 1 => ambiguities.push(Ambiguity::new(
-                interner.intern(&reference.name),
-                interner.intern(scope),
+            let len = def_scope.len();
+            if first_target.is_none() || len > best_len {
+                best_len = len;
+                best_scope = def_scope;
+                first_target = Some(def_idx);
+                extra_ambig.clear();
+            } else if def_scope == best_scope {
+                extra_ambig.push(def_idx);
+            }
+        }
+        let Some(target_index) = first_target else {
+            continue;
+        };
+        if extra_ambig.is_empty() {
+            let target = orbits[target_index].id();
+            let family = if reference.kind.as_ref() == "call" {
+                Family::Invoke
+            } else {
+                Family::Bind
+            };
+            let source = containing_index.map(|index| orbits[index].id());
+            relations.push(Relation::new(
+                family,
+                target,
+                source,
+                name_arc,
+                reference.span.start..reference.span.end,
                 reference.name_span.start..reference.name_span.end,
-                many.iter().map(|&index| orbits[index].id()).collect(),
-            )),
-            _ => {}
+                Evidence::scoped(reference.name_span.start..reference.name_span.end),
+            ));
+        } else {
+            let mut candidates = Vec::with_capacity(1 + extra_ambig.len());
+            candidates.push(orbits[target_index].id());
+            candidates.extend(extra_ambig.iter().map(|&i| orbits[i].id()));
+            ambiguities.push(Ambiguity::new(
+                name_arc,
+                scope_arc,
+                reference.name_span.start..reference.name_span.end,
+                candidates,
+            ));
         }
     }
-    (relations, ambiguities)
+    (references, relations, ambiguities)
 }

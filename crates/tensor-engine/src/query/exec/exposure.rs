@@ -119,7 +119,7 @@ impl ExposureCtx<'_, '_, '_, '_> {
         parent: usize,
         after: Option<usize>,
     ) -> usize {
-        let children = &self.matcher.nodes[parent].children;
+        let children = self.matcher.children(parent);
         let start = after.map_or(0, |position| position + 1);
         let final_child = children.last().copied();
         for &child in children.get(start..).unwrap_or(&[]) {
@@ -184,7 +184,7 @@ pub(super) fn times<'t, 'l>(
     live_ends: Option<&pool::LiveEnds>,
 ) -> Option<Exposures<'t, 'l>> {
     let byte = region.root.start_byte();
-    let engine = Matcher::new(query, control, region.nodes, None, true);
+    let engine = Matcher::new(query, control, region.nodes, region.children, None, true);
     if engine.nodes.is_empty() {
         return None;
     }
@@ -392,7 +392,7 @@ fn collect_waiting_copy_holders(
         // calls outermost first, as the anchored `(call_expression .
         // (member_expression ...))` does; without the field, innermost
         // first after the outermost.
-        let to = if cx.matcher.nodes[parent].children.last() == Some(&child)
+        let to = if cx.matcher.children(parent).last() == Some(&child)
             || (step.field && !step.live_after(cx.item(child)))
         {
             2 * child
@@ -499,7 +499,7 @@ fn simulate_dead_root(
     if !negated.is_empty() || !cx.matcher.selector(selector, nodes[origin].node) {
         return Some(());
     }
-    let children = &nodes[origin].children;
+    let children = cx.matcher.children(origin);
     let steps = &sequence.steps;
     let mut push = |held: (u32, usize), to: usize| {
         // In the finite pool, a hypothetical match cannot keep its
@@ -986,7 +986,7 @@ fn explore_definite_origin(
     let enter = |k: usize, time: usize, released: Option<usize>| {
         release_on(pattern, steps, k, released, time)
     };
-    let children = &nodes[origin].children;
+    let children = matcher.children(origin);
     // The pattern's own capture on its root node is taken on entry, so a
     // simulated completion carries it like any child-step capture.
     let root_captures: Vec<(usize, u32)> = top

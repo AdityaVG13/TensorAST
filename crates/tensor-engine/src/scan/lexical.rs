@@ -3,7 +3,7 @@
 use super::{DEPTH, Effect, Matched, Primitive, ScanState, Skip, StackOp, Work, skip, word};
 
 /// First-byte membership of string rows, computed once when a primitive loads.
-pub(super) fn first_bytes(rows: &[Box<[u8]>]) -> [u64; 4] {
+pub(super) fn first_bytes(rows: &[super::model::SmallBytes]) -> [u64; 4] {
     let mut mask = [0_u64; 4];
     for row in rows {
         if let Some(&byte) = row.first() {
@@ -16,7 +16,7 @@ pub(super) fn first_bytes(rows: &[Box<[u8]>]) -> [u64; 4] {
 /// One stop row starts at `at`, using the primitive's first-byte mask so
 /// ordinary content costs one bit test instead of one comparison per row.
 #[inline]
-fn stops_at(src: &[u8], at: usize, mask: [u64; 4], rows: &[Box<[u8]>]) -> bool {
+fn stops_at(src: &[u8], at: usize, mask: [u64; 4], rows: &[super::model::SmallBytes]) -> bool {
     let Some(&byte) = src.get(at) else {
         return false;
     };

@@ -413,14 +413,14 @@ impl Workspace {
     #[must_use]
     pub fn fingerprint(&self) -> [u8; 32] {
         *self.fingerprint.get_or_init(|| {
-            let mut out = Vec::with_capacity(32 + self.files.len() * 40);
-            out.extend_from_slice(b"tensor-index-fingerprint/1");
+            let mut hasher = tensor_digest::Hasher::new();
+            hasher.update(b"tensor-index-fingerprint/1");
             for (path, file) in &self.files {
-                out.extend_from_slice(&u32::try_from(path.len()).unwrap_or(u32::MAX).to_le_bytes());
-                out.extend_from_slice(path.as_bytes());
-                out.extend_from_slice(&file.digest());
+                hasher.update(&u32::try_from(path.len()).unwrap_or(u32::MAX).to_le_bytes());
+                hasher.update(path.as_bytes());
+                hasher.update(&file.digest());
             }
-            tensor_identity::sha256(&out)
+            hasher.finish()
         })
     }
 
@@ -430,20 +430,41 @@ impl Workspace {
     /// cannot borrow another file's validity.
     #[must_use]
     pub fn fingerprint_of<'a>(&self, paths: impl IntoIterator<Item = &'a str>) -> [u8; 32] {
-        let mut dependencies: Vec<(&str, [u8; 32])> = paths
-            .into_iter()
-            .filter_map(|path| self.files.get(path).map(|file| (path, file.digest())))
-            .collect();
-        dependencies.sort_by(|a, b| a.0.cmp(b.0));
-        dependencies.dedup_by(|a, b| a.0 == b.0);
-        let mut out = Vec::with_capacity(32 + dependencies.len() * 40);
-        out.extend_from_slice(b"tensor-index-dependencies/1");
-        for (path, digest) in dependencies {
-            out.extend_from_slice(&u32::try_from(path.len()).unwrap_or(u32::MAX).to_le_bytes());
-            out.extend_from_slice(path.as_bytes());
-            out.extend_from_slice(&digest);
+        let mut first: Option<(&str, [u8; 32])> = None;
+        let mut rest: Vec<(&str, [u8; 32])> = Vec::new();
+        for path in paths {
+            let Some(file) = self.files.get(path) else {
+                continue;
+            };
+            match first {
+                None => first = Some((path, file.digest())),
+                Some((first_path, _)) if first_path == path && rest.is_empty() => {}
+                Some(first_entry) => {
+                    if rest.is_empty() {
+                        rest.push(first_entry);
+                    }
+                    rest.push((path, file.digest()));
+                }
+            }
         }
-        tensor_identity::sha256(&out)
+        let mut hasher = tensor_digest::Hasher::new();
+        hasher.update(b"tensor-index-dependencies/1");
+        if rest.is_empty() {
+            if let Some((path, digest)) = first {
+                hasher.update(&u32::try_from(path.len()).unwrap_or(u32::MAX).to_le_bytes());
+                hasher.update(path.as_bytes());
+                hasher.update(&digest);
+            }
+        } else {
+            rest.sort_unstable_by(|a, b| a.0.cmp(b.0));
+            rest.dedup_by(|a, b| a.0 == b.0);
+            for (path, digest) in rest {
+                hasher.update(&u32::try_from(path.len()).unwrap_or(u32::MAX).to_le_bytes());
+                hasher.update(path.as_bytes());
+                hasher.update(&digest);
+            }
+        }
+        hasher.finish()
     }
 
     /// Paths whose content differs between two workspaces, added or removed.

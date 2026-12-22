@@ -342,11 +342,233 @@ impl<'a> Reader<'a> {
     }
 }
 
+struct BufferedHasher<'a> {
+    hasher: &'a mut tensor_digest::Hasher,
+    buf: [u8; 512],
+    used: usize,
+}
+
+impl<'a> BufferedHasher<'a> {
+    fn new(hasher: &'a mut tensor_digest::Hasher) -> Self {
+        Self {
+            hasher,
+            buf: [0; 512],
+            used: 0,
+        }
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        if bytes.len() <= self.buf.len() - self.used {
+            self.buf[self.used..self.used + bytes.len()].copy_from_slice(bytes);
+            self.used += bytes.len();
+            return;
+        }
+        if self.used > 0 {
+            self.hasher.update(&self.buf[..self.used]);
+            self.used = 0;
+        }
+        if bytes.len() >= self.buf.len() {
+            self.hasher.update(bytes);
+        } else {
+            self.buf[..bytes.len()].copy_from_slice(bytes);
+            self.used = bytes.len();
+        }
+    }
+
+    #[inline]
+    fn u8(&mut self, value: u8) {
+        self.write(&[value]);
+    }
+
+    #[inline]
+    fn u16(&mut self, value: u16) {
+        self.write(&value.to_le_bytes());
+    }
+
+    #[inline]
+    fn u32(&mut self, value: u32) {
+        self.write(&value.to_le_bytes());
+    }
+
+    #[inline]
+    fn u128(&mut self, value: u128) {
+        self.write(&value.to_le_bytes());
+    }
+
+    #[inline]
+    fn bytes(&mut self, value: &[u8]) {
+        self.u32(count(value.len()));
+        self.write(value);
+    }
+
+    #[inline]
+    fn str(&mut self, value: &str) {
+        self.bytes(value.as_bytes());
+    }
+
+    #[inline]
+    fn span(&mut self, span: &Range<usize>) {
+        let mut tmp = [0u8; 16];
+        tmp[..8].copy_from_slice(&(span.start as u64).to_le_bytes());
+        tmp[8..].copy_from_slice(&(span.end as u64).to_le_bytes());
+        self.write(&tmp);
+    }
+
+    #[inline]
+    fn evidence(&mut self, evidence: &Evidence) {
+        let span = evidence.span();
+        let mut tmp = [0u8; 18];
+        tmp[0] = evidence.grade().to_byte();
+        tmp[1] = evidence.channel().to_byte();
+        tmp[2..10].copy_from_slice(&(span.start as u64).to_le_bytes());
+        tmp[10..18].copy_from_slice(&(span.end as u64).to_le_bytes());
+        self.write(&tmp);
+    }
+
+    fn flush(self) {
+        if self.used > 0 {
+            self.hasher.update(&self.buf[..self.used]);
+        }
+    }
+}
+
 impl Index {
+    /// Exact byte length of [`Self::encode`] without allocating.
+    #[must_use]
+    pub fn encoded_len(&self) -> usize {
+        let mut len = 4 + 2 + 2;
+        len += 4 + self.language.len();
+        len += 32;
+        len += 4 + self.file.len();
+        len += 4 + 32 + 4;
+        len += 4 + self.source_bytes.len();
+        len += 4;
+        for orbit in &self.orbits {
+            len += 16
+                + (4 + orbit.kind().len())
+                + (4 + orbit.name().len())
+                + (4 + orbit.scope().len())
+                + (4 + orbit.slot().len())
+                + 16
+                + 16
+                + 18;
+        }
+        len += 4 + self.retired.len() * 16;
+        len += 4;
+        for reference in &self.references {
+            len += (4 + reference.kind().len())
+                + (4 + reference.name().len())
+                + (4 + reference.scope().len())
+                + 16
+                + 16;
+        }
+        len += 4;
+        for relation in &self.relations {
+            len += 1
+                + 16
+                + if relation.source().is_some() { 17 } else { 1 }
+                + (4 + relation.name().len())
+                + 16
+                + 16
+                + 18;
+        }
+        len += 4;
+        for line in &self.worldlines {
+            len += 16 + 4 + line.events().len();
+        }
+        len += 4;
+        for ambiguity in &self.ambiguities {
+            len += (4 + ambiguity.name().len())
+                + (4 + ambiguity.scope().len())
+                + 16
+                + 4
+                + ambiguity.candidates().len() * 16;
+        }
+        len
+    }
+
+    /// Stream the exact canonical bytes of [`Self::encode`] into `hasher`
+    /// without heap allocation.
+    pub fn hash_canonical(&self, hasher: &mut tensor_digest::Hasher) {
+        let mut h = BufferedHasher::new(hasher);
+        h.write(MAGIC);
+        h.u16(VERSION);
+        h.u16(0);
+        h.str(&self.language);
+        h.write(&self.language_digest);
+        h.str(&self.file);
+        h.u32(self.epoch);
+        h.write(&self.source);
+        h.u32(self.source_len);
+        h.bytes(&self.source_bytes);
+        h.u32(count(self.orbits.len()));
+        for orbit in &self.orbits {
+            h.u128(orbit.id().bits());
+            h.str(orbit.kind());
+            h.str(orbit.name());
+            h.str(orbit.scope());
+            h.str(orbit.slot());
+            h.span(&orbit.name_span());
+            h.span(&orbit.span());
+            h.evidence(orbit.evidence());
+        }
+        h.u32(count(self.retired.len()));
+        for id in &self.retired {
+            h.u128(id.bits());
+        }
+        h.u32(count(self.references.len()));
+        for reference in &self.references {
+            h.str(reference.kind());
+            h.str(reference.name());
+            h.str(reference.scope());
+            h.span(&reference.span());
+            h.span(&reference.name_span());
+        }
+        h.u32(count(self.relations.len()));
+        for relation in &self.relations {
+            h.u8(match relation.family() {
+                Family::Bind => 0,
+                Family::Invoke => 1,
+            });
+            h.u128(relation.target().bits());
+            match relation.source() {
+                Some(source) => {
+                    h.u8(1);
+                    h.u128(source.bits());
+                }
+                None => h.u8(0),
+            }
+            h.str(relation.name());
+            h.span(&relation.span());
+            h.span(&relation.name_span());
+            h.evidence(relation.evidence());
+        }
+        h.u32(count(self.worldlines.len()));
+        for line in &self.worldlines {
+            h.u128(line.id().bits());
+            h.u32(count(line.events().len()));
+            for event in line.events() {
+                h.u8(event.to_byte());
+            }
+        }
+        h.u32(count(self.ambiguities.len()));
+        for ambiguity in &self.ambiguities {
+            h.str(ambiguity.name());
+            h.str(ambiguity.scope());
+            h.span(&ambiguity.span());
+            h.u32(count(ambiguity.candidates().len()));
+            for id in ambiguity.candidates() {
+                h.u128(id.bits());
+            }
+        }
+        h.flush();
+    }
+
     /// Encode canonically. Equal indexes produce identical bytes.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.encoded_len());
         out.extend_from_slice(MAGIC);
         put_u16(&mut out, VERSION);
         put_u16(&mut out, 0);
