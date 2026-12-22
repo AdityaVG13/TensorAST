@@ -430,6 +430,47 @@ fn sessions_follow_the_journal_when_the_pointer_rename_is_lost() {
 }
 
 #[test]
+fn a_damaged_newest_commit_is_reported_and_can_be_saved_over() {
+    let dir = directory("damaged-newest");
+    let pointer = dir.join("CURRENT");
+    let mut live = CoreSession::open(&dir).unwrap();
+    live.ingest("a.rs", &Language::RUST, "fn a() {}").unwrap();
+    let a = live.commit().unwrap();
+    live.ingest("b.rs", &Language::RUST, "fn b() {}").unwrap();
+    let b = live.commit().unwrap();
+    let mut idle = CoreSession::open(&dir).unwrap();
+
+    let store = tensor_epoch::EpochStore::new(&dir).unwrap();
+    let blob = store
+        .vault()
+        .root()
+        .join(store.load(b).unwrap().vault_root().hex());
+    std::fs::remove_file(&blob).unwrap();
+    let named = std::fs::read(&pointer).unwrap();
+    for lost_pointer in [false, true] {
+        if lost_pointer {
+            std::fs::remove_file(&pointer).unwrap();
+        }
+        // Neither the older commit nor an empty workspace stands in for it.
+        assert!(matches!(
+            CoreSession::open(&dir),
+            Err(CoreError::Storage(_))
+        ));
+        assert!(matches!(idle.reopen(), Err(CoreError::Storage(_))));
+        assert_eq!(idle.current(), Some(b));
+        assert_eq!(idle.workspace().len(), 2);
+    }
+    std::fs::write(&pointer, named).unwrap();
+    assert_eq!(CoreSession::open_at(&dir, a).unwrap().workspace().len(), 1);
+
+    live.ingest("c.rs", &Language::RUST, "fn c() {}").unwrap();
+    let c = live.commit().unwrap();
+    let healed = CoreSession::open(&dir).unwrap();
+    assert_eq!(healed.current(), Some(c));
+    assert_eq!(healed.workspace().len(), 3);
+}
+
+#[test]
 fn core_calls_refuse_stale_handles_bad_syntax_and_conflicting_commits() {
     let directory = directory("refusal");
     let rust = Language::RUST;

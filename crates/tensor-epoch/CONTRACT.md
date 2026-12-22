@@ -58,10 +58,17 @@ Publisher:
   the journal length cannot be read, or `JOURNAL` is not a regular file, it
   refuses before the rename: such a pointer could not be ordered.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
-- `commit_recovered(&root, expected)` compares against the recovered head
-  under the same lease as publication. It requires a readable journal when
-  present and writes only the new child. `commit` retains its raw pointer
-  comparison for callers that manage recovery themselves.
+- `head()` returns the id of the newest publication: `CURRENT`, or the last
+  root journaled at or after its position. It does not load the root, so a
+  damaged head is reported to whoever loads it and never replaced by an older
+  root. A line that names no stored manifest is skipped while `CURRENT` is
+  intact. With a corrupt `CURRENT` it returns the root `recover()` finds, and
+  refuses when that would step back past a journaled or partly named root.
+- `commit_recovered(&root, expected)` compares against `head()` under the same
+  lease as publication. It requires a readable journal when present and writes
+  only the new child. A damaged parent does not refuse the child. `commit`
+  retains its raw pointer comparison for callers that manage recovery
+  themselves.
 - `recover()` returns the newest readable root journaled at or after
   `CURRENT`'s journal position (a power loss can undo a rename while its synced
   journal line survives), else the current root, else the newest journal

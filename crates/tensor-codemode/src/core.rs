@@ -125,16 +125,20 @@ pub struct CoreSession {
 }
 
 impl CoreSession {
-    /// Open the newest recoverable publication without rewriting the pointer.
+    /// Open the newest publication without rewriting the pointer.
     ///
     /// # Errors
     ///
     /// Returns [`CoreError::Storage`] if the store cannot be initialized or
-    /// the published root cannot be decoded.
+    /// the newest publication is damaged. An older root is never opened in its
+    /// place: [`Self::open_at`] reads one, and [`EpochStore::repair`] goes back.
     pub fn open(directory: impl AsRef<Path>) -> Result<Self, CoreError> {
         let store = EpochStore::new(directory)?;
-        match store.recover()? {
-            Some(head) => Self::from_root(store, head.id, &head.root),
+        match store.head()? {
+            Some(id) => {
+                let root = store.load(id)?;
+                Self::from_root(store, id, &root)
+            }
             None => Ok(Self::empty(store)),
         }
     }

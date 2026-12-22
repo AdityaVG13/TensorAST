@@ -629,24 +629,80 @@ impl EpochStore {
         Ok(id)
     }
 
-    /// Commit against the head selected by [`Self::recover`], not the raw pointer.
-    /// The lease spans recovery and publication. A successful commit advances
-    /// directly to the child without first republishing its parent.
+    /// Commit against [`Self::head`], not the raw pointer. The lease spans the
+    /// lookup and publication. A successful commit advances directly to the
+    /// child without first republishing its parent. A damaged parent does not
+    /// refuse the commit: `root` names complete, verified blobs of its own.
     ///
     /// # Errors
     ///
     /// Returns [`RootError::Conflict`] on a parent mismatch, or the underlying
-    /// error if staging, recovery, or publication fails.
+    /// error if staging, finding the head, or publication fails.
     pub fn commit_recovered(
         &self,
         root: &EpochRoot,
         expected: Option<EpochId>,
     ) -> Result<EpochId, RootError> {
         let id = self.stage(root)?;
-        self.publish_against(id, expected, |store| {
-            Ok(store.recover()?.map(|head| head.id))
-        })?;
+        self.publish_against(id, expected, Self::head)?;
         Ok(id)
+    }
+
+    /// Id of the newest publication, whether or not its stored bytes still load.
+    ///
+    /// This is `CURRENT`, or a root journaled after it when a power loss undid
+    /// the later rename. Unlike [`Self::recover`] it never steps back past a
+    /// damaged root, so a caller that loads the head learns about the damage
+    /// instead of silently continuing from an older epoch. [`Self::repair`] is
+    /// the explicit way to go back.
+    ///
+    /// With an intact `CURRENT`, a later journal line that names no stored
+    /// manifest is skipped: one damaged line must not hide the pointer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RootError`] if `CURRENT` or `JOURNAL` cannot be read, or if
+    /// `CURRENT` is corrupt and what remains of it does not settle which root
+    /// is the newest intact one.
+    pub fn head(&self) -> Result<Option<EpochId>, RootError> {
+        match self.read_pointer() {
+            ReadPointer::Missing => Ok(self.journal()?.last().map(|entry| entry.id)),
+            ReadPointer::Valid(current, position) => {
+                let tail = self.journal_from(position)?;
+                for entry in from_position(&tail, position).iter().rev() {
+                    // Publication stores the manifest before its journal line,
+                    // so a line without one is itself damaged. An intact
+                    // pointer outranks it.
+                    if !matches!(self.manifest(entry.id), Err(RootError::MissingMember(_))) {
+                        return Ok(Some(entry.id));
+                    }
+                }
+                Ok(Some(current))
+            }
+            ReadPointer::Corrupt { bytes, .. } => {
+                // Read before recovering, so a root journaled in between is
+                // newer than this list rather than missing from its end.
+                let journal = self.journal()?;
+                let Some(found) = self.recover()? else {
+                    return Ok(None);
+                };
+                let digits = leading_hex_digits(&bytes);
+                let begins = |id: EpochId| id.hex().starts_with(&digits);
+                let named = begins(found.id)
+                    || digits.len() < IDENTIFYING_DIGITS
+                        && journal.iter().any(|entry| begins(entry.id));
+                let newest = journal.last().is_none_or(|entry| entry.id == found.id)
+                    || journal.iter().all(|entry| entry.id != found.id);
+                if named && newest {
+                    Ok(Some(found.id))
+                } else {
+                    Err(RootError::Decode(
+                        "corrupt pointer and a damaged root leave the newest epoch unknown",
+                    ))
+                }
+            }
+            ReadPointer::IoError(error) => Err(error.into()),
+        }
     }
 
     /// Newest readable root, falling back through the journal.

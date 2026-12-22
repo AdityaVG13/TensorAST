@@ -92,9 +92,12 @@ Core JSON ops, all on the process-global handle registry:
   built-in name catalog during an edit.
 - Untouched source bytes stay exact. A candidate installs only after parsing
   without errors; any failure leaves the base workspace unchanged.
-- Open and reopen use the newest recoverable root without rewriting `CURRENT`.
-  `open_at` reads only the requested historical root. All three paths compare
-  against the recovered head under the publication lease on a dirty commit.
+- Open and reopen use the newest publication (`EpochStore::head`) without
+  rewriting `CURRENT`. When its stored bytes are damaged they fail with
+  `Storage` and never fall back to an older root. `open_at` reads only the
+  requested historical root. All three paths compare against the same head
+  under the publication lease on a dirty commit, so a session that still holds
+  the workspace can save it after the stored copy is damaged.
 - Commit writes one complete canonical workspace segment, its receipt and an
   immutable root, then publishes with expected-parent protection. A conflict
   leaves the previous root authoritative.
