@@ -431,6 +431,74 @@ fn corruption_falls_back_to_prior_root_and_repair_rewrites_pointer() {
 }
 
 #[test]
+fn head_names_the_newest_publication_even_when_it_is_damaged() {
+    let root = directory("head");
+    let store = EpochStore::new(&root).expect("store");
+    let pointer = root.join("CURRENT");
+    assert_eq!(store.head().expect("empty store"), None);
+    let mut ids = Vec::new();
+    let mut pointers = Vec::new();
+    for marker in [b"one", b"two", b"six"] {
+        let next = root_with(&store, ids.last().copied(), marker);
+        ids.push(store.commit(&next, ids.last().copied()).expect("commit"));
+        pointers.push(fs::read_to_string(&pointer).expect("pointer"));
+        assert_eq!(store.head().expect("head"), ids.last().copied());
+    }
+    let newest = ids[2];
+
+    // A lost rename: the journal line after the surviving pointer decides.
+    fs::write(&pointer, &pointers[0]).expect("older pointer");
+    assert_eq!(store.head().expect("older pointer"), Some(newest));
+    fs::remove_file(&pointer).expect("lost pointer");
+    assert_eq!(store.head().expect("lost pointer"), Some(newest));
+    // A corrupt pointer is followed only while it leaves no doubt.
+    for cut in [0, 6, 16, 64] {
+        fs::write(&pointer, &newest.hex()[..cut]).expect("cut pointer");
+        assert_eq!(store.head().expect("cut pointer"), Some(newest), "{cut} digits");
+    }
+
+    // One damaged journal line cannot hide an intact pointer.
+    fs::write(&pointer, &pointers[2]).expect("intact pointer");
+    let journal = root.join(JOURNAL_FILE);
+    let intact = fs::read_to_string(&journal).expect("journal");
+    let flipped = if newest.hex().starts_with('0') { '1' } else { '0' };
+    let start = intact.len() - 65;
+    let damaged = format!("{}{flipped}{}", &intact[..start], &intact[start + 1..]);
+    fs::write(&journal, damaged).expect("damage the last line");
+    assert_eq!(store.head().expect("damaged line"), Some(newest));
+    fs::write(&journal, intact).expect("restore journal");
+
+    // Damage to the newest root is reported, never replaced by its parent.
+    let blob = store.vault().root().join(newest.hex());
+    fs::write(&blob, b"garbage").expect("damage the newest root");
+    assert_eq!(store.recover().expect("recover").expect("parent").id, ids[1]);
+    for text in &pointers {
+        fs::write(&pointer, text).expect("valid pointer");
+        assert_eq!(store.head().expect("damaged head"), Some(newest));
+    }
+    for cut in [0, 6, 16, 64] {
+        fs::write(&pointer, &newest.hex()[..cut]).expect("cut pointer");
+        assert!(
+            matches!(store.head(), Err(RootError::Decode(_))),
+            "{cut} digits must not step back"
+        );
+    }
+    fs::remove_file(&pointer).expect("lost pointer");
+    assert_eq!(store.head().expect("damaged and lost"), Some(newest));
+
+    // A holder of the damaged parent can still publish a complete child.
+    fs::write(&pointer, &pointers[2]).expect("restore pointer");
+    let child = root_with(&store, Some(newest), b"ten");
+    let id = store.commit_recovered(&child, Some(newest)).expect("child");
+    assert_eq!(store.head().expect("head"), Some(id));
+    let stale = root_with(&store, Some(ids[1]), b"old");
+    assert!(matches!(
+        store.commit_recovered(&stale, Some(ids[1])),
+        Err(RootError::Conflict)
+    ));
+}
+
+#[test]
 fn missing_pointer_recovers_from_journal_and_repairs() {
     let root = directory("missing-pointer");
     let store = EpochStore::new(&root).expect("store");

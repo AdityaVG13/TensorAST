@@ -58,6 +58,17 @@ Publisher:
   the journal length cannot be read, or `JOURNAL` is not a regular file, it
   refuses before the rename: such a pointer could not be ordered.
 - `commit(&root, expected)` = `stage` + `publish`, returning the root id.
+- `head()` returns the id of the newest publication: `CURRENT`, or the last
+  root journaled at or after its position. It does not load the root, so a
+  damaged head is reported to whoever loads it and never replaced by an older
+  root. A line that names no stored manifest is skipped while `CURRENT` is
+  intact. With a corrupt `CURRENT` it returns the root `recover()` finds, and
+  refuses when that would step back past a journaled or partly named root.
+- `commit_recovered(&root, expected)` compares against `head()` under the same
+  lease as publication. It requires a readable journal when present and writes
+  only the new child. A damaged parent does not refuse the child. `commit`
+  retains its raw pointer comparison for callers that manage recovery
+  themselves.
 - `recover()` returns the newest readable root journaled at or after
   `CURRENT`'s journal position (a power loss can undo a rename while its synced
   journal line survives), else the current root, else the newest journal
@@ -104,8 +115,8 @@ produce the same bytes, so the digest is a stable name.
   rewrites a stored blob.
 - Publication is one atomic rename of `CURRENT` performed while holding an
   exclusive advisory lock on `LEASE`. The expected-parent check
-  (`current()? == expected && root.parent == expected`) happens inside the
-  lock. On Unix, publication and repair require a successful sync of the
+  compares both the manifest parent and the selected head to `expected`
+  inside the lock. On Unix, publication and repair require a successful sync of the
   vault directory before replacing the pointer, including when all blobs
   already existed. The pointer directory sync is still best effort.
 - A process crash before the rename leaves the previous pointer authoritative;
