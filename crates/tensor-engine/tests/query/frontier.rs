@@ -1,6 +1,80 @@
 use super::compile_grammar_json;
-use tensor_engine::query::{Query, QueryCursor};
 use tensor_engine::parse::parse;
+use tensor_engine::query::{Query, QueryCursor};
+
+fn window_languages() -> [tensor_engine::Language; 2] {
+    let grammar = r#"{"name":"window","rules":{
+        "doc":{"type":"SYMBOL","name":"group"},
+        "group":{"type":"SEQ","members":[
+            {"type":"STRING","value":"("},
+            {"type":"SYMBOL","name":"atom"},
+            {"type":"STRING","value":")"}]},
+        "atom":{"type":"STRING","value":"abc"}
+    }}"#;
+    let compiled = compile_grammar_json(grammar, None).unwrap();
+    let loaded = tensor_engine::Language::from_bytes(&compiled.to_bytes()).unwrap();
+    [compiled, loaded]
+}
+
+#[test]
+fn finite_lists_preserve_ancestor_visibility_at_a_region_boundary() {
+    for language in &window_languages() {
+        let src = b"(abc";
+        let tree = parse(language, src);
+        let query = Query::new(language, r#"")" @close"#).unwrap();
+        for limit in [u32::MAX, 1, 64] {
+            let mut cursor = QueryCursor::new();
+            cursor.set_match_limit(limit);
+            let matches = cursor.matches(&query, tree.root(), src);
+            assert_eq!(matches.len(), 1);
+            let close = matches[0].captures[0].node;
+            assert!(close.is_missing());
+            cursor.set_byte_range(4..5);
+            assert!(
+                cursor.matches(&query, tree.root(), src).is_empty(),
+                "limit {limit}"
+            );
+            assert!(cursor.captures(&query, tree.root(), src).is_empty());
+            assert!(!cursor.did_exceed_match_limit());
+            assert_eq!(cursor.matches(&query, close, src).len(), 1);
+        }
+    }
+}
+
+#[test]
+fn zero_width_windows_select_the_nodes_that_contain_them() {
+    use tensor_engine::control::{Invocation, RefusalKind};
+
+    for language in &window_languages() {
+        let src = b"(abc)";
+        let tree = parse(language, src);
+        let query = Query::new(language, "(atom) @a").unwrap();
+        let mut cursor = QueryCursor::new();
+        for limit in [u32::MAX, 64] {
+            cursor.set_match_limit(limit);
+            for (at, expected) in [(1, 0), (2, 1), (3, 1), (4, 0), (5, 0)] {
+                cursor.set_point_range((0, 0)..(0, 0));
+                cursor.set_byte_range(at..at);
+                assert_eq!(cursor.matches(&query, tree.root(), src).len(), expected, "byte {at}");
+                assert_eq!(cursor.captures(&query, tree.root(), src).len(), expected, "byte {at}");
+                cursor.set_byte_range(0..0);
+                cursor.set_point_range((0, at)..(0, at));
+                assert_eq!(cursor.matches(&query, tree.root(), src).len(), expected, "point {at}");
+                assert_eq!(cursor.captures(&query, tree.root(), src).len(), expected, "point {at}");
+            }
+        }
+        cursor.set_match_limit(u32::MAX);
+        cursor.set_point_range((0, 2)..(0, 3));
+        cursor.set_max_start_depth(Some(1));
+        assert!(cursor.matches(&query, tree.root(), src).is_empty());
+        cursor.set_max_start_depth(Some(2));
+        let denied = cursor
+            .matches_with_control(&query, tree.root(), src, &Invocation::new(0))
+            .unwrap_err();
+        assert_eq!(denied.kind, RefusalKind::Fuel);
+        assert_eq!(cursor.matches(&query, tree.root(), src).len(), 1);
+    }
+}
 
 #[cfg(feature = "compiler")]
 #[test]
