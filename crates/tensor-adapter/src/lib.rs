@@ -16,7 +16,7 @@ use protocol::{
     LineIndex, PositionEncoding, bound, canonical, decode_position, file_uri, hover_text,
     locations, ready_notification, required_text, source_text, uri_path, workspace_path,
 };
-use serde_json::Value;
+pub use tensor_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
@@ -77,7 +77,7 @@ impl LspProvider {
     /// Returns an error for malformed JSON, missing or empty identities, or
     /// arguments and environment values that are not strings.
     pub fn from_json(input: &str) -> Result<Self, AdapterError> {
-        let value: Value = serde_json::from_str(input)
+        let value: Value = tensor_json::from_str(input)
             .map_err(|error| AdapterError::new(format!("provider JSON: {error}")))?;
         let object = value
             .as_object()

@@ -1,5 +1,5 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
 #[test]
 fn a_hidden_choice_can_supply_the_last_value_but_not_a_second_missing_token() {
@@ -506,7 +506,7 @@ fn competing_hidden_readings_keep_the_completed_operand() {
     );
 }
 
-fn optional_trailer(body: &serde_json::Value) -> serde_json::Value {
+fn optional_trailer(body: &tensor_json::Value) -> tensor_json::Value {
     json!({
         "name":"probe",
         "rules":{"root":{"type":"SEQ","members":[
@@ -667,7 +667,7 @@ fn an_end_only_rule_does_not_wrap_the_rejected_value() {
     );
 }
 
-fn ambiguous_final_value() -> serde_json::Value {
+fn ambiguous_final_value() -> tensor_json::Value {
     json!({
         "name":"probe",
         "rules":{

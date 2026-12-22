@@ -101,6 +101,22 @@ fn every_vendored_grammar_loads_and_prepares_deterministically() {
 }
 
 #[test]
+fn repository_json_round_trips_in_declaration_order() {
+    // Lives here rather than in `tensor-json`, whose packaged tests must build
+    // without the repository's `grammars/` directory.
+    for text in [
+        include_str!("../../../grammars/rust/grammar.json"),
+        include_str!("../../../grammars/origins.json"),
+    ] {
+        let parsed = tensor_json::from_str(text).expect("repository JSON");
+        let encoded = tensor_json::to_string(&parsed);
+        let reparsed = tensor_json::from_str(&encoded).expect("reparse");
+        assert_eq!(reparsed, parsed);
+        assert_eq!(tensor_json::to_string(&reparsed), encoded, "key order changed");
+    }
+}
+
+#[test]
 fn ordered_loader_preserves_shapes_and_names_bad_paths() {
     // Mutants: sorting rule keys; ignoring flags/reserved; treating SYMBOL
     // precedence entries as names; silently accepting an unknown rule shape.
@@ -344,7 +360,7 @@ fn inlined_supertypes_remove_only_their_symbol_not_the_visible_children() {
     // Mutants: retain inline supertype ids, emit supertype nodes, or inline away
     // the visible group/number rules along with the hidden choice.
     for inlined in [false, true] {
-        let mut input = serde_json::json!({
+        let mut input = tensor_json::json!({
             "name":"super_probe", "extras":[], "supertypes":["_expr"],
             "rules":{
                 "root":{"type":"SEQ","members":[{"type":"SYMBOL","name":"_expr"},{"type":"STRING","value":";"}]},
@@ -354,7 +370,7 @@ fn inlined_supertypes_remove_only_their_symbol_not_the_visible_children() {
             }
         });
         if inlined {
-            input["inline"] = serde_json::json!(["_expr"]);
+            input["inline"] = tensor_json::json!(["_expr"]);
         }
         let language = lang_cache::compile_grammar_json(&input.to_string(), None)
             .expect("supertype grammar");

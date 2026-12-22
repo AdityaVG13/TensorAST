@@ -8,7 +8,8 @@
 
 #![forbid(unsafe_code)]
 
-use serde_json::{Value, json};
+pub use tensor_json::Value;
+use tensor_json::{Limits, json};
 use tensor_index::Workspace;
 use tensor_lens::{Budget, Mode};
 use tensor_syntax::StreamingIterator;
@@ -325,7 +326,7 @@ fn hex(bytes: &[u8]) -> String {
 /// Execute one JSON request line. Errors are returned as JSON, never panics.
 #[must_use]
 pub fn execute(line: &str) -> String {
-    let request: Value = match serde_json::from_str(line) {
+    let request: Value = match tensor_json::from_str_with_limits(line, Limits::depth_only()) {
         Ok(value) => value,
         Err(error) => return response(Err(error)),
     };

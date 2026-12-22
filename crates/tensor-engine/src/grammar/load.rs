@@ -1,8 +1,8 @@
 //! grammar.json text -> [`InputGrammar`].
 
 use super::{Assoc, Generator, InputGrammar, Prec, PrecOrderEntry, Rule};
-use crate::compile::{control::Budget, CompileError};
-use serde_json::{Map, Value};
+use crate::compile::{CompileError, CompileErrorKind, control::Budget};
+use tensor_json::{Map, Value};
 
 use crate::compile::CompileResult as Result;
 
@@ -14,18 +14,20 @@ use crate::compile::CompileResult as Result;
 /// Resource refusals are returned unchanged, before decoding or descending.
 pub fn from_json(json: &str, budget: &Budget) -> Result<InputGrammar> {
     budget.input("load", json.len())?;
-    budget.json_depth("load", json)?;
-    let (fields, [rules, reserved]) =
-        crate::compile::split_json_object(json, ["rules", "reserved"])
-            .map_err(|e| error("$", format!("invalid grammar object: {e}")))?;
-    let object = &fields;
+    let root = budget.parse_json("load", json).map_err(|e| {
+        if e.kind == CompileErrorKind::Resource {
+            e
+        } else {
+            error("$", format!("invalid grammar object: {}", e.detail))
+        }
+    })?;
+    let object = object(&root, "$")?;
+    let rules = object.get("rules");
+    let reserved = object.get("reserved");
     // Unknown top-level properties are ignored, like the reference generator
     // (CLI 0.25.10 generates `{"name","rules","PREC":{..},"zzz":[1]}`); B python
     // v0.20.4's grammar.json carries such a `PREC` table.
-    budget.work(
-        "load",
-        object.len() + usize::from(rules.is_some()) + usize::from(reserved.is_some()),
-    )?;
+    budget.work("load", object.len())?;
     if let Some(schema) = object.get("$schema") {
         text(schema, "$.$schema")?;
     }
@@ -40,8 +42,8 @@ pub fn from_json(json: &str, budget: &Budget) -> Result<InputGrammar> {
     };
     grammar.metadata = object.get("metadata").map(metadata).transpose()?;
     let rules = rules.ok_or_else(|| error("$.rules", "missing required property"))?;
-    let rules = crate::compile::ordered_members(rules).map_err(|e| error("$.rules", e))?;
-    for (name, value) in &rules {
+    let rules = self::object(rules, "$.rules")?;
+    for (name, value) in rules {
         budget.work("load", 1)?;
         grammar.rules.push((
             name.as_str().into(),
@@ -85,8 +87,8 @@ pub fn from_json(json: &str, budget: &Budget) -> Result<InputGrammar> {
     }
     grammar.generator = Generator::of(object.contains_key("$schema"), reserved.is_some());
     if let Some(raw) = reserved {
-        let sets = crate::compile::ordered_members(raw).map_err(|e| error("$.reserved", e))?;
-        for (name, value) in &sets {
+        let sets = self::object(raw, "$.reserved")?;
+        for (name, value) in sets {
             grammar.reserved.push((
                 name.as_str().into(),
                 rules_array(value, &key("$.reserved", name), budget, 1)?,
@@ -127,7 +129,7 @@ fn key(path: &str, name: &str) -> String {
     format!("{path}[{name:?}]")
 }
 
-fn object<'a>(value: &'a Value, path: &str) -> Result<&'a Map<String, Value>> {
+fn object<'a>(value: &'a Value, path: &str) -> Result<&'a Map> {
     value
         .as_object()
         .ok_or_else(|| error(path, "expected an object"))
@@ -146,7 +148,7 @@ fn text<'a>(value: &'a Value, path: &str) -> Result<&'a str> {
         .ok_or_else(|| error(path, "expected a string"))
 }
 
-fn required<'a>(object: &'a Map<String, Value>, name: &str, path: &str) -> Result<&'a Value> {
+fn required<'a>(object: &'a Map, name: &str, path: &str) -> Result<&'a Value> {
     object
         .get(name)
         .ok_or_else(|| error(&key(path, name), "missing required property"))

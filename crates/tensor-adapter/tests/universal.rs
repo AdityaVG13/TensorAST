@@ -108,7 +108,7 @@ fn one_lsp_adapter_collects_cross_file_python_evidence_with_utf16_coordinates() 
         ],
     );
     let provider = LspProvider::from_json(
-        &serde_json::json!({
+        &tensor_json::json!({
             "name": "fixture-lsp",
             "program": INTERPRETER,
             "arguments": ["-u", "-c", SERVER],
@@ -236,7 +236,7 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
 
     let root = directory("rust-analyzer");
     fs::create_dir_all(root.join("src")).expect("src");
-    let project = serde_json::json!({
+    let project = tensor_json::json!({
         "sysroot": null,
         "crates": [{
             "root_module": "src/lib.rs",
@@ -249,7 +249,7 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
     });
     fs::write(
         root.join("rust-project.json"),
-        serde_json::to_vec(&project).expect("project JSON"),
+        tensor_json::to_vec(&project),
     )
     .expect("project");
     let source = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
@@ -259,11 +259,11 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
     let rust = Language::named("rust").expect("roster");
     let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
     let provider = LspProvider::new(binary, "rust")
-        .with_capabilities(serde_json::json!({"experimental": {"serverStatusNotification": true}}))
+        .with_capabilities(tensor_json::json!({"experimental": {"serverStatusNotification": true}}))
         .with_ready_notification(
             "experimental/serverStatus",
             "/params/quiescent",
-            serde_json::Value::Bool(true),
+            tensor_json::Value::Bool(true),
         );
     let adapter = LspAdapter::new(provider);
     let mut workspace = Workspace::new();

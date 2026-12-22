@@ -11,7 +11,7 @@ include = [
     "CONTRACT.md","Cargo.toml", "src/**", "tests/**", "!**/._*", "!**/.DS_Store"]
 
 [dependencies]
-serde_json = "1.0"
+tensor-json = { version = "=0.1.0", path = "../tensor-json" }
 tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
 tensor-index = { version = "=0.1.0", path = "../tensor-index" }
 

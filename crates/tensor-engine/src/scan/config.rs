@@ -4,14 +4,13 @@ use super::{
     LayoutAction, LineBoundary, Lookahead, Phase, Position, Primitive, Quotes, Region,
     ScannerConfig, Skip, StackOp, TagAction,
 };
-use crate::compile::CompileError;
-use crate::compile::control::Budget;
+use crate::compile::{CompileError, CompileErrorKind, control::Budget};
 use crate::grammar::{PreparedGrammar, Sym};
 use crate::vocab::Vocab;
-use serde_json::{Map, Value, value::RawValue};
+use tensor_json::{Map, Value};
 
 use crate::compile::CompileResult as Result;
-type Object = Map<String, Value>;
+type Object = Map;
 
 fn error(path: &str, detail: impl std::fmt::Display) -> CompileError {
     CompileError::new("scan", format!("{path}: {detail}"))
@@ -69,10 +68,7 @@ fn byte(obj: &Object, key: &str, path: &str) -> Result<Option<u8>> {
         },
     }
 }
-fn strings(obj: &Object, key: &str, path: &str) -> Result<Vec<Box<[u8]>>> {
-    let Some(value) = obj.get(key) else {
-        return Ok(Vec::new());
-    };
+fn string_array(value: &Value, key: &str, path: &str) -> Result<Vec<Box<[u8]>>> {
     let values = value
         .as_array()
         .ok_or_else(|| error(path, format!("{key} must be a string array")))?;
@@ -84,6 +80,12 @@ fn strings(obj: &Object, key: &str, path: &str) -> Result<Vec<Box<[u8]>>> {
                 .ok_or_else(|| error(path, format!("{key} must contain only strings")))
         })
         .collect()
+}
+fn strings(obj: &Object, key: &str, path: &str) -> Result<Vec<Box<[u8]>>> {
+    let Some(value) = obj.get(key) else {
+        return Ok(Vec::new());
+    };
+    string_array(value, key, path)
 }
 /// `obj[key]` spelled as one of `modes` (an empty spelling is not selectable);
 /// absent is `default`, or an error without one.
@@ -488,15 +490,12 @@ fn parse_quotes(root: &Object, config: &mut ScannerConfig) -> Result<()> {
     Ok(())
 }
 
-fn parse_tags(tags: Option<&RawValue>, config: &mut ScannerConfig) -> Result<()> {
+fn parse_tags(tags: Option<&Value>, config: &mut ScannerConfig) -> Result<()> {
     let Some(raw) = tags else {
         return Ok(());
     };
     let path = "scanner.json.tags";
-    let (fields, [implicit, children]) =
-        crate::compile::split_json_object(raw.get(), ["implicit", "children"])
-            .map_err(|e| error(path, e))?;
-    let obj = &fields;
+    let obj = object(raw, path)?;
     keys(
         obj,
         &[
@@ -524,20 +523,19 @@ fn parse_tags(tags: Option<&RawValue>, config: &mut ScannerConfig) -> Result<()>
     config.tags.void = strings(obj, "void", path)?;
     for (raw, table, path) in [
         (
-            implicit,
+            obj.get("implicit"),
             &mut config.tags.implicit,
             "scanner.json.tags.implicit",
         ),
         (
-            children,
+            obj.get("children"),
             &mut config.tags.children,
             "scanner.json.tags.children",
         ),
     ] {
         let Some(raw) = raw else { continue };
-        for (name, value) in crate::compile::ordered_members(raw).map_err(|e| error(path, e))? {
-            let map = Map::from_iter([("next".to_owned(), value)]);
-            table.push((name.as_bytes().into(), strings(&map, "next", path)?));
+        for (name, value) in object(raw, path)? {
+            table.push((name.as_bytes().into(), string_array(value, "next", path)?));
         }
     }
     Ok(())
@@ -1041,7 +1039,13 @@ pub(super) fn configure(
         return Ok(ScannerConfig::default());
     };
     budget.input("scan", data.len())?;
-    budget.json_depth("scan", data)?;
+    let parsed = budget.parse_json("scan", data).map_err(|e| {
+        if e.kind == CompileErrorKind::Resource {
+            e
+        } else {
+            error("scanner.json", e.detail)
+        }
+    })?;
     // This linear envelope includes JSON metadata, scanner values, owned byte
     // strings and bounded schema-helper scans; regex tables pay separately.
     budget.alloc("scan", data.len(), 64)?;
@@ -1050,16 +1054,14 @@ pub(super) fn configure(
         data.len()
             .saturating_mul(grammar.externals.len().saturating_add(64)),
     )?;
-    let (fields, [tags]) =
-        crate::compile::split_json_object(data, ["tags"]).map_err(|e| error("scanner.json", e))?;
+    let root = object(&parsed, "scanner.json")?;
     budget.check("scan")?;
-    let root = &fields;
     let mut config = parse_root_config(root)?;
     parse_delimiters(root, &mut config, budget)?;
     parse_families(root, &mut config, budget)?;
     budget.check("scan")?;
     parse_quotes(root, &mut config)?;
-    parse_tags(tags, &mut config)?;
+    parse_tags(root.get("tags"), &mut config)?;
     parse_tokens(root, grammar, vocab, &mut config, budget)?;
     budget.check("scan")?;
     Ok(config)

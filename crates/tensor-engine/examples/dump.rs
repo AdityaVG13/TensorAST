@@ -527,8 +527,8 @@ fn write_compiled_inputs(
 fn origin(grammar: &str) -> Result<(Option<NonZeroU16>, Option<[u8; 3]>), String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../grammars/origins.json");
     let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let origins: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    let origins: tensor_json::Value =
+        tensor_json::from_slice(&bytes).map_err(|error| error.to_string())?;
     let origins = origins
         .as_object()
         .ok_or_else(|| "origins.json: expected an object".to_owned())?;
@@ -537,7 +537,7 @@ fn origin(grammar: &str) -> Result<(Option<NonZeroU16>, Option<[u8; 3]>), String
     };
     let abi = origin
         .get("abi")
-        .and_then(serde_json::Value::as_u64)
+        .and_then(tensor_json::Value::as_u64)
         .and_then(|value| u16::try_from(value).ok())
         .and_then(NonZeroU16::new)
         .ok_or_else(|| format!("{grammar}: invalid origin ABI"))?;

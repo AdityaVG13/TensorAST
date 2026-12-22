@@ -2,7 +2,7 @@
 
 use crate::protocol::{PositionEncoding, file_uri, merge_objects};
 use crate::{AdapterError, AdapterLimits, LspProvider, ReadyNotification};
-use serde_json::{Value, json};
+use tensor_json::{Limits, Value, from_slice_with_limits, json, to_vec};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -81,8 +81,7 @@ impl Client {
     }
 
     fn send(&mut self, message: &Value) -> Result<(), AdapterError> {
-        let body = serde_json::to_vec(message)
-            .map_err(|error| AdapterError::new(format!("encode message: {error}")))?;
+        let body = to_vec(message);
         if body.len() > self.max_message_bytes {
             return Err(AdapterError::new(
                 "outbound message exceeds configured limit",
@@ -303,7 +302,7 @@ fn read_message(reader: &mut impl BufRead, maximum: usize) -> Result<Option<Valu
     reader
         .read_exact(&mut body)
         .map_err(|error| AdapterError::new(format!("read message body: {error}")))?;
-    serde_json::from_slice(&body)
+    from_slice_with_limits(&body, Limits { max_bytes: maximum, ..Limits::depth_only() })
         .map(Some)
         .map_err(|error| AdapterError::new(format!("decode adapter message: {error}")))
 }
