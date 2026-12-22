@@ -226,7 +226,7 @@ fn emit_directives<'t, 'l>(
         .filter(|(_, pattern)| pattern.directive && !pattern.disabled)
         .map(|(index, _)| index)
         .collect();
-    if directives.is_empty() || cursor.bytes.is_empty() || cursor.points.is_empty() {
+    if directives.is_empty() {
         return true;
     }
     let mut descend = Vec::with_capacity(matcher.nodes.len());

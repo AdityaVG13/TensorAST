@@ -104,9 +104,10 @@ Source tree by layer; each row is a real directory or file.
   predicate text within the next required scheduling scope. Dropping the walk
   does not finish the search. Controlled batch calls remain all-or-nothing. Errors: `QueryError`/`QueryErrorKind`. `QueryText`/`TextMode`
   select original bytes or an authoritative caller provider.
-  A nonzero equal start and end select no matches or captures in either
-  byte or point windows. An end of zero still means unbounded. Finite lists
-  can see pressure outside a window but do not expand the search domain.
+  A window whose nonzero start and end are equal selects the nodes that
+  strictly contain that position, as the reference does, in both byte and
+  point windows. An end of zero still means unbounded. Finite lists can see
+  pressure outside a window but do not expand the search domain.
 - `dump::dump2(&Tree) -> String` renders the complete TSDUMP/2 parity form.
 - `states::{PublicState, NodeStates, PublicStates}` is the caller-visible grammar
   observation graph (empty for artifacts predating it).

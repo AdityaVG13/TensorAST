@@ -11,7 +11,8 @@ fn standalone_directives_and_cursor_windows_follow_the_reference() {
     // whole body is a directive is unrooted, keeps a zero quantifier for every
     // capture name, and still emits one capture-free match per visited node
     // after that node's rooted matches, skipping ERROR subtrees. A reversed
-    // cursor window is unrestricted while an empty window selects nothing.
+    // cursor window is unrestricted while an empty window at a node boundary
+    // selects only the nodes that strictly contain it.
     let mut parser = super::parser_for(&Language::JSON);
     let source = r#"{"a":1}"#;
     let tree = parser.parse(source, None).expect("json tree");
@@ -83,8 +84,39 @@ fn standalone_directives_and_cursor_windows_follow_the_reference() {
     empty.set_byte_range(5..5);
     assert!(
         spans(&mut empty).is_empty(),
-        "an empty window selects nothing"
+        "an empty window at a number's start does not select it"
     );
+    // Reference (tree-sitter 0.27.1): `2..2` inside `[123]` still selects the
+    // enclosing nodes, with or without a match limit, by bytes and by points.
+    let digits = "[123]";
+    let digits_tree = parser.parse(digits, None).expect("json tree");
+    let nodes = Query::new(&digits_tree.language(), "(_) @n").unwrap();
+    for (at, expected) in [
+        (1, &["document", "array"][..]),
+        (2, &["document", "array", "number"][..]),
+        (3, &["document", "array", "number"][..]),
+        (4, &["document", "array"][..]),
+        (5, &[][..]),
+    ] {
+        for limit in [None, Some(64)] {
+            for points in [false, true] {
+                let mut cursor = QueryCursor::new();
+                if let Some(limit) = limit {
+                    cursor.set_match_limit(limit);
+                }
+                if points {
+                    cursor.set_point_range(Point::new(0, at)..Point::new(0, at));
+                } else {
+                    cursor.set_byte_range(at..at);
+                }
+                let kinds: Vec<_> = cursor
+                    .matches(&nodes, digits_tree.root_node(), digits)
+                    .map_deref(|found| found.captures[0].node.kind().to_owned())
+                    .collect();
+                assert_eq!(kinds, expected, "at {at}, limit {limit:?}, points {points}");
+            }
+        }
+    }
     let array_directive = Query::new(&array_tree.language(), r#"(#set! role "x")"#).unwrap();
     for (range, count) in [(6..5, 9), (0..1, 5), (3..4, 7), (6..7, 5), (7..8, 1)] {
         let mut bytes = QueryCursor::new();

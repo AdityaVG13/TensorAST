@@ -42,7 +42,7 @@ fn finite_lists_preserve_ancestor_visibility_at_a_region_boundary() {
 }
 
 #[test]
-fn empty_windows_inside_a_token_select_nothing() {
+fn zero_width_windows_select_the_nodes_that_contain_them() {
     use tensor_engine::control::{Invocation, RefusalKind};
 
     for language in &window_languages() {
@@ -50,11 +50,20 @@ fn empty_windows_inside_a_token_select_nothing() {
         let tree = parse(language, src);
         let query = Query::new(language, "(atom) @a").unwrap();
         let mut cursor = QueryCursor::new();
-        cursor.set_byte_range(2..2);
-        assert!(cursor.matches(&query, tree.root(), src).is_empty());
-        cursor.set_byte_range(0..0);
-        cursor.set_point_range((0, 2)..(0, 2));
-        assert!(cursor.captures(&query, tree.root(), src).is_empty());
+        for limit in [u32::MAX, 64] {
+            cursor.set_match_limit(limit);
+            for (at, expected) in [(1, 0), (2, 1), (3, 1), (4, 0), (5, 0)] {
+                cursor.set_point_range((0, 0)..(0, 0));
+                cursor.set_byte_range(at..at);
+                assert_eq!(cursor.matches(&query, tree.root(), src).len(), expected, "byte {at}");
+                assert_eq!(cursor.captures(&query, tree.root(), src).len(), expected, "byte {at}");
+                cursor.set_byte_range(0..0);
+                cursor.set_point_range((0, at)..(0, at));
+                assert_eq!(cursor.matches(&query, tree.root(), src).len(), expected, "point {at}");
+                assert_eq!(cursor.captures(&query, tree.root(), src).len(), expected, "point {at}");
+            }
+        }
+        cursor.set_match_limit(u32::MAX);
         cursor.set_point_range((0, 2)..(0, 3));
         cursor.set_max_start_depth(Some(1));
         assert!(cursor.matches(&query, tree.root(), src).is_empty());
