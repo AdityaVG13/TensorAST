@@ -150,7 +150,7 @@ fn source_edit(
 
 #[test]
 fn single_insertions_keep_their_tree_across_edit_and_undo() {
-    let pins: serde_json::Value = serde_json::from_str(include_str!(
+    let pins: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../corpora/engine-recovery-v1/real-pins.json"
     ))
     .unwrap();

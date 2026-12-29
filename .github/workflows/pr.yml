@@ -158,6 +158,9 @@ jobs:
                   files.append(p)
               elif p.is_dir():
                   files.extend(q for q in p.rglob("*.rs") if q.is_file())
+          json_src = Path("crates/tensor-json/src")
+          if json_src.is_dir():
+              files.extend(q for q in json_src.rglob("*.rs") if q.is_file())
           grammars = Path("grammars")
           if grammars.is_dir():
               for fname in ("grammar.json", "scanner.json"):

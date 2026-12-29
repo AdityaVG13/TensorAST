@@ -165,7 +165,7 @@ fn malformed_rows_match_every_frozen_node_and_scanner_boundary() {
     // hidden values at EOF; fail to pop the scanner on MISSING ')'; normalize
     // ERROR to its final visible child and lose a consumed line-ending fence.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let pins: serde_json::Value = serde_json::from_str(
+    let pins: tensor_json::Value = tensor_json::from_str(
         &std::fs::read_to_string(root.join("corpora/engine-recovery-v1/real-pins.json"))
             .expect("real recovery pins file"),
     )

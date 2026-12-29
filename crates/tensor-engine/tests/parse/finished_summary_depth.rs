@@ -1,5 +1,5 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
 fn blocks() -> String {
     let ident = json!({"type":"SYMBOL","name":"ident"});

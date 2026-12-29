@@ -316,7 +316,7 @@ fn only_declared_scanner_restarts_can_change_nesting_during_a_skip() {
         ]}}
     }"#;
     for restart in [false, true] {
-        let scanner = serde_json::json!({"version":1,"tokens":[
+        let scanner = tensor_json::json!({"version":1,"tokens":[
             {"external":"open","primitive":"literal","text":"<","stack":"push"},
             {"external":"close","primitive":"literal","text":">","stack":"pop","recovery":restart},
             {"external":"stop","primitive":"never","sentinel":true}
@@ -364,8 +364,8 @@ fn only_declared_scanner_restarts_can_change_nesting_during_a_skip() {
 fn completed_return_charges_children() {
     use crate::control::{Invocation, Phase, Work};
     use crate::table::Action;
-    let members = vec![serde_json::json!({"type":"STRING","value":"a"}); 12];
-    let spec = serde_json::json!({"name":"wide","rules":{"doc":{"type":"SEQ","members":members}}});
+    let members = vec![tensor_json::json!({"type":"STRING","value":"a"}); 12];
+    let spec = tensor_json::json!({"name":"wide","rules":{"doc":{"type":"SEQ","members":members}}});
     let lang = compile_fixture(&spec.to_string(), None);
     let production = lang.productions.iter().position(|p| p.children.len() == 12).unwrap() as u32;
     let mut input = Input::with_ranges_and_control(&lang, b"aaaa", &[], None).unwrap();
@@ -418,7 +418,7 @@ fn stateless_missing_closers_keep_the_scanner_state_that_scanned_closers_pop() {
     }"#;
     let mut previous_identity = None;
     for stateless in [false, true] {
-        let scanner = serde_json::json!({"version":1,"missing_stateless":stateless,"tokens":[
+        let scanner = tensor_json::json!({"version":1,"missing_stateless":stateless,"tokens":[
             {"external":"open","primitive":"literal","text":"<","stack":"push"},
             {"external":"close","primitive":"literal","text":">","stack":"pop"}
         ]});

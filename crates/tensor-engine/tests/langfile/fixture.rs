@@ -57,7 +57,7 @@ impl Block {
 
 // Independent current-wire fixture for source := 'x'. Every byte is written
 // here from the wire contract, never through the crate's encoder: these
-// fixtures are the independent check of that contract. No compiler, serde,
+// fixtures are the independent check of that contract. No compiler, tensor-json,
 // regex engine, generated language file, unsafe cast or host-native layout is
 // involved.
 pub(crate) fn literal_langfile() -> Vec<u8> {

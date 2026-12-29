@@ -1,7 +1,7 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
-fn boxed(units: &[&str]) -> serde_json::Value {
+fn boxed(units: &[&str]) -> tensor_json::Value {
     let mut rules = json!({
         "root":{"type":"SYMBOL","name":"box"},
         "id":{"type":"PATTERN","value":"[ab]"}
@@ -167,10 +167,10 @@ fn an_unused_longer_alternative_cannot_pull_a_following_error_into_a_completed_r
 }
 
 fn check_transparent_slot(
-    grammar: &serde_json::Value,
+    grammar: &tensor_json::Value,
     name: &str,
     cases: &[(&str, &str)],
-) -> serde_json::Value {
+) -> tensor_json::Value {
     let wrap = |key: &str| {
         let mut variant = grammar.clone();
         let token = variant["rules"]["root"]["members"][1].take();

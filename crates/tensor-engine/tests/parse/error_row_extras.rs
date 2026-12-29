@@ -1,5 +1,5 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
 fn line(open: &str, close: &str, nonterminal: bool) -> String {
     let newline = json!({"type":"PATTERN","value":"\n"});

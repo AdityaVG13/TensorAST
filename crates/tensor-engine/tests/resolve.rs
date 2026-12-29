@@ -359,14 +359,14 @@ fn unknown_decision_ids_never_choose_the_first_action() {
 // treating one candidate's lexical failure as a failure of the entire decision.
 #[test]
 fn candidate_modes_keep_distinct_token_boundaries() {
-    let mut json: serde_json::Value = serde_json::from_str(LOOK).unwrap();
-    json["rules"]["source"]["members"][0]["members"][2] = serde_json::json!({"type":"SEQ","members":[
+    let mut json: tensor_json::Value = tensor_json::from_str(LOOK).unwrap();
+    json["rules"]["source"]["members"][0]["members"][2] = tensor_json::json!({"type":"SEQ","members":[
         {"type":"STRING","value":"if"},{"type":"STRING","value":"u"}
     ]});
-    json["rules"]["source"]["members"][1]["members"][2] = serde_json::json!({"type":"SEQ","members":[
+    json["rules"]["source"]["members"][1]["members"][2] = tensor_json::json!({"type":"SEQ","members":[
         {"type":"SYMBOL","name":"name"},{"type":"STRING","value":"?"}
     ]});
-    json["rules"]["name"] = serde_json::json!({"type":"PATTERN","value":"[a-z]+"});
+    json["rules"]["name"] = tensor_json::json!({"type":"PATTERN","value":"[a-z]+"});
     let json = json.to_string();
     analyzed(&json);
     assert_eq!(
@@ -400,13 +400,13 @@ fn candidate_modes_keep_distinct_token_boundaries() {
 // disjoint-token-tuple shortcuts that ignore token starts and separator paths.
 #[test]
 fn candidate_modes_preserve_contextual_extra_skipping() {
-    let mut json: serde_json::Value = serde_json::from_str(LOOK).unwrap();
+    let mut json: tensor_json::Value = tensor_json::from_str(LOOK).unwrap();
     json["rules"]["source"]["members"][0]["members"][2] =
-        serde_json::json!({"type":"STRING","value":"ab"});
+        tensor_json::json!({"type":"STRING","value":"ab"});
     json["rules"]["source"]["members"][1]["members"][2] =
-        serde_json::json!({"type":"STRING","value":"b"});
-    json["rules"]["b"] = serde_json::json!({"type":"PREC_DYNAMIC","value":1,"content":{"type":"SYMBOL","name":"id"}});
-    json["extras"] = serde_json::json!([{"type":"STRING","value":"a"}]);
+        tensor_json::json!({"type":"STRING","value":"b"});
+    json["rules"]["b"] = tensor_json::json!({"type":"PREC_DYNAMIC","value":1,"content":{"type":"SYMBOL","name":"id"}});
+    json["extras"] = tensor_json::json!([{"type":"STRING","value":"a"}]);
     assert_eq!(
         dump(&json.to_string(), b"x!ab"),
         concat!(
@@ -481,7 +481,7 @@ fn decision_outcomes_are_memoized_by_exact_cursor_configuration() {
 // old 128-path guard masquerading as a language limitation; no state is dropped.
 #[test]
 fn finite_reverse_callers_survive_more_than_128_labelled_paths() {
-    let mut json: serde_json::Value = serde_json::from_str(LOOK).unwrap();
+    let mut json: tensor_json::Value = tensor_json::from_str(LOOK).unwrap();
     let choices = json["rules"]["source"]["members"]
         .as_array()
         .unwrap()
@@ -489,12 +489,12 @@ fn finite_reverse_callers_survive_more_than_128_labelled_paths() {
     let mut callers = Vec::new();
     for i in 0..160 {
         for branch in &choices {
-            let mut steps = vec![serde_json::json!({"type":"STRING","value":format!("p{i:03}")})];
+            let mut steps = vec![tensor_json::json!({"type":"STRING","value":format!("p{i:03}")})];
             steps.extend(branch["members"].as_array().unwrap().iter().cloned());
-            callers.push(serde_json::json!({"type":"SEQ","members":steps}));
+            callers.push(tensor_json::json!({"type":"SEQ","members":steps}));
         }
     }
-    json["rules"]["source"]["members"] = serde_json::Value::Array(callers);
+    json["rules"]["source"]["members"] = tensor_json::Value::Array(callers);
     let language = compile_grammar_json(&json.to_string(), None).unwrap();
     for (source, kind) in [(b"p079x!u".as_slice(), "a"), (b"p159x!v".as_slice(), "b")] {
         let tree = parse::parse(&language, source);
@@ -504,19 +504,19 @@ fn finite_reverse_callers_survive_more_than_128_labelled_paths() {
 }
 
 fn nested_json(recursive_items: bool) -> String {
-    let mut json: serde_json::Value = serde_json::from_str(COMBINED).unwrap();
+    let mut json: tensor_json::Value = tensor_json::from_str(COMBINED).unwrap();
     for branch in 0..2 {
         json["rules"]["source"]["members"][branch]["members"][1] =
-            serde_json::json!({"type":"SYMBOL","name":"_nested"});
+            tensor_json::json!({"type":"SYMBOL","name":"_nested"});
     }
     let child = if recursive_items {
         json["rules"]["_item"] = json["rules"]["source"].clone();
-        json["rules"]["source"] = serde_json::json!({"type":"SYMBOL","name":"_item"});
+        json["rules"]["source"] = tensor_json::json!({"type":"SYMBOL","name":"_item"});
         "_item"
     } else {
         "_nested"
     };
-    json["rules"]["_nested"] = serde_json::json!({"type":"SEQ","members":[
+    json["rules"]["_nested"] = tensor_json::json!({"type":"SEQ","members":[
         {"type":"STRING","value":"("},
         {"type":"REPEAT","content":{"type":"CHOICE","members":[
             {"type":"STRING","value":"m"},{"type":"SYMBOL","name":child}
@@ -665,8 +665,8 @@ fn recursive_caller_domains_keep_both_contexts_and_dynamic_precedence() {
     }
     assert_eq!(node.kind(), "right");
     assert_eq!(node.child(0).unwrap().kind(), "b");
-    let mut tagged: serde_json::Value = serde_json::from_str(CALLERS).unwrap();
-    tagged["rules"]["source"] = serde_json::json!({"type":"CHOICE","members":[
+    let mut tagged: tensor_json::Value = tensor_json::from_str(CALLERS).unwrap();
+    tagged["rules"]["source"] = tensor_json::json!({"type":"CHOICE","members":[
         {"type":"SEQ","members":[{"type":"SYMBOL","name":"left"},{"type":"STRING","value":"!"}]},
         {"type":"SEQ","members":[{"type":"SYMBOL","name":"right"},{"type":"STRING","value":"?"}]}
     ]});
@@ -699,15 +699,15 @@ fn recursive_caller_domains_keep_both_contexts_and_dynamic_precedence() {
 // candidate stacks; the real driver must supply the exact caller context.
 #[test]
 fn distinct_nested_covers_use_tree_free_recognizers() {
-    let mut json: serde_json::Value = serde_json::from_str(&nested_json(false)).unwrap();
+    let mut json: tensor_json::Value = tensor_json::from_str(&nested_json(false)).unwrap();
     let wrapper = json["rules"]
         .as_object_mut()
         .unwrap()
         .remove("_nested")
         .unwrap()
         .to_string();
-    json["rules"]["_left"] = serde_json::from_str(&wrapper.replace("_nested", "_left")).unwrap();
-    json["rules"]["_right"] = serde_json::from_str(&wrapper.replace("_nested", "_right")).unwrap();
+    json["rules"]["_left"] = tensor_json::from_str(&wrapper.replace("_nested", "_left")).unwrap();
+    json["rules"]["_right"] = tensor_json::from_str(&wrapper.replace("_nested", "_right")).unwrap();
     json["rules"]["source"]["members"][0]["members"][1]["name"] = "_left".into();
     json["rules"]["source"]["members"][1]["members"][1]["name"] = "_right".into();
     let json = json.to_string();

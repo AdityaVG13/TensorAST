@@ -256,11 +256,11 @@ fn failed_shiftless_reductions_follow_rule_order_not_delimiter_order() {
 
 #[test]
 fn insertion_prefix_allowance_excludes_the_observed_head() {
-    let selection: serde_json::Value = serde_json::from_str(include_str!(
+    let selection: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../../corpora/engine-recovery-v1/selection.json"
     ))
     .unwrap();
-    let frozen: serde_json::Value = serde_json::from_str(include_str!(
+    let frozen: tensor_json::Value = tensor_json::from_str(include_str!(
         "../../../../../corpora/engine-recovery-v1/insertion-head-boundary.json"
     ))
     .unwrap();
