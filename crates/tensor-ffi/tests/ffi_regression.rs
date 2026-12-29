@@ -829,6 +829,25 @@ fn edited_tree_query_and_shifted_included_ranges_reparse() {
         ta_query_free(query);
         ta_tree_free(tree);
 
+        let mut old = parse_src(json_lang, "2");
+        for src in ["12", "312"] {
+            ta_tree_edit(old, &raw const insert_space);
+            let edited = ta_tree_clone(old);
+            ta_tree_free(old);
+            let mut next = ptr::null_mut();
+            assert_eq!(
+                ta_tree_reparse(edited, src.as_ptr(), src.len(), &raw mut next, &raw mut err),
+                TA_OK
+            );
+            ta_tree_free(edited);
+            let number = ta_node_named_child(next, 0, 0);
+            assert!(!number.tree.is_null());
+            assert_eq!(number.start_byte, 0);
+            assert_eq!(number.end_byte as usize, src.len());
+            old = next;
+        }
+        ta_tree_free(old);
+
         // 2. Shifted included ranges on reparse: JSON `x[1]` with range 1..4, insert `x` at 0 ->
         //    edited tree shifts included range to 2..5, and reparse with `xx[1]` must use 2..5.
         let parser = ta_parser_new();

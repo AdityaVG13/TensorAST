@@ -239,6 +239,7 @@ Invariants:
 - Byte offsets and `Point`s are reported in the caller's original encoding
   coordinates, including UTF-16 and chunked-reader input.
 - `Tree::included_ranges` preserves the declared windows on a fresh parse.
+  Edits move these coordinates but never change `Tree::parsed_whole_input`.
   Node points need not equal those declarations. A token ending at a shared
   byte uses the left window's extent; a token starting there uses the right
   window's origin subject to the preceding token's position. A later-row
