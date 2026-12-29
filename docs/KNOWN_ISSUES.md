@@ -25,4 +25,4 @@ See the [benchmarks](BENCHMARKS.md) for measurements, the [roadmap](ROADMAP.md) 
 
 ## Storage and workspace
 
-- [ ] Address [workspace limits](known-issues/api-packaging-and-stack.md#storage-semantic-and-host-stack-l0-and-l7-l13) in history, cross-file indexing, language server reuse, token budgets, caching and host controls.
+- [ ] Address [workspace limits](known-issues/api-packaging-and-stack.md#storage-semantic-and-host-stack-l0-and-l7-l13) in history, cross-file indexing, language server evidence, token budgets, caching and host controls.

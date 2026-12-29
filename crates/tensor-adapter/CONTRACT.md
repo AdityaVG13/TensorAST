@@ -222,6 +222,14 @@ subprocess:
 - `session_ignores_server_request_matching_ready_notification`
 - `session_rejects_header_flood_plus_content_length_and_ignores_null_id_notifications`
 - `session_kills_stalled_child_immediately_on_read_timeout` (Linux)
+- `session_sends_ranged_full_document_did_change_for_incremental_sync_servers`
+- `session_omits_excluded_target_after_disk_and_workspace_swap`
+- `session_omits_rpc_error_on_definition_and_hover_without_poisoning`
+- `session_and_oneshot_drain_inbound_requests_during_large_writes`
+- `mutation_kill_per_call_deadline_reset`
+- `mutation_kill_drain_between_did_open_messages`
+- `mutation_kill_reader_filters_unsolicited_notifications`
+- `mutation_kill_utf16_location_after_astral_emoji`
 
 Optional live lanes in `crates/tensor-adapter/tests/universal.rs`, ignored by
 default because they need binaries on `PATH`:

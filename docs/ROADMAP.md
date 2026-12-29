@@ -23,7 +23,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 
 ## Lexer and grammar compiler
 
-- [ ] Fix [committed shifts](known-issues/recovery-and-parity.md#committed-shift-lr-table-splits) that diverge before recovery starts.
 - [ ] Match public state IDs, error-state admission and lookahead order against the [reference observations](../corpora/engine-public-states-v1/README.md).
 
 ## Languages and recipes

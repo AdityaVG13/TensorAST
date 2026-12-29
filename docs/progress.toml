@@ -6,7 +6,7 @@
 "Zero dependencies (pure native Rust)" = 6
 "Engine speed and memory" = 2
 "Recovery" = 3
-"Lexer and grammar compiler" = 2
+"Lexer and grammar compiler" = 3
 "Languages and recipes" = 3
 "Drop-in syntax and query API" = 3
 "Bindings and platforms" = 2

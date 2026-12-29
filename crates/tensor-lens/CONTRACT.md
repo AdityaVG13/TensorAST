@@ -4,8 +4,7 @@
 
 L11. A `Lens` evaluates one bounded structural question over a workspace. Its `View` includes the answer, a canonical `Receipt`, a `Hologram` summary and the files read. Unreturned facts and uncorroborated claims are part of the result boundary.
 
-A lens is a selector over facts that already exist in the workspace and the
-relation store. It is not a parser, a type checker or an inference engine: it
+A lens is a selector over facts that already exist in the workspace. It is not a parser, a type checker or an inference engine: it
 cannot invent a definition, call edge, field value or language.
 
 Who calls it:
@@ -26,7 +25,7 @@ dev-dependency used only by the tests to build real workspaces.
 |---|---|
 | `src/lib.rs` | `#![forbid(unsafe_code)]`, crate re-exports, `Lens::{materialize, materialize_budgeted, materialize_with, plan}` entry methods |
 | `src/types.rs` | `Lens` (8 families), `Node`, `Edge`, `Field`, `Module`, `Hologram`, `View`, `Mode`, `Budget`, `Plan`, `LensError`, `Capsule`, `Intent`, `Fuel`, `Lease` |
-| `src/materialize.rs` | sufficiency planning, deterministic workspace/relation filtering, E2/E3 grading, `Receipt` construction (`tensor-lens/structural/2`) |
+| `src/materialize.rs` | sufficiency planning, deterministic filtering of workspace definitions, relations and fields, E2/E3 grading, `Receipt` construction (`tensor-lens/structural/2`) |
 
 ## Public surface
 
@@ -72,8 +71,7 @@ modules by `(path, language)`.
 
 ## Invariants
 
-- Every output fact comes from the workspace or the relation store built from
-  it. A missing name is an error, never an empty success.
+- Every output fact comes from the workspace. A missing name is an error, never an empty success.
 - `Mode::Exact` refuses an exact view that exceeds the node budget. `Degrade`
   keeps the first `budget` definitions in workspace order and names the count
   omitted in the receipt residue.
@@ -148,6 +146,9 @@ dependency on `tensor-syntax`:
 - `effect_and_security_lenses_filter_the_field_plane`
 - `architecture_groups_files_and_polyglot_filters_same_language_calls`
 - `polyglot_keeps_cross_file_cross_language_calls`
+- `token_budget_rejects_under_plan_and_accepts_exact_fit_for_fields_and_calls`
+- `many_same_named_definitions_with_adapter_bindings_attribute_every_call_once`
+- `mixed_evidence_duplicate_relations_keep_last_inserted_edge`
 
 Caller surfaces are covered elsewhere: `crates/tensor-codemode/tests/codemode.rs`
 (`lens_op_returns_a_view_with_a_checkable_receipt`,

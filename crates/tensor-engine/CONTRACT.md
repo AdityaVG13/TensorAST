@@ -4,8 +4,8 @@
 
 `tensor-engine` compiles grammar data into a language file and executes that file with one runtime. A new grammar changes data, not the driver. Lexer observations, declared conflicts, recovery and query behavior are derived from tables or shared scanner capabilities; a language name, file path or node kind cannot select parser code.
 
-Layers L1-L5 of [`docs/architecture/layers.md`](../../docs/architecture/layers.md).
-The compiler (L1) produces a `Language`; the runtime (L2-L4) consumes one. The
+Layer L1 of [`docs/architecture/layers.md`](../../docs/architecture/layers.md).
+The compiler produces a `Language`; the runtime consumes one. The
 compiler sits *beside* the runtime, never below it: `default-features = false`
 drops compilation entirely and still loads, parses, edits, ranges and queries.
 
@@ -13,7 +13,7 @@ Callers: `tensor-syntax` is the only production consumer (it depends on this cra
 with `default-features = false` and forwards `compiler` through its own
 `engine-compiler` feature). Everything above (`tensor-identity`,
 `tensor-index`, `tensor-adapter`, `tensor-relation`, `tensor-lens`, `tensor-cache`,
-`tensor-receipt`, `tensor-node`, `tensor-codemode`) reaches the engine through
+`tensor-receipt`, `tensor-node`, `tensor-codemode`, `tensor-ffi`) reaches the engine through
 that facade. `tensor-measure` is a dev-only harness. Nothing calls upward.
 
 Dependencies (`Cargo.toml`): `tensor-digest` (always; content identity),
@@ -323,7 +323,7 @@ explicitly; they never silently degrade to literal or unfiltered matches. Public
 
 ## Tests
 
-Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules that include files from `tests/` (`langfile/mod.rs`, `lexgen/mod.rs`, `lexgen/donors.rs`, `parse/recovery/mod.rs` and `query/codec.rs`); run those with `--lib`. `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
+Integration tests are consolidated under `Cargo.toml` (`autotests = false`) into two binaries plus `#[cfg(test)]` unit submodules that include files from `tests/` (`langfile/mod.rs`, `lexgen/mod.rs`, `lexgen/donors.rs`, `parse/recovery/mod.rs` and `query/codec.rs`); run those with `--lib`. `control.rs` keeps its unit test inline. `tests/support/` holds shared helpers (`ts2.rs`, `wire.rs`, `scan.rs`, `par.rs`, `lang_cache.rs`) and fixture-freezing scripts.
 
 | Target / Module | Entry / Files | Covers |
 |---|---|---|

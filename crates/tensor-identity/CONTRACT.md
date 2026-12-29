@@ -207,6 +207,15 @@ surface of its own.
 - `every_shipped_tags_pack_indexes_without_language_dispatch` (data-driven sweep
   over the first input of every shipped tags pack)
 - `external_fields_require_a_known_definition`
+- `decode_rejects_a_dangling_relation_target`
+- `decode_rejects_a_worldline_that_does_not_start_with_birth`
+- `decode_rejects_a_live_orbit_without_a_worldline`
+- `decode_rejects_repeated_birth_and_events_after_retire`
+- `decode_rejects_empty_or_duplicate_ambiguity_candidates`
+- `decode_rejects_name_bytes_that_disagree_with_the_name_span`
+- `decode_rejects_a_name_span_outside_its_role_span`
+- `hash_canonical_and_encoded_len_match_encode_exactly`
+- `equal_span_definitions_attribute_inner_reference_to_lowest_index_orbit`
 
 ## Status and limits
 

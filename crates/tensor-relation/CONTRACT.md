@@ -15,7 +15,8 @@ Dependencies, exactly as declared in `Cargo.toml`:
 - `tensor-vault`: immutable snapshot publication (`save` / `open`).
 - dev-only: `tensor-syntax`, used by tests to build real language handles.
 
-Callers today: `tensor-codemode` and the dev-only `tensor-measure` harness.
+Caller today: the dev-only `tensor-measure` harness. `tensor-lens` reads
+workspace facts directly and does not use this store.
 
 ## Module map
 
@@ -182,6 +183,9 @@ None.
 - `absence_names_the_family_it_denies`
 - `adapter_fields_populate_the_semantic_plane`
 - `outgoing_calls_do_not_contradict_no_external_caller`
+- `duplicate_field_keys_are_refused`
+- `noncanonical_order_is_refused`
+- `duplicate_edges_are_refused`
 
 ## Status and limits
 

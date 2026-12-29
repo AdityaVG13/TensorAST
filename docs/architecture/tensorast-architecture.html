@@ -135,10 +135,10 @@
     <div class="header">
       <div>
         <h1>TensorAST Workspace Architecture</h1>
-        <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 16 Rust crates.</p>
+        <p class="subtitle">A budgeted grammar compiler turns declarative JSON rules into content-addressed wire images, and one zero-GLR std-only runtime feeds structural trees, workspaces, relations, verified receipts, bounded lenses, and host adapters across all 17 Rust crates.</p>
         <p class="subtitle" style="margin-top:0.5rem;"><a href="https://github.com/AdityaVG13/TensorAST" style="color:#a8c8dc;text-decoration:none;">GitHub Repo</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/README.md" style="color:#a8c8dc;text-decoration:none;">README</a> · <a href="https://github.com/AdityaVG13/TensorAST/blob/main/docs/ROADMAP.md" style="color:#a8c8dc;text-decoration:none;">Roadmap</a> · <a href="https://github.com/AdityaVG13/TensorAST/issues" style="color:#a8c8dc;text-decoration:none;">Issues</a> · <a href="https://github.com/AdityaVG13/TensorAST/releases" style="color:#a8c8dc;text-decoration:none;">Releases</a></p>
       </div>
-      <span class="meta">16 Crates · L0-L13 + L99 · Wire v12 · Rust 1.95+ · main (post-v0.1.1) · 2026-12-18</span>
+      <span class="meta">17 Crates · L0-L13 + L99 · Wire v12 · Rust 1.95+ · main (post-v0.1.1) · 2026-12-29</span>
     </div>
 
     <div class="section">
@@ -529,8 +529,8 @@
 
     <div class="section">
       <div class="section-head">
-        <h2>All 270 listed workspace source files</h2>
-        <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. New recovery modules have file descriptions only.</p>
+        <h2>All 279 workspace source files</h2>
+        <p>Open a family to find a file. The reference lists and declaration lines come from an earlier static scan outside <code>#[cfg(test)]</code>, not a runtime call graph. Newer files have descriptions only.</p>
       </div>
       <div class="chips">
         <a class="chip" href="#fam-compiler">Compile Pipeline (L1)<b>42</b></a>
@@ -544,9 +544,9 @@
         <a class="chip" href="#fam-core">Control, Hashing &amp; Engine Root (L1)<b>4</b></a>
         <a class="chip" href="#fam-tooling">Parity Dump &amp; Research Shelves (L1)<b>3</b></a>
         <a class="chip" href="#fam-storage">Storage &amp; Epoch Log (L0)<b>7</b></a>
-        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>23</b></a>
+        <a class="chip" href="#fam-facade">Public Syntax Facade &amp; Store (L6)<b>25</b></a>
         <a class="chip" href="#fam-semantic">Semantic, Evidence, Lens &amp; Cache Stack (L7..L12)<b>33</b></a>
-        <a class="chip" href="#fam-host">Host Adapters &amp; Measurement Harness (L13, L99)<b>7</b></a>
+        <a class="chip" href="#fam-host">Host Adapters &amp; Measurement Harness (L13, L99)<b>14</b></a>
       </div>
       <details class="group" id="fam-compiler" open>
         <summary><span><strong>Compile Pipeline (L1)</strong><small>Eight-stage budgeted grammar lowering, LR(1) provenance, conflict resolution, and table minimization (feature = compiler).</small></span><b class="count">42 files</b></summary>
@@ -2023,7 +2023,7 @@
         </ul>
       </details>
       <details class="group" id="fam-facade">
-        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">23 files</b></summary>
+        <summary><span><strong>Public Syntax Facade &amp; Store (L6)</strong><small>tensor-syntax API, 41-row recipe catalog, offline machine store, pack/tags cache, and CLI installer.</small></span><b class="count">25 files</b></summary>
         <ul class="files">
           <li id="file-tensor-syntax-bin-tensorast">
             <div class="file-name"><small>crates/tensor-syntax/src/bin/</small><a href="../../crates/tensor-syntax/src/bin/tensorast.rs#L19">tensorast.rs</a><br><span class="kind">facade</span></div>
@@ -2031,6 +2031,10 @@
               <details class="edges"><summary>References <b>6 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-syntax-store-add">tensor-syntax/store/add.rs</a>, <a href="#file-tensor-syntax-store-mod">tensor-syntax/store/mod.rs</a></p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-syntax-arena">
+            <div class="file-name"><small>crates/tensor-syntax/src/</small><a href="../../crates/tensor-syntax/src/arena.rs">arena.rs</a><br><span class="kind">facade</span></div>
+            <div class="file-role"><p>Chunked bump storage for query capture slices, reused only after an exclusive cursor reset.</p></div>
           </li>
           <li id="file-tensor-syntax-capture-names">
             <div class="file-name"><small>crates/tensor-syntax/src/</small><a href="../../crates/tensor-syntax/src/capture_names.rs#L5">capture_names.rs</a><br><span class="kind">facade</span></div>
@@ -2150,6 +2154,10 @@
               <details class="edges"><summary>References <b>18 out · 2 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-parse-encoding">parse/encoding.rs</a>, <a href="#file-tensor-engine-query-mod">query/mod.rs</a>, <a href="#file-tensor-engine-query-types">query/types.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-identity-field">tensor-identity/field.rs</a>, <a href="#file-tensor-lens-types">tensor-lens/types.rs</a>, <a href="#file-tensor-relation-algebra">tensor-relation/algebra.rs</a>, <a href="#file-tensor-syntax-facade-bundle">tensor-syntax/facade/bundle.rs</a>, <a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-parser">tensor-syntax/facade/parser.rs</a>, <a href="#file-tensor-syntax-facade-projection">tensor-syntax/facade/projection.rs</a>, (+6 more)</p></div><div><span>Used by</span><p><a href="#file-tensor-syntax-facade-language">tensor-syntax/facade/language.rs</a>, <a href="#file-tensor-syntax-facade-parser">tensor-syntax/facade/parser.rs</a></p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-syntax-streaming-iterator">
+            <div class="file-name"><small>crates/tensor-syntax/src/</small><a href="../../crates/tensor-syntax/src/streaming_iterator.rs">streaming_iterator.rs</a><br><span class="kind">facade</span></div>
+            <div class="file-role"><p>Native <code>StreamingIterator</code> and <code>StreamingIteratorMut</code> traits and their adapters.</p></div>
           </li>
           <li id="file-tensor-syntax-store-add">
             <div class="file-name"><small>crates/tensor-syntax/src/store/</small><a href="../../crates/tensor-syntax/src/store/add.rs#L12">add.rs</a><br><span class="kind">facade</span></div>
@@ -2425,7 +2433,7 @@
         </ul>
       </details>
       <details class="group" id="fam-host">
-        <summary><span><strong>Host Adapters &amp; Measurement Harness (L13, L99)</strong><small>Bounded JSON CoreSession (tensor-codemode), synchronous N-API cdylib (tensor-node), and counting-allocator bench harness (tensor-measure).</small></span><b class="count">7 files</b></summary>
+        <summary><span><strong>Host Adapters &amp; Measurement Harness (L13, L99)</strong><small>Bounded JSON CoreSession (tensor-codemode), synchronous N-API cdylib (tensor-node), C99 ABI (tensor-ffi), and counting-allocator bench harness (tensor-measure).</small></span><b class="count">14 files</b></summary>
         <ul class="files">
           <li id="file-tensor-codemode-core">
             <div class="file-name"><small>crates/tensor-codemode/src/</small><a href="../../crates/tensor-codemode/src/core.rs#L18">core.rs</a><br><span class="kind">host</span></div>
@@ -2468,6 +2476,34 @@
               <details class="edges"><summary>References <b>20 out · 0 in</b></summary>
                 <div class="edge-pair"><div><span>Uses</span><p><a href="#file-tensor-engine-langfile-queries">langfile/queries.rs</a>, <a href="#file-tensor-engine-table">table.rs</a>, <a href="#file-tensor-adapter-lib">tensor-adapter/lib.rs</a>, <a href="#file-tensor-cache-lib">tensor-cache/lib.rs</a>, <a href="#file-tensor-digest-lib">tensor-digest/lib.rs</a>, <a href="#file-tensor-identity-evidence">tensor-identity/evidence.rs</a>, <a href="#file-tensor-identity-index">tensor-identity/index.rs</a>, <a href="#file-tensor-identity-orbit">tensor-identity/orbit.rs</a>, <a href="#file-tensor-identity-reference">tensor-identity/reference.rs</a>, <a href="#file-tensor-index-model">tensor-index/model.rs</a>, <a href="#file-tensor-index-workspace">tensor-index/workspace.rs</a>, <a href="#file-tensor-receipt-identity">tensor-receipt/identity.rs</a>, (+8 more)</p></div><div><span>Used by</span><p>None</p></div></div>
               </details></div>
+          </li>
+          <li id="file-tensor-ffi-language">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/language.rs">language.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>Language catalog, loading, metadata, and query-pack entrypoints.</p></div>
+          </li>
+          <li id="file-tensor-ffi-lib">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/lib.rs">lib.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>C ABI version entrypoints and shared memory, error, and panic-isolation helpers.</p></div>
+          </li>
+          <li id="file-tensor-ffi-parser">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/parser.rs">parser.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>Parser lifecycle, timeout, included ranges, and synchronous parsing entrypoints.</p></div>
+          </li>
+          <li id="file-tensor-ffi-query">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/query.rs">query.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>Query compilation, inspection, disabling, and batch execution entrypoints.</p></div>
+          </li>
+          <li id="file-tensor-ffi-tags">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/tags.rs">tags.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>Shipped-pack and custom-configuration tags entrypoints.</p></div>
+          </li>
+          <li id="file-tensor-ffi-tree">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/tree.rs">tree.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p>Tree lifecycle, edits, reparse, range diffs, and bounds-checked node navigation.</p></div>
+          </li>
+          <li id="file-tensor-ffi-types">
+            <div class="file-name"><small>crates/tensor-ffi/src/</small><a href="../../crates/tensor-ffi/src/types.rs">types.rs</a><br><span class="kind">host</span></div>
+            <div class="file-role"><p><code>#[repr(C)]</code> types, status codes, and opaque handles matching <code>tensorast.h</code>.</p></div>
           </li>
           <li id="file-tensor-node-lib">
             <div class="file-name"><small>crates/tensor-node/src/</small><a href="../../crates/tensor-node/src/lib.rs#L22">lib.rs</a><br><span class="kind">host</span></div>

@@ -235,6 +235,10 @@ None. The default feature set is the whole crate.
 - `journal_failure_does_not_fail_a_published_pointer`
 - `audit_rejects_a_journal_that_extends_past_current`
 - `audit_proves_one_chain_and_detects_a_fork`
+- `audit_rejects_disconnected_histories`
+- `head_names_the_newest_publication_even_when_it_is_damaged`
+- `member_damage_is_not_a_metadata_failure`
+- `unsyncable_vault_cannot_advance_pointer`
 
 `crates/tensor-epoch/examples/storage.rs` prints put/get timings, bytes and
 cardinality with a host provenance line. Its output is a diagnostic, not an

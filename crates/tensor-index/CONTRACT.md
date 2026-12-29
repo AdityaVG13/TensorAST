@@ -198,6 +198,8 @@ None.
 - `transplant_continues_identity_across_files`
 - `differential_and_forecast_report_fact_deltas`
 - `fossil_rebirth_reproduces_the_exact_workspace_fingerprint`
+- `decode_rejects_noncanonical_file_order`
+- `streaming_digests_match_canonical_bytes_exactly`
 
 `crates/tensor-codemode/tests/core_session.rs` drives workspace snapshots
 through real vault and epoch roots.

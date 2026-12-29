@@ -83,7 +83,7 @@ Steps 1 to 4 describe the pilot. Step 5 has an evidence-based routing pass below
 
 ### Routing the original 43 differences
 
-Use the earliest supported investigation first. These are **disjoint work queues**, not 43 diagnosed root causes. The [Alpha checkpoint table](../known-issues/recovery-and-parity.md#45-fixable-non-holdout-rows-at-the-alpha-checkpoint) records the primary area first suspected for each row. A different repair can hide an earlier mistake: suppressing an alternative also matched 579, 599, 602 and 1069, so those stay in the earlier queues.
+Use the earliest supported investigation first. These are **disjoint work queues**, not 43 diagnosed root causes. The [Alpha checkpoint table](../BENCHMARKS.md#23-non-holdout-breakdown-by-catalog-language-34-nh-entries) lists the failing rows for each language. A different repair can hide an earlier mistake: suppressing an alternative also matched 579, 599, 602 and 1069, so those stay in the earlier queues.
 
 | First check | Rows | Evidence or next comparison |
 |---|---|---|
@@ -376,4 +376,4 @@ The stress sum on the repeat was 289.896 → 289.670 ms. Clean and stress result
 
 - Reproduce each mechanism with fewer than 15 tokens on compiled and reloaded images, plus exact-fuel success and one-unit-short refusal without partial output. Include saturated capacity, different snapshots at the same byte, equal stack suffixes with different deeper callers, multiple owners, and unchanged clean behavior.
 - Require a superset of previously passing visible cases, 100% clean parity, zero unexpected refusals, and at least 597/663 on the existing regression set **in aggregate only**. That set is no longer blind. Use a fresh, isolated sample for any blind claim. Keep the stale pin and quarantines separate. Never infer per-row stability from the aggregate. Verify new grammar cohorts against independent black-box trees, not the old engine.
-- Run the [workspace and packaging gates](../KNOWN_ISSUES.md#before-you-write-a-patch), strict invariants, compiler-free API and roster tests, and [release measurements](../BENCHMARKS.md#6-reproducibility-commands). Rebuild affected images before compiler comparisons. No tuning on sealed inputs. If a gate fails, withhold that change and keep the counterexample.
+- Run the [workspace and packaging gates](../../CONTRIBUTING.md#verification-checklist-before-submitting), strict invariants, compiler-free API and roster tests, and [release measurements](../BENCHMARKS.md#6-reproducibility-commands). Rebuild affected images before compiler comparisons. No tuning on sealed inputs. If a gate fails, withhold that change and keep the counterexample.

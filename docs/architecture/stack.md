@@ -1,6 +1,6 @@
 # Storage, Facade, Semantic & Host Stack (`L0`, `L6..L13`, `L99`)
 
-While [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) (`L1`) owns grammar compilation and parsing, the surrounding 15 workspace crates turn syntax trees into portable language files, cross-edit symbol tracking, multi-file workspace analysis, hash-checked proof records, token-budgeted code views, invalidation-aware caches, and host bindings without violating layer separation.
+While [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) (`L1`) owns grammar compilation and parsing, the surrounding 16 workspace crates turn syntax trees into portable language files, cross-edit symbol tracking, multi-file workspace analysis, hash-checked proof records, token-budgeted code views, invalidation-aware caches, and host bindings without violating layer separation.
 
 ## 1. Content-Addressed Storage & Epoch Ordering (`L0`)
 
@@ -51,6 +51,8 @@ L11 tensor-lens       8 bounded Lenses (Definitions..Polyglot), Hologram bounds,
   ▼
 L12 tensor-cache      Key + Horizon + Boundary invalidation cache, latency_q99, negative receipts
 ```
+
+The diagram shows layer order. [Workspace layers](layers.md) lists each crate's direct dependencies.
 
 ### Layer Responsibilities
 - **`L7` [`tensor-identity`](../../crates/tensor-identity/CONTRACT.md):** Builds per-file structural `Index` from a parsed `Tree` and `tags` pack with zero language dispatch. Tracks persistent symbol identity across edits (`OrbitId`s and `Worldline` events: `Birth`, `Rename`, `Split`, `Merge`, `Retire`), unresolved `Ambiguity` sets, and confidence `Evidence` (`Grade` & `Channel`). Structural proximity stops short of external proof until `Index::corroborate` / `corroborate_fields` attaches external `E3` evidence confirmed by a language server. Persists via canonical snapshot v9.
