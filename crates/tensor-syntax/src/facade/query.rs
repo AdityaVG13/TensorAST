@@ -199,7 +199,7 @@ impl<'a> TextProvider<&'a [u8]> for &'a Vec<u8> {
     }
     type I = std::iter::Once<&'a [u8]>;
     fn text(&mut self, node: Node<'_>) -> Self::I {
-        std::iter::once(self.as_slice().get(node.byte_range()).unwrap_or_default())
+        std::iter::once(self.get(node.byte_range()).unwrap_or_default())
     }
 }
 

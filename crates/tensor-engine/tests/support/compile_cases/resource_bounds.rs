@@ -79,6 +79,13 @@ fn each_pipeline_stage_obeys_the_same_call_permission() {
         assert_eq!(error.kind, CompileErrorKind::Resource, "{error}");
         assert_eq!(error.stage, *stage, "{error}");
     }
+    let mut tight_load = limits;
+    // Enough for budget.input + parse_json's raw-byte work charge, fewer than GRAMMAR's JSON value count.
+    tight_load.max_stage_work[0] = GRAMMAR.len() * 2 + 2;
+    let error = compile_grammar_json_with_limits(GRAMMAR, None, tight_load)
+        .expect_err("parse_json must bound max_values by remaining stage work");
+    assert_eq!(error.kind, CompileErrorKind::Resource, "{error}");
+    assert_eq!(error.stage, "load", "{error}");
 }
 
 #[test]

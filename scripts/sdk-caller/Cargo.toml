@@ -20,6 +20,7 @@ tensor-cache = { path = "../tensor-cache-0.1.0" }
 
 [patch.crates-io]
 tensor-digest = { path = "../tensor-digest-0.1.0" }
+tensor-json = { path = "../tensor-json-0.1.0" }
 tensor-vault = { path = "../tensor-vault-0.1.0" }
 tensor-epoch = { path = "../tensor-epoch-0.1.0" }
 tensor-engine = { path = "../tensor-engine-0.1.0" }

@@ -1,10 +1,10 @@
 //! LSP wire framing, URI conversion, and UTF-8/16/32 position mapping.
 
 use crate::{AdapterError, ReadyNotification};
-use serde_json::Value;
 use std::io::ErrorKind;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
+use tensor_json::Value;
 
 /// Maximum number of nonexistent trailing path components peeled during
 /// canonicalization, preventing syscall amplification from deep hostile URIs.
@@ -566,39 +566,39 @@ mod tests {
 
     #[test]
     fn validates_text_document_sync_capability() {
-        assert!(validate_text_document_sync(&serde_json::json!({"capabilities": {}})).is_err());
+        assert!(validate_text_document_sync(&tensor_json::json!({"capabilities": {}})).is_err());
         assert!(
-            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 0}}))
+            validate_text_document_sync(&tensor_json::json!({"capabilities": {"textDocumentSync": 0}}))
                 .is_err()
         );
         assert_eq!(
-            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 1}})),
+            validate_text_document_sync(&tensor_json::json!({"capabilities": {"textDocumentSync": 1}})),
             Ok(TextDocumentSyncMode::Full)
         );
         assert_eq!(
-            validate_text_document_sync(&serde_json::json!({"capabilities": {"textDocumentSync": 2}})),
+            validate_text_document_sync(&tensor_json::json!({"capabilities": {"textDocumentSync": 2}})),
             Ok(TextDocumentSyncMode::Incremental)
         );
-        assert!(validate_text_document_sync(&serde_json::json!({
+        assert!(validate_text_document_sync(&tensor_json::json!({
             "capabilities": {"textDocumentSync": {"change": 1}}
         }))
         .is_err());
-        assert!(validate_text_document_sync(&serde_json::json!({
+        assert!(validate_text_document_sync(&tensor_json::json!({
             "capabilities": {"textDocumentSync": {"openClose": false, "change": 1}}
         }))
         .is_err());
-        assert!(validate_text_document_sync(&serde_json::json!({
+        assert!(validate_text_document_sync(&tensor_json::json!({
             "capabilities": {"textDocumentSync": {"openClose": true, "change": 0}}
         }))
         .is_err());
         assert_eq!(
-            validate_text_document_sync(&serde_json::json!({
+            validate_text_document_sync(&tensor_json::json!({
                 "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}}
             })),
             Ok(TextDocumentSyncMode::Full)
         );
         assert_eq!(
-            validate_text_document_sync(&serde_json::json!({
+            validate_text_document_sync(&tensor_json::json!({
                 "capabilities": {"textDocumentSync": {"openClose": true, "change": 2}}
             })),
             Ok(TextDocumentSyncMode::Incremental)

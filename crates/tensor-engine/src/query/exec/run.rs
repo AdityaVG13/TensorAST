@@ -685,21 +685,12 @@ fn finalize_match_order(
         }
         return true;
     }
-    let mut depth = vec![0usize; matcher.nodes.len()];
-    for index in 0..depth.len() {
-        if !charge(matcher.control, root_byte, 1) {
-            return false;
-        }
-        if let Some(parent) = matcher.nodes[index].parent {
-            depth[index] = depth[parent] + 1;
-        }
-    }
     if !order(
         completed,
         |m| {
             (
                 m.finish,
-                depth[m.origin],
+                matcher.nodes[m.origin].depth,
                 usize::from(query.patterns[m.matched.pattern_index].directive),
                 m.matched.pattern_index,
                 m.origin,

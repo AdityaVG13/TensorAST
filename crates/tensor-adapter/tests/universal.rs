@@ -9,7 +9,24 @@ use tensor_adapter::{AdapterLimits, LspAdapter, LspProvider};
 use tensor_index::Workspace;
 use tensor_syntax::Language;
 
-const INTERPRETER: &str = if cfg!(windows) { "python" } else { "python3" };
+fn interpreter() -> &'static str {
+    #[cfg(windows)]
+    {
+        static READY: std::sync::Once = std::sync::Once::new();
+        READY.call_once(|| {
+            let status = std::process::Command::new("python")
+                .args(["-c", "import json"])
+                .status()
+                .expect("start Python fixture interpreter");
+            assert!(status.success(), "Python fixture requires json");
+        });
+        "python"
+    }
+    #[cfg(not(windows))]
+    {
+        "python3"
+    }
+}
 
 fn python() -> &'static Language {
     static PYTHON: OnceLock<Language> = OnceLock::new();
@@ -90,7 +107,7 @@ fn python_project(label: &str, files: &[(&str, &str)]) -> (PathBuf, Workspace) {
 }
 
 fn python_adapter(script: &str, max_message_bytes: usize) -> LspAdapter {
-    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", script]);
+    let provider = LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", script]);
     LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(2),
         max_message_bytes,
@@ -108,9 +125,9 @@ fn one_lsp_adapter_collects_cross_file_python_evidence_with_utf16_coordinates() 
         ],
     );
     let provider = LspProvider::from_json(
-        &serde_json::json!({
+        &tensor_json::json!({
             "name": "fixture-lsp",
-            "program": INTERPRETER,
+            "program": interpreter(),
             "arguments": ["-u", "-c", SERVER],
             "languageId": "python"
         })
@@ -184,7 +201,7 @@ fn ambiguous_definition_answers_are_not_multiple_bindings() {
     );
     assert_ne!(server, SERVER);
     let adapter = LspAdapter::new(
-        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &server]),
+        LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", &server]),
     );
     let evidence = adapter
         .collect(&workspace, &root, "main.py")
@@ -236,7 +253,7 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
 
     let root = directory("rust-analyzer");
     fs::create_dir_all(root.join("src")).expect("src");
-    let project = serde_json::json!({
+    let project = tensor_json::json!({
         "sysroot": null,
         "crates": [{
             "root_module": "src/lib.rs",
@@ -249,7 +266,7 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
     });
     fs::write(
         root.join("rust-project.json"),
-        serde_json::to_vec(&project).expect("project JSON"),
+        tensor_json::to_vec(&project),
     )
     .expect("project");
     let source = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
@@ -259,11 +276,11 @@ fn rust_analyzer_resolves_references_into_e3_bindings() {
     let rust = Language::named("rust").expect("roster");
     let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
     let provider = LspProvider::new(binary, "rust")
-        .with_capabilities(serde_json::json!({"experimental": {"serverStatusNotification": true}}))
+        .with_capabilities(tensor_json::json!({"experimental": {"serverStatusNotification": true}}))
         .with_ready_notification(
             "experimental/serverStatus",
             "/params/quiescent",
-            serde_json::Value::Bool(true),
+            tensor_json::Value::Bool(true),
         );
     let adapter = LspAdapter::new(provider);
     let mut workspace = Workspace::new();
@@ -647,7 +664,7 @@ while True:
 
     // Timeout overflow must return an error rather than panicking.
     let overflow_adapter = LspAdapter::new(
-        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", SESSION_SERVER]),
+        LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", SESSION_SERVER]),
     )
     .with_limits(AdapterLimits {
         timeout: Duration::MAX,
@@ -809,8 +826,8 @@ fn session_scopes_polyglot_workspace_languages_and_checks_outbound_limit_upfront
         .expect("ingest rust");
 
     let provider = LspProvider::from_json(
-        &serde_json::json!({
-            "program": INTERPRETER,
+        &tensor_json::json!({
+            "program": interpreter(),
             "arguments": ["-u", "-c", SESSION_SERVER],
             "languageId": "python",
             "workspaceLanguages": ["python"]
@@ -933,9 +950,9 @@ while True:
         sentinel = sentinel.to_str().expect("utf8 path")
     );
 
-    let provider = LspProvider::new(INTERPRETER, "python")
+    let provider = LspProvider::new(interpreter(), "python")
         .with_arguments(["-u", "-c", &server])
-        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+        .with_ready_notification("custom/ready", "/params/ready", tensor_json::Value::Bool(true));
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(5),
         max_message_bytes: 65536,
@@ -1016,7 +1033,7 @@ while True:
         raise SystemExit(0)
 "#;
 
-    let provider = LspProvider::new(INTERPRETER, "python")
+    let provider = LspProvider::new(interpreter(), "python")
         .with_arguments(["-u", "-c", server])
         .with_workspace_languages(["python"]);
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
@@ -1177,7 +1194,7 @@ while True:
 "#,
         pf = pid_file.to_str().expect("utf8 path")
     );
-    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &script]);
+    let provider = LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", &script]);
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(1),
         max_message_bytes: 65536,
@@ -1225,7 +1242,7 @@ if req.get("method") == "initialize":
 # Stop reading stdin while keeping the pipe open so large writes block.
 time.sleep(30)
 "#;
-    let provider = LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]);
+    let provider = LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", server]);
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(1),
         max_message_bytes: 2 * 1024 * 1024,
@@ -1320,9 +1337,9 @@ while True:
         send({"jsonrpc":"2.0", "id":77, "method":"custom/ready", "params":{"ready":True}})
         time.sleep(5)
 "#;
-    let provider = LspProvider::new(INTERPRETER, "python")
+    let provider = LspProvider::new(interpreter(), "python")
         .with_arguments(["-u", "-c", server])
-        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+        .with_ready_notification("custom/ready", "/params/ready", tensor_json::Value::Bool(true));
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(1),
         max_message_bytes: 65536,
@@ -1367,9 +1384,9 @@ while True:
     elif method == "exit":
         raise SystemExit(0)
 "#;
-    let provider = LspProvider::new(INTERPRETER, "python")
+    let provider = LspProvider::new(interpreter(), "python")
         .with_arguments(["-u", "-c", server])
-        .with_ready_notification("custom/ready", "/params/ready", serde_json::Value::Bool(true));
+        .with_ready_notification("custom/ready", "/params/ready", tensor_json::Value::Bool(true));
     let adapter = LspAdapter::new(provider).with_limits(AdapterLimits {
         timeout: Duration::from_secs(2),
         max_message_bytes: 65536,
@@ -1430,11 +1447,11 @@ while True:
     let batch = session.collect(&workspace, "main.py").expect("collect");
     assert_eq!(session.document_version("main.py"), Some(2));
     // Initial source "def caller():\n    pass\n" ends at line 2, char 0.
-    let parsed: serde_json::Value =
-        serde_json::from_str(&batch.fields[0].value).expect("valid JSON range log");
+    let parsed: tensor_json::Value =
+        tensor_json::from_str(&batch.fields[0].value).expect("valid JSON range log");
     assert_eq!(
         parsed,
-        serde_json::json!([{"start": {"line": 0, "character": 0}, "end": {"line": 2, "character": 0}}])
+        tensor_json::json!([{"start": {"line": 0, "character": 0}, "end": {"line": 2, "character": 0}}])
     );
     session.shutdown().expect("shutdown");
     let _ = fs::remove_dir_all(&root);
@@ -1485,7 +1502,7 @@ while True:
     elif m == "exit":
         raise SystemExit(0)
 "#;
-    let provider = LspProvider::new(INTERPRETER, "python")
+    let provider = LspProvider::new(interpreter(), "python")
         .with_arguments(["-u", "-c", server])
         .with_workspace_languages(["python"]);
     let mut session = LspAdapter::new(provider).session(&root).expect("session");
@@ -1605,7 +1622,7 @@ while True:
         raise SystemExit(0)
 "#;
     let mut session = LspAdapter::new(
-        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", session_server]),
+        LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", session_server]),
     )
     .with_limits(AdapterLimits {
         timeout: Duration::from_secs(5),
@@ -1622,7 +1639,7 @@ while True:
     // 2. One-shot LspAdapter::collect with 3,000 burst server requests before reading didOpen.
     let oneshot_server = session_server.replace("range(600)", "range(3000)");
     let oneshot_adapter = LspAdapter::new(
-        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", &oneshot_server]),
+        LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", &oneshot_server]),
     )
     .with_limits(AdapterLimits {
         timeout: Duration::from_secs(5),
@@ -1667,7 +1684,7 @@ while True:
         raise SystemExit(0)
 "#;
     let adapter = LspAdapter::new(
-        LspProvider::new(INTERPRETER, "python").with_arguments(["-u", "-c", server]),
+        LspProvider::new(interpreter(), "python").with_arguments(["-u", "-c", server]),
     )
     .with_limits(AdapterLimits {
         timeout: Duration::from_secs(2),
@@ -1832,7 +1849,7 @@ while True:
 fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     let root = directory("rust-analyzer-session");
     fs::create_dir_all(root.join("src")).expect("src");
-    let project = serde_json::json!({
+    let project = tensor_json::json!({
         "sysroot": null,
         "crates": [{
             "root_module": "src/lib.rs",
@@ -1845,7 +1862,7 @@ fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     });
     fs::write(
         root.join("rust-project.json"),
-        serde_json::to_vec(&project).expect("project JSON"),
+        tensor_json::to_vec(&project),
     )
     .expect("project");
     let initial = "pub fn helper() -> u8 {\n    1\n}\n\npub fn caller() -> u8 {\n    helper()\n}\n";
@@ -1855,11 +1872,11 @@ fn rust_analyzer_reusable_session_tracks_in_memory_edits() {
     let binary = std::env::var("TENSOR_RUST_ANALYZER").unwrap_or_else(|_| "rust-analyzer".into());
     let provider = LspProvider::new(binary, "rust")
         .with_workspace_languages(["rust"])
-        .with_capabilities(serde_json::json!({"experimental": {"serverStatusNotification": true}}))
+        .with_capabilities(tensor_json::json!({"experimental": {"serverStatusNotification": true}}))
         .with_ready_notification(
             "experimental/serverStatus",
             "/params/quiescent",
-            serde_json::Value::Bool(true),
+            tensor_json::Value::Bool(true),
         );
     let adapter = LspAdapter::new(provider);
     let mut workspace = Workspace::new();

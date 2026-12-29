@@ -17,7 +17,7 @@ use protocol::{
     hover_text, locations, normalize_file_uri, ready_notification, required_text,
     resolve_workspace_file, source_text, uri_path, workspace_path,
 };
-use serde_json::Value;
+pub use tensor_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read;
@@ -83,7 +83,7 @@ impl LspProvider {
     /// arguments, workspace languages, and environment values that are not
     /// strings.
     pub fn from_json(input: &str) -> Result<Self, AdapterError> {
-        let value: Value = serde_json::from_str(input)
+        let value: Value = tensor_json::from_str(input)
             .map_err(|error| AdapterError::new(format!("provider JSON: {error}")))?;
         let object = value
             .as_object()

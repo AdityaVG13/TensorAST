@@ -1,8 +1,8 @@
 //! Programmatic JSON tool-calling surface tests.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::assert_is_empty)]
 
-use serde_json::{json, Value};
-use tensor_codemode::{execute, parse_sexp, query_texts};
+use tensor_json::{Value, json};
+use tensor_codemode::{execute, execute_session, parse_sexp, query_texts};
 
 #[path = "support/json_call.rs"]
 mod json_call;
@@ -59,6 +59,25 @@ fn json_calls_fail_closed_and_never_panic() {
     assert!(execute(r#"{"op":"query","language":"rust","source":"fn kept() {}","query":"(function_item name: (identifier) @name)"}"#).contains("kept"));
     assert!(execute(r#"{"op":"parse","language":"missing","source":""}"#).contains("\"ok\":false"));
     assert!(execute("not json").contains("\"ok\":false"));
+}
+
+#[test]
+fn request_size_is_bounded_by_the_host_not_by_the_json_defaults() {
+    let defaults = tensor_json::Limits::default();
+    let small = r#"{"op":"parse","language":"json","source":"1"}"#;
+    let expected = execute(small);
+    assert!(expected.contains("\"ok\":true"), "{expected}");
+
+    let long = format!("{small}{}", " ".repeat(defaults.max_bytes));
+    assert_eq!(execute(&long), expected);
+    assert!(execute_session(&long).contains("unknown"), "decoded, then refused by op");
+    drop(long);
+
+    let wide = small.replacen('{', &format!("{{\"ignored\":[0{}],", ",0".repeat(defaults.max_values)), 1);
+    assert_eq!(execute(&wide), expected);
+
+    let deep = small.replacen('{', &format!("{{\"ignored\":{}{},", "[".repeat(128), "]".repeat(128)), 1);
+    assert!(execute(&deep).contains("max_depth"));
 }
 
 #[test]
@@ -226,7 +245,7 @@ fn capsule_fuel_and_numeric_fields_report_what_was_granted() {
     }
     for field in ["budget", "tokens", "expires"] {
         for bad in [json!(-1), json!(1.5), json!("8"), json!(true)] {
-            let mut extra = serde_json::Map::new();
+            let mut extra = tensor_json::Map::new();
             extra.insert(field.to_owned(), bad.clone());
             let value = json_call(&request(Value::Object(extra)));
             assert_eq!(value["ok"], false, "{field}={bad} was accepted: {value}");

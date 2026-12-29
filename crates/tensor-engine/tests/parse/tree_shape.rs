@@ -89,7 +89,7 @@ fn inline_rule_ends_before_an_empty_caller_suffix() {
         ]),
     ];
     for (assoc, cases) in choices {
-        let mut grammar = serde_json::json!({
+        let mut grammar = tensor_json::json!({
             "name":"probe",
             "rules":{
                 "root":{"type":"SEQ","members":[
@@ -112,10 +112,10 @@ fn inline_rule_ends_before_an_empty_caller_suffix() {
         check_syntax(&grammar.to_string(), &cases);
         let mut annotated = grammar.clone();
         let caller = &mut annotated["rules"]["root"]["members"][0]["content"]["members"][0];
-        *caller = serde_json::json!({"type":"PREC_RIGHT", "value":0, "content":caller});
+        *caller = tensor_json::json!({"type":"PREC_RIGHT", "value":0, "content":caller});
         check_syntax(&annotated.to_string(), &cases);
-        let head = grammar["rules"].as_object_mut().unwrap().shift_remove("_head").unwrap();
-        grammar["inline"] = serde_json::json!([]);
+        let head = grammar["rules"].as_object_mut().unwrap().remove("_head").unwrap();
+        grammar["inline"] = tensor_json::json!([]);
         grammar["rules"]["root"]["members"][0]["content"]["members"][0] = head;
         let Err(error) = compile_grammar_json(&grammar.to_string(), None) else {
             panic!("direct syntax must not retain a closed {assoc} scope");

@@ -1,5 +1,5 @@
 use super::assert_caller_recovery;
-use serde_json::{Value, json};
+use tensor_json::{Value, json};
 
 fn rows(repeat: bool, tail: Option<Value>) -> String {
     let field = json!({"type":"PATTERN","value":"[^,;.|\\n\\r]+"});

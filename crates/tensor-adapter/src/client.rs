@@ -4,13 +4,13 @@ use crate::protocol::{
     PositionEncoding, TextDocumentSyncMode, file_uri, merge_objects, validate_text_document_sync,
 };
 use crate::{AdapterError, AdapterLimits, LspProvider, ReadyNotification};
-use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
+use tensor_json::{Limits, Value, from_slice_with_limits, json, to_vec};
 
 /// Bounded capacity of the reader thread's message channel.
 const CHANNEL_CAPACITY: usize = 64;
@@ -74,8 +74,7 @@ pub(crate) fn encode_message(
     message: &Value,
     max_message_bytes: usize,
 ) -> Result<Vec<u8>, AdapterError> {
-    let body = serde_json::to_vec(message)
-        .map_err(|error| AdapterError::new(format!("encode message: {error}")))?;
+    let body = to_vec(message);
     if body.len() > max_message_bytes {
         return Err(AdapterError::new(
             "outbound message exceeds configured limit",
@@ -729,7 +728,13 @@ fn read_message(
     reader
         .read_exact(&mut body)
         .map_err(|error| AdapterError::new(format!("read message body: {error}")))?;
-    serde_json::from_slice(&body)
-        .map(|value| Some((value, length)))
-        .map_err(|error| AdapterError::new(format!("decode adapter message: {error}")))
+    from_slice_with_limits(
+        &body,
+        Limits {
+            max_bytes: maximum,
+            ..Limits::depth_only()
+        },
+    )
+    .map(|value| Some((value, length)))
+    .map_err(|error| AdapterError::new(format!("decode adapter message: {error}")))
 }

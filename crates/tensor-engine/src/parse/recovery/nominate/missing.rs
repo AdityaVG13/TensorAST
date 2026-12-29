@@ -970,11 +970,8 @@ impl ReturnTargetCollector<'_, '_> {
             self.work.require(self.pos as usize, 1)?;
             let node = self.machine.arena.stack(caller);
             let depth = top_depth.saturating_sub(node.depth_non_extra);
-            let is_root = if node.depth_non_extra == 1 {
-                is_clean_root_caller(self.machine, caller, self.pos, self.work)?
-            } else {
-                false
-            };
+            let is_root = node.depth_non_extra == 1
+                && is_clean_root_caller(self.machine, caller, self.pos, self.work)?;
             if depth >= SUMMARY_DEPTH || node.depth_non_extra < floor_depth {
                 break;
             }

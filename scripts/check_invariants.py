@@ -34,6 +34,7 @@ HTML_LINK_RE = re.compile(r'\b(?:href|src|srcset)="([^"#\s]+)(?:#[^"\s]+)?"')
 # Edge u -> v in ALLOWED_DEPS[u] is allowed only if documented here.
 LAYER_ORDER: dict[str, int] = {
     "tensor-digest": 0,
+    "tensor-json": 0,
     "tensor-vault": 0,
     "tensor-epoch": 0,
     "tensor-engine": 1,

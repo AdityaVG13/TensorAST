@@ -17,7 +17,7 @@ with `default-features = false` and forwards `compiler` through its own
 that facade. `tensor-measure` is a dev-only harness. Nothing calls upward.
 
 Dependencies (`Cargo.toml`): `tensor-digest` (always; content identity),
-`indexmap`, `serde_json` and `regex-syntax` (optional, only under feature `compiler`).
+`tensor-json` and `regex-syntax` (optional, only under feature `compiler`).
 
 ## Crate map
 
@@ -104,6 +104,10 @@ Source tree by layer; each row is a real directory or file.
   predicate text within the next required scheduling scope. Dropping the walk
   does not finish the search. Controlled batch calls remain all-or-nothing. Errors: `QueryError`/`QueryErrorKind`. `QueryText`/`TextMode`
   select original bytes or an authoritative caller provider.
+  A window whose nonzero start and end are equal selects the nodes that
+  strictly contain that position, as the reference does, in both byte and
+  point windows. An end of zero still means unbounded. Finite lists can see
+  pressure outside a window but do not expand the search domain.
 - `dump::dump2(&Tree) -> String` renders the complete TSDUMP/2 parity form.
 - `states::{PublicState, NodeStates, PublicStates}` is the caller-visible grammar
   observation graph (empty for artifacts predating it).
@@ -308,7 +312,7 @@ Every operation is a call with a named caller:
 
 | Feature | Default | Effect |
 |---|---|---|
-| `compiler` | on | Adds `compile`, `grammar`, `vocab`, `lr`, `resolve`, `lexgen`, `recipe`, and ordered declaration maps (`dep:indexmap`), `dep:serde_json` (`raw_value`) and `dep:regex-syntax`. |
+| `compiler` | on | Adds `compile`, `grammar`, `vocab`, `lr`, `resolve`, `lexgen`, `recipe`, `dep:tensor-json` (bounded, order-preserving RFC 8259 JSON) and `dep:regex-syntax`. |
 | `shadow_audit` | off | Exposes `parse::recovery::shadow` (`ShadowMode`, `ShadowReport`, `ShadowMismatch`, `parse_with_shadow`) for side-by-side differential testing; zero overhead and zero env-var reads when disabled. |
 
 With `default-features = false` the crate loads language files, parses, builds

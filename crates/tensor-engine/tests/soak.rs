@@ -21,8 +21,8 @@ type CompiledRosterEntry = Result<(Language, [Language; 3], Vec<String>), String
 fn origin_abis(root: &Path) -> BTreeMap<String, NonZeroU16> {
     let path = root.join("grammars/origins.json");
     let bytes = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let origins: serde_json::Value =
-        serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let origins: tensor_json::Value =
+        tensor_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let origins = origins
         .as_object()
         .unwrap_or_else(|| panic!("{}: expected an object", path.display()));
@@ -31,7 +31,7 @@ fn origin_abis(root: &Path) -> BTreeMap<String, NonZeroU16> {
         .filter_map(|(name, entry)| {
             let abi = entry
                 .get("abi")
-                .and_then(serde_json::Value::as_u64)
+                .and_then(tensor_json::Value::as_u64)
                 .and_then(|value| u16::try_from(value).ok())
                 .and_then(NonZeroU16::new)?;
             Some((name.clone(), abi))

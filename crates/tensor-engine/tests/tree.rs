@@ -852,7 +852,7 @@ fn shared_tree_outlives_parser() {
 // claimed skip, and removing a required invalidation must fail the
 // fresh-parse comparison.
 fn compile_reuse_grammar(name: &str, hidden_wrapper: bool, hidden_terminal: bool) -> Language {
-    let seq_body = serde_json::json!({
+    let seq_body = tensor_json::json!({
         "type": "SEQ",
         "members": [
             {"type": "SYMBOL", "name": "item"},
@@ -862,11 +862,11 @@ fn compile_reuse_grammar(name: &str, hidden_wrapper: bool, hidden_terminal: bool
             ]}}
         ]
     });
-    let mut rules = serde_json::Map::new();
+    let mut rules = tensor_json::Map::new();
     if hidden_wrapper {
         rules.insert(
             "document".into(),
-            serde_json::json!({"type": "SYMBOL", "name": "_v"}),
+            tensor_json::json!({"type": "SYMBOL", "name": "_v"}),
         );
         rules.insert("_v".into(), seq_body);
     } else {
@@ -875,21 +875,21 @@ fn compile_reuse_grammar(name: &str, hidden_wrapper: bool, hidden_terminal: bool
     if hidden_terminal {
         rules.insert(
             "item".into(),
-            serde_json::json!({"type": "SEQ", "members": [
+            tensor_json::json!({"type": "SEQ", "members": [
                 {"type": "SYMBOL", "name": "word"},
                 {"type": "SYMBOL", "name": "_h"}
             ]}),
         );
-        rules.insert("_h".into(), serde_json::json!({"type": "PATTERN", "value": "q"}));
+        rules.insert("_h".into(), tensor_json::json!({"type": "PATTERN", "value": "q"}));
     } else {
-        rules.insert("item".into(), serde_json::json!({"type": "SYMBOL", "name": "word"}));
+        rules.insert("item".into(), tensor_json::json!({"type": "SYMBOL", "name": "word"}));
     }
     let word_pat = if hidden_terminal { "[a-pr-z]+" } else { "[a-z]+" };
     rules.insert(
         "word".into(),
-        serde_json::json!({"type": "TOKEN", "content": {"type": "PATTERN", "value": word_pat}}),
+        tensor_json::json!({"type": "TOKEN", "content": {"type": "PATTERN", "value": word_pat}}),
     );
-    let grammar = serde_json::json!({
+    let grammar = tensor_json::json!({
         "name": name,
         "rules": rules,
         "extras": [{"type": "PATTERN", "value": "\\s"}]

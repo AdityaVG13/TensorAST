@@ -1312,22 +1312,18 @@ impl ParseDriver<'_, '_, '_, '_> {
                 self.callers.push(entry.state);
             }
         }
-        let has_geometry = if self.frames.is_empty()
+        let has_geometry = self.frames.is_empty()
             && (self.input.normal_path.pending()
                 || mechanism == Some(deferred::Mechanism::Recognizers)
                 || repaired_end)
-        {
-            facts::summarize_into(
+            && facts::summarize_into(
                 self.language,
                 self.builder,
                 &self.stack[base..],
                 self.control,
                 self.geometry,
             )
-            .is_some()
-        } else {
-            false
-        };
+            .is_some();
         let selected = self.input.decide_with_stack(
             decision,
             token_end,

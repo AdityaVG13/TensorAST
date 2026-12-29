@@ -1,7 +1,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use super::{advance, assert_token, choice, compile_grammar_json, pattern, seq, string, symbol};
-use serde_json::json;
+use tensor_json::json;
 use tensor_engine::{Language, dump::dump2, lexer::next_token, parse::parse, tree::NodeRef};
 
 fn collect_errors<'a, 'l>(node: NodeRef<'a, 'l>, out: &mut Vec<NodeRef<'a, 'l>>) {

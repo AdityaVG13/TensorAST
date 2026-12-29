@@ -1,17 +1,17 @@
 use super::assert_caller_recovery;
-use serde_json::json;
+use tensor_json::json;
 
 const REJECT_ID: &str = "714aacd81fe31a364214a25a426a938cde83d3c33c945db45fac95d35be5a711";
 const KEEP_FIRST_KEY: &str = "4d936ad9cca37c29da679c56fa91a3137946e118ebb521438aba765681a4ab09";
 const ASSIGN_LONG_KEY: &str = "5fd88664028f16d1f3b01f089a3f98c59508d8b27ec2e1eabf9a796c7f509ce6";
 
-fn assignment() -> serde_json::Value {
+fn assignment() -> tensor_json::Value {
     json!({"type":"SEQ","members":[
         {"type":"SYMBOL","name":"key"},{"type":"STRING","value":"="},{"type":"SYMBOL","name":"id"}
     ]})
 }
 
-fn grammar(root: &serde_json::Value, key_first: bool, marked: bool) -> String {
+fn grammar(root: &tensor_json::Value, key_first: bool, marked: bool) -> String {
     let id = json!({"type":"PATTERN","value":"[a-z]+[0-9]*"});
     let key = json!({"type":"PATTERN","value":"[a-z][a-z-]*"});
     let rules = if key_first {
@@ -113,7 +113,7 @@ fn a_witnessed_pattern_can_be_shifted_but_not_lent_to_every_rejecting_receiver()
         ],
     );
     let rules = probe["rules"].as_object_mut().unwrap();
-    let word = rules.shift_remove("w").unwrap();
+    let word = rules.remove("w").unwrap();
     rules.insert("w".to_owned(), word);
     assert_caller_recovery(
         &probe.to_string(),
