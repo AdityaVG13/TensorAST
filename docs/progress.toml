@@ -10,7 +10,7 @@
 "Languages and recipes" = 3
 "Drop-in syntax and query API" = 3
 "Bindings and platforms" = 2
-"Semantic workspace and agent token efficiency" = 0
+"Semantic workspace and agent token efficiency" = 1
 "Formal verification (TLA+ and Lean)" = 0
 
 [known-issues]
@@ -20,4 +20,4 @@
 "Drop-in platform and registry readiness" = 2
 "Public syntax, query, and edit API gaps" = 5
 "Packaging and platform qualification" = 4
-"Storage, semantic, and host stack (L0 and L7-L13)" = 3
+"Storage, semantic, and host stack (L0 and L7-L13)" = 4

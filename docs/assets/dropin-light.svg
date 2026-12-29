@@ -154,7 +154,7 @@
   <text x="244" y="158" fill="#656d76" font-size="10.5">Clean + recovery accuracy, query packs, safe Rust API coverage, and target platforms</text>
   <rect x="24" y="186" width="852" height="170" rx="10" fill="#f6f8fa" stroke="#d0d7de" />
   <text x="42" y="210" fill="#1f2328" font-size="12" font-weight="700" letter-spacing="0.6">COMPATIBILITY PILLAR BREAKDOWN</text>
-  <text class="mono" x="858" y="210" text-anchor="end" fill="#656d76" font-size="11">47/76 checklist gates · live parity &amp; recipes</text>
+  <text class="mono" x="858" y="210" text-anchor="end" fill="#656d76" font-size="11">48/77 checklist gates · live parity &amp; recipes</text>
   <text x="42" y="234" fill="#1f2328" font-size="12" font-weight="600">Clean Syntax Parsing</text>
   <text class="mono" x="858" y="234" text-anchor="end" fill="#656d76" font-size="11">100.0% · 0 errors / 6,115 rows</text>
   <line x1="42" y1="242" x2="858" y2="242" stroke="#e5e9f0" stroke-width="5.5" stroke-linecap="round" />

@@ -48,7 +48,6 @@ These workstreams can proceed in parallel. See [known issues](KNOWN_ISSUES.md) f
 ## Semantic workspace and agent token efficiency
 
 - [ ] Offer compact CLI and agent views with selected fields, shared paths and less framing. Price the actual output, including module rows, in [lens budgets](../crates/tensor-lens/CONTRACT.md).
-- [ ] Reuse [language server sessions](../crates/tensor-adapter/CONTRACT.md) and send `didChange` instead of starting a new server and rereading every file on each edit.
 - [ ] Expose LSP evidence, split and merge, cross-file bindings, custom language loading, cancellation and deadlines through [JSON](../crates/tensor-codemode/CONTRACT.md) and Node. Explore import and module resolution in the [index](../crates/tensor-index/CONTRACT.md).
 - [ ] Add multi-parent history, merges and collection of unreachable blobs in the [epoch store](../crates/tensor-epoch/CONTRACT.md).
 - [ ] Persist views across sessions with valid dependency checks. Support optional receipt signatures.
