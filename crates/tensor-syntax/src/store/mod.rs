@@ -15,8 +15,6 @@ mod root;
 mod add;
 #[cfg(feature = "add")]
 mod fetch;
-#[cfg(feature = "mmap")]
-mod map;
 
 #[cfg(feature = "add")]
 pub use add::{AddOptions, add, add_with};
@@ -181,23 +179,9 @@ pub(crate) fn load(root: &Path, name: &str) -> Result<(ArtifactDigest, EngineLan
             format!("run `tensorast add {name}` (or `tensor_syntax::store::add`)"),
         ));
     }
-    #[cfg(feature = "mmap")]
-    let (artifact_digest, loaded) = {
-        let bytes = map::map(&path).map_err(|e| StoreError::io(&path, &e))?;
-        (
-            ArtifactDigest::LazyStatic(bytes, Arc::new(OnceLock::new())),
-            EngineLanguage::from_static_bytes(bytes),
-        )
-    };
-    #[cfg(not(feature = "mmap"))]
-    let (artifact_digest, loaded) = {
-        let payload = Arc::new(std::fs::read(&path).map_err(|e| StoreError::io(&path, &e))?);
-        let loaded = EngineLanguage::from_shared_bytes(Arc::clone(&payload));
-        (
-            ArtifactDigest::LazyShared(Arc::new((payload, OnceLock::new()))),
-            loaded,
-        )
-    };
+    let payload = Arc::new(std::fs::read(&path).map_err(|e| StoreError::io(&path, &e))?);
+    let loaded = EngineLanguage::from_shared_bytes(Arc::clone(&payload));
+    let artifact_digest = ArtifactDigest::LazyShared(Arc::new((payload, OnceLock::new())));
     let engine = loaded.map_err(|error| {
         StoreError::new(
             StoreErrorKind::Refused,
