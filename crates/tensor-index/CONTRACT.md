@@ -10,6 +10,7 @@ Dependencies, exactly as declared in `Cargo.toml`:
   `TagsError`.
 - `tensor-identity`: `Index`, orbits, relations, ambiguity, evidence, edit
   records, snapshot codec, SHA-256 (re-exported as `tensor_identity::sha256`).
+- `tensor-digest`: streaming SHA-256 for workspace fingerprints and file content digests.
 - `tensor-vault`: immutable snapshot publication for `save` / `open`.
 
 Callers today: `tensor-relation`, `tensor-lens`, `tensor-adapter`,

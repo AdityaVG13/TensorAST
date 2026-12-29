@@ -10,8 +10,8 @@ use crate::derived::Derived;
 use crate::language::{ERROR, MAX_IDS};
 use crate::lexer::Eof;
 use crate::lexer::{
-    Accept, DEAD, DfaRows, ExternalArb, LexTables, Mode, PackedRows, UnifiedAccept,
-    UnifiedDfaPartition, Walk, walk, walk_exact,
+    Accept, DEAD, DfaRows, ExternalArb, LONG_WALK, LexTables, Mode, PackedRows, UnifiedAccept,
+    UnifiedCandidate, UnifiedDfaPartition, Walk, walk, walk_exact,
 };
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -199,6 +199,9 @@ pub(crate) fn validate(t: &LexTables, symbols: usize) -> Result<()> {
         "invalid lexer vocabulary binding",
     )?;
     if let Some(packed) = &t.packed {
+        if packed.validated_symbols() == Some(symbols) {
+            return Ok(());
+        }
         super::require(
             packed.pool().iter().all(|a| usize::from(a.symbol) < symbols),
             "DFA accept symbol out of range",
@@ -391,7 +394,7 @@ struct PackedUnifiedTail {
 }
 
 /// Immutable, validated offsets into an owned or static language file, not a dense DFA.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Eq)]
 struct PackedDfa {
     bytes: Bytes,
     start: usize,
@@ -405,6 +408,24 @@ struct PackedDfa {
     cells: Derived<Option<Cells>>,
     external_arb_symbols: Derived<(bool, Box<[u64]>)>,
     unified: PackedUnifiedTail,
+    validated_symbols: Option<usize>,
+}
+
+impl PartialEq for PackedDfa {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes == other.bytes
+            && self.start == other.start
+            && self.base_end == other.base_end
+            && self.end == other.end
+            && self.has_v11_tail == other.has_v11_tail
+            && self.rows == other.rows
+            && self.comb == other.comb
+            && self.accepts == other.accepts
+            && self.pool == other.pool
+            && self.cells == other.cells
+            && self.external_arb_symbols == other.external_arb_symbols
+            && self.unified == other.unified
+    }
 }
 /// One token walk's view: the backing file is borrowed once per token, not per byte.
 struct Borrowed<'a> {
@@ -757,7 +778,7 @@ impl PackedRows for PackedDfa {
         bits.get(s / 64).is_some_and(|&w| (w >> (s % 64)) & 1 != 0)
     }
     fn validate_unified_symbols(&self, symbols: usize) -> Option<(usize, &'static str)> {
-        if symbols > usize::from(u16::MAX) {
+        if self.validated_symbols == Some(symbols) || symbols > usize::from(u16::MAX) {
             return None;
         }
         let raw = self.bytes.as_slice();
@@ -771,6 +792,191 @@ impl PackedRows for PackedDfa {
         }
         None
     }
+    fn validated_symbols(&self) -> Option<usize> {
+        self.validated_symbols
+    }
+    fn direct_window_end(
+        &self,
+        classes: &[u8; 256],
+        start_state: u32,
+        sep_start: u32,
+        src: &[u8],
+        start: usize,
+        work: Work<'_>,
+    ) -> usize {
+        let raw = self.bytes.as_slice();
+        match self.cells() {
+            Some(cells) => direct_window_in(
+                &Cached {
+                    dfa: self,
+                    raw,
+                    cells,
+                },
+                classes,
+                start_state,
+                sep_start,
+                src,
+                start,
+                work,
+            ),
+            None => direct_window_in(
+                &Borrowed { dfa: self, raw },
+                classes,
+                start_state,
+                sep_start,
+                src,
+                start,
+                work,
+            ),
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn walk_unified_partition(
+        &self,
+        classes: &[u8; 256],
+        pi: usize,
+        mut state: u32,
+        src: &[u8],
+        token_start: usize,
+        ctx_flag: u8,
+        mask_bitset: u32,
+        allow_empty_direct: bool,
+        filter_isolated_mask: Option<u32>,
+        outlive: Option<(crate::language::SymbolId, i32)>,
+        work: Work<'_>,
+        check_reachable: &mut dyn FnMut(u32, usize, usize) -> Option<bool>,
+    ) -> Option<UnifiedCandidate> {
+        let p = self.unified.partitions.get(pi)?;
+        let raw = self.bytes.as_slice();
+        let cells = p.cells();
+        let mut part_best: Option<UnifiedCandidate> = None;
+        if allow_empty_direct
+            && let Some(a) = self.unified_best_non_kw_in(
+                raw,
+                p,
+                state,
+                ctx_flag,
+                mask_bitset,
+                filter_isolated_mask,
+                None,
+            )
+        {
+            part_best = Some(UnifiedCandidate {
+                accept: a,
+                partition: pi,
+                start: token_start,
+                end: token_start,
+                state,
+            });
+        }
+        for (end, byte) in work.atoms(&src[token_start..], token_start) {
+            let class = usize::from(classes[usize::from(byte)]);
+            state = unified_cell_fast(raw, p, cells, state, class);
+            if state == DEAD {
+                break;
+            }
+            if let Some(a) = self.unified_best_non_kw_in(
+                raw,
+                p,
+                state,
+                ctx_flag,
+                mask_bitset,
+                filter_isolated_mask,
+                outlive,
+            ) && part_best.is_none_or(|prev| a.precedence >= prev.accept.precedence)
+            {
+                part_best = Some(UnifiedCandidate {
+                    accept: a,
+                    partition: pi,
+                    start: token_start,
+                    end,
+                    state,
+                });
+            }
+            let walked = end - token_start;
+            if walked >= LONG_WALK
+                && walked.is_power_of_two()
+                && !check_reachable(state, walked.saturating_mul(8), end)?
+            {
+                break;
+            }
+        }
+        part_best
+    }
+}
+
+fn direct_window_in<R: DfaRows>(
+    rows: &R,
+    classes: &[u8; 256],
+    mut state: u32,
+    sep_start: u32,
+    src: &[u8],
+    start: usize,
+    work: Work<'_>,
+) -> usize {
+    let mut separator = sep_start;
+    if state == DEAD || (separator == DEAD && rows.accept(state).is_none()) {
+        return src.len();
+    }
+    for (end, byte) in work.atoms(&src[start..], start) {
+        let class = usize::from(classes[usize::from(byte)]);
+        let next = rows.cell(state, class).0;
+        if next == DEAD {
+            if rows.accept(state).is_some() {
+                return end - 1;
+            }
+            break;
+        }
+        if separator == DEAD {
+            break;
+        }
+        let advanced = rows.cell(separator, class).0;
+        separator = if advanced == DEAD && rows.accept(separator).is_some() {
+            rows.cell(sep_start, class).0
+        } else {
+            advanced
+        };
+        if separator == DEAD {
+            break;
+        }
+        state = next;
+    }
+    src.len()
+}
+
+#[inline]
+#[allow(clippy::cast_possible_truncation)]
+fn unified_cell_fast(
+    raw: &[u8],
+    p: &PackedUnifiedPartition,
+    cells: Option<&Cells>,
+    state: u32,
+    class: usize,
+) -> u32 {
+    if state == DEAD || state >= p.state_count {
+        return DEAD;
+    }
+    if class < 256
+        && let Some(cells) = cells
+    {
+        let key = ((state << 8) | class as u32) + 1;
+        let slot = &cells.slots[(key.wrapping_mul(0x9E37_79B9) >> cells.shift) as usize];
+        let entry = slot.load(Relaxed);
+        let value = if (entry >> 32) as u32 == key {
+            entry as u32
+        } else {
+            let (target, skip) = p.cell_in(raw, state, class);
+            let value = if target == DEAD {
+                0
+            } else {
+                (target + 1) | (u32::from(skip) << 24)
+            };
+            slot.store(u64::from(key) << 32 | u64::from(value), Relaxed);
+            value
+        };
+        return (value & 0xFF_FFFF).wrapping_sub(1);
+    }
+    p.cell_in(raw, state, class).0
 }
 
 #[inline]
@@ -785,6 +991,71 @@ fn read_unified_accept(raw: &[u8], offset: usize) -> UnifiedAccept {
 }
 
 impl PackedDfa {
+    #[inline]
+    fn bitsets_intersect_in(&self, raw: &[u8], a: u32, b: u32) -> bool {
+        let (words, count) = (self.unified.mode_words, self.unified.bitset_count);
+        if (a as usize) >= count || (b as usize) >= count {
+            return false;
+        }
+        let base = self.unified.mode_bitsets_base;
+        if words == 1 {
+            return u64_at(raw, base + (a as usize) * 8) & u64_at(raw, base + (b as usize) * 8) != 0;
+        }
+        let (a, b) = (a as usize * words, b as usize * words);
+        (0..words).any(|w| u64_at(raw, base + (a + w) * 8) & u64_at(raw, base + (b + w) * 8) != 0)
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn unified_best_non_kw_in(
+        &self,
+        raw: &[u8],
+        p: &PackedUnifiedPartition,
+        state: u32,
+        ctx_flag: u8,
+        mask_bitset: u32,
+        filter_isolated_mask: Option<u32>,
+        outlive: Option<(crate::language::SymbolId, i32)>,
+    ) -> Option<UnifiedAccept> {
+        let (start, end) = p.accept_span(raw, state)?;
+        let end = end.min(p.accepts_len);
+        if start >= end {
+            return None;
+        }
+        for pos in start..end {
+            let a = read_unified_accept(raw, p.accepts_base + pos * 16);
+            if a.is_separator() || a.is_keyword() || (a.flags & ctx_flag) == 0 {
+                continue;
+            }
+            if !self.bitsets_intersect_in(raw, a.mode_bitset_id, mask_bitset) {
+                continue;
+            }
+            if let Some(allow_mask) = filter_isolated_mask
+                && a.external_arb()
+                && !self.bitsets_intersect_in(raw, a.mode_bitset_id, allow_mask)
+            {
+                let allowed = (start..end).any(|j| {
+                    let b = read_unified_accept(raw, p.accepts_base + j * 16);
+                    b.symbol == a.symbol
+                        && (b.flags & ctx_flag) != 0
+                        && !b.external_arb()
+                        && self.bitsets_intersect_in(raw, b.mode_bitset_id, allow_mask)
+                });
+                if !allowed {
+                    continue;
+                }
+            }
+            if let Some((pa_sym, pa_prec)) = outlive
+                && a.symbol != pa_sym
+                && a.precedence <= pa_prec
+            {
+                continue;
+            }
+            return Some(a);
+        }
+        None
+    }
+
     fn external_arb_info(&self) -> &(bool, Box<[u64]>) {
         self.external_arb_symbols.get_or_init(|| {
             let raw = self.bytes.as_slice();
@@ -836,15 +1107,16 @@ impl PackedDfa {
 /// here cost large grammars ~0.25 ms per load (sampled bench) for three compares
 /// per lookup instead.
 pub(crate) fn decode_packed(r: Reader<'_>, bytes: Bytes) -> Result<LexTables> {
-    decode_packed_inner(r, bytes, None)
+    decode_packed_inner(r, bytes, None, None)
 }
 
 pub(super) fn decode_packed_version(
     r: Reader<'_>,
     bytes: Bytes,
     version: u32,
+    symbols: Option<usize>,
 ) -> Result<LexTables> {
-    decode_packed_inner(r, bytes, Some(version))
+    decode_packed_inner(r, bytes, Some(version), symbols)
 }
 
 fn decode_mask_ids(
@@ -871,7 +1143,8 @@ fn decode_v11_tail(
     r: &mut Reader<'_>,
     bytes: &Bytes,
     mode_count: usize,
-) -> Result<PackedUnifiedTail> {
+    symbols: Option<usize>,
+) -> Result<(PackedUnifiedTail, bool)> {
     let mode_bitsets_rec = r.records(8)?;
     let mode_words = if mode_bitsets_rec.len() == 0 {
         0
@@ -948,21 +1221,27 @@ fn decode_v11_tail(
         .try_reserve_exact(part_count)
         .map_err(|_| r.error("unified partition allocation failed"))?;
     let raw_file = bytes.as_slice();
+    let mut symbols_ok = true;
     for _ in 0..part_count {
-        partitions.push(decode_unified_partition(r, raw_file, bitset_count)?);
+        let (part, ok) = decode_unified_partition(r, raw_file, bitset_count, symbols)?;
+        symbols_ok &= ok;
+        partitions.push(part);
     }
-    Ok(PackedUnifiedTail {
-        mode_words,
-        mode_bitsets_base: mode_bitsets_rec.base(),
-        bitset_count,
-        direct_masks_base,
-        direct_masks_len,
-        recovery_masks_base,
-        recovery_masks_len,
-        external_arb_base: external_arb_rec.base(),
-        external_arb_len: external_arb_rec.len(),
-        partitions,
-    })
+    Ok((
+        PackedUnifiedTail {
+            mode_words,
+            mode_bitsets_base: mode_bitsets_rec.base(),
+            bitset_count,
+            direct_masks_base,
+            direct_masks_len,
+            recovery_masks_base,
+            recovery_masks_len,
+            external_arb_base: external_arb_rec.base(),
+            external_arb_len: external_arb_rec.len(),
+            partitions,
+        },
+        symbols_ok,
+    ))
 }
 
 fn check_monotonic<const W: usize>(
@@ -1015,7 +1294,8 @@ fn decode_unified_partition(
     r: &mut Reader<'_>,
     raw_file: &[u8],
     bitset_count: usize,
-) -> Result<PackedUnifiedPartition> {
+    symbols: Option<usize>,
+) -> Result<(PackedUnifiedPartition, bool)> {
     let start = r.u32()?;
     let after_separator = r.u32()?;
     let mode_bitset_id = r.u32()?;
@@ -1062,7 +1342,10 @@ fn decode_unified_partition(
             reason,
         });
     }
+    let sym_bound = symbols.unwrap_or(usize::MAX);
+    let mut symbols_ok = true;
     for (i, rec) in accepts_rec.raw().as_chunks::<16>().0.iter().enumerate() {
+        symbols_ok &= usize::from(u16_at(rec, 0)) < sym_bound;
         let bitset_id = u32_at(rec, 8);
         let flags = rec[12];
         if (bitset_id as usize) >= bitset_count {
@@ -1083,20 +1366,23 @@ fn decode_unified_partition(
         }
     }
     r.align()?;
-    Ok(PackedUnifiedPartition {
-        start,
-        after_separator,
-        mode_bitset_id,
-        state_count,
-        transitions_start,
-        transitions_end,
-        rows,
-        comb,
-        accept_index,
-        accepts_base: accepts_rec.base(),
-        accepts_len: accepts_rec.len(),
-        cells: Derived::default(),
-    })
+    Ok((
+        PackedUnifiedPartition {
+            start,
+            after_separator,
+            mode_bitset_id,
+            state_count,
+            transitions_start,
+            transitions_end,
+            rows,
+            comb,
+            accept_index,
+            accepts_base: accepts_rec.base(),
+            accepts_len: accepts_rec.len(),
+            cells: Derived::default(),
+        },
+        symbols_ok,
+    ))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1104,6 +1390,7 @@ fn decode_packed_inner(
     mut r: Reader<'_>,
     bytes: Bytes,
     version: Option<u32>,
+    symbols: Option<usize>,
 ) -> Result<LexTables> {
     let start = r.offset();
     let class_count = r.u32()? as usize;
@@ -1145,9 +1432,13 @@ fn decode_packed_inner(
     )?;
     let comb = Comb::read(&mut r)?;
     let accepts = Numbers::read(&mut r)?;
+    let sym_bound = symbols.unwrap_or(usize::MAX);
+    let mut pool_symbols_ok = true;
     let pool = r.list(12, |r| {
+        let symbol = r.u16()?;
+        pool_symbols_ok &= usize::from(symbol) < sym_bound;
         let a = Accept {
-            symbol: r.u16()?,
+            symbol,
             order: r.u16()?,
             precedence: r.i32()?,
             from_string: r.bool()?,
@@ -1194,15 +1485,20 @@ fn decode_packed_inner(
         let probe = r;
         probe.finish().is_err()
     };
-    let (has_v11_tail, file_end, unified) = if read_tail {
-        let unified = decode_v11_tail(&mut r, &bytes, modes.len())?;
+    let (has_v11_tail, file_end, unified, unified_symbols_ok) = if read_tail {
+        let (unified, ok) = decode_v11_tail(&mut r, &bytes, modes.len(), symbols)?;
         r.align()?;
         let file_end = r.offset();
         r.finish()?;
-        (true, file_end, unified)
+        (true, file_end, unified, ok)
     } else {
         r.finish()?;
-        (false, base_end, PackedUnifiedTail::default())
+        (false, base_end, PackedUnifiedTail::default(), true)
+    };
+    let validated_symbols = if pool_symbols_ok && unified_symbols_ok {
+        symbols
+    } else {
+        None
     };
     Ok(LexTables {
         modes,
@@ -1231,6 +1527,7 @@ fn decode_packed_inner(
             cells: Derived::default(),
             external_arb_symbols: Derived::default(),
             unified,
+            validated_symbols,
         })),
     })
 }

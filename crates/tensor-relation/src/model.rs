@@ -58,10 +58,13 @@ pub(crate) fn is_structural_key(key: &str) -> bool {
     matches!(key, "kind" | "scope" | "name" | "file")
 }
 
-pub(crate) fn intern_field_key(text: &str) -> Arc<str> {
+pub(crate) fn structural_field_keys() -> &'static [Arc<str>; 4] {
     static KEYS: OnceLock<[Arc<str>; 4]> = OnceLock::new();
-    let [kind, scope, name, file] =
-        KEYS.get_or_init(|| ["kind".into(), "scope".into(), "name".into(), "file".into()]);
+    KEYS.get_or_init(|| ["kind".into(), "scope".into(), "name".into(), "file".into()])
+}
+
+pub(crate) fn intern_field_key(text: &str) -> Arc<str> {
+    let [kind, scope, name, file] = structural_field_keys();
     match text {
         "kind" => Arc::clone(kind),
         "scope" => Arc::clone(scope),
@@ -96,55 +99,109 @@ pub(crate) fn edge_key(
     usize,
 ) {
     (
-        edge.source,
+        edge.source(),
         edge.target,
         edge.family.as_ref(),
-        edge.group,
-        edge.uncertain,
+        edge.group(),
+        edge.uncertain(),
         edge.evidence.span().start,
         edge.evidence.span().end,
     )
 }
 
+const EDGE_HAS_SOURCE: u8 = 1 << 0;
+const EDGE_HAS_GROUP: u8 = 1 << 1;
+const EDGE_UNCERTAIN: u8 = 1 << 2;
+
 /// One binary evidenced edge. `source` is absent when the reference is not
 /// enclosed by a definition orbit (a file-root expression).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edge {
-    pub(crate) source: Option<OrbitId>,
+    pub(crate) source_bits: u128,
     pub(crate) target: OrbitId,
     pub(crate) family: Family,
     pub(crate) evidence: Evidence,
-    pub(crate) group: Option<u32>,
-    pub(crate) uncertain: bool,
+    pub(crate) group_val: u32,
+    pub(crate) flags: u8,
 }
 
 impl Edge {
+    pub(crate) const fn new(
+        source: Option<OrbitId>,
+        target: OrbitId,
+        family: Family,
+        evidence: Evidence,
+        group: Option<u32>,
+        uncertain: bool,
+    ) -> Self {
+        let mut flags = 0_u8;
+        let source_bits = match source {
+            Some(id) => {
+                flags |= EDGE_HAS_SOURCE;
+                id.bits()
+            }
+            None => 0,
+        };
+        let group_val = match group {
+            Some(value) => {
+                flags |= EDGE_HAS_GROUP;
+                value
+            }
+            None => 0,
+        };
+        if uncertain {
+            flags |= EDGE_UNCERTAIN;
+        }
+        Self {
+            source_bits,
+            target,
+            family,
+            evidence,
+            group_val,
+            flags,
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn has_source(&self) -> bool {
+        (self.flags & EDGE_HAS_SOURCE) != 0
+    }
+
     /// Source orbit, if the reference sits inside one.
     #[must_use]
+    #[inline]
     pub const fn source(&self) -> Option<OrbitId> {
-        self.source
+        if self.has_source() {
+            Some(OrbitId::from_bits(self.source_bits))
+        } else {
+            None
+        }
     }
 
     /// Target definition orbit.
     #[must_use]
+    #[inline]
     pub const fn target(&self) -> OrbitId {
         self.target
     }
 
     /// Family label.
     #[must_use]
+    #[inline]
     pub fn family(&self) -> &str {
         &self.family
     }
 
     /// Relation span in the source file.
     #[must_use]
+    #[inline]
     pub fn span(&self) -> core::ops::Range<usize> {
         self.evidence.span()
     }
 
     /// Evidence attached to this edge.
     #[must_use]
+    #[inline]
     pub const fn evidence(&self) -> &Evidence {
         &self.evidence
     }
@@ -152,14 +209,20 @@ impl Edge {
     /// Candidate group id, when this edge is one possibility rather than a
     /// selected relation.
     #[must_use]
+    #[inline]
     pub const fn group(&self) -> Option<u32> {
-        self.group
+        if (self.flags & EDGE_HAS_GROUP) != 0 {
+            Some(self.group_val)
+        } else {
+            None
+        }
     }
 
     /// Whether this edge is a candidate rather than a selected relation.
     #[must_use]
+    #[inline]
     pub const fn uncertain(&self) -> bool {
-        self.uncertain
+        (self.flags & EDGE_UNCERTAIN) != 0
     }
 }
 
@@ -327,35 +390,43 @@ impl Eq for RelationStore {}
 impl RelationStore {
     /// Edges whose source equals `source`; the edge list is source-sorted.
     pub(crate) fn source_range(&self, source: OrbitId) -> &[Edge] {
-        let start = self
-            .edges
-            .partition_point(|edge| edge.source < Some(source));
-        let end = self
-            .edges
-            .partition_point(|edge| edge.source <= Some(source));
-        &self.edges[start..end]
+        let wanted = Some(source);
+        let start = self.edges.partition_point(|edge| edge.source() < wanted);
+        if start == self.edges.len() || self.edges[start].source() != wanted {
+            return &[];
+        }
+        let rest = &self.edges[start..];
+        let mut len = 1;
+        let scan_limit = rest.len().min(8);
+        while len < scan_limit && rest[len].source() == wanted {
+            len += 1;
+        }
+        if len == scan_limit && scan_limit < rest.len() {
+            len += rest[scan_limit..].partition_point(|edge| edge.source() == wanted);
+        }
+        &rest[..len]
     }
 }
 
 pub(crate) fn target_index(edges: &[Edge]) -> Vec<u32> {
     let mut index: Vec<u32> = (0..u32::try_from(edges.len()).unwrap_or(u32::MAX)).collect();
-    index.sort_by(|&a, &b| {
+    index.sort_unstable_by(|&a, &b| {
         let (a, b) = (&edges[a as usize], &edges[b as usize]);
         (
             a.target,
             a.family.as_ref(),
-            a.source,
-            a.group,
-            a.uncertain,
+            a.source(),
+            a.group(),
+            a.uncertain(),
             a.evidence.span().start,
             a.evidence.span().end,
         )
             .cmp(&(
                 b.target,
                 b.family.as_ref(),
-                b.source,
-                b.group,
-                b.uncertain,
+                b.source(),
+                b.group(),
+                b.uncertain(),
                 b.evidence.span().start,
                 b.evidence.span().end,
             ))

@@ -1,14 +1,20 @@
 //! Sufficiency planning and canonical view materialization.
 
 use crate::types::{Edge, Field, Hologram, Lens, LensError, Mode, Module, Node, Plan, View};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use tensor_digest::sha256;
-use tensor_identity::{Channel, Grade, OrbitId};
-use tensor_index::{Definition, Workspace};
+use std::sync::OnceLock;
+use tensor_digest::{Hasher, sha256};
+use tensor_identity::{Channel, Family, Grade, OrbitId};
+use tensor_index::{Definition, File, Workspace};
 use tensor_receipt::Receipt;
-use tensor_relation::{BIND, INVOKE, RelationStore};
 
 const RULES: &[u8] = b"tensor-lens/structural/2";
+
+fn rules_digest() -> [u8; 32] {
+    static DIGEST: OnceLock<[u8; 32]> = OnceLock::new();
+    *DIGEST.get_or_init(|| sha256(RULES))
+}
 
 #[derive(Clone, Copy)]
 enum FieldFilter {
@@ -34,12 +40,157 @@ fn field_filter(lens: Lens) -> Option<FieldFilter> {
     }
 }
 
-fn edge_spec(lens: Lens) -> Option<(&'static str, bool)> {
+fn edge_spec(lens: Lens) -> Option<(Family, bool)> {
     match lens {
-        Lens::Calls => Some((INVOKE, false)),
-        Lens::Dataflow => Some((BIND, false)),
-        Lens::Polyglot => Some((INVOKE, true)),
+        Lens::Calls => Some((Family::Invoke, false)),
+        Lens::Dataflow => Some((Family::Bind, false)),
+        Lens::Polyglot => Some((Family::Invoke, true)),
         _ => None,
+    }
+}
+
+fn is_structural_key(key: &str) -> bool {
+    matches!(key, "kind" | "scope" | "name" | "file")
+}
+
+fn enclosing_orbit(index: &tensor_identity::Index, span: &core::ops::Range<usize>) -> Option<OrbitId> {
+    index
+        .orbits()
+        .iter()
+        .filter(|orbit| orbit.span().start <= span.start && span.end <= orbit.span().end)
+        .min_by_key(|orbit| orbit.span().end - orbit.span().start)
+        .map(tensor_identity::Orbit::id)
+}
+
+fn target_name_and_language<'a>(
+    workspace: &'a Workspace,
+    file: &'a File,
+    target: OrbitId,
+) -> (&'a str, &'a str) {
+    if let Some(orbit) = file
+        .index()
+        .orbits()
+        .iter()
+        .find(|orbit| orbit.id() == target)
+    {
+        return (orbit.name(), file.language());
+    }
+    let language = workspace
+        .files()
+        .find_map(|(_, other)| {
+            other
+                .index()
+                .orbits()
+                .iter()
+                .any(|entry| entry.id() == target)
+                .then(|| other.language())
+        })
+        .unwrap_or("");
+    ("", language)
+}
+
+#[derive(Clone, Copy)]
+struct RawEdge {
+    target: OrbitId,
+    start: usize,
+    end: usize,
+    corroborated: bool,
+}
+
+fn dedup_raw_edges(out: &mut Vec<RawEdge>) {
+    if out.len() > 1 {
+        out.sort_by_key(|a| (a.target, a.start, a.end));
+        out.reverse();
+        out.dedup_by(|a, b| a.target == b.target && a.start == b.start && a.end == b.end);
+        out.reverse();
+    }
+}
+
+fn collect_definition_raw_edges(
+    file: &File,
+    source_orbit: &tensor_identity::Orbit,
+    family: Family,
+    out: &mut Vec<RawEdge>,
+) {
+    out.clear();
+    let index = file.index();
+    let source_id = source_orbit.id();
+    let def_span = source_orbit.span();
+    for relation in index.relations() {
+        if relation.source() == Some(source_id) && relation.family() == family {
+            let span = relation.evidence().span();
+            out.push(RawEdge {
+                target: relation.target(),
+                start: span.start,
+                end: span.end,
+                corroborated: relation.evidence().grade() == Grade::E3,
+            });
+        }
+    }
+    for binding in file.bindings() {
+        if binding.family() != Some(family) {
+            continue;
+        }
+        let bspan = binding.span();
+        if def_span.start <= bspan.start
+            && bspan.end <= def_span.end
+            && enclosing_orbit(index, &bspan) == Some(source_id)
+        {
+            let span = binding.evidence().span();
+            out.push(RawEdge {
+                target: binding.target(),
+                start: span.start,
+                end: span.end,
+                corroborated: binding.evidence().grade() == Grade::E3,
+            });
+        }
+    }
+    dedup_raw_edges(out);
+}
+
+fn collect_definition_fields<'a>(
+    definition: &Definition<'a>,
+    file: &'a File,
+    filter: FieldFilter,
+    out: &mut Vec<(&'a str, &'a str, Grade)>,
+) {
+    out.clear();
+    let orbit = definition.orbit;
+    let id = orbit.id();
+    let structural_grade = orbit.evidence().grade();
+    for (key, value) in [
+        ("kind", orbit.kind()),
+        ("scope", orbit.scope()),
+        ("name", orbit.name()),
+        ("file", definition.path),
+    ] {
+        if filter.matches(key) {
+            out.push((key, value, structural_grade));
+        }
+    }
+    for field in file.fields() {
+        if field.target() != id || !filter.matches(field.key()) {
+            continue;
+        }
+        if is_structural_key(field.key()) {
+            let matches_structural = match field.key() {
+                "kind" => orbit.kind() == field.value(),
+                "scope" => orbit.scope() == field.value(),
+                "name" => orbit.name() == field.value(),
+                "file" => definition.path == field.value(),
+                _ => false,
+            };
+            if !matches_structural {
+                continue;
+            }
+        }
+        out.push((field.key(), field.value(), field.evidence().grade()));
+    }
+    if out.len() > 1 {
+        out.sort_unstable_by(|a, b| {
+            (a.0, core::cmp::Reverse(a.2), a.1).cmp(&(b.0, core::cmp::Reverse(b.2), b.1))
+        });
+        out.dedup_by(|a, b| a.0 == b.0);
     }
 }
 
@@ -53,17 +204,33 @@ pub(crate) fn plan_lens(
     if definitions.is_empty() {
         return Err(LensError::MissingName);
     }
-    let store = RelationStore::from_workspace(workspace);
-    Ok(build_plan(lens, workspace, &store, &definitions, budget))
+    let summary = summarize_plan(lens, workspace, &definitions);
+    Ok(Plan {
+        lens,
+        definitions: definitions.len(),
+        nodes: definitions
+            .iter()
+            .map(|definition| definition.orbit.name().into())
+            .collect(),
+        edges: summary.edges,
+        fields: summary.fields,
+        minimum_budget: definitions.len(),
+        sufficient: definitions.len() <= budget,
+        grade: summary.grade,
+        estimated_bytes: summary.bytes,
+        estimated_tokens: summary.bytes / 4,
+    })
 }
 
-fn build_plan(
-    lens: Lens,
-    workspace: &Workspace,
-    store: &RelationStore,
-    definitions: &[Definition<'_>],
-    budget: usize,
-) -> Plan {
+#[derive(Clone, Copy)]
+struct PlanSummary {
+    edges: usize,
+    fields: usize,
+    bytes: usize,
+    grade: Grade,
+}
+
+fn summarize_plan(lens: Lens, workspace: &Workspace, definitions: &[Definition<'_>]) -> PlanSummary {
     let mut bytes: usize = definitions
         .iter()
         .map(|def| def.path.len() + def.orbit.name().len() + def.orbit.kind().len() + 24)
@@ -72,93 +239,142 @@ fn build_plan(
     let mut fields = 0;
     let mut grade = Grade::E2;
     if let Some(filter) = field_filter(lens) {
+        let mut buf = Vec::new();
         for definition in definitions {
-            let (count, added_bytes, has_e3) = count_matching_fields(store, definition.orbit.id(), filter);
-            fields += count;
-            bytes += added_bytes;
-            if has_e3 {
-                grade = Grade::E3;
+            let Some(file) = workspace.file(definition.path) else {
+                continue;
+            };
+            collect_definition_fields(definition, file, filter, &mut buf);
+            for &(key, value, field_grade) in &buf {
+                fields += 1;
+                bytes += key.len() + value.len() + 24;
+                if field_grade == Grade::E3 {
+                    grade = Grade::E3;
+                }
             }
         }
     }
     if let Some((family, cross_only)) = edge_spec(lens) {
+        let mut raw_edges = Vec::new();
         for definition in definitions {
-            let (count, added_bytes, has_e3) =
-                count_matching_edges(workspace, store, definition, family, cross_only);
-            edges += count;
-            bytes += added_bytes;
-            if has_e3 {
-                grade = Grade::E3;
+            let Some(file) = workspace.file(definition.path) else {
+                continue;
+            };
+            collect_definition_raw_edges(file, definition.orbit, family, &mut raw_edges);
+            for raw in &raw_edges {
+                let (target_name, target_language) =
+                    target_name_and_language(workspace, file, raw.target);
+                if cross_only && target_language == file.language() {
+                    continue;
+                }
+                edges += 1;
+                bytes += definition.path.len() + target_name.len() + 24;
+                if raw.corroborated {
+                    grade = Grade::E3;
+                }
             }
         }
     }
-    Plan {
-        lens,
-        definitions: definitions.len(),
-        nodes: definitions
-            .iter()
-            .map(|definition| definition.orbit.name().into())
-            .collect(),
+    PlanSummary {
         edges,
         fields,
-        minimum_budget: definitions.len(),
-        sufficient: definitions.len() <= budget,
+        bytes,
         grade,
-        estimated_bytes: bytes,
-        estimated_tokens: bytes / 4,
     }
 }
 
-fn count_matching_fields(
-    store: &RelationStore,
-    orbit: OrbitId,
-    filter: FieldFilter,
-) -> (usize, usize, bool) {
-    let mut count = 0;
-    let mut bytes = 0;
-    let mut has_e3 = false;
-    for field in store.fields() {
-        if field.orbit() != orbit || !filter.matches(field.key()) {
-            continue;
-        }
-        count += 1;
-        has_e3 |= field.evidence().grade() == Grade::E3;
-        bytes += field.key().len() + field.value().len() + 24;
-    }
-    (count, bytes, has_e3)
-}
-
-fn count_matching_edges(
+fn materialize_edges(
     workspace: &Workspace,
-    store: &RelationStore,
-    definition: &Definition<'_>,
-    family: &str,
+    definitions: &[Definition<'_>],
+    included: usize,
+    family: Family,
     cross_only: bool,
-) -> (usize, usize, bool) {
-    let Some(file) = workspace.file(definition.path) else {
-        return (0, 0, false);
-    };
-    let mut count = 0;
-    let mut bytes = 0;
-    let mut has_e3 = false;
-    for edge in store.edges() {
-        if edge.family() != family || edge.source() != Some(definition.orbit.id()) {
+) -> (Vec<Edge>, usize, usize) {
+    let mut edges = Vec::new();
+    let mut plan_edges = 0;
+    let mut plan_bytes = 0;
+    let mut raw_edges = Vec::new();
+    for (idx, definition) in definitions.iter().enumerate() {
+        let Some(file) = workspace.file(definition.path) else {
             continue;
+        };
+        collect_definition_raw_edges(file, definition.orbit, family, &mut raw_edges);
+        let include_node = idx < included;
+        let file_language = file.language();
+        for raw in &raw_edges {
+            let (target_name, target_language) =
+                target_name_and_language(workspace, file, raw.target);
+            if cross_only && target_language == file_language {
+                continue;
+            }
+            plan_edges += 1;
+            plan_bytes += definition.path.len() + target_name.len() + 24;
+            if include_node {
+                edges.push(Edge {
+                    path: definition.path.into(),
+                    name: target_name.into(),
+                    language: file_language.into(),
+                    target_language: target_language.into(),
+                    target: raw.target,
+                    span: raw.start..raw.end,
+                    corroborated: raw.corroborated,
+                });
+            }
         }
-        if cross_only && orbit_language(workspace, edge.target()) == file.language() {
-            continue;
-        }
-        count += 1;
-        has_e3 |= edge.evidence().grade() == Grade::E3;
-        let name = file
-            .index()
-            .orbits()
-            .iter()
-            .find(|orbit| orbit.id() == edge.target())
-            .map_or("", |orbit| orbit.name());
-        bytes += definition.path.len() + name.len() + 24;
     }
-    (count, bytes, has_e3)
+    if edges.len() > 1 {
+        edges.sort_by(|a, b| {
+            (a.path.as_ref(), a.span.start, a.span.end, a.target).cmp(&(
+                b.path.as_ref(),
+                b.span.start,
+                b.span.end,
+                b.target,
+            ))
+        });
+    }
+    (edges, plan_edges, plan_bytes)
+}
+
+fn materialize_fields(
+    workspace: &Workspace,
+    definitions: &[Definition<'_>],
+    included: usize,
+    filter: FieldFilter,
+) -> (Vec<Field>, usize, usize) {
+    let mut fields = Vec::new();
+    let mut plan_fields = 0;
+    let mut plan_bytes = 0;
+    let mut buf = Vec::new();
+    for (idx, definition) in definitions.iter().enumerate() {
+        let Some(file) = workspace.file(definition.path) else {
+            continue;
+        };
+        collect_definition_fields(definition, file, filter, &mut buf);
+        let include_node = idx < included;
+        let orbit_id = definition.orbit.id();
+        for &(key, value, field_grade) in &buf {
+            plan_fields += 1;
+            plan_bytes += key.len() + value.len() + 24;
+            if include_node {
+                fields.push(Field {
+                    orbit: orbit_id,
+                    key: key.into(),
+                    value: value.into(),
+                    grade: field_grade,
+                });
+            }
+        }
+    }
+    if fields.len() > 1 {
+        fields.sort_unstable_by(|a, b| {
+            (a.orbit, a.key.as_ref(), a.value.as_ref()).cmp(&(
+                b.orbit,
+                b.key.as_ref(),
+                b.value.as_ref(),
+            ))
+        });
+    }
+    (fields, plan_fields, plan_bytes)
 }
 
 pub(crate) fn materialize_lens(
@@ -173,26 +389,39 @@ pub(crate) fn materialize_lens(
     if definitions.is_empty() {
         return Err(LensError::MissingName);
     }
-    let store = RelationStore::from_workspace(workspace);
-    let plan = build_plan(lens, workspace, &store, &definitions, node_budget);
-    if let Some(tokens) = token_budget
-        && plan.estimated_tokens > tokens
-    {
-        return Err(LensError::TokenBudgetExceeded);
-    }
-    let total = plan.definitions;
+    let total = definitions.len();
     let truncated = total > node_budget;
+    if let Some(tokens) = token_budget {
+        let summary = summarize_plan(lens, workspace, &definitions);
+        if summary.bytes / 4 > tokens {
+            return Err(LensError::TokenBudgetExceeded);
+        }
+    }
     if truncated && mode == Mode::Exact {
         return Err(LensError::BudgetExceeded);
     }
     let included = if truncated { node_budget } else { total };
+
+    let mut plan_bytes: usize = definitions
+        .iter()
+        .map(|def| def.path.len() + def.orbit.name().len() + def.orbit.kind().len() + 24)
+        .sum();
+    let (edges, plan_edges, edge_bytes) = match edge_spec(lens) {
+        Some((family, cross_only)) => {
+            materialize_edges(workspace, &definitions, included, family, cross_only)
+        }
+        None => (Vec::new(), 0, 0),
+    };
+    plan_bytes += edge_bytes;
+    let (fields, plan_fields, field_bytes) = match field_filter(lens) {
+        Some(filter) => materialize_fields(workspace, &definitions, included, filter),
+        None => (Vec::new(), 0, 0),
+    };
+    plan_bytes += field_bytes;
+
+    let estimated_tokens = plan_bytes / 4;
+
     let nodes = build_nodes(workspace, &definitions[..included]);
-    let edges = edge_spec(lens).map_or_else(Vec::new, |(family, cross_only)| {
-        collect_edges(workspace, &store, &nodes, family, cross_only)
-    });
-    let fields = field_filter(lens).map_or_else(Vec::new, |filter| {
-        collect_fields(&store, &nodes, filter)
-    });
     let modules = if matches!(lens, Lens::Architecture | Lens::Polyglot) {
         collect_modules(&nodes)
     } else {
@@ -206,17 +435,18 @@ pub(crate) fn materialize_lens(
         Grade::E2
     };
     let hologram = Hologram {
-        definitions: plan.definitions,
-        edges: plan.edges,
+        definitions: total,
+        edges: plan_edges,
         included,
         included_edges: edges.len(),
-        fields: plan.fields,
+        fields: plan_fields,
         included_fields: fields.len(),
-        estimated_bytes: plan.estimated_bytes,
-        estimated_tokens: plan.estimated_tokens,
+        estimated_bytes: plan_bytes,
+        estimated_tokens,
         grade,
     };
-    let canonical = canonical_view_bytes(lens, name, &nodes, &edges, &fields, &modules, hologram);
+    let result_digest =
+        canonical_view_digest(lens, name, &nodes, &edges, &fields, &modules, hologram);
     let residue = view_residue(lens, total, included, truncated);
     let frontier = workspace.fingerprint_of(
         nodes
@@ -226,10 +456,10 @@ pub(crate) fn materialize_lens(
     );
     let receipt = Receipt::new(
         frontier,
-        vec![sha256(RULES)],
+        vec![rules_digest()],
         grade,
         Channel::Derived,
-        sha256(&canonical),
+        result_digest,
         &residue,
     );
     Ok(View {
@@ -252,85 +482,12 @@ fn build_nodes(workspace: &Workspace, definitions: &[Definition<'_>]) -> Vec<Nod
             kind: definition.orbit.kind().into(),
             language: workspace
                 .file(definition.path)
-                .map_or("", |file| file.language())
+                .map_or("", File::language)
                 .into(),
             span: definition.orbit.span(),
             orbit: definition.orbit.id(),
         })
         .collect()
-}
-
-fn collect_edges(
-    workspace: &Workspace,
-    store: &RelationStore,
-    nodes: &[Node],
-    family: &str,
-    cross_only: bool,
-) -> Vec<Edge> {
-    let mut edges = Vec::new();
-    for node in nodes {
-        let Some(file) = workspace.file(&node.path) else {
-            continue;
-        };
-        for edge in store.edges() {
-            if edge.family() != family || edge.source() != Some(node.orbit) {
-                continue;
-            }
-            let target_language = orbit_language(workspace, edge.target());
-            if cross_only && target_language == file.language() {
-                continue;
-            }
-            let name = file
-                .index()
-                .orbits()
-                .iter()
-                .find(|orbit| orbit.id() == edge.target())
-                .map_or("", |orbit| orbit.name());
-            edges.push(Edge {
-                path: node.path.clone(),
-                name: name.into(),
-                language: node.language.clone(),
-                target_language: target_language.into(),
-                target: edge.target(),
-                span: edge.span(),
-                corroborated: edge.evidence().grade() == Grade::E3,
-            });
-        }
-    }
-    edges.sort_by(|a, b| {
-        (a.path.as_ref(), a.span.start, a.span.end, a.target).cmp(&(
-            b.path.as_ref(),
-            b.span.start,
-            b.span.end,
-            b.target,
-        ))
-    });
-    edges
-}
-
-fn collect_fields(store: &RelationStore, nodes: &[Node], filter: FieldFilter) -> Vec<Field> {
-    let mut fields = Vec::new();
-    for node in nodes {
-        for field in store.fields() {
-            if field.orbit() != node.orbit || !filter.matches(field.key()) {
-                continue;
-            }
-            fields.push(Field {
-                orbit: field.orbit(),
-                key: field.key().into(),
-                value: field.value().into(),
-                grade: field.evidence().grade(),
-            });
-        }
-    }
-    fields.sort_by(|a, b| {
-        (a.orbit, a.key.as_ref(), a.value.as_ref()).cmp(&(
-            b.orbit,
-            b.key.as_ref(),
-            b.value.as_ref(),
-        ))
-    });
-    fields
 }
 
 fn collect_modules(nodes: &[Node]) -> Vec<Module> {
@@ -350,11 +507,11 @@ fn collect_modules(nodes: &[Node]) -> Vec<Module> {
         .collect()
 }
 
-fn push_u64(out: &mut Vec<u8>, value: usize) {
-    out.extend_from_slice(&u64::try_from(value).unwrap_or(u64::MAX).to_le_bytes());
+fn hash_u64(h: &mut Hasher, value: usize) {
+    h.update(&u64::try_from(value).unwrap_or(u64::MAX).to_le_bytes());
 }
 
-fn canonical_view_bytes(
+fn canonical_view_digest(
     lens: Lens,
     name: &str,
     nodes: &[Node],
@@ -362,8 +519,9 @@ fn canonical_view_bytes(
     fields: &[Field],
     modules: &[Module],
     hologram: Hologram,
-) -> Vec<u8> {
-    let mut canonical = vec![match lens {
+) -> [u8; 32] {
+    let mut h = Hasher::new();
+    h.update(&[match lens {
         Lens::Definitions => 0,
         Lens::Calls => 1,
         Lens::Dataflow => 2,
@@ -372,94 +530,82 @@ fn canonical_view_bytes(
         Lens::Security => 5,
         Lens::Architecture => 6,
         Lens::Polyglot => 7,
-    }];
-    canonical.extend_from_slice(name.as_bytes());
+    }]);
+    h.update(name.as_bytes());
     for node in nodes {
-        canonical.extend_from_slice(node.path.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.name.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.kind.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.language.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.orbit.bits().to_le_bytes().as_slice());
-        canonical.extend_from_slice(&node.span.start.to_le_bytes());
-        canonical.extend_from_slice(&node.span.end.to_le_bytes());
+        h.update(node.path.as_bytes());
+        h.update(&[0]);
+        h.update(node.name.as_bytes());
+        h.update(&[0]);
+        h.update(node.kind.as_bytes());
+        h.update(&[0]);
+        h.update(node.language.as_bytes());
+        h.update(&[0]);
+        h.update(&node.orbit.bits().to_le_bytes());
+        h.update(&node.span.start.to_le_bytes());
+        h.update(&node.span.end.to_le_bytes());
     }
     for edge in edges {
-        canonical.extend_from_slice(edge.path.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(edge.name.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(edge.language.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(edge.target_language.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(edge.target.bits().to_le_bytes().as_slice());
-        canonical.extend_from_slice(&edge.span.start.to_le_bytes());
-        canonical.extend_from_slice(&edge.span.end.to_le_bytes());
-        canonical.push(u8::from(edge.corroborated));
+        h.update(edge.path.as_bytes());
+        h.update(&[0]);
+        h.update(edge.name.as_bytes());
+        h.update(&[0]);
+        h.update(edge.language.as_bytes());
+        h.update(&[0]);
+        h.update(edge.target_language.as_bytes());
+        h.update(&[0]);
+        h.update(&edge.target.bits().to_le_bytes());
+        h.update(&edge.span.start.to_le_bytes());
+        h.update(&edge.span.end.to_le_bytes());
+        h.update(&[u8::from(edge.corroborated)]);
     }
     for field in fields {
-        canonical.extend_from_slice(field.orbit.bits().to_le_bytes().as_slice());
-        canonical.extend_from_slice(field.key.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(field.value.as_bytes());
-        canonical.push(0);
-        canonical.push(field.grade.to_byte());
+        h.update(&field.orbit.bits().to_le_bytes());
+        h.update(field.key.as_bytes());
+        h.update(&[0]);
+        h.update(field.value.as_bytes());
+        h.update(&[0]);
+        h.update(&[field.grade.to_byte()]);
     }
     for module in modules {
-        canonical.extend_from_slice(module.path.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(module.language.as_bytes());
-        canonical.push(0);
-        push_u64(&mut canonical, module.definitions);
+        h.update(module.path.as_bytes());
+        h.update(&[0]);
+        h.update(module.language.as_bytes());
+        h.update(&[0]);
+        hash_u64(&mut h, module.definitions);
     }
-    push_u64(&mut canonical, hologram.definitions);
-    push_u64(&mut canonical, hologram.edges);
-    push_u64(&mut canonical, hologram.fields);
-    push_u64(&mut canonical, hologram.included);
-    push_u64(&mut canonical, hologram.included_edges);
-    push_u64(&mut canonical, hologram.included_fields);
-    push_u64(&mut canonical, hologram.estimated_bytes);
-    push_u64(&mut canonical, hologram.estimated_tokens);
-    canonical
+    hash_u64(&mut h, hologram.definitions);
+    hash_u64(&mut h, hologram.edges);
+    hash_u64(&mut h, hologram.fields);
+    hash_u64(&mut h, hologram.included);
+    hash_u64(&mut h, hologram.included_edges);
+    hash_u64(&mut h, hologram.included_fields);
+    hash_u64(&mut h, hologram.estimated_bytes);
+    hash_u64(&mut h, hologram.estimated_tokens);
+    h.finish()
 }
 
-fn view_residue(lens: Lens, total: usize, included: usize, truncated: bool) -> String {
-    let mut residue = match lens {
+fn view_residue(lens: Lens, total: usize, included: usize, truncated: bool) -> Cow<'static, str> {
+    use std::fmt::Write as _;
+    let base = match lens {
         Lens::Fields | Lens::Effect | Lens::Security => {
-            String::from("field-plane values; adapter E3 provenance retained")
+            "field-plane values; adapter E3 provenance retained"
         }
-        Lens::Architecture => {
-            String::from("file and language grouping; direct structural facts only")
-        }
-        Lens::Polyglot => String::from("cross-language direct calls only; no types or runtime"),
-        _ => String::from("direct structural facts only; no types or runtime"),
+        Lens::Architecture => "file and language grouping; direct structural facts only",
+        Lens::Polyglot => "cross-language direct calls only; no types or runtime",
+        _ => "direct structural facts only; no types or runtime",
     };
-    if truncated {
-        use std::fmt::Write as _;
-        let _ = write!(
-            residue,
-            "; {} of {} definitions omitted by the node budget; exact view needs {} nodes",
-            total - included,
-            total,
-            total
-        );
+    if !truncated {
+        return Cow::Borrowed(base);
     }
-    residue
-}
-
-fn orbit_language(workspace: &Workspace, orbit: OrbitId) -> &str {
-    workspace
-        .files()
-        .find_map(|(_, file)| {
-            file.index()
-                .orbits()
-                .iter()
-                .any(|entry| entry.id() == orbit)
-                .then(|| file.language())
-        })
-        .unwrap_or("")
+    let mut residue = String::with_capacity(base.len() + 80);
+    residue.push_str(base);
+    let _ = write!(
+        residue,
+        "; {} of {} definitions omitted by the node budget; exact view needs {} nodes",
+        total - included,
+        total,
+        total
+    );
+    Cow::Owned(residue)
 }

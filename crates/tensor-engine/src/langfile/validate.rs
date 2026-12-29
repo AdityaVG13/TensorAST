@@ -18,19 +18,37 @@ pub(super) fn language(l: &Language) -> Result<()> {
         !l.fields.is_empty() && l.fields.len() <= MAX_IDS && l.fields[0].is_empty(),
         "invalid field table",
     )?;
-    let mut supertypes = vec![false; l.symbols.len()];
-    for &s in &l.supertypes {
-        require(symbol(s), "supertype out of range")?;
-        require(!supertypes[usize::from(s)], "duplicate supertype")?;
-        supertypes[usize::from(s)] = true;
+    if l.symbols.len() <= 2048 {
+        let mut supertypes = [0_u64; 32];
+        for &s in &l.supertypes {
+            require(symbol(s), "supertype out of range")?;
+            let idx = usize::from(s);
+            let mask = 1_u64 << (idx % 64);
+            require(supertypes[idx / 64] & mask == 0, "duplicate supertype")?;
+            supertypes[idx / 64] |= mask;
+        }
+        require(
+            l.symbols
+                .iter()
+                .enumerate()
+                .all(|(idx, s)| s.supertype == ((supertypes[idx / 64] >> (idx % 64)) & 1 != 0)),
+            "supertype metadata differs from index",
+        )?;
+    } else {
+        let mut supertypes = vec![false; l.symbols.len()];
+        for &s in &l.supertypes {
+            require(symbol(s), "supertype out of range")?;
+            require(!supertypes[usize::from(s)], "duplicate supertype")?;
+            supertypes[usize::from(s)] = true;
+        }
+        require(
+            l.symbols
+                .iter()
+                .zip(supertypes)
+                .all(|(s, yes)| s.supertype == yes),
+            "supertype metadata differs from index",
+        )?;
     }
-    require(
-        l.symbols
-            .iter()
-            .zip(supertypes)
-            .all(|(s, yes)| s.supertype == yes),
-        "supertype metadata differs from index",
-    )?;
     require(
         l.subtypes.len() <= l.supertypes.len() || l.subtypes.is_empty(),
         "subtype table longer than the supertype list",

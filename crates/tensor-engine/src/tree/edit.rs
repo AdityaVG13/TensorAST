@@ -42,6 +42,12 @@ impl EditFacts {
         Self::default()
     }
 
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
+        Self {
+            nodes: Vec::with_capacity(capacity),
+        }
+    }
+
     pub(crate) fn push(&mut self, fact: EditFact) {
         self.nodes.push(fact);
     }

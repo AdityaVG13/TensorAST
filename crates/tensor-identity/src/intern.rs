@@ -4,12 +4,12 @@
 //! slot costs one allocation for the whole index instead of one per record.
 //! The interner is build-local; the handles keep their strings alive.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct Interner {
-    strings: HashMap<Box<str>, Arc<str>>,
+    strings: HashSet<Arc<str>>,
 }
 
 impl Interner {
@@ -18,7 +18,7 @@ impl Interner {
             return Arc::clone(shared);
         }
         let shared: Arc<str> = Arc::from(text);
-        self.strings.insert(text.into(), Arc::clone(&shared));
+        self.strings.insert(Arc::clone(&shared));
         shared
     }
 }

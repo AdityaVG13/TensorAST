@@ -14,6 +14,7 @@ include = [
 test = false
 
 [dependencies]
+tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-vault = { version = "=0.1.0", path = "../tensor-vault" }
 tensor-syntax = { version = "=0.1.0", path = "../tensor-syntax", default-features = false, features = ["all-languages"] }
 tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }

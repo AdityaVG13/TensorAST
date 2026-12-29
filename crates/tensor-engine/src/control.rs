@@ -332,7 +332,9 @@ enum Location {
 
 /// One caller-owned operation with optional limits and progress callbacks.
 pub struct Invocation<'a> {
-    unlimited: bool,
+    is_unobserved: bool,
+    has_callback: bool,
+    poll_needs_progress: bool,
     remaining: Cell<u64>,
     spent: Cell<u64>,
     since_poll: Cell<usize>,
@@ -351,7 +353,9 @@ impl<'a> Invocation<'a> {
     #[must_use]
     pub fn new(fuel: u64) -> Self {
         Self {
-            unlimited: fuel == u64::MAX,
+            is_unobserved: fuel == u64::MAX,
+            has_callback: false,
+            poll_needs_progress: false,
             remaining: Cell::new(fuel),
             spent: Cell::new(0),
             since_poll: Cell::new(0),
@@ -374,12 +378,14 @@ impl<'a> Invocation<'a> {
     #[must_use]
     pub fn with_cancellation(mut self, flag: &'a AtomicUsize) -> Self {
         self.cancellation = Some(flag);
+        self.is_unobserved = false;
         self
     }
     /// Set an absolute deadline; helpers never renew it.
     #[must_use]
     pub fn with_deadline(mut self, deadline: Instant) -> Self {
         self.deadline = Some(deadline);
+        self.is_unobserved = false;
         self
     }
     /// A false callback answer permanently refuses this invocation.
@@ -387,6 +393,9 @@ impl<'a> Invocation<'a> {
     pub fn with_progress(mut self, callback: &'a mut dyn FnMut(&Progress) -> bool) -> Self {
         self.callback = RefCell::new(Some(callback));
         self.parse_work = None;
+        self.has_callback = true;
+        self.poll_needs_progress = true;
+        self.is_unobserved = false;
         self
     }
     /// Use recognition steps rather than private permission polls for progress.
@@ -395,12 +404,17 @@ impl<'a> Invocation<'a> {
     pub fn with_parser_progress(mut self, callback: &'a mut dyn FnMut(&Progress) -> bool) -> Self {
         self.callback = RefCell::new(Some(callback));
         self.parse_work = Some(Cell::new(0));
+        self.has_callback = true;
+        self.poll_needs_progress = self.logger.is_some();
+        self.is_unobserved = false;
         self
     }
     /// Observe bounded internal permission polls, not public parser notifications.
     #[must_use]
     pub fn with_logger(mut self, logger: &'a dyn Fn(&Progress)) -> Self {
         self.logger = Some(logger);
+        self.poll_needs_progress = true;
+        self.is_unobserved = false;
         self
     }
     /// Total work charged so far; it cannot decrease.
@@ -432,13 +446,9 @@ impl<'a> Invocation<'a> {
     /// The fast path skips the source-map point lookup that every observed
     /// charge needs; an unlimited invocation with no deadline, cancellation,
     /// progress callback, logger or recorded failure has nothing to report.
+    #[inline]
     fn unobserved(&self) -> bool {
-        self.unlimited
-            && self.deadline.is_none()
-            && self.cancellation.is_none()
-            && matches!(self.callback.try_borrow(), Ok(callback) if callback.is_none())
-            && self.logger.is_none()
-            && self.failure.get().is_none()
+        self.is_unobserved && self.failure.get().is_none()
     }
     /// Account work without computing a progress point or polling.
     fn charge_work(&self, work: usize) {
@@ -490,20 +500,30 @@ impl<'a> Invocation<'a> {
             None
         }
     }
-    fn poll(&self, progress: Progress) -> bool {
+    fn poll_lazy(&self, progress: &mut impl FnMut() -> Progress) -> bool {
         if self.failure.get().is_some() {
             return false;
         }
         if let Some(kind) = self.cancelled() {
-            return self.fail(kind, progress);
+            return self.fail(kind, progress());
         }
+        if !self.poll_needs_progress {
+            return true;
+        }
+        let event = progress();
         if let Some(logger) = self.logger {
-            logger(&progress);
+            logger(&event);
         }
         if self.parse_work.is_none() {
-            self.notify(progress)
+            if self.has_callback {
+                self.notify(event)
+            } else if let Some(kind) = self.cancelled() {
+                self.fail(kind, event)
+            } else {
+                self.failure.get().is_none()
+            }
         } else if let Some(kind) = self.cancelled() {
-            self.fail(kind, progress)
+            self.fail(kind, event)
         } else {
             self.failure.get().is_none()
         }
@@ -571,8 +591,16 @@ impl<'a> Invocation<'a> {
             return false;
         }
         let work64 = u64::try_from(work).unwrap_or(u64::MAX);
-        if self.remaining.get() < work64 {
+        let remaining = self.remaining.get();
+        if remaining < work64 {
             return self.fail(RefusalKind::Fuel, progress());
+        }
+        let since = self.since_poll.get();
+        if !force && work < WORK_PER_PERMISSION_POLL - since {
+            self.remaining.set(remaining - work64);
+            self.spent.set(self.spent.get().saturating_add(work64));
+            self.since_poll.set(since + work);
+            return true;
         }
         // A logger can bind another source between polls of the same charge.
         let mut origin = None;
@@ -590,14 +618,14 @@ impl<'a> Invocation<'a> {
             left -= step;
             if self.since_poll.get() == WORK_PER_PERMISSION_POLL {
                 self.since_poll.set(0);
-                if !self.poll(current()) {
+                if !self.poll_lazy(&mut current) {
                     return false;
                 }
             }
         }
         if force {
             self.since_poll.set(0);
-            self.poll(current())
+            self.poll_lazy(&mut current)
         } else {
             true
         }
@@ -665,5 +693,91 @@ impl Control for Invocation<'_> {
     }
     fn refuse(&self, kind: RefusalKind, phase: Phase, byte: u32) -> bool {
         self.fail(kind, self.progress(phase, byte))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    #[test]
+    fn observed_invocation_modes_match_unobserved_work_and_refusal_contracts() {
+        // 1. Unlimited vs cancellation (unset) vs future deadline: identical work accounting.
+        let cancel = AtomicUsize::new(0);
+        let unlimited = Invocation::unlimited();
+        let with_cancel = Invocation::unlimited().with_cancellation(&cancel);
+        let with_deadline =
+            Invocation::unlimited().with_deadline(Instant::now() + Duration::from_secs(61));
+        let log_count = Cell::new(0usize);
+        let logger = |_p: &Progress| {
+            log_count.set(log_count.get() + 1);
+        };
+        let with_logger = Invocation::unlimited().with_logger(&logger);
+        let cb_count = Cell::new(0usize);
+        let mut progress_cb = |_p: &Progress| {
+            cb_count.set(cb_count.get() + 1);
+            true
+        };
+        let with_progress = Invocation::unlimited().with_progress(&mut progress_cb);
+
+        for i in 0..1024u32 {
+            assert!(unlimited.charge(Phase::Recognize, i, 3));
+            assert!(with_cancel.charge(Phase::Recognize, i, 3));
+            assert!(with_deadline.charge(Phase::Recognize, i, 3));
+            assert!(with_logger.charge(Phase::Recognize, i, 3));
+            assert!(with_progress.charge(Phase::Recognize, i, 3));
+        }
+        assert!(unlimited.checkpoint(Phase::Publish, 1024));
+        assert!(with_cancel.checkpoint(Phase::Publish, 1024));
+        assert!(with_deadline.checkpoint(Phase::Publish, 1024));
+        assert!(with_logger.checkpoint(Phase::Publish, 1024));
+        assert!(with_progress.checkpoint(Phase::Publish, 1024));
+
+        assert_eq!(unlimited.work(), with_cancel.work());
+        assert_eq!(unlimited.work(), with_deadline.work());
+        assert_eq!(unlimited.work(), with_logger.work());
+        assert_eq!(unlimited.work(), with_progress.work());
+        assert!(log_count.get() > 0);
+        assert_eq!(log_count.get(), cb_count.get());
+        assert!(unlimited.failure().is_none());
+        assert!(with_cancel.failure().is_none());
+        assert!(with_deadline.failure().is_none());
+        assert!(with_logger.failure().is_none());
+        assert!(with_progress.failure().is_none());
+
+        // 2. Setting cancellation flag produces sticky RefusalKind::Cancelled.
+        cancel.store(1, Ordering::Relaxed);
+        assert!(!with_cancel.checkpoint(Phase::Lex, 1025));
+        assert_eq!(
+            with_cancel.failure().expect("cancelled refusal").kind,
+            RefusalKind::Cancelled
+        );
+        cancel.store(0, Ordering::Relaxed);
+        assert!(!with_cancel.charge(Phase::Lex, 1026, 1));
+        assert_eq!(
+            with_cancel.failure().expect("sticky refusal").kind,
+            RefusalKind::Cancelled
+        );
+
+        // 3. Fuel exhaustion produces sticky RefusalKind::Fuel.
+        let low_fuel = Invocation::new(10);
+        assert!(low_fuel.charge(Phase::Recognize, 0, 10));
+        assert!(!low_fuel.charge(Phase::Recognize, 1, 1));
+        assert_eq!(
+            low_fuel.failure().expect("fuel refusal").kind,
+            RefusalKind::Fuel
+        );
+
+        // 4. Progress callback returning false produces sticky RefusalKind::Callback.
+        let mut deny = |_p: &Progress| false;
+        let denied = Invocation::unlimited().with_progress(&mut deny);
+        assert!(!denied.checkpoint(Phase::Publish, 0));
+        assert_eq!(
+            denied.failure().expect("callback refusal").kind,
+            RefusalKind::Callback
+        );
     }
 }

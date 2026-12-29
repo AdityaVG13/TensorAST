@@ -1257,7 +1257,7 @@ impl Cohort {
                 },
                 low: parent_depth + 1,
                 top: None,
-                order: Vec::new(),
+                order: super::model::ScopeOrder::Empty,
             });
             if matches!(child.initial, Action::Deferred { .. }) {
                 child.initial = action;

@@ -51,7 +51,7 @@ struct Heads {
 }
 
 impl Heads {
-    fn new(strings: &[Box<[u8]>]) -> Self {
+    fn new(strings: &[super::model::SmallBytes]) -> Self {
         let empty = strings.iter().any(|s| s.is_empty());
         if strings.iter().all(|s| s.is_empty()) {
             return Self {
@@ -85,7 +85,7 @@ impl Heads {
     }
     /// Whether some non-empty string of `strings` (the list this was built
     /// from) is a prefix of `src[pos..]`.
-    fn prefix(&self, strings: &[Box<[u8]>], src: &[u8], pos: usize) -> bool {
+    fn prefix(&self, strings: &[super::model::SmallBytes], src: &[u8], pos: usize) -> bool {
         let Some(&b) = src.get(pos) else {
             return false;
         };
@@ -99,7 +99,7 @@ impl Heads {
             .any(|&i| rest.starts_with(&strings[i as usize]))
     }
 
-    fn matches_boundary(&self, strings: &[Box<[u8]>], src: &[u8], pos: usize) -> bool {
+    fn matches_boundary(&self, strings: &[super::model::SmallBytes], src: &[u8], pos: usize) -> bool {
         (self.empty && pos == src.len()) || self.prefix(strings, src, pos)
     }
 }

@@ -405,9 +405,9 @@ fn decode_with_limit<const LIMIT: usize>(storage: compact::Bytes) -> Result<Lang
         metadata,
         grammar_abi,
     } = read_header(&mut r, bytes.len())?;
-    let mut sections = Vec::with_capacity(SECTIONS);
+    let mut sections = [r; SECTIONS];
     let mut expected = if version == 6 { 176 } else { HEADER };
-    for _ in 0..SECTIONS {
+    for slot in &mut sections {
         let offset = r.usize()?;
         let length = r.usize()?;
         require(
@@ -420,30 +420,25 @@ fn decode_with_limit<const LIMIT: usize>(storage: compact::Bytes) -> Result<Lang
         let data = bytes
             .get(offset..end)
             .ok_or_else(|| r.error("section outside language file"))?;
-        sections.push(Reader::with_budget(data, offset, Some(&budget)));
+        *slot = Reader::with_budget(data, offset, Some(&budget));
         expected = end;
     }
     require(expected == bytes.len(), "unclaimed trailing bytes")?;
-    let mut sections = sections.into_iter();
-    let mut next = || {
-        sections.next().ok_or(LangFileError {
-            offset: 0,
-            reason: "missing section",
-        })
-    };
-    let mut language = vocab::decode(next()?, version, &storage, flags & ORDERED_LOOKAHEAD != 0)?;
+    let [vocab_sec, prod_sec, table_sec, lexer_sec, deferred_sec, scanner_sec, queries_sec] =
+        sections;
+    let mut language = vocab::decode(vocab_sec, version, &storage, flags & ORDERED_LOOKAHEAD != 0)?;
     language.grammar_digest = grammar_digest;
     language.metadata = metadata;
     language.grammar_abi = grammar_abi;
     let (productions, arity) =
-        vocab::decode_productions(next()?, language.symbols.len(), language.fields.len())?;
+        vocab::decode_productions(prod_sec, language.symbols.len(), language.fields.len())?;
     language.productions = productions;
     let legacy_layout_fallback = !language.has_subtype_table();
     language.table = parse_table::decode_packed(
-        next()?,
+        table_sec,
         storage.clone(),
         language.symbols.len(),
-        &language.productions,
+        &arity,
         version,
         legacy_layout_fallback,
     )?;
@@ -452,19 +447,22 @@ fn decode_with_limit<const LIMIT: usize>(storage: compact::Bytes) -> Result<Lang
             || language.public_states.origins.len() == language.table.state_count(),
         "execution/public state dimensions",
     )?;
-    language.lexer = lexer::decode_packed_version(next()?, storage.clone(), version)?;
+    language.lexer = lexer::decode_packed_version(
+        lexer_sec,
+        storage.clone(),
+        version,
+        Some(language.symbols.len()),
+    )?;
     // State records' lexical modes are bounded on read against this count.
     if let Some(packed) = language.table.packed_rows_mut() {
         packed.bind_lex_modes(language.lexer.modes.len());
     }
-    let deferred_section = next()?;
-    let scanner_section = next()?;
-    let queries_section = next()?;
-    language.queries = queries::decode(queries_section, &storage)?;
-    language.scanner = crate::scan::langfile::decode(scanner_section, &storage)?;
-    language.deferred = deferred::decode(deferred_section, &language, &arity, storage)?;
+    language.queries = queries::decode(queries_sec, &storage)?;
+    language.scanner = crate::scan::langfile::decode(scanner_sec, &storage)?;
+    language.deferred = deferred::decode(deferred_sec, &language, &arity, storage)?;
     if let Some(packed) = language.table.packed_rows_mut() {
         packed.bind_decisions(language.deferred.len());
+        packed.bind_arity(arity.into_boxed_slice());
     }
     if let Some(table) = language.table.packed_rows_arc() {
         language.public_states.bind_table(table);

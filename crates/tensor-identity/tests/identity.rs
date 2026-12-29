@@ -850,3 +850,62 @@ fn decode_rejects_a_name_span_outside_its_role_span() {
     };
     assert!(Index::decode(&raw.encode()).is_err());
 }
+
+#[test]
+fn hash_canonical_and_encoded_len_match_encode_exactly() {
+    let initial = index(
+        rust(),
+        "a.rs",
+        "fn helper() {}\nfn main() { helper(); }\n",
+    );
+    let tree = rust().parse("fn helper() {}\nfn main() { helper(); }\nfn extra() {}\n");
+    let updated = Index::continue_from(
+        &initial,
+        "a.rs",
+        &tree,
+        b"fn helper() {}\nfn main() { helper(); }\nfn extra() {}\n",
+    )
+    .expect("continue");
+    for idx in [&initial, &updated] {
+        let bytes = idx.encode();
+        assert_eq!(idx.encoded_len(), bytes.len());
+        let mut hasher = tensor_digest::Hasher::new();
+        idx.hash_canonical(&mut hasher);
+        assert_eq!(hasher.finish(), tensor_identity::sha256(&bytes));
+    }
+}
+
+#[test]
+fn equal_span_definitions_attribute_inner_reference_to_lowest_index_orbit() {
+    let language = Language::named("typescript").expect("typescript language");
+    let source = "function foo() {}\nconst a = () => foo(), b = 1;\n";
+    let tree = language.parse(source);
+    let idx = Index::build("tiebreak.ts", &tree, source.as_bytes()).expect("build index");
+
+    let a_orbit = idx
+        .orbits()
+        .iter()
+        .find(|orbit| orbit.name() == "a")
+        .expect("orbit a");
+    let b_orbit = idx
+        .orbits()
+        .iter()
+        .find(|orbit| orbit.name() == "b")
+        .expect("orbit b");
+    assert_eq!(
+        a_orbit.span(),
+        b_orbit.span(),
+        "a and b must share the same enclosing lexical_declaration span"
+    );
+
+    let foo_relation = idx
+        .relations()
+        .iter()
+        .find(|rel| rel.name() == "foo")
+        .expect("relation to foo");
+    assert_eq!(
+        foo_relation.source(),
+        Some(a_orbit.id()),
+        "lowest-index equal-span definition must win containing_fast tie-breaking"
+    );
+}

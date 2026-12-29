@@ -44,7 +44,14 @@ pub(super) fn run_fixed_shared<'t, 'l>(
     mut capture_trace: Option<&mut CaptureTrace>,
 ) -> Vec<Completed<'t, 'l>> {
     cursor.exceeded = false;
-    let matcher = Matcher::new(query, control, region.nodes, cursor.budget(), capture_mode);
+    let matcher = Matcher::new(
+        query,
+        control,
+        region.nodes,
+        region.children,
+        cursor.budget(),
+        capture_mode,
+    );
     if matcher.nodes.is_empty() {
         return Vec::new();
     }

@@ -470,47 +470,59 @@ pub(in crate::parse) fn summarize(
     stack: &[Entry],
     control: Option<&dyn Control>,
 ) -> Option<Vec<State>> {
-    stack
-        .iter()
-        .map(|entry| {
-            let byte = if entry.node == NONE {
-                0
+    let mut out = Vec::with_capacity(stack.len());
+    summarize_into(language, builder, stack, control, &mut out)?;
+    Some(out)
+}
+
+pub(in crate::parse) fn summarize_into(
+    language: &Language,
+    builder: &Builder,
+    stack: &[Entry],
+    control: Option<&dyn Control>,
+    out: &mut Vec<State>,
+) -> Option<()> {
+    out.clear();
+    out.reserve(stack.len());
+    for entry in stack {
+        let byte = if entry.node == NONE {
+            0
+        } else {
+            builder.node(entry.node).start
+        };
+        if !permit(control, Phase::Recover, byte, 1) {
+            return None;
+        }
+        let (start, end, cost, empty_end) = if entry.node == NONE {
+            (0, 0, 0, None)
+        } else {
+            let raw = builder.node(entry.node);
+            (
+                raw.start,
+                raw.end,
+                builder.error_weight(language, entry.node, control),
+                builder.empty_end(language, entry.node, control),
+            )
+        };
+        if control.is_some_and(|c| c.failure().is_some()) {
+            return None;
+        }
+        out.push(State {
+            state: entry.state,
+            symbol: if entry.node == NONE {
+                END
             } else {
-                builder.node(entry.node).start
-            };
-            if !permit(control, Phase::Recover, byte, 1) {
-                return None;
-            }
-            let (start, end, cost, empty_end) = if entry.node == NONE {
-                (0, 0, 0, None)
-            } else {
-                let raw = builder.node(entry.node);
-                (
-                    raw.start,
-                    raw.end,
-                    builder.error_weight(language, entry.node, control),
-                    builder.empty_end(language, entry.node, control),
-                )
-            };
-            if control.is_some_and(|c| c.failure().is_some()) {
-                return None;
-            }
-            Some(State {
-                state: entry.state,
-                symbol: if entry.node == NONE {
-                    END
-                } else {
-                    builder.node(entry.node).symbol
-                },
-                extra: entry.extra,
-                start,
-                end,
-                cost,
-                empty_end,
-                has_error: entry.has_error(builder),
-            })
-        })
-        .collect()
+                builder.node(entry.node).symbol
+            },
+            extra: entry.extra,
+            start,
+            end,
+            cost,
+            empty_end,
+            has_error: entry.has_error(builder),
+        });
+    }
+    Some(())
 }
 
 fn locate_reduce_range(

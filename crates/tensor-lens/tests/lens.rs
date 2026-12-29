@@ -346,3 +346,216 @@ fn polyglot_keeps_cross_file_cross_language_calls() {
     assert_eq!(polyglot.modules.len(), 1);
     assert_eq!(&*polyglot.modules[0].language, "typescript");
 }
+
+#[test]
+fn token_budget_rejects_under_plan_and_accepts_exact_fit_for_fields_and_calls() {
+    let workspace = single_file_workspace();
+    for lens in [Lens::Fields, Lens::Calls] {
+        let plan = lens.plan(workspace, "main", 8).expect("plan");
+        assert!(plan.estimated_tokens > 0);
+
+        // Zero and one-under token budgets must fail with TokenBudgetExceeded.
+        for tight in [0, plan.estimated_tokens - 1] {
+            let refused = lens.materialize_budgeted(
+                workspace,
+                "main",
+                tensor_lens::Budget {
+                    nodes: 8,
+                    tokens: tight,
+                },
+                Mode::Exact,
+            );
+            assert_eq!(refused, Err(LensError::TokenBudgetExceeded));
+        }
+
+        // Exact-fit token budget must succeed and match planned counts.
+        let view = lens
+            .materialize_budgeted(
+                workspace,
+                "main",
+                tensor_lens::Budget {
+                    nodes: 8,
+                    tokens: plan.estimated_tokens,
+                },
+                Mode::Exact,
+            )
+            .expect("exact-fit token budget");
+        assert_eq!(view.nodes.len(), plan.definitions);
+        assert_eq!(view.fields.len(), plan.fields);
+        assert_eq!(view.edges.len(), plan.edges);
+        assert_eq!(view.hologram.estimated_tokens, plan.estimated_tokens);
+    }
+}
+
+#[test]
+fn many_same_named_definitions_with_adapter_bindings_attribute_every_call_once() {
+    use std::fmt::Write as _;
+
+    let mut source = String::from("fn target() {}\n");
+    for idx in 0..400 {
+        let _ = writeln!(
+            source,
+            "mod m{idx} {{ pub fn work() {{ target(); target(); target(); target(); target(); }} }}"
+        );
+    }
+    // Also verify nested same-named definitions attribute inner calls only to the inner orbit.
+    source.push_str("fn nested_work() { fn nested_work() { target(); } target(); }\n");
+
+    let mut workspace = Workspace::new();
+    workspace
+        .ingest("many.rs", rust(), &source)
+        .expect("ingest many.rs");
+    let target_orbit = workspace.definitions("target")[0].orbit;
+    let target_span = target_orbit.span();
+    let target_id = target_orbit.id();
+
+    let file = workspace.file("many.rs").expect("many.rs");
+    let expected_spans: Vec<_> = file
+        .index()
+        .references()
+        .iter()
+        .filter(|reference| reference.name() == "target")
+        .map(tensor_identity::Reference::name_span)
+        .collect();
+    assert_eq!(expected_spans.len(), 2002);
+
+    let records: Vec<tensor_identity::ExternalBinding> = expected_spans
+        .iter()
+        .map(|span| tensor_identity::ExternalBinding {
+            adapter: "test".into(),
+            name: "target".into(),
+            span: span.clone(),
+            target: target_span.clone(),
+        })
+        .collect();
+    let report = workspace
+        .ingest_bindings("many.rs", "test", &records)
+        .expect("ingest bindings");
+    assert_eq!(report.refused().len(), 0);
+    assert_eq!(report.corroborated().len(), 2002);
+
+    let plan = Lens::Calls.plan(&workspace, "work", 500).expect("plan");
+    assert_eq!(plan.definitions, 400);
+    assert_eq!(plan.edges, 2000);
+    assert_eq!(plan.grade, Grade::E3);
+
+    let view = Lens::Calls
+        .materialize(&workspace, "work", 500)
+        .expect("calls");
+    assert_eq!(view.nodes.len(), 400);
+    assert_eq!(view.edges.len(), 2000);
+    assert_eq!(view.hologram.edges, 2000);
+    assert_eq!(view.hologram.grade, Grade::E3);
+    assert!(view.edges.iter().all(|edge| edge.corroborated
+        && edge.target == target_id
+        && &*edge.name == "target"));
+    let view_spans: Vec<_> = view.edges.iter().map(|edge| edge.span.clone()).collect();
+    assert_eq!(view_spans, expected_spans[..2000]);
+
+    let nested = Lens::Calls
+        .materialize(&workspace, "nested_work", 8)
+        .expect("nested calls");
+    assert_eq!(nested.nodes.len(), 2);
+    assert_eq!(nested.edges.len(), 2);
+    assert!(nested.edges.iter().all(|edge| edge.corroborated));
+    let nested_spans: Vec<_> = nested.edges.iter().map(|edge| edge.span.clone()).collect();
+    assert_eq!(nested_spans, expected_spans[2000..]);
+}
+
+#[test]
+fn mixed_evidence_duplicate_relations_keep_last_inserted_edge() {
+    let source = "fn helper() {}\nfn main() { helper(); }\n";
+    let mut workspace = Workspace::new();
+    workspace.ingest("a.rs", rust(), source).expect("ingest");
+
+    let file = workspace.file("a.rs").expect("file");
+    let rel = &file.index().relations()[0];
+    let target = rel.target();
+    let src_orbit = rel.source().expect("source orbit");
+    let span = rel.span();
+    let name_span = rel.name_span();
+    let ev_span = rel.evidence().span();
+
+    // Build exact wire bytes of the single encoded Relation inside TAID v9.
+    let mut rel_bytes = Vec::new();
+    rel_bytes.push(1); // Family::Invoke
+    rel_bytes.extend_from_slice(&target.bits().to_le_bytes());
+    rel_bytes.push(1); // Some(source)
+    rel_bytes.extend_from_slice(&src_orbit.bits().to_le_bytes());
+    rel_bytes.extend_from_slice(&u32::try_from(rel.name().len()).expect("name len fits u32").to_le_bytes());
+    rel_bytes.extend_from_slice(rel.name().as_bytes());
+    rel_bytes.extend_from_slice(&(span.start as u64).to_le_bytes());
+    rel_bytes.extend_from_slice(&(span.end as u64).to_le_bytes());
+    rel_bytes.extend_from_slice(&(name_span.start as u64).to_le_bytes());
+    rel_bytes.extend_from_slice(&(name_span.end as u64).to_le_bytes());
+    let grade_offset = rel_bytes.len();
+    rel_bytes.push(rel.evidence().grade().to_byte());
+    rel_bytes.push(rel.evidence().channel().to_byte());
+    rel_bytes.extend_from_slice(&(ev_span.start as u64).to_le_bytes());
+    rel_bytes.extend_from_slice(&(ev_span.end as u64).to_le_bytes());
+
+    let mut e3_rel = rel_bytes.clone();
+    e3_rel[grade_offset] = Grade::E3.to_byte();
+
+    // Patch the TAWS v4 snapshot so the file's TAID v9 index carries [E3, E2] at the same span.
+    let raw = workspace.bytes();
+    let taid_pos = raw
+        .windows(4)
+        .position(|w| w == b"TAID")
+        .expect("TAID magic");
+    let idx_len_pos = taid_pos - 4;
+    let old_idx_len = u32::from_le_bytes(raw[idx_len_pos..taid_pos].try_into().expect("len"));
+
+    let mut needle = Vec::with_capacity(4 + rel_bytes.len());
+    needle.extend_from_slice(&1_u32.to_le_bytes());
+    needle.extend_from_slice(&rel_bytes);
+    let rel_count_pos = raw
+        .windows(needle.len())
+        .position(|w| w == needle.as_slice())
+        .expect("encoded single relation");
+
+    let mut patched = Vec::with_capacity(raw.len() + e3_rel.len());
+    patched.extend_from_slice(&raw[..rel_count_pos]);
+    patched.extend_from_slice(&2_u32.to_le_bytes());
+    patched.extend_from_slice(&e3_rel);
+    patched.extend_from_slice(&rel_bytes);
+    patched.extend_from_slice(&raw[rel_count_pos + needle.len()..]);
+    let new_idx_len = old_idx_len + u32::try_from(e3_rel.len()).expect("len fits u32");
+    patched[idx_len_pos..taid_pos].copy_from_slice(&new_idx_len.to_le_bytes());
+
+    let decoded = Workspace::decode(&patched).expect("decode patched workspace");
+    assert_eq!(decoded.file("a.rs").expect("file").index().relations().len(), 2);
+
+    // Last inserted edge (E2) must win over the earlier E3 duplicate.
+    let plan = Lens::Calls.plan(&decoded, "main", 8).expect("plan");
+    assert_eq!(plan.edges, 1);
+    assert_eq!(plan.grade, Grade::E2);
+
+    let view = Lens::Calls.materialize(&decoded, "main", 8).expect("calls");
+    assert_eq!(view.edges.len(), 1);
+    assert!(!view.edges[0].corroborated);
+    assert_eq!(view.hologram.grade, Grade::E2);
+
+    // Structural E2 followed by an adapter E3 binding must still upgrade the edge to E3.
+    let helper_span = workspace.definitions("helper")[0].orbit.span();
+    let report = workspace
+        .ingest_bindings(
+            "a.rs",
+            "test",
+            &[tensor_identity::ExternalBinding {
+                adapter: "test".into(),
+                name: "helper".into(),
+                span: name_span,
+                target: helper_span,
+            }],
+        )
+        .expect("ingest binding");
+    assert_eq!(report.refused().len(), 0);
+
+    let upgraded = Lens::Calls
+        .materialize(&workspace, "main", 8)
+        .expect("upgraded calls");
+    assert_eq!(upgraded.edges.len(), 1);
+    assert!(upgraded.edges[0].corroborated);
+    assert_eq!(upgraded.hologram.grade, Grade::E3);
+}

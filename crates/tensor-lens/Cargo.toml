@@ -17,7 +17,6 @@ test = false
 tensor-digest = { version = "=0.1.0", path = "../tensor-digest" }
 tensor-identity = { version = "=0.1.0", path = "../tensor-identity" }
 tensor-index = { version = "=0.1.0", path = "../tensor-index" }
-tensor-relation = { version = "=0.1.0", path = "../tensor-relation" }
 tensor-receipt = { version = "=0.1.0", path = "../tensor-receipt" }
 
 [dev-dependencies]

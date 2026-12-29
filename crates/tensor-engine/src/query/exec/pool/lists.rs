@@ -309,7 +309,7 @@ pub(super) fn intervening_leaf(
                     if body.steps.is_empty()
                         && !matcher.accepts_node(pending.origin, selector, negated)
                         && matcher.any(pending.origin,
-                            &matcher.nodes[waiter.parent].children[matcher.nodes[pending.origin].position + 1..],
+                            &matcher.children(waiter.parent)[matcher.nodes[pending.origin].position + 1..],
                             |&sibling| step.field.is_none_or(|field| matcher.nodes[sibling].node.field_id() == field)
                                 && matcher.accepts_node(sibling, selector, negated)))
         })

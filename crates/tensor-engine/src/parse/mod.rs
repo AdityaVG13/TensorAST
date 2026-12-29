@@ -680,6 +680,7 @@ struct ParseDriver<'a, 's, 'l, 'c> {
     stack: &'a mut Vec<Entry>,
     frames: &'a mut Vec<usize>,
     callers: &'a mut Vec<StateId>,
+    geometry: &'a mut Vec<facts::State>,
     units: &'a mut actions::UnitRows,
     control: Option<&'c dyn Control>,
 }
@@ -1311,42 +1312,45 @@ impl ParseDriver<'_, '_, '_, '_> {
                 self.callers.push(entry.state);
             }
         }
-        let geometry = if self.frames.is_empty()
+        let has_geometry = if self.frames.is_empty()
             && (self.input.normal_path.pending()
                 || mechanism == Some(deferred::Mechanism::Recognizers)
                 || repaired_end)
         {
-            facts::summarize(
+            facts::summarize_into(
                 self.language,
                 self.builder,
                 &self.stack[base..],
                 self.control,
+                self.geometry,
             )
+            .is_some()
         } else {
-            None
+            false
         };
         let selected = self.input.decide_with_stack(
             decision,
             token_end,
             self.callers,
-            geometry.as_deref(),
+            has_geometry.then_some(self.geometry.as_slice()),
         );
         Ok(selected.or_else(|| {
             if self.input.refused()
                 || !self.frames.is_empty()
-                || geometry.is_some()
+                || has_geometry
                 || mechanism? == deferred::Mechanism::Recognizers
             {
                 return None;
             }
-            let states = facts::summarize(
+            facts::summarize_into(
                 self.language,
                 self.builder,
                 &self.stack[base..],
                 self.control,
+                self.geometry,
             )?;
             self.input
-                .decide_with_stack(decision, token_end, self.callers, Some(&states))
+                .decide_with_stack(decision, token_end, self.callers, Some(self.geometry))
         }))
     }
 }
@@ -1437,9 +1441,11 @@ fn parse_core<'l>(
     }
     let mut builder = Builder::new(source.len());
     let mut input = Input::with_ranges_and_control(language, source, ranges, control)?;
-    let mut stack = vec![Entry::base(language, language.table.start)];
+    let mut stack = Vec::with_capacity(64);
+    stack.push(Entry::base(language, language.table.start));
     let mut frames = Vec::new();
     let mut callers: Vec<StateId> = Vec::new();
+    let mut geometry: Vec<facts::State> = Vec::new();
     let mut units = actions::UnitRows::default();
     let mut pos = input.start_byte();
     let mut lookahead = provenance::PendingLookahead::default();
@@ -1461,6 +1467,7 @@ fn parse_core<'l>(
             stack: &mut stack,
             frames: &mut frames,
             callers: &mut callers,
+            geometry: &mut geometry,
             units: &mut units,
             control,
         };

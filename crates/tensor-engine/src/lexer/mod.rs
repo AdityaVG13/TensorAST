@@ -249,6 +249,34 @@ pub(crate) trait PackedRows: DfaRows + std::fmt::Debug + Send + Sync {
     fn unified_external_arb(&self, mode: usize) -> Option<ExternalArb>;
     fn unified_is_external_arb_symbol(&self, symbol: SymbolId) -> bool;
     fn validate_unified_symbols(&self, symbols: usize) -> Option<(usize, &'static str)>;
+    fn validated_symbols(&self) -> Option<usize> {
+        None
+    }
+    fn direct_window_end(
+        &self,
+        classes: &[u8; 256],
+        start_state: u32,
+        sep_start: u32,
+        src: &[u8],
+        start: usize,
+        work: Work<'_>,
+    ) -> usize;
+    #[allow(clippy::too_many_arguments)]
+    fn walk_unified_partition(
+        &self,
+        classes: &[u8; 256],
+        pi: usize,
+        state: u32,
+        src: &[u8],
+        token_start: usize,
+        ctx_flag: u8,
+        mask_bitset: u32,
+        allow_empty_direct: bool,
+        filter_isolated_mask: Option<u32>,
+        outlive: Option<(SymbolId, i32)>,
+        work: Work<'_>,
+        check_reachable: &mut dyn FnMut(u32, usize, usize) -> Option<bool>,
+    ) -> Option<UnifiedCandidate>;
 }
 
 pub(crate) struct ContainedWord {
@@ -759,12 +787,12 @@ pub(crate) struct MaskedRecoveryMatch {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct UnifiedCandidate {
-    accept: UnifiedAccept,
-    partition: usize,
-    start: usize,
-    end: usize,
-    state: u32,
+pub(crate) struct UnifiedCandidate {
+    pub(crate) accept: UnifiedAccept,
+    pub(crate) partition: usize,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) state: u32,
 }
 
 impl UnifiedCandidate {
@@ -981,7 +1009,7 @@ fn resolve_unified_keyword(
 
 /// Walk length from which a masked walk checks, at each power of two, that an
 /// admitted accept is still reachable. Shorter walks skip the search.
-const LONG_WALK: usize = 256;
+pub(crate) const LONG_WALK: usize = 256;
 
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
@@ -997,7 +1025,7 @@ fn accept_reachable(
 ) -> Option<bool> {
     ReachMemo::default().walk_accept_reachable(tables, pi, state, ctx_flag, mask, budget, byte, work)
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn walk_unified_mask_outliving(
     tables: &LexTables,
     src: &[u8],
@@ -1028,69 +1056,90 @@ fn walk_unified_mask_outliving(
         if state == DEAD {
             continue;
         }
-        let mut part_best: Option<UnifiedCandidate> = None;
-        if allow_empty_direct
-            && let Some(a) = unified_state_best_non_kw(
-                tables,
+        let part_best = if let Some(packed) = &tables.packed {
+            let mut check = |st: u32, budget: usize, end: usize| {
+                reach.walk_accept_reachable(tables, pi, st, ctx_flag, mask_bitset, budget, end, work)
+            };
+            packed.walk_unified_partition(
+                &tables.byte_classes,
                 pi,
                 state,
+                src,
+                token_start,
                 ctx_flag,
                 mask_bitset,
-                filter_isolated_mask,
-                None,
-            )
-        {
-            part_best = Some(UnifiedCandidate {
-                accept: a,
-                partition: pi,
-                start: token_start,
-                end: token_start,
-                state,
-            });
-        }
-
-        for (end, byte) in work.atoms(&src[token_start..], token_start) {
-            let class = tables.byte_class(byte);
-            state = tables.unified_cell(pi, state, class).0;
-            if state == DEAD {
-                break;
-            }
-            if let Some(a) = unified_state_best_non_kw(
-                tables,
-                pi,
-                state,
-                ctx_flag,
-                mask_bitset,
+                allow_empty_direct,
                 filter_isolated_mask,
                 outlive,
-            ) && part_best.is_none_or(|prev| a.precedence >= prev.accept.precedence)
-            {
-                part_best = Some(UnifiedCandidate {
-                    accept: a,
-                    partition: pi,
-                    start: token_start,
-                    end,
-                    state,
-                });
-            }
-            let walked = end - token_start;
-            let budget = walked.saturating_mul(8);
-            if walked >= LONG_WALK
-                && walked.is_power_of_two()
-                && !reach.walk_accept_reachable(
+                work,
+                &mut check,
+            )
+        } else {
+            let mut part_best: Option<UnifiedCandidate> = None;
+            if allow_empty_direct
+                && let Some(a) = unified_state_best_non_kw(
                     tables,
                     pi,
                     state,
                     ctx_flag,
                     mask_bitset,
-                    budget,
-                    end,
-                    work,
-                )?
+                    filter_isolated_mask,
+                    None,
+                )
             {
-                break;
+                part_best = Some(UnifiedCandidate {
+                    accept: a,
+                    partition: pi,
+                    start: token_start,
+                    end: token_start,
+                    state,
+                });
             }
-        }
+
+            for (end, byte) in work.atoms(&src[token_start..], token_start) {
+                let class = tables.byte_class(byte);
+                state = tables.unified_cell(pi, state, class).0;
+                if state == DEAD {
+                    break;
+                }
+                if let Some(a) = unified_state_best_non_kw(
+                    tables,
+                    pi,
+                    state,
+                    ctx_flag,
+                    mask_bitset,
+                    filter_isolated_mask,
+                    outlive,
+                ) && part_best.is_none_or(|prev| a.precedence >= prev.accept.precedence)
+                {
+                    part_best = Some(UnifiedCandidate {
+                        accept: a,
+                        partition: pi,
+                        start: token_start,
+                        end,
+                        state,
+                    });
+                }
+                let walked = end - token_start;
+                let budget = walked.saturating_mul(8);
+                if walked >= LONG_WALK
+                    && walked.is_power_of_two()
+                    && !reach.walk_accept_reachable(
+                        tables,
+                        pi,
+                        state,
+                        ctx_flag,
+                        mask_bitset,
+                        budget,
+                        end,
+                        work,
+                    )?
+                {
+                    break;
+                }
+            }
+            part_best
+        };
         if work.denied() {
             return None;
         }
@@ -1130,11 +1179,88 @@ fn walk_unified_mask(
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct PrefixCursor {
     partition: usize,
     state: u32,
     ctx_flag: u8,
+}
+
+struct SmallCursors {
+    len: usize,
+    inline: [PrefixCursor; 8],
+    heap: Vec<PrefixCursor>,
+}
+
+impl SmallCursors {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            len: 0,
+            inline: [PrefixCursor::default(); 8],
+            heap: Vec::new(),
+        }
+    }
+    #[inline]
+    fn as_slice(&self) -> &[PrefixCursor] {
+        if self.heap.is_empty() {
+            &self.inline[..self.len]
+        } else {
+            &self.heap
+        }
+    }
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [PrefixCursor] {
+        if self.heap.is_empty() {
+            &mut self.inline[..self.len]
+        } else {
+            &mut self.heap
+        }
+    }
+    #[inline]
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    #[inline]
+    fn clear(&mut self) {
+        self.len = 0;
+        self.heap.clear();
+    }
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        self.len = len;
+        if !self.heap.is_empty() {
+            self.heap.truncate(len);
+        }
+    }
+    #[inline]
+    fn push_unique(&mut self, item: PrefixCursor) {
+        if self.as_slice().contains(&item) {
+            return;
+        }
+        if self.heap.is_empty() && self.len < 8 {
+            self.inline[self.len] = item;
+            self.len += 1;
+            return;
+        }
+        if self.heap.is_empty() {
+            self.heap.extend_from_slice(&self.inline[..self.len]);
+        }
+        self.heap.push(item);
+        self.len = self.heap.len();
+    }
+    #[inline]
+    fn copy_from(&mut self, other: &Self) {
+        if other.heap.is_empty() {
+            self.inline[..other.len].copy_from_slice(&other.inline[..other.len]);
+            self.len = other.len;
+            self.heap.clear();
+        } else {
+            self.heap.clear();
+            self.heap.extend_from_slice(&other.heap);
+            self.len = other.len;
+        }
+    }
 }
 
 type ReachUnions = std::collections::HashMap<(usize, u32, u8), Box<[u64]>>;
@@ -1156,6 +1282,9 @@ pub(crate) struct ReachMemo<'a> {
     unions: Option<ReachUnions>,
     meter: Option<&'a dyn Fn(usize, usize) -> bool>,
     stopped: bool,
+    /// Reusable BFS scratch buffers for `walk_accept_reachable` and `reaches_accept`.
+    seen: Vec<u64>,
+    visited: Vec<u32>,
 }
 
 /// The exact reach answer for a fully searched start state, if one is kept.
@@ -1227,12 +1356,14 @@ impl ReachMemo<'_> {
         }
         work.ticks(byte, words)?;
         let mut remaining = budget - words;
-        let mut seen = vec![0_u64; words];
-        seen[state as usize / 64] |= 1 << (state % 64);
-        let mut visited = vec![state];
+        self.seen.clear();
+        self.seen.resize(words, 0);
+        self.seen[state as usize / 64] |= 1 << (state % 64);
+        self.visited.clear();
+        self.visited.push(state);
         let mut index = 0;
         let per_accept = 1 + tables.unified_mode_words();
-        while let Some(&cur) = visited.get(index) {
+        while let Some(&cur) = self.visited.get(index) {
             index += 1;
             let accepts = tables.unified_accept_len(pi, cur);
             let Some(cost) = accepts.checked_mul(per_accept).and_then(|n| row.checked_add(n))
@@ -1258,9 +1389,9 @@ impl ReachMemo<'_> {
                     return Some(true);
                 }
                 let (slot, flag) = (next as usize / 64, 1 << (next % 64));
-                if seen[slot] & flag == 0 {
-                    seen[slot] |= flag;
-                    visited.push(next);
+                if self.seen[slot] & flag == 0 {
+                    self.seen[slot] |= flag;
+                    self.visited.push(next);
                 }
             }
         }
@@ -1271,15 +1402,19 @@ impl ReachMemo<'_> {
                 map.len()
             }
         });
-        let to_store = visited.len().min(Self::MAX_ENTRIES - existing);
+        let to_store = self.visited.len().min(Self::MAX_ENTRIES - existing);
         work.ticks(byte, to_store)?;
-        let map = self.walk_entries();
-        for v in visited.into_iter().take(to_store) {
+        let map = self.walk_cache.get_or_insert_with(Default::default);
+        if map.len() >= Self::MAX_ENTRIES {
+            map.clear();
+        }
+        for &v in self.visited.iter().take(to_store) {
             map.insert((pi, v, ctx_flag, mask), false);
         }
         Some(false)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn reaches_accept(
         &mut self,
         tables: &LexTables,
@@ -1321,21 +1456,23 @@ impl ReachMemo<'_> {
         if !pay(n_states, n_states.saturating_add(16 * size_of::<u32>())) {
             return false;
         }
-        let mut seen = vec![false; n_states];
-        let mut visited_list = Vec::with_capacity(16);
+        let words = n_states.div_ceil(64);
+        self.seen.clear();
+        self.seen.resize(words, 0);
+        self.visited.clear();
         let mut union = self
             .unions
             .is_some()
             .then(|| vec![0_u64; tables.unified_mode_words()]);
-        if (st as usize) < seen.len() {
-            seen[st as usize] = true;
-            visited_list.push(st);
+        if (st as usize) < n_states {
+            self.seen[st as usize / 64] |= 1_u64 << (st % 64);
+            self.visited.push(st);
             if let Some(union) = &mut union {
                 add_reach_modes(tables, pi, st, ctx_flag, union);
             }
         }
         let mut index = 0;
-        while let Some(&cur) = visited_list.get(index) {
+        while let Some(&cur) = self.visited.get(index) {
             if !pay(classes + 1, 0) {
                 return false;
             }
@@ -1343,11 +1480,18 @@ impl ReachMemo<'_> {
             for c in 0..classes {
                 let (nxt, skip) = tables.unified_cell(pi, cur, c);
                 let ni = nxt as usize;
-                if skip || ni >= seen.len() || seen[ni] {
+                if skip || ni >= n_states {
                     continue;
                 }
-                seen[ni] = true;
-                if !pay(accept_cost(nxt), usize::from(visited_list.len() >= 16) * size_of::<u32>()) {
+                let (slot, flag) = (ni / 64, 1_u64 << (ni % 64));
+                if self.seen[slot] & flag != 0 {
+                    continue;
+                }
+                self.seen[slot] |= flag;
+                if !pay(
+                    accept_cost(nxt),
+                    usize::from(self.visited.len() >= 16) * size_of::<u32>(),
+                ) {
                     return false;
                 }
                 if unified_state_best_non_kw(tables, pi, nxt, ctx_flag, mask, None, None).is_some()
@@ -1362,10 +1506,10 @@ impl ReachMemo<'_> {
                 if let Some(union) = &mut union {
                     add_reach_modes(tables, pi, nxt, ctx_flag, union);
                 }
-                visited_list.push(nxt);
+                self.visited.push(nxt);
             }
         }
-        let stored = visited_list.len().min(Self::MAX_ENTRIES);
+        let stored = self.visited.len().min(Self::MAX_ENTRIES);
         if !pay(stored, stored.saturating_mul(64)) {
             return false;
         }
@@ -1377,11 +1521,14 @@ impl ReachMemo<'_> {
         {
             return false;
         }
-        let map = self.entries();
+        let map = self.cache.get_or_insert_with(Default::default);
+        if map.len() >= Self::MAX_ENTRIES {
+            map.clear();
+        }
         // One failed search can visit a whole partition. Cache the queried
         // state first and stop at the cap, not at the next cache miss.
         let room = Self::MAX_ENTRIES - map.len();
-        for v in visited_list.into_iter().take(room) {
+        for &v in self.visited.iter().take(room) {
             map.insert((pi, v, ctx_flag, mask), false);
         }
         if let (Some(union), Some(unions)) = (union, &mut self.unions) {
@@ -1412,14 +1559,7 @@ fn add_reach_modes(tables: &LexTables, pi: usize, state: u32, ctx_flag: u8, unio
     }
 }
 
-#[inline]
-fn push_unique_cursor(vec: &mut Vec<PrefixCursor>, item: PrefixCursor) {
-    if !vec.contains(&item) {
-        vec.push(item);
-    }
-}
-
-fn seed_cursors(tables: &LexTables, mask: u32, start_only: bool, out: &mut Vec<PrefixCursor>) {
+fn seed_cursors(tables: &LexTables, mask: u32, start_only: bool, out: &mut SmallCursors) {
     let part_count = tables.unified_partition_count();
     for pi in 0..part_count {
         let Some((p_start, p_after, p_bitset, _)) = tables.unified_partition_meta(pi) else {
@@ -1430,37 +1570,32 @@ fn seed_cursors(tables: &LexTables, mask: u32, start_only: bool, out: &mut Vec<P
         }
         if start_only {
             if p_start != DEAD {
-                push_unique_cursor(
-                    out,
-                    PrefixCursor {
-                        partition: pi,
-                        state: p_start,
-                        ctx_flag: UnifiedAccept::FLAG_START_CTX,
-                    },
-                );
+                out.push_unique(PrefixCursor {
+                    partition: pi,
+                    state: p_start,
+                    ctx_flag: UnifiedAccept::FLAG_START_CTX,
+                });
             }
         } else if p_after != DEAD {
-            push_unique_cursor(
-                out,
-                PrefixCursor {
-                    partition: pi,
-                    state: p_after,
-                    ctx_flag: UnifiedAccept::FLAG_AFTER_SEP_CTX,
-                },
-            );
+            out.push_unique(PrefixCursor {
+                partition: pi,
+                state: p_after,
+                ctx_flag: UnifiedAccept::FLAG_AFTER_SEP_CTX,
+            });
         }
     }
 }
 
-fn advance_cursors(tables: &LexTables, cursors: &mut Vec<PrefixCursor>, class: usize) {
+fn advance_cursors(tables: &LexTables, cursors: &mut SmallCursors, class: usize) {
     let mut write = 0usize;
-    for read in 0..cursors.len() {
-        let mut c = cursors[read];
+    let slice = cursors.as_mut_slice();
+    for read in 0..slice.len() {
+        let mut c = slice[read];
         let (nxt, skip) = tables.unified_cell(c.partition, c.state, class);
         if nxt != DEAD && !skip {
             c.state = nxt;
-            if !cursors[..write].contains(&c) {
-                cursors[write] = c;
+            if !slice[..write].contains(&c) {
+                slice[write] = c;
                 write += 1;
             }
         }
@@ -1562,10 +1697,10 @@ fn walk_after_separators(
     };
     let mut seg_start = original;
     let mut sep_end = original;
-    let mut cursors = Vec::with_capacity(4);
+    let mut cursors = SmallCursors::new();
     seed_cursors(tables, mask_bitset, true, &mut cursors);
     let mut snap_sep_end = sep_end;
-    let mut snap_cursors = Vec::new();
+    let mut snap_cursors = SmallCursors::new();
 
     while seg_start < src.len() {
         let mut sep_state = tables.separator_start;
@@ -1589,7 +1724,7 @@ fn walk_after_separators(
                 let token_start = sep_end;
                 let (prefix_consumes, outlive) = match search {
                     SeparatorSearch::Direct { .. } => (
-                        cursors.iter().any(|c| {
+                        cursors.as_slice().iter().any(|c| {
                             reach.stopped || reach.reaches_accept(
                                 tables,
                                 c.partition,
@@ -1603,7 +1738,14 @@ fn walk_after_separators(
                     ),
                     SeparatorSearch::Recovery { .. } => {
                         let next = src.get(end).map(|&b| tables.byte_class(b));
-                        eval_cursors(tables, &cursors, mask_bitset, next, reach, (work, end))
+                        eval_cursors(
+                            tables,
+                            cursors.as_slice(),
+                            mask_bitset,
+                            next,
+                            reach,
+                            (work, end),
+                        )
                     }
                 };
                 if reach.stopped {
@@ -1620,7 +1762,7 @@ fn walk_after_separators(
                 }
                 seed_cursors(tables, mask_bitset, false, &mut cursors);
                 snap_sep_end = sep_end;
-                snap_cursors.clone_from(&cursors);
+                snap_cursors.copy_from(&cursors);
                 if end < src.len() && after_ctx_has_start_edge(tables, mask_bitset, src[end]) {
                     let mut cand = walk_unified_mask_outliving(
                         tables,
@@ -1654,7 +1796,16 @@ fn walk_after_separators(
         }
         if allow_skip_advance
             && reached_eof_live
-            && !(eval_cursors(tables, &cursors, mask_bitset, None, reach, (work, src.len())).0 || reach.stopped)
+            && !(eval_cursors(
+                tables,
+                cursors.as_slice(),
+                mask_bitset,
+                None,
+                reach,
+                (work, src.len()),
+            )
+            .0
+                || reach.stopped)
         {
             sep_end = src.len();
             break;
@@ -1666,7 +1817,7 @@ fn walk_after_separators(
             Some(end) if end > seg_start => {
                 if last_step_end != end {
                     sep_end = snap_sep_end;
-                    cursors.clone_from(&snap_cursors);
+                    cursors.copy_from(&snap_cursors);
                 }
                 seg_start = end;
             }
@@ -1819,6 +1970,17 @@ fn direct_window<'s>(
     start: usize,
     work: Work<'_>,
 ) -> &'s [u8] {
+    if let Some(packed) = &tables.packed {
+        let end = packed.direct_window_end(
+            &tables.byte_classes,
+            mode.start,
+            tables.separator_start,
+            src,
+            start,
+            work,
+        );
+        return &src[..end];
+    }
     let mut state = mode.start;
     let mut separator = tables.separator_start;
     if state == DEAD || (separator == DEAD && tables.accept(state).is_none()) {

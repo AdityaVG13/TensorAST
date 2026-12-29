@@ -17,7 +17,7 @@ use crate::langfile::{
     wire::{u16_at, u32_at, u64_at, Reader, Records},
     LangFileError, Result,
 };
-use crate::language::{ProductionInfo, SymbolId};
+use crate::language::SymbolId;
 use crate::table::{Action, EndBorrowClass, MaterializedEndCell, ParseTable, StateId};
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -52,15 +52,15 @@ pub struct PackedTable {
     /// Action records (8 bytes each), decoded per chunk of sets on first use.
     actions: usize,
     action_count: usize,
-    chunks: Box<[OnceLock<Box<Chunk>>]>,
+    chunks: OnceLock<Box<[OnceLock<Box<Chunk>>]>>,
     /// Child count per production, which proves reduce arity at decode.
-    arity: Box<[u32]>,
+    arity: Box<[u16]>,
     /// Deferred plan count, bound after the deferred section loads.
     decisions: usize,
     /// Direct-mapped cache of the per-state eager-reduction question: the
     /// only non-extra action is one Reduce, or none. Pure function of the
     /// immutable bytes, so a racing writer can only replace a correct answer.
-    eager: Box<[AtomicU64]>,
+    eager: OnceLock<Box<[AtomicU64]>>,
     /// v11 `MaterializedEndCell` records (10 bytes each).
     end_cells: usize,
     end_cells_count: usize,
@@ -87,9 +87,9 @@ struct Lane {
     count: usize,
     values: Numbers,
     bound: usize,
-    proven: Box<[AtomicU64]>,
+    proven: OnceLock<Box<[AtomicU64]>>,
     /// Direct-mapped memo of proven `value` lookups (see [`memo_entry`]).
-    memo: Box<[AtomicU64]>,
+    memo: OnceLock<Box<[AtomicU64]>>,
 }
 
 /// Memo slots per lane (a power of two). A parse revisits few (row, key)
@@ -151,12 +151,8 @@ impl Clone for Lane {
             count: self.count,
             values: self.values,
             bound: self.bound,
-            proven: self
-                .proven
-                .iter()
-                .map(|w| AtomicU64::new(w.load(Relaxed)))
-                .collect(),
-            memo: memo(),
+            proven: OnceLock::new(),
+            memo: OnceLock::new(),
         }
     }
 }
@@ -185,10 +181,10 @@ impl Clone for PackedTable {
             set_count: self.set_count,
             actions: self.actions,
             action_count: self.action_count,
-            chunks: self.chunks.clone(),
+            chunks: OnceLock::new(),
             arity: self.arity.clone(),
             decisions: self.decisions,
-            eager: eager(),
+            eager: OnceLock::new(),
             end_cells: self.end_cells,
             end_cells_count: self.end_cells_count,
             state_end_policy: self.state_end_policy,
@@ -285,6 +281,16 @@ impl PackedTable {
     pub(super) fn bind_decisions(&mut self, count: usize) {
         self.decisions = count;
     }
+    /// Production arities (already extracted during production decoding).
+    ///
+    /// Ordering invariant: [`decode_packed`] initializes `arity` to an empty
+    /// slice and decodes action records lazily on first state lookup; callers
+    /// must invoke `bind_arity` before any action lookup occurs (safe during
+    /// language activation because `deferred::decode` never inspects actions
+    /// prior to `bind_arity`).
+    pub(super) fn bind_arity(&mut self, arity: Box<[u16]>) {
+        self.arity = arity;
+    }
     /// The lexer section loads after the table; a record whose lexical mode
     /// is at or past `count` is never served.
     pub(super) fn bind_lex_modes(&mut self, count: usize) {
@@ -329,7 +335,8 @@ impl PackedTable {
         let b = self.bytes.as_slice();
         let p = lane.rows + id * 16;
         let row = [0, 4, 8, 12].map(|k| u32_at(b, p + k) as usize);
-        let (word, bit) = (&lane.proven[id / 64], 1_u64 << (id % 64));
+        let proven = lane.proven.get_or_init(|| bits(lane.count));
+        let (word, bit) = (&proven[id / 64], 1_u64 << (id % 64));
         if word.load(Relaxed) & bit == 0 {
             if !self.row_valid(lane, row) {
                 return None;
@@ -410,14 +417,21 @@ impl PackedTable {
     #[inline]
     #[allow(clippy::cast_possible_truncation)]
     fn value(&self, goto: bool, row: usize, key: SymbolId) -> Option<u32> {
-        let memo = &self.lanes[usize::from(goto)].memo[memo_slot(row, key)];
-        let entry = memo.load(Relaxed);
-        if entry & 0xff_ffff_ffff == (row as u64 + 1) | (u64::from(key) << 24) {
-            return (entry >> 40).checked_sub(1).map(|v| v as u32);
+        if let Some(table) = self.lanes[usize::from(goto)].memo.get() {
+            let entry = table[memo_slot(row, key)].load(Relaxed);
+            if entry & 0xff_ffff_ffff == (row as u64 + 1) | (u64::from(key) << 24) {
+                return (entry >> 40).checked_sub(1).map(|v| v as u32);
+            }
         }
+        self.value_miss(goto, row, key)
+    }
+    #[cold]
+    #[inline(never)]
+    fn value_miss(&self, goto: bool, row: usize, key: SymbolId) -> Option<u32> {
         let value = self.derive_value(goto, row, key);
         if let Some(entry) = memo_entry(row, key, value) {
-            memo.store(entry, Relaxed);
+            let table = self.lanes[usize::from(goto)].memo.get_or_init(memo);
+            table[memo_slot(row, key)].store(entry, Relaxed);
         }
         value
     }
@@ -471,7 +485,7 @@ impl PackedTable {
                         && self
                             .arity
                             .get(value as usize)
-                            .is_some_and(|&n| n == u32::from(count)) =>
+                            .is_some_and(|&n| n == count) =>
                     {
                         Some(Action::Reduce {
                             production: value,
@@ -508,7 +522,8 @@ impl PackedTable {
     }
     #[inline]
     fn action_set(&self, id: usize) -> &[Action] {
-        let chunk = self.chunks[id / CHUNK].get_or_init(|| Box::new(self.decode_chunk(id / CHUNK)));
+        let table = self.chunks.get_or_init(|| chunks(self.set_count));
+        let chunk = table[id / CHUNK].get_or_init(|| Box::new(self.decode_chunk(id / CHUNK)));
         if chunk.bad & (1 << (id % CHUNK)) != 0 {
             return &[];
         }
@@ -562,31 +577,39 @@ impl PackedTable {
     pub(crate) fn eager_candidate(&self, state: StateId) -> Option<Action> {
         let key = u64::from(state) + 1;
         let slot = ((u64::from(state).wrapping_mul(GOLDEN)) as usize) & (EAGER - 1);
-        let entry = self.eager[slot].load(Relaxed);
-        if entry >> 32 == key {
-            let low = entry as u32;
-            if low == 0 {
-                return None;
+        if let Some(table) = self.eager.get() {
+            let entry = table[slot].load(Relaxed);
+            if entry >> 32 == key {
+                let low = entry as u32;
+                if low == 0 {
+                    return None;
+                }
+                let value = low - 1;
+                return Some(Action::Reduce {
+                    production: value >> 8,
+                    child_count: (value & 0xff) as u16,
+                });
             }
-            let value = low - 1;
-            return Some(Action::Reduce {
-                production: value >> 8,
-                child_count: (value & 0xff) as u16,
-            });
         }
+        self.eager_candidate_miss(state, key, slot)
+    }
+    #[cold]
+    #[inline(never)]
+    fn eager_candidate_miss(&self, state: StateId, key: u64, slot: usize) -> Option<Action> {
         let found = self.scan_eager(state);
         // Key and answer share one word so racing writers cannot mix states.
         // Values that do not fit stay uncached; the bytes are immutable, so a
         // repeated computation returns the same answer.
         if key < 1 << 32 {
+            let table = self.eager.get_or_init(eager);
             match found {
-                None => self.eager[slot].store(key << 32, Relaxed),
+                None => table[slot].store(key << 32, Relaxed),
                 Some(Action::Reduce {
                     production,
                     child_count,
                 }) if production < 1 << 23 && child_count < 256 => {
                     let low = ((production << 8) | u32::from(child_count)) + 1;
-                    self.eager[slot].store((key << 32) | u64::from(low), Relaxed);
+                    table[slot].store((key << 32) | u64::from(low), Relaxed);
                 }
                 Some(_) => {}
             }
@@ -855,13 +878,16 @@ fn write_rows(w: &mut Writer, table: &ParseTable) {
 /// Structural load: counts, truncation, alignment, padding, masks (range,
 /// contiguity, symbol bound) and the optional set table. State records, row
 /// descriptors, values and action records are proven on first use (see the
-/// module law); `productions` supplies the arity reduce records meet then.
+/// module law); `arity` supplies the production arities reduce records meet
+/// then (when passed empty during staged activation, callers must invoke
+/// [`PackedTable::bind_arity`] before any action lookup; `deferred::decode`
+/// never inspects actions before `bind_arity` runs).
 #[allow(clippy::too_many_lines)]
 pub(crate) fn decode_packed(
     mut r: Reader<'_>,
     bytes: Bytes,
     symbols: usize,
-    productions: &[ProductionInfo],
+    arity: &[u16],
     version: u32,
     legacy_layout_fallback: bool,
 ) -> Result<ParseTable> {
@@ -882,7 +908,7 @@ pub(crate) fn decode_packed(
     let goto_values = Numbers::read(&mut r)?;
     let offsets = r.records(4)?;
     let action_records = r.records(8)?;
-    let external_valid = r.list(8, |r| Ok(r.list(1, Reader::bool)?.into_boxed_slice()))?;
+    let external_valid = r.list(8, |r| Ok(r.bool_vec()?.into_boxed_slice()))?;
     r.align()?;
     let base_end = r.offset();
     let state_count = states.len();
@@ -903,7 +929,7 @@ pub(crate) fn decode_packed(
         )?;
         for (i, rec) in end_cells_rec.raw().as_chunks::<10>().0.iter().enumerate() {
             let prod_id = u32_at(rec, 0);
-            let arity = u16_at(rec, 4);
+            let end_arity = u16_at(rec, 4);
             let lhs = u16_at(rec, 6);
             let flags = rec[8];
             let pad = rec[9];
@@ -914,10 +940,10 @@ pub(crate) fn decode_packed(
             if usize::from(lhs) >= symbols {
                 return Err(fail(rec_off + 6, "end cell lhs out of range"));
             }
-            let Some(prod) = productions.get(prod_id as usize) else {
+            let Some(&prod_arity) = arity.get(prod_id as usize) else {
                 return Err(fail(rec_off, "end cell production out of range"));
             };
-            if prod.children.len() != usize::from(arity) {
+            if prod_arity != end_arity {
                 return Err(fail(rec_off + 4, "end cell arity differs from production"));
             }
         }
@@ -996,8 +1022,8 @@ pub(crate) fn decode_packed(
         count: rows.len(),
         values,
         bound,
-        proven: bits(rows.len()),
-        memo: memo(),
+        proven: OnceLock::new(),
+        memo: OnceLock::new(),
     };
     Ok(ParseTable::packed(
         start,
@@ -1023,13 +1049,10 @@ pub(crate) fn decode_packed(
             set_count,
             actions: action_records.base(),
             action_count: action_records.len(),
-            chunks: chunks(set_count),
-            arity: productions
-                .iter()
-                .map(|p| u32::try_from(p.children.len()).unwrap_or(u32::MAX))
-                .collect(),
+            chunks: OnceLock::new(),
+            arity: Box::default(),
             decisions: 0,
-            eager: eager(),
+            eager: OnceLock::new(),
             end_cells,
             end_cells_count,
             state_end_policy,

@@ -281,6 +281,29 @@ impl<'a> Reader<'a> {
         self.align()?;
         Ok(values)
     }
+    pub(crate) fn u16_vec(&mut self) -> Result<Vec<u16>> {
+        let recs = self.records(2)?;
+        let mut out = Vec::new();
+        out.try_reserve_exact(recs.len())
+            .map_err(|_| self.error("table allocation failed"))?;
+        out.extend(recs.raw().as_chunks::<2>().0.iter().map(|c| u16_at(c, 0)));
+        Ok(out)
+    }
+    pub(crate) fn bool_vec(&mut self) -> Result<Vec<bool>> {
+        let recs = self.records(1)?;
+        let raw = recs.raw();
+        if let Some(pos) = raw.iter().position(|&b| b > 1) {
+            return Err(LangFileError {
+                offset: recs.base() + pos + 1,
+                reason: "invalid boolean",
+            });
+        }
+        let mut out = Vec::new();
+        out.try_reserve_exact(raw.len())
+            .map_err(|_| self.error("table allocation failed"))?;
+        out.extend(raw.iter().map(|&b| b != 0));
+        Ok(out)
+    }
     pub(super) fn records(&mut self, width: usize) -> Result<Records<'a>> {
         let n = self.count(width)?;
         let base = self.base + self.pos;

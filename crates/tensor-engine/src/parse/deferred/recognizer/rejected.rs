@@ -1,11 +1,12 @@
 //! Failed ordinary prefixes do not yet have ERROR costs. Only the shared
 //! recovery planner can witness their complete costs, including normal repair.
 use super::super::{
-    CapacityHead, CohortSeed, DecisionCache, Handle, MAX_DECISION_REGISTERS, Probe, ProbeCursor,
-    ProbeToken, ProofUse, RepairWitness, compare_handles, permit, version_law,
+    CapacityHead, CohortSeed, DecisionCache, MAX_DECISION_REGISTERS, Probe, ProbeCursor,
+    ProbeToken, ProofUse, RepairWitness, permit, version_law,
 };
 use super::model::{
-    Cache, Candidate, CandidateInit, EMPTY, Held, Key, Work, ends_after_separators,
+    Cache, Candidate, CandidateInit, EMPTY, HandlePrefix, Held, Key, RecHandle, Work,
+    compare_rec_handles, ends_after_separators, same_rec_meeting,
 };
 use crate::control::{Control, Phase};
 use crate::language::{Language, SymbolId};
@@ -85,7 +86,7 @@ impl Candidate {
         ) {
             return None;
         }
-        let note = |low: &mut usize, top: &mut Option<u16>, order: &mut Vec<Handle<SymbolId>>| {
+        let note = |low: &mut usize, top: &mut Option<u16>, push: &mut dyn FnMut(RecHandle)| {
             if depth < *low {
                 let older = *low - 1 - depth;
                 let item = |s: SymbolId| (!eliminable(s)).then_some(s);
@@ -98,30 +99,30 @@ impl Candidate {
                     let lhs = production.lhs;
                     if older >= 1 {
                         let prefix = production.rhs.get(1..older)?.iter();
-                        order.push(Handle {
+                        push(RecHandle {
                             symbol: lhs,
                             children: (child_count - 1).saturating_add(tail),
-                            prefix: prefix.map(|&s| item(s)).collect(),
+                            prefix: HandlePrefix::from_exact_iter(prefix.map(|&s| item(s))),
                             spine: production.rhs.get(older).map(|&s| item(s)),
                         });
                     }
-                    order.push(Handle {
+                    push(RecHandle {
                         symbol: lhs,
                         children: 2u16.saturating_add(inner - tail),
                         prefix: if older >= 1 {
-                            [item(lhs)].into()
+                            HandlePrefix::single(item(lhs))
                         } else {
-                            [].into()
+                            HandlePrefix::empty()
                         },
                         spine: Some(item(lhs)),
                     });
                     *top = Some(2u16.saturating_add(inner - tail));
                 } else {
                     let prefix = production.rhs.get(..older)?.iter();
-                    order.push(Handle {
+                    push(RecHandle {
                         symbol: production.lhs,
                         children: child_count.saturating_add(inner),
-                        prefix: prefix.map(|&s| item(s)).collect(),
+                        prefix: HandlePrefix::from_exact_iter(prefix.map(|&s| item(s))),
                         spine: production.rhs.get(older).map(|&s| item(s)),
                     });
                     *top = Some(child_count.saturating_add(inner));
@@ -130,9 +131,9 @@ impl Candidate {
             }
             Some(())
         };
-        note(&mut self.low, &mut self.top, &mut self.order)?;
+        note(&mut self.low, &mut self.top, &mut |h| self.order.push(h))?;
         for scope in &mut self.forks {
-            note(&mut scope.low, &mut scope.top, &mut scope.order)?;
+            note(&mut scope.low, &mut scope.top, &mut |h| scope.order.push(h))?;
         }
         Some(())
     }
@@ -148,7 +149,10 @@ impl Candidate {
                 return None;
             }
             if a.1 != b.1 {
-                return compare_handles(left.order.iter().rev(), right.order.iter().rev());
+                return compare_rec_handles(
+                    left.order.as_slice().iter().rev(),
+                    right.order.as_slice().iter().rev(),
+                );
             }
         }
         None
@@ -163,7 +167,7 @@ impl Candidate {
     }
 
     pub(super) fn copy_work(&self) -> usize {
-        let handles = |order: &[Handle<SymbolId>]| {
+        let handles = |order: &[RecHandle]| {
             order
                 .iter()
                 .map(|handle| handle.prefix.len() + 1)
@@ -173,7 +177,7 @@ impl Candidate {
             + self
                 .forks
                 .iter()
-                .map(|scope| handles(&scope.order) + 1)
+                .map(|scope| handles(scope.order.as_slice()) + 1)
                 .sum::<usize>()
             + self.slot.len()
             + self.walk.len()
@@ -564,7 +568,7 @@ impl Work {
                         made_b.get(y).copied().flatten(),
                     ) {
                         (Some(p), Some(q)) => p == q,
-                        _ => version_law::same_meeting(
+                        _ => same_rec_meeting(
                             other.order.iter().rev(),
                             kept.order.iter().rev(),
                         ),
@@ -591,7 +595,7 @@ impl Work {
                 || matches!((kept.top, other.top), (Some(a), Some(b)) if a != b);
             let inner = other.inner_order(kept);
             if (compared || inner.is_some())
-                && compare_handles(other.order.iter().rev(), kept.order.iter().rev()).or(inner)
+                && compare_rec_handles(other.order.iter().rev(), kept.order.iter().rev()).or(inner)
                     == Some(std::cmp::Ordering::Less)
             {
                 winner = i;
@@ -1107,7 +1111,7 @@ impl Work {
                     && (dead.round() != previous.round() || enclosed)
                     && !(shared_eof_shift && dead.joined == previous.joined)
                 {
-                    match compare_handles(dead.order.iter().rev(), previous.order.iter().rev())
+                    match compare_rec_handles(dead.order.iter().rev(), previous.order.iter().rev())
                         .or_else(|| dead.inner_order(previous))
                     {
                         Some(std::cmp::Ordering::Less) => return true,

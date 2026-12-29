@@ -2,6 +2,7 @@
 //! shared by the finite product at compile time and the runtime recognizer
 //! fallback (`recognizer.rs`), so both rank and merge readings identically.
 
+#[cfg(feature = "compiler")]
 use super::Handle;
 
 /// One entry of a reading's reference version-list slot. Slots compare
@@ -134,6 +135,7 @@ pub(crate) fn meeting<T: PartialEq>(later: &[T], earlier: &[T]) -> Option<(usize
 /// Whether the meeting node of two readings (their outermost differing
 /// fork-enclosing handles, given outermost first) has one symbol and child
 /// count: the merge then keeps the existing node without comparing.
+#[cfg(feature = "compiler")]
 pub(crate) fn same_meeting<'a, K: PartialEq + 'a>(
     a: impl Iterator<Item = &'a Handle<K>>,
     b: impl Iterator<Item = &'a Handle<K>>,

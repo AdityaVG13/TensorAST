@@ -16,11 +16,11 @@ Counts reflect workspace source and test files across all 16 crates.
 | `L1` | [`tensor-engine`](../../crates/tensor-engine/CONTRACT.md) | `digest` (+ optional compiler deps) | `200` | `305` | Universal grammar compiler (`feature = "compiler"`) and std-only runtime (`default-features = false`) |
 | `L6` | [`tensor-syntax`](../../crates/tensor-syntax/CONTRACT.md) | `engine` (runtime), `digest` | `26` | `68` | Public syntax API, 41-row `catalog.tsv`, offline `.tlang` store, `tags`, `tensorast` CLI |
 | `L7` | [`tensor-identity`](../../crates/tensor-identity/CONTRACT.md) | `syntax` (runtime), `digest`, `vault` | `12` | `13` | Orbits, worldlines, `Ambiguity`, graded `Evidence` (`E0..E5`), snapshot v9 |
-| `L8` | [`tensor-index`](../../crates/tensor-index/CONTRACT.md) | `syntax` (runtime), `identity`, `vault` | `6` | `7` | Multi-file `Workspace`, `Foam`, `Differential`, `Fossil`, `TAWS` v4 persistence |
+| `L8` | [`tensor-index`](../../crates/tensor-index/CONTRACT.md) | `syntax` (runtime), `identity`, `digest`, `vault` | `6` | `7` | Multi-file `Workspace`, `Foam`, `Differential`, `Fossil`, `TAWS` v4 persistence |
 | `L8` | [`tensor-adapter`](../../crates/tensor-adapter/CONTRACT.md) | `identity`, `index` | `3` | `4` | Declarative `LspProvider` JSON-RPC bridge feeding E3 corroborations |
 | `L9` | [`tensor-relation`](../../crates/tensor-relation/CONTRACT.md) | `identity`, `index`, `digest`, `vault` | `4` | `5` | `RelationStore` binary edges (`BIND`/`INVOKE`), semirings, scoped absences, `TARL` v2 |
 | `L10` | [`tensor-receipt`](../../crates/tensor-receipt/CONTRACT.md) | `digest`, `identity` | `4` | `5` | Canonical `Receipt`, `IdentityReceipt`, `ConstantsLedger`, offline `Verifier` |
-| `L11` | [`tensor-lens`](../../crates/tensor-lens/CONTRACT.md) | `digest`, `identity`, `index`, `relation`, `receipt` | `3` | `4` | 8 bounded structural lenses (`Definitions..Polyglot`), `Hologram`, `Capsule` |
+| `L11` | [`tensor-lens`](../../crates/tensor-lens/CONTRACT.md) | `digest`, `identity`, `index`, `receipt` | `3` | `4` | 8 bounded structural lenses (`Definitions..Polyglot`), `Hologram`, `Capsule` |
 | `L12` | [`tensor-cache`](../../crates/tensor-cache/CONTRACT.md) | `index`, `lens`, `receipt`, `identity`, `digest` | `1` | `2` | Horizon and boundary view cache with `latency_q99` tracking |
 | `L13` | [`tensor-codemode`](../../crates/tensor-codemode/CONTRACT.md) | `syntax`, `epoch`, `vault`, `identity`, `index`, `relation`, `lens`, `cache`, `receipt` | `4` | `8` | Stateless JSON adapter, `CoreSession` orchestrator, stdio JSON CLI |
 | `L13` | [`tensor-node`](../../crates/tensor-node/CONTRACT.md) | `syntax`, `codemode` | `1` | `2` | Synchronous N-API `cdylib` host bindings (`f64`-validated counts) |

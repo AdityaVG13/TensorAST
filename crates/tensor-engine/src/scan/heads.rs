@@ -124,7 +124,7 @@ fn pattern(tables: &LexTables, start: u32) -> Set {
     })
 }
 
-fn firsts(strings: &[Box<[u8]>]) -> Set {
+fn firsts(strings: &[super::model::SmallBytes]) -> Set {
     strings
         .iter()
         .try_fold([0; 4], |set, s| s.first().map(|&b| with(set, b)))

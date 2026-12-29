@@ -3,15 +3,119 @@
 
 use super::super::memo::{Facts, Ids, Shapes};
 use super::super::version_law::Slot;
-use super::super::{
-    Handle, ProbeCursor, ProbeToken, RepairWitness, permit,
-};
+use super::super::{ProbeCursor, ProbeToken, RepairWitness, permit};
 use crate::control::{Control, Phase};
 use crate::fasthash::FastMap as HashMap;
 use crate::language::{END, Language, SymbolId};
 use crate::lexer::Token;
 use crate::parse::facts::State;
 use crate::table::{Action, StateId};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum HandlePrefix {
+    Inline {
+        len: u8,
+        items: [Option<SymbolId>; 4],
+    },
+    Heap(Box<[Option<SymbolId>]>),
+}
+
+impl HandlePrefix {
+    pub(super) fn empty() -> Self {
+        Self::Inline {
+            len: 0,
+            items: [None; 4],
+        }
+    }
+
+    pub(super) fn single(item: Option<SymbolId>) -> Self {
+        Self::Inline {
+            len: 1,
+            items: [item, None, None, None],
+        }
+    }
+
+    pub(super) fn from_exact_iter(iter: impl ExactSizeIterator<Item = Option<SymbolId>>) -> Self {
+        let len = iter.len();
+        if len <= 4 {
+            let mut items = [None; 4];
+            for (slot, item) in items.iter_mut().zip(iter) {
+                *slot = item;
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            Self::Inline {
+                len: len as u8,
+                items,
+            }
+        } else {
+            Self::Heap(iter.collect())
+        }
+    }
+
+    #[inline]
+    pub(super) fn as_slice(&self) -> &[Option<SymbolId>] {
+        match self {
+            Self::Inline { len, items } => &items[..usize::from(*len)],
+            Self::Heap(boxed) => boxed,
+        }
+    }
+
+    #[inline]
+    pub(super) fn len(&self) -> usize {
+        self.as_slice().len()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RecHandle {
+    pub(super) symbol: SymbolId,
+    pub(super) children: u16,
+    pub(super) prefix: HandlePrefix,
+    #[allow(clippy::option_option)]
+    pub(super) spine: Option<Option<SymbolId>>,
+}
+
+#[allow(clippy::many_single_char_names)]
+pub(super) fn compare_rec_handles<'a>(
+    a: impl Iterator<Item = &'a RecHandle>,
+    b: impl Iterator<Item = &'a RecHandle>,
+) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    let (mut a, mut b) = (a.peekable(), b.peekable());
+    loop {
+        let (x, y) = (a.next()?, b.next()?);
+        if x.symbol != y.symbol {
+            return Some(x.symbol.cmp(&y.symbol));
+        }
+        if x.children != y.children {
+            return Some(x.children.cmp(&y.children));
+        }
+        let xs = a.peek().map(|h| Some(h.symbol)).or(x.spine);
+        let ys = b.peek().map(|h| Some(h.symbol)).or(y.spine);
+        let xp = x.prefix.as_slice();
+        let yp = y.prefix.as_slice();
+        let common = xp.len().min(yp.len());
+        let (left, right) = match xp.len().cmp(&yp.len()) {
+            Ordering::Less => (xs, yp.get(common).copied()),
+            Ordering::Greater => (xp.get(common).copied(), ys),
+            Ordering::Equal if a.peek().is_some() && b.peek().is_some() => continue,
+            Ordering::Equal => (xs, ys),
+        };
+        return match (left.flatten(), right.flatten()) {
+            (Some(l), Some(r)) if l != r => Some(l.cmp(&r)),
+            _ => None,
+        };
+    }
+}
+
+pub(super) fn same_rec_meeting<'a>(
+    a: impl Iterator<Item = &'a RecHandle>,
+    b: impl Iterator<Item = &'a RecHandle>,
+) -> bool {
+    a.zip(b)
+        .find(|(x, y)| x != y)
+        .is_some_and(|(x, y)| x.symbol == y.symbol && x.children == y.children)
+}
 
 pub(super) const EMPTY: u32 = u32::MAX;
 const SPARE_LIMIT: usize = 256;
@@ -37,7 +141,7 @@ pub(super) struct Spare {
     pub(super) last: Vec<u32>,
     pub(super) made: Vec<Option<(SymbolId, u16)>>,
     pub(super) made_last: Vec<Option<(SymbolId, u16)>>,
-    pub(super) order: Vec<Handle<SymbolId>>,
+    pub(super) order: Vec<RecHandle>,
     pub(super) marks: Vec<Mark>,
     pub(super) covers: Vec<((u32, ProbeCursor), Cover)>,
 }
@@ -100,11 +204,14 @@ pub(super) struct Outcome {
 }
 
 // Outcome valid for every caller stack whose top states are `states` (head first).
+#[derive(Clone, Copy)]
 pub(super) struct Suffix {
     pub(super) rejected: bool,
     pub(super) return_end: Option<u32>,
-    pub(super) states: Box<[u32]>,
+    pub(super) start: u32,
+    pub(super) len: u32,
     pub(super) result: Option<(Action, bool)>,
+    pub(super) next: u32,
 }
 
 #[derive(Default)]
@@ -114,7 +221,11 @@ pub(in crate::parse::deferred) struct Cache {
     pub(super) outcomes: HashMap<(Key, bool), Outcome>,
     pub(super) cohort: HashMap<(Key, u32, i64, Vec<State>), Action>,
     // Reach-bounded outcomes by (decision, cursor, geometry): the reach law.
-    pub(super) suffixes: HashMap<(u32, ProbeCursor, bool), Vec<Suffix>>,
+    // Stored as intrusive linked lists `(head, tail, count)` into `suffix_entries`
+    // and flat `suffix_states` to avoid per-key Vec and per-suffix Box allocs.
+    pub(super) suffix_heads: HashMap<(u32, ProbeCursor, bool), (u32, u32, u8)>,
+    pub(super) suffix_entries: Vec<Suffix>,
+    pub(super) suffix_states: Vec<u32>,
     pub(super) covers: HashMap<(u32, ProbeCursor), Cover>,
     // Last interned caller stack, bottom first, with each entry's node.
     pub(super) trail: Vec<(u32, u32)>,
@@ -123,6 +234,7 @@ pub(in crate::parse::deferred) struct Cache {
     // Emptied buffers/lists retained across `clear`.
     pub(super) spares: Vec<Spare>,
     pub(super) lists: Vec<Vec<Candidate>>,
+    pub(super) work_stack: Vec<Work>,
 }
 
 impl Cache {
@@ -131,7 +243,9 @@ impl Cache {
         self.ids.clear();
         self.outcomes.clear();
         self.cohort.clear();
-        self.suffixes.clear();
+        self.suffix_heads.clear();
+        self.suffix_entries.clear();
+        self.suffix_states.clear();
         self.covers.clear();
         self.trail.clear();
         self.facts.clear();
@@ -264,18 +378,21 @@ impl Cache {
             return Some(*outcome);
         }
         let depth = self.nodes.get(key.caller as usize)?.depth;
-        let entries = self.suffixes.get(&(key.decision, key.cursor, geometry))?;
+        let &(mut idx, _, _) = self.suffix_heads.get(&(key.decision, key.cursor, geometry))?;
         let mut found = None;
-        'entries: for entry in entries {
-            let len = entry.states.len();
+        'entries: while idx != EMPTY {
+            let entry = self.suffix_entries[idx as usize];
+            idx = entry.next;
+            let len = entry.len as usize;
             if len == 0 || len > depth {
                 continue;
             }
             if !permit(control, Phase::Recognize, key.cursor.pos, len) {
                 return None;
             }
+            let start = entry.start as usize;
             let mut node = key.caller;
-            for &state in &entry.states {
+            for &state in &self.suffix_states[start..start + len] {
                 let Some(n) = self.nodes.get(node as usize) else {
                     continue 'entries;
                 };
@@ -320,26 +437,53 @@ impl Cache {
         {
             return;
         }
-        let mut states = Vec::with_capacity(len);
+        let bucket_key = (key.decision, key.cursor, geometry);
+        if self
+            .suffix_heads
+            .get(&bucket_key)
+            .is_some_and(|&(_, _, count)| usize::from(count) >= SUFFIXES_PER_KEY)
+        {
+            return;
+        }
+        let Ok(entry_id) = u32::try_from(self.suffix_entries.len()) else {
+            return;
+        };
+        if entry_id == EMPTY {
+            return;
+        }
+        let Ok(start) = u32::try_from(self.suffix_states.len()) else {
+            return;
+        };
+        let Ok(len_u32) = u32::try_from(len) else {
+            return;
+        };
+        let saved_len = self.suffix_states.len();
         let mut node = key.caller;
         for _ in 0..len {
             let Some(n) = self.nodes.get(node as usize) else {
+                self.suffix_states.truncate(saved_len);
                 return;
             };
-            states.push(n.state);
+            self.suffix_states.push(n.state);
             node = n.parent;
         }
-        let entries = self
-            .suffixes
-            .entry((key.decision, key.cursor, geometry))
-            .or_default();
-        if entries.len() < SUFFIXES_PER_KEY {
-            entries.push(Suffix {
-                rejected: outcome.rejected,
-                return_end: outcome.return_end,
-                states: states.into_boxed_slice(),
-                result: outcome.result,
-            });
+        self.suffix_entries.push(Suffix {
+            rejected: outcome.rejected,
+            return_end: outcome.return_end,
+            start,
+            len: len_u32,
+            result: outcome.result,
+            next: EMPTY,
+        });
+        match self.suffix_heads.get_mut(&bucket_key) {
+            Some((_, tail, count)) => {
+                self.suffix_entries[*tail as usize].next = entry_id;
+                *tail = entry_id;
+                *count += 1;
+            }
+            None => {
+                self.suffix_heads.insert(bucket_key, (entry_id, entry_id, 1));
+            }
         }
     }
 
@@ -390,26 +534,19 @@ impl Cache {
         Some(head)
     }
 
-    pub(super) fn build_shape(
+    /// Push a caller context already validated against `caller_len` onto `shapes`.
+    pub(super) fn build_validated_shape(
         &mut self,
-        context: Option<&[State]>,
-        caller_len: usize,
+        context: &[State],
         pos: u32,
         control: Option<&dyn Control>,
     ) -> Result<Option<u32>, ()> {
         let mut shape = None;
-        if context.is_some_and(|s| !permit(control, Phase::Recognize, pos, s.len())) {
-            return Err(());
-        }
-        if let Some(context) =
-            context.filter(|s| s.iter().filter(|s| !s.extra).count() == caller_len)
-        {
-            for state in context {
-                if !permit(control, Phase::Recognize, pos, 1) {
-                    return Err(());
-                }
-                shape = self.shapes.push(shape, *state);
+        for state in context {
+            if !permit(control, Phase::Recognize, pos, 1) {
+                return Err(());
             }
+            shape = self.shapes.push(shape, *state);
         }
         Ok(shape)
     }
@@ -424,12 +561,46 @@ pub(super) struct Mark {
     pub(super) extras: u16,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(super) enum ScopeOrder {
+    #[default]
+    Empty,
+    One(RecHandle),
+    Two([RecHandle; 2]),
+    Many(Vec<RecHandle>),
+}
+
+impl ScopeOrder {
+    #[inline]
+    pub(super) fn push(&mut self, handle: RecHandle) {
+        match std::mem::take(self) {
+            Self::Empty => *self = Self::One(handle),
+            Self::One(a) => *self = Self::Two([a, handle]),
+            Self::Two([a, b]) => *self = Self::Many(vec![a, b, handle]),
+            Self::Many(mut v) => {
+                v.push(handle);
+                *self = Self::Many(v);
+            }
+        }
+    }
+
+    #[inline]
+    pub(super) fn as_slice(&self) -> &[RecHandle] {
+        match self {
+            Self::Empty => &[],
+            Self::One(a) => std::slice::from_ref(a),
+            Self::Two(pair) => pair.as_slice(),
+            Self::Many(v) => v.as_slice(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Scope {
     pub(super) key: Key,
     pub(super) low: usize,
     pub(super) top: Option<u16>,
-    pub(super) order: Vec<Handle<SymbolId>>,
+    pub(super) order: ScopeOrder,
 }
 
 pub(super) type Configuration = (u32, ProbeCursor, Option<Held>, Option<Action>);
@@ -464,7 +635,7 @@ pub(super) struct Candidate {
     pub(super) entry: u32,
     pub(super) entry_last: Option<u32>,
     pub(super) node: Option<(SymbolId, u16)>,
-    pub(super) order: Vec<Handle<SymbolId>>,
+    pub(super) order: Vec<RecHandle>,
     pub(super) low: usize,
     pub(super) top: Option<u16>,
     pub(super) head: u32,

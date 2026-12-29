@@ -366,15 +366,30 @@ impl Input<'_, '_, '_> {
         if !self.charge(Phase::Recognize, look.after.pos, states.len()) {
             return None;
         }
-        let caller: Vec<_> = states
-            .iter()
-            .filter(|s| !s.extra)
-            .map(|s| s.state)
-            .collect();
+        let mut inline = [0 as StateId; 64];
+        let mut inline_len = 0usize;
+        let mut overflow = Vec::new();
+        for s in states.iter().filter(|s| !s.extra) {
+            if overflow.is_empty() && inline_len < inline.len() {
+                inline[inline_len] = s.state;
+                inline_len += 1;
+            } else {
+                if overflow.is_empty() {
+                    overflow.reserve(states.len());
+                    overflow.extend_from_slice(&inline[..inline_len]);
+                }
+                overflow.push(s.state);
+            }
+        }
+        let caller: &[StateId] = if overflow.is_empty() {
+            &inline[..inline_len]
+        } else {
+            &overflow
+        };
         self.decide_context(
             decision,
             look.after,
-            &caller,
+            caller,
             Some(states),
             Some(DecisionLook {
                 token: look.token,
@@ -441,11 +456,17 @@ impl Input<'_, '_, '_> {
         let parent = self.repairing.replace((context.from, context.depth));
         let parent_uncertain = std::mem::replace(&mut self.repair_uncertain, false);
         let parent_proofs = std::mem::take(&mut self.prepared);
-        let parent_decisions = self.buffers.decisions.take();
+        let nested_decisions = self.decision_pool.pop();
+        let parent_decisions = std::mem::replace(&mut self.buffers.decisions, nested_decisions);
         let result = prove(self);
         context.restore(self);
         self.prepared = parent_proofs;
-        self.buffers.decisions = parent_decisions;
+        if let Some(mut used) = std::mem::replace(&mut self.buffers.decisions, parent_decisions) {
+            used.clear();
+            if self.decision_pool.len() < 8 {
+                self.decision_pool.push(used);
+            }
+        }
         self.repairing = parent;
         let uncertain = std::mem::replace(&mut self.repair_uncertain, parent_uncertain);
         (!self.refused()).then_some(match (uncertain, result) {

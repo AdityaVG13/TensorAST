@@ -32,7 +32,7 @@ string appears in this crate, and no branch may be added for one.
 | `src/relation.rs` | `Family` (`Bind`, `Invoke`), `Relation` |
 | `src/binding.rs` | `ExternalBinding`, `Corroboration`, `BindingRefusal`, `BindingReport`, `Index::corroborate` |
 | `src/field.rs` | `ExternalField`, `CorroboratedField`, `FieldRefusal`, `FieldReport`, `Index::corroborate_fields` |
-| `src/codec.rs` | canonical snapshot v9, `Index::encode` / `decode`, `DecodeError`, `wire` cursor/writers |
+| `src/codec.rs` | canonical snapshot v9, `Index::encode` / `encoded_len` / `hash_canonical` / `decode`, `DecodeError`, `wire` cursor/writers |
 | `src/root.rs` | `SavedRoot`, `RootError`, `Index::bytes` / `digest` / `save` / `open` |
 | `src/intern.rs` | per-build string interner |
 | `src/bin/identity-reopen.rs` | separate-process reopen check used by tests |
@@ -88,7 +88,8 @@ External evidence:
 - Accepted records: `Corroboration`, `CorroboratedField`, both E3/`Imported`.
   Refusals are returned per record index; a valid record in a bad batch is kept.
 
-Persistence: `Index::encode`, `decode` (`DecodeError`), `bytes`, `digest`,
+Persistence: `Index::encode`, `encoded_len`, `hash_canonical`, `decode`
+(`DecodeError`), `bytes`, `digest`,
 `save(dir) -> SavedRoot`, `open(dir, digest)` (`RootError`), and shared
 `wire::{Cursor, count, put_*}` helpers used by higher-layer snapshot codecs.
 

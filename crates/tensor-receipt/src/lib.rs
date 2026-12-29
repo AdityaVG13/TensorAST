@@ -160,7 +160,11 @@ impl Receipt {
     /// Canonical bytes with an integrity suffix.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = begin_envelope(*MAGIC, VERSION);
+        let mut out =
+            Vec::with_capacity(8 + 32 + 4 + self.rules.len() * 32 + 2 + 32 + 4 + self.residue.len() + 32);
+        out.extend_from_slice(MAGIC);
+        put_u16(&mut out, VERSION);
+        put_u16(&mut out, 0);
         out.extend_from_slice(&self.frontier);
         put_u32(&mut out, count(self.rules.len()));
         for rule in &self.rules {

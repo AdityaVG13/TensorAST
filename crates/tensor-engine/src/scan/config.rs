@@ -51,7 +51,7 @@ fn integer(obj: &Object, key: &str, default: u16, path: &str) -> Result<u16> {
             .ok_or_else(|| error(path, format!("{key} must be an unsigned 16-bit integer"))),
     }
 }
-fn bytes(obj: &Object, key: &str, default: &str, path: &str) -> Result<Box<[u8]>> {
+fn bytes(obj: &Object, key: &str, default: &str, path: &str) -> Result<super::model::SmallBytes> {
     match obj.get(key) {
         None => Ok(default.as_bytes().into()),
         Some(v) => v
@@ -69,7 +69,7 @@ fn byte(obj: &Object, key: &str, path: &str) -> Result<Option<u8>> {
         },
     }
 }
-fn strings(obj: &Object, key: &str, path: &str) -> Result<Vec<Box<[u8]>>> {
+fn strings(obj: &Object, key: &str, path: &str) -> Result<Vec<super::model::SmallBytes>> {
     let Some(value) = obj.get(key) else {
         return Ok(Vec::new());
     };
@@ -377,7 +377,7 @@ fn parse_delimiter(
     }
     let marker = byte(obj, "marker", &path)?;
     let capture = match obj.get("capture") {
-        None => Box::default(),
+        None => super::model::SmallBytes::default(),
         Some(_) => byte_class(text(obj, "capture", &path)?, budget, &path)?,
     };
     if marker.is_some() && !capture.is_empty() {
@@ -469,7 +469,7 @@ fn parse_quotes(root: &Object, config: &mut ScannerConfig) -> Result<()> {
     let triple = match obj.get("triple") {
         Some(Value::String(_)) => bytes(obj, "triple", "", path)?,
         _ if boolean(obj, "triple", false, path)? => quotes.clone(),
-        _ => Box::default(),
+        _ => super::model::SmallBytes::default(),
     };
     if triple.iter().any(|b| !quotes.contains(b)) {
         return Err(error(path, "triple bytes must be quotes"));
@@ -793,7 +793,7 @@ fn parse_lexical_primitive(
     match kind {
         "literal" => {
             allowed.extend(["text", "word", "stack", "suppress_newline", "cross_newline"]);
-            let text: Box<[u8]> = text(obj, "text", path)?.as_bytes().into();
+            let text: super::model::SmallBytes = text(obj, "text", path)?.as_bytes().into();
             if text.is_empty() {
                 return Err(error(path, "literal cannot be empty; use start"));
             }
@@ -1088,7 +1088,7 @@ fn automaton(source: &str, budget: &Budget, path: &str) -> Result<(crate::lexer:
 }
 
 /// Bytes a one-byte pattern accepts, as a 32-byte membership bitmap.
-fn byte_class(pattern: &str, budget: &Budget, path: &str) -> Result<Box<[u8]>> {
+fn byte_class(pattern: &str, budget: &Budget, path: &str) -> Result<super::model::SmallBytes> {
     let regex = anchored(pattern, budget, path)?;
     let start = regex
         .branches
@@ -1280,7 +1280,7 @@ fn parse_families(root: &Object, config: &mut ScannerConfig, budget: &Budget) ->
             name_class: if obj.contains_key("name_class") {
                 byte_class(text(obj, "name_class", path)?, budget, path)?
             } else {
-                Box::default()
+                super::model::SmallBytes::default()
             },
             modifiers,
             stops: strings(obj, "stops", path)?,
