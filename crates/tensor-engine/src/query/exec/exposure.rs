@@ -73,7 +73,6 @@ struct Holder {
 struct ExposureCtx<'a, 'm, 't, 'l> {
     matcher: &'a Matcher<'m, 't, 'l>,
     entry_of: &'a BTreeMap<u32, usize>,
-    depth: &'a [usize],
     byte: u32,
 }
 
@@ -188,11 +187,10 @@ pub(super) fn times<'t, 'l>(
     if engine.nodes.is_empty() {
         return None;
     }
-    let (entry_of, depth) = build_entry_index(&engine, control, byte)?;
+    let entry_of = build_entry_index(&engine, control, byte)?;
     let cx = ExposureCtx {
         matcher: &engine,
         entry_of: &entry_of,
-        depth: &depth,
         byte,
     };
     let mut holders = Vec::new();
@@ -214,19 +212,15 @@ fn build_entry_index(
     matcher: &Matcher<'_, '_, '_>,
     control: Option<&dyn Control>,
     byte: u32,
-) -> Option<(BTreeMap<u32, usize>, Vec<usize>)> {
+) -> Option<BTreeMap<u32, usize>> {
     let mut entry_of = BTreeMap::new();
-    let mut depth = vec![0usize; matcher.nodes.len()];
     for (index, entry) in matcher.nodes.iter().enumerate() {
         if !charge(control, byte, 1) {
             return None;
         }
         entry_of.insert(entry.node.index(), index);
-        if let Some(parent) = entry.parent {
-            depth[index] = depth[parent] + 1;
-        }
     }
-    Some((entry_of, depth))
+    Some(entry_of)
 }
 
 type MatchHolders = (Vec<usize>, BTreeSet<(usize, usize)>);
@@ -364,7 +358,8 @@ fn collect_waiting_copy_holders(
         if 2 * child > definite {
             break;
         }
-        if !charge(cx.control(), cx.byte, cx.depth[child] - cx.depth[origin]) {
+        let distance = cx.matcher.nodes[child].depth - cx.matcher.nodes[origin].depth;
+        if !charge(cx.control(), cx.byte, distance as usize) {
             return None;
         }
         let Some(step) = find_waiting_child_step(cx, plan, origin, child) else {

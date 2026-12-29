@@ -11,8 +11,62 @@ use super::super::types::{
 };
 use crate::control::Control;
 
+/// Path from the caller's search root, independent of region boundaries.
+/// Finite pools still schedule invisible nodes, but cannot emit their matches.
+#[derive(Clone, Copy)]
+pub(super) struct Visit<'t, 'l> {
+    pub(super) node: NodeRef<'t, 'l>,
+    pub(super) depth: u32,
+    pub(super) visible: bool,
+}
+
+impl<'t, 'l> Visit<'t, 'l> {
+    pub(super) fn root(node: NodeRef<'t, 'l>, cursor: &QueryCursor) -> Self {
+        Self {
+            node,
+            depth: 0,
+            visible: !cursor.has_window() || cursor.intersects_for_descent(node),
+        }
+    }
+
+    pub(super) fn child(self, node: NodeRef<'t, 'l>, cursor: &QueryCursor) -> Self {
+        let visible = self.visible
+            && (!cursor.has_window()
+                || cursor.intersects_for_descent(node)
+                    && node.query_parent_range().is_none_or(|range| {
+                        cursor.intersects_span_for_descent(range, node.has_declared_range_origins())
+                    }));
+        Self {
+            node,
+            depth: self.depth + 1,
+            visible,
+        }
+    }
+
+    pub(super) fn entry(
+        self,
+        index: usize,
+        parent: Option<usize>,
+        position: usize,
+        children_start: u32,
+    ) -> Entry<'t, 'l> {
+        Entry {
+            node: self.node,
+            depth: self.depth,
+            visible: self.visible,
+            children_start,
+            children_end: children_start,
+            parent,
+            position,
+            exit: index * 2 + 1,
+        }
+    }
+}
+
 pub(super) struct Entry<'t, 'l> {
     pub(super) node: NodeRef<'t, 'l>,
+    pub(super) depth: u32,
+    visible: bool,
     pub(super) children_start: u32,
     pub(super) children_end: u32,
     pub(super) parent: Option<usize>,
@@ -313,31 +367,11 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
         count
     }
 
-    pub(super) fn admits_origin(&self, cursor: &QueryCursor, mut index: usize) -> bool {
-        let node = self.nodes[index].node;
-        if !cursor.admits_start(node) {
-            return false;
-        }
-        let non_monotonic_points = node.has_declared_range_origins();
-        let mut remaining = cursor.max_start_depth;
-        while let Some(parent) = self.nodes[index].parent {
-            if let Some(left) = remaining.as_mut() {
-                if *left == 0 {
-                    return false;
-                }
-                *left -= 1;
-            }
-            if !self.nodes[index].node.query_parent_range().is_none_or(|r| {
-                cursor.intersects_span_for_descent(r, non_monotonic_points)
-            }) {
-                return false;
-            }
-            if !cursor.intersects_for_descent(self.nodes[parent].node) {
-                return false;
-            }
-            index = parent;
-        }
-        true
+    pub(super) fn admits_origin(&self, cursor: &QueryCursor, index: usize) -> bool {
+        let entry = &self.nodes[index];
+        entry.visible
+            && cursor.max_start_depth.is_none_or(|max| entry.depth <= max)
+            && cursor.admits_start(entry.node)
     }
 
     pub(super) fn accepts_node(&self, index: usize, selector: &Selector, negated: &[FieldId]) -> bool {
@@ -401,17 +435,19 @@ impl<'a, 't, 'l> Matcher<'a, 't, 'l> {
 }
 
 pub(super) fn entries_into<'t, 'l>(
-    root: NodeRef<'t, 'l>,
+    root: Visit<'t, 'l>,
+    cursor: &QueryCursor,
     control: Option<&dyn Control>,
     out: &mut Vec<Entry<'t, 'l>>,
     children: &mut Vec<usize>,
-    stack: &mut Vec<(NodeRef<'t, 'l>, Option<usize>)>,
+    stack: &mut Vec<(Visit<'t, 'l>, Option<usize>)>,
 ) {
     out.clear();
     children.clear();
     stack.clear();
     stack.push((root, None));
-    while let Some((node, parent)) = stack.pop() {
+    while let Some((visit, parent)) = stack.pop() {
+        let node = visit.node;
         if !charge(control, node.start_byte(), 1) {
             out.clear();
             children.clear();
@@ -447,14 +483,7 @@ pub(super) fn entries_into<'t, 'l>(
             }
             children.resize(new_len, 0);
         }
-        out.push(Entry {
-            node,
-            children_start,
-            children_end: children_start,
-            parent,
-            position,
-            exit: index * 2 + 1,
-        });
+        out.push(visit.entry(index, parent, position, children_start));
         for i in (0..count).rev() {
             if !charge(control, node.start_byte(), 0) {
                 out.clear();
@@ -462,7 +491,7 @@ pub(super) fn entries_into<'t, 'l>(
                 return;
             }
             if let Some(child) = node.child(i) {
-                stack.push((child, Some(index)));
+                stack.push((visit.child(child, cursor), Some(index)));
             }
         }
     }
@@ -482,13 +511,14 @@ pub(super) fn entries_into<'t, 'l>(
 
 #[cfg(all(test, feature = "compiler"))]
 pub(super) fn entries<'t, 'l>(
-    root: NodeRef<'t, 'l>,
+    root: Visit<'t, 'l>,
+    cursor: &QueryCursor,
     control: Option<&dyn Control>,
 ) -> NodeTable<'t, 'l> {
     let mut out = Vec::new();
     let mut children = Vec::new();
     let mut stack = Vec::new();
-    entries_into(root, control, &mut out, &mut children, &mut stack);
+    entries_into(root, cursor, control, &mut out, &mut children, &mut stack);
     NodeTable {
         entries: out,
         children,
