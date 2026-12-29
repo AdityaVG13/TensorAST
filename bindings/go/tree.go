@@ -209,7 +209,9 @@ func (t *Tree) Edit(edit InputEdit) {
 }
 
 // Reparse incrementally reparses src using this tree (after [Tree.Edit]) as the
-// previous tree, preserving the tree's included ranges and parser timeout.
+// previous tree, preserving the parser timeout. A tree parsed over the whole
+// input is reparsed over all of src, even after an insertion at the start; a
+// tree parsed with restricted ranges keeps its edited included ranges.
 func (t *Tree) Reparse(src []byte) (*Tree, error) {
 	if t == nil {
 		return nil, ErrClosed

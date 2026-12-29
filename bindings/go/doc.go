@@ -1,5 +1,5 @@
 // Package tensorast provides idiomatic Go bindings to TensorAST, a one-pass
-// bounded-fuel syntax parser, query engine, and tag extractor supporting 40
+// bounded-fuel syntax parser, query engine, and tag extractor supporting 41
 // languages through a single C99 FFI runtime (crates/tensor-ffi).
 //
 // # Resource Management

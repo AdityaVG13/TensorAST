@@ -8,10 +8,10 @@ L0. `tensor-digest` provides the same SHA-256 byte identity to the vault, epoch 
 network, clock, process or allocation dependency.
 
 Callers (`Cargo.toml` edges today): `tensor-vault`, `tensor-epoch`,
-`tensor-identity`, `tensor-cache`, `tensor-lens`, `tensor-relation`,
-`tensor-receipt`, `tensor-syntax` (build script and facade) and `tensor-engine`
-(`pub use tensor_digest as sha256` re-export and `IdentityHasher` streaming
-state). Dependency direction is one-way: L0 imports nothing from the workspace.
+`tensor-identity`, `tensor-index`, `tensor-cache`, `tensor-lens`,
+`tensor-relation`, `tensor-receipt`, `tensor-syntax` (build script and facade)
+and `tensor-engine` (`pub use tensor_digest as sha256` re-export and
+`IdentityHasher` streaming state). Dependency direction is one-way: L0 imports nothing from the workspace.
 
 ## Module map
 

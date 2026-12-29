@@ -23,8 +23,9 @@ Dependencies, exactly as declared in `Cargo.toml`:
 - dev-only: `tensor-syntax`, so tests can build a real language handle.
 
 Callers today: `tensor-lens` builds `Receipt`s from real views, `tensor-cache`
-and `tensor-codemode` carry them, and the integration tests of `tensor-lens`
-and `tensor-codemode` verify them with `Verifier`.
+and `tensor-codemode` carry them, the dev-only `tensor-measure` harness reports
+their layout sizes, and the integration tests of `tensor-lens` and
+`tensor-codemode` verify them with `Verifier`.
 
 ## Module map
 

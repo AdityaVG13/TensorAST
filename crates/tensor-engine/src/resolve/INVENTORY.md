@@ -18,8 +18,9 @@ automaton. Both mechanisms rank readings by the reference version law
 Bounds (proof refusals, never truncation): 512 product nodes, 8,192
 configurations and distinct labelled caller paths, 128 exposed stack edges,
 131,072 reduction-closure steps, 16 cursor registers / recognizers per cell.
-Runtime: `DecisionCache` 16,384 entries; scanner snapshot pool 4096. Resolver
-work is charged to the compile `Budget` (stage `resolve`).
+Runtime: `DecisionCache` 16,384 entries; the scanner snapshot table starts at
+8,192 slots and doubles when half full, so its size is not a limit. Resolver work
+is charged to the compile `Budget` (stage `resolve`).
 
 ## Black-box observations (not engine verification)
 

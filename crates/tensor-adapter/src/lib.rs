@@ -2,9 +2,10 @@
 //!
 //! One client serves every language. [`LspProvider`] supplies process and
 //! language identity as data; `TensorAST` supplies structural candidate spans and
-//! validates every returned fact before it becomes E3 evidence. No parser,
-//! type checker, language-specific protocol branch or persistent server lives
-//! in this crate.
+//! validates every returned fact before it becomes E3 evidence. A server runs
+//! for one collection, or for the lifetime of a caller-owned [`LspSession`]. No
+//! parser, type checker, language-specific protocol branch or background daemon
+//! lives in this crate.
 
 #![forbid(unsafe_code)]
 

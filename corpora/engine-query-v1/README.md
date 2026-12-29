@@ -102,7 +102,7 @@ again when the dot-delimiter mutant is restored. A separate regex-filter-bypass
 mutant is caught by the already-working CSS pack. `query-observer/tokens-native/`
 records this repair, its native freeze and final compiler/compiler-free runs.
 
-`lane06.tsv` (52 rows) and `guarantee.tsv` (13 rows) use the same six columns
+`lane06.tsv` (53 rows) and `guarantee.tsv` (13 rows) use the same six columns
 and the same `tests/query.rs` entry point. Their outputs (`lane06-*.out`,
 `guarantee-json-*.out`) are produced by
 `$TA_ORACLE_DIR/ta-oracle/target-new-offline-old/release/ta-query-observer

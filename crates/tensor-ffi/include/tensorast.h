@@ -222,8 +222,10 @@ TaStatus ta_parser_parse(TaParser *parser, const uint8_t *src, size_t len, const
 
 /*
  * Tree:
- * - `ta_tree_reparse` preserves the `included_ranges` and `timeout_micros` from the parser
- *   that produced `tree` (and across `ta_tree_clone`).
+ * - `ta_tree_reparse` preserves the `timeout_micros` from the parser that produced `tree`
+ *   (and across `ta_tree_clone`). A tree parsed over the whole input is reparsed over all
+ *   of `src`, even after an insertion at the start; a tree parsed with restricted ranges
+ *   keeps its edited `included_ranges`.
  */
 void ta_tree_free(TaTree *tree);
 TaTree *ta_tree_clone(const TaTree *tree);

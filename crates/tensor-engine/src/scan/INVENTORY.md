@@ -97,7 +97,7 @@ recovery does not leave newline suppression stuck after a synthesized closer.
 
 ## Position origins
 
-`scan_with_origin(..., PositionOrigin { byte, row, column })` receives the physical
+`scan(..., PositionOrigin { byte, row, column }, control)` receives the physical
 point of the current projected range. Layout seeds its initial column from the
 origin, then counts included bytes and resets on LF. The two Python `--tree-ranges`
 observations are deliberately different: `[0,5)+[10,14)` on `if x:\n    y\nz\n`

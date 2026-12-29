@@ -534,7 +534,7 @@ are frozen from that reference (`corpora/engine-tags-v1`,
 - `html` and `json` get no `tags.scm`: neither language has definitions or
   references in the tags sense, and no upstream grammar ships one. They are
   the `TAGS_NOT_APPLICABLE` languages of `scripts/update_readme_graphics.py`,
-  so the tags meter counts the other 38.
+  so the tags meter counts every other shipped language.
 
 | Landed file under grammars/ | SHA-256 | Physical lines |
 |---|---|---:|
